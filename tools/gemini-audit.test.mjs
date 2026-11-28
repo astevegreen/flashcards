@@ -12,6 +12,7 @@ import {
   batchMarker,
   readBatch,
   report,
+  signedIn,
   standardDiff,
   trustedAuthor,
 } from './gemini-audit.mjs';
@@ -379,6 +380,31 @@ test('trustedAuthor fails closed when gh fails', () => {
   assert.equal(trustedAuthor(failing, 'someone'), false);
   assert.equal(trustedAuthor(failing, ''), false);
   assert.equal(trustedAuthor(failing, 'astevegreen'), true);
+});
+
+test('trustedAuthor trusts the greenbean-agent App without a collaborator lookup, and nothing else by name', () => {
+  const failing = () => {
+    throw new Error('gh api failed: HTTP 404');
+  };
+  for (const l of ['greenbean-agent[bot]', 'app/greenbean-agent'])
+    assert.equal(trustedAuthor(failing, l), true, l);
+  // A stranger may register the bare login; greenbeanbot keeps the collaborator check (it had read access only).
+  for (const l of ['greenbean-agent', 'greenbeanbot'])
+    assert.equal(trustedAuthor(failing, l), false, l);
+});
+
+test('signedIn asks gh auth status, never gh api user, and reads no login as empty', () => {
+  const calls = [];
+  const ghRun =
+    (out) =>
+    (...args) => {
+      calls.push(args);
+      return out;
+    };
+  assert.equal(signedIn(ghRun('greenbean-agent[bot]\n')), 'greenbean-agent[bot]');
+  assert.deepEqual(calls[0].slice(0, 5), ['auth', 'status', '--active', '--json', 'hosts']);
+  assert.ok(calls[0][6].endsWith('// ""'), 'a missing login prints "", not null');
+  assert.equal(signedIn(ghRun('\n')), '');
 });
 
 // --- risk tiers, skips, carry-over, delta reviews and the ledger (owner, 28 Nov 2026) ----------------------------
