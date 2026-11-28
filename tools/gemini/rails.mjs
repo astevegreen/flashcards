@@ -199,12 +199,32 @@ export function railAnswer(response) {
   const at = lines.findIndex((l) => /^[^\w\n]*LOOSENS:[^\w\n]*(?:yes|no)\b/i.test(l));
   if (at < 0) return { loosens: null, reason: text.trim().slice(0, 800) };
   const yes = /^[^\w\n]*LOOSENS:[^\w\n]*yes\b/i.test(lines[at]);
-  const rest = lines
-    .slice(at + 1)
-    .join('\n')
-    .trim();
+  // In the one-call review (the rail prompt appended to the review's), the rail lines end where `Findings:` starts.
+  const after = lines.slice(at + 1);
+  const end = after.findIndex((l) => FINDINGS_LINE.test(l));
+  const rest = (end < 0 ? after : after.slice(0, end)).join('\n').trim();
   return { loosens: yes, reason: rest.slice(0, 800) || 'no reason given' };
 }
+
+// The findings part of an answer. A one-call rail review answers the rail question first and puts the review's
+// findings after a `Findings:` line (prompts/rail-audit.md), so the rail lines are never read as findings; an answer
+// without that line is read whole. "Findings: No findings." on one line is the clean answer.
+const FINDINGS_LINE = /^[^\w\n]*Findings:/i;
+export function findingsPart(response) {
+  const text = String(response ?? '');
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => FINDINGS_LINE.test(l));
+  if (at < 0) return text;
+  const same = lines[at].replace(FINDINGS_LINE, '').replace(/^[*_\s]+/, '');
+  return [same, ...lines.slice(at + 1)].join('\n').trim();
+}
+
+// The findings part of a review that ran, and what it found; nothing for one that did not.
+const reviewed = (review) => {
+  if (!review.ok) return { said: '', blockers: [], notes: [], untaggedBlockers: [] };
+  const said = findingsPart(review.response);
+  return { said, ...findings(said) };
+};
 
 // What the pull request does next, from the review and the rail audit (null when no rail was touched). Each is
 // { ok: true, response } or { ok: false, error }.
@@ -215,9 +235,7 @@ export function railAnswer(response) {
 //          "No findings."); the pull request waits for it and retries by itself, never for the owner (P2), and
 //          never merges unaudited
 export function decide({ review, rail = null, hits = [] }) {
-  const { blockers, notes, untaggedBlockers } = review.ok
-    ? findings(review.response)
-    : { blockers: [], notes: [], untaggedBlockers: [] };
+  const { said, blockers, notes, untaggedBlockers } = reviewed(review);
   const where = hits.map((h) => h.file).join(', ');
   if (rail && !rail.ok)
     return {
@@ -250,7 +268,7 @@ export function decide({ review, rail = null, hits = [] }) {
       notes,
       why: `agy's second look could not run (${review.error}); the pull request waits for it and retries by itself`,
     };
-  if (!blockers.length && !notes.length && !saysNoFindings(review.response))
+  if (!blockers.length && !notes.length && !saysNoFindings(said))
     return {
       verdict: 'retry',
       blockers,
@@ -306,3 +324,40 @@ export function reusableVerdict(comments, sha, me) {
     .at(-1);
   return v && v.verdict !== 'retry' && v.verdict !== 'merge' ? v : null;
 }
+
+// The verdicts this script's account posted, oldest first. `me` is the login gh is signed in as.
+const ownVerdicts = (comments, me) =>
+  me
+    ? comments
+        .filter((c) => String(c.author?.login ?? '').toLowerCase() === me.toLowerCase())
+        .map((c) => readVerdict(c.body))
+        .filter(Boolean)
+    : [];
+
+// The earlier verdict a new commit's review may build on (gemini-audit.mjs, carry-over and delta reviews): the newest
+// one this script's account posted for another commit, other than a retry (which reviewed nothing) or a skip (agy
+// never read it). A carried-over merge builds on the commit agy last read (`from`), so carry-overs never add up past
+// agy.mjs's CARRY. The account is the agents' own login too, so a marker alone is never enough: the verdict counts
+// only when this PC's quota ledger recorded it, for this repository, pull request and commit. Else null, and the
+// review is a full one. Terminal Dusk's rails.mjs has the same function.
+export function priorVerdict(comments, sha, me, ledger, { repo, pr }) {
+  const v = ownVerdicts(comments, me).findLast(
+    (x) => x.sha && x.sha !== sha && x.verdict !== 'retry' && !x.skipped,
+  );
+  if (!v) return null;
+  const base = v.from ?? v.sha;
+  const recorded = ledger.some(
+    (l) =>
+      l.repo === repo &&
+      l.pr === pr &&
+      l.sha === v.sha &&
+      l.verdict === v.verdict &&
+      (l.from ?? l.sha) === base,
+  );
+  return recorded ? { ...v, sha: base } : null;
+}
+
+// Whether agy ever stopped this pull request (fix or hold): such a pull request is never skipped afterwards, even
+// when a fix push leaves it small or off the rails, so the fix is read (Terminal Dusk's agy fix round, 28 Nov 2026).
+export const everStopped = (comments, me) =>
+  ownVerdicts(comments, me).some((v) => v.verdict === 'fix' || v.verdict === 'hold');
