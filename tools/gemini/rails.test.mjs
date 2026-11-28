@@ -14,6 +14,9 @@ import {
   readVerdict,
   reusableVerdict,
   verdictMarker,
+  everStopped,
+  findingsPart,
+  priorVerdict,
 } from './rails.mjs';
 
 const diff = (file, ...lines) =>
@@ -119,9 +122,10 @@ test('a change touching a Flashcards high-risk path gets a deep review, and the 
       'standard',
       file,
     );
+  // Depth comes from paths alone (owner, 28 Nov 2026): a large change elsewhere stays standard.
   assert.equal(
-    pickDepth({ kind: 'change', files: ['docs/a.md'], lines: 301 }, DEEP_PATHS).depth,
-    'deep',
+    pickDepth({ kind: 'change', files: ['docs/a.md'], lines: 3001 }, DEEP_PATHS).depth,
+    'standard',
   );
 });
 
@@ -525,4 +529,73 @@ test('the verdict marker round-trips, even with --> inside a finding', () => {
   const body = `<!-- gemini-audit -->\n${verdictMarker(v)}\ntext`;
   assert.deepEqual(readVerdict(body), v);
   assert.equal(readVerdict('<!-- gemini-audit -->\nold audit, no verdict'), null);
+});
+
+// --- the one-call rail review, and the earlier verdict a review builds on (28 Nov 2026) --------------------------
+
+test('a one-call rail answer: the rail reason stops at `Findings:`, and only what follows is read as findings', () => {
+  const answer =
+    'LOOSENS: no\nNo blockers: the rails only gain a check.\nFindings:\n[note] a.ts:1 a risk';
+  assert.equal(railAnswer(answer).reason, 'No blockers: the rails only gain a check.');
+  assert.equal(findingsPart(answer), '[note] a.ts:1 a risk');
+  assert.equal(findingsPart('LOOSENS: no\nx\n**Findings:** No findings.'), 'No findings.');
+  const plain = '[blocker] a.ts:1 wrong\nFindings:\n[note] b.ts:2';
+  assert.equal(
+    findingsPart(plain),
+    plain,
+    'a plain review keeps what comes before its own heading',
+  );
+  assert.equal(
+    findingsPart('[blocker] a.ts:1 x'),
+    '[blocker] a.ts:1 x',
+    'no Findings line: read whole',
+  );
+  const hits = [{ file: '.prettierrc', what: 'x' }];
+  const clean = ok('LOOSENS: no\nAdds a rule.\nFindings:\nNo findings.');
+  assert.equal(decide({ review: clean, rail: clean, hits }).verdict, 'merge');
+  const fix = ok('LOOSENS: no\nAdds a rule.\nFindings:\n[blocker] a.ts:1 wrong');
+  assert.equal(decide({ review: fix, rail: fix, hits }).verdict, 'fix');
+});
+
+const own = (v) => ({ author: { login: 'me' }, body: verdictMarker(v) });
+
+test('priorVerdict builds only on a verdict the ledger recorded, never on a retry, a skip or this commit', () => {
+  const ledger = [{ repo: 'r', pr: 7, sha: 'a1', verdict: 'merge' }];
+  const where = { repo: 'r', pr: 7 };
+  assert.equal(
+    priorVerdict([own({ sha: 'a1', verdict: 'merge' })], 'h', 'me', ledger, where).sha,
+    'a1',
+  );
+  assert.equal(priorVerdict([own({ sha: 'a1', verdict: 'merge' })], 'h', 'me', [], where), null);
+  assert.equal(
+    priorVerdict([own({ sha: 'a1', verdict: 'merge' })], 'h', 'ME', ledger, { repo: 'r', pr: 8 }),
+    null,
+  );
+  assert.equal(priorVerdict([own({ sha: 'h', verdict: 'merge' })], 'h', 'me', ledger, where), null);
+  for (const v of [
+    { sha: 'a1', verdict: 'retry' },
+    { sha: 'a1', verdict: 'merge', skipped: true },
+  ])
+    assert.equal(
+      priorVerdict([own(v)], 'h', 'me', [{ ...ledger[0], verdict: v.verdict }], where),
+      null,
+    );
+  assert.equal(
+    priorVerdict(
+      [{ ...own({ sha: 'a1', verdict: 'merge' }), author: { login: 'x' } }],
+      'h',
+      'me',
+      ledger,
+      where,
+    ),
+    null,
+  );
+});
+
+test('everStopped: a fix or hold from this account, and nobody else', () => {
+  assert.equal(everStopped([own({ sha: 'a', verdict: 'fix' })], 'me'), true);
+  assert.equal(everStopped([own({ sha: 'a', verdict: 'hold' })], 'Me'), true);
+  assert.equal(everStopped([own({ sha: 'a', verdict: 'merge' })], 'me'), false);
+  assert.equal(everStopped([own({ sha: 'a', verdict: 'fix' })], 'other'), false);
+  assert.equal(everStopped([], null), false);
 });
