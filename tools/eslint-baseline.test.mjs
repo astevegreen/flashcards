@@ -16,8 +16,6 @@ const PINNED = new Map([
   ['FlashcardsApp.tsx', ['refs']],
   ['layout/ShellNotices.tsx', ['purity']],
   ['screens/BrowseScreen.tsx', ['incompatible-library']],
-  ['screens/LibraryScreen.tsx', ['purity', 'set-state-in-effect']],
-  ['screens/StatsScreen.tsx', ['purity']],
   ['screens/StudyScreen.tsx', ['purity', 'set-state-in-effect']],
   ['state/AppContext.tsx', ['refs']],
   ['study/answerModes/ChoiceMode.tsx', ['set-state-in-effect']],
