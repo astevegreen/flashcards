@@ -126,7 +126,9 @@ function InlineCardsWidget({
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
-  const shownAtRef = useRef(Date.now());
+  // When the current card was shown: the first at mount, each next one when it is flipped to.
+  const [mountedAtMs] = useState(() => Date.now());
+  const shownAtRef = useRef(mountedAtMs);
 
   const { deck, notes } = useMemo(() => {
     const matchedDeck = findDeckByRef(state.decks.values(), deckRef);

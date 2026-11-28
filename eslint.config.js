@@ -10,20 +10,25 @@ import tseslint from 'typescript-eslint';
 // tools/eslint-baseline.test.mjs pins every entry, so it can only shrink.
 export const REACT_COMPILER_BASELINE = {
   'FlashcardsApp.tsx': ['refs'],
+  // Date.now() only in click handlers, which the purity check still flags (a false positive).
   'browse/DuplicateFinderPanel.tsx': ['purity'],
+  // Reads the clock during render; needs a ticking `now` (follow-up).
   'browse/NoteDetailPane.tsx': ['purity'],
+  // Reads the clock during render; needs a ticking `now` (follow-up).
   'components/CoursesPanel.tsx': ['purity'],
-  'dictionary/DictionaryPanel.tsx': ['purity', 'set-state-in-effect'],
-  'drawing/DrawLookupPanel.tsx': ['refs', 'set-state-in-effect'],
-  'drawing/DrawQuizPanel.tsx': ['refs', 'set-state-in-effect'],
-  'drawing/PointerInkCanvas.tsx': ['refs'],
+  // Date.now() only in click handlers, which the purity check still flags (a false positive).
+  'dictionary/DictionaryPanel.tsx': ['purity'],
   'layout/ShellNotices.tsx': ['purity'],
+  // Date.now() only in click handlers, which the purity check still flags (a false positive).
   'pages/PageViewer.tsx': ['purity'],
   'screens/BrowseScreen.tsx': ['incompatible-library'],
   'screens/StudyScreen.tsx': ['purity', 'set-state-in-effect'],
   'state/AppContext.tsx': ['refs'],
+  // Reads the clock during render; needs a ticking `now` (follow-up).
   'study/CustomStudySection.tsx': ['purity'],
+  // Reads the clock during render; needs a ticking `now` (follow-up).
   'study/StudyFilterPanel.tsx': ['purity'],
+  // Reads the clock during render; needs a ticking `now` (follow-up).
   'study/StudySetsSection.tsx': ['purity'],
   'study/answerModes/ChoiceMode.tsx': ['set-state-in-effect'],
   'study/answerModes/ClozeMode.tsx': ['set-state-in-effect'],
