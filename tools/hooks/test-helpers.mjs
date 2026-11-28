@@ -1,4 +1,4 @@
-// Shared helpers for the hook tests (tools/hooks/*.test.mjs).
+// Shared helpers for the node:test files under tools/.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
