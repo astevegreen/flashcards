@@ -23,14 +23,14 @@ You are the **orchestrator**: you dispatch work to build agents, ship each round
 1. **Cap the batch at about 600 changed lines**, not counting tests, lockfiles and generated files: agy's Flash timed out on a 401-line deep review. Fill the round in dependency order up to the cap; the rest waits for the next round.
 2. **Assemble one branch** off `origin/main` and `git cherry-pick` each finished commit onto it in dependency order. One commit per item stays: never squash them together. Then run `pnpm gate`, `pnpm build` and `pnpm size` on the branch and open one PR for the round, listing each item with its commit, "Decisions needed" and "Technical choices".
 3. Check CI yourself with `gh pr checks <n>`. Run a fresh `reviewer` agent on the PR (only the PR number and the items it builds, never your opinion), then `node tools/gemini-audit.mjs pr <n>` and `node tools/sonar-gate.mjs <n>`. Reviewers find real must-fixes in about half of PRs here.
-4. **Collect the findings from all sources and fix them in one push.** Send each blocker to the build agent whose commit it concerns with `SendMessage` (it still has its context); the fix lands as a fixup that you fold into that item's commit (`git rebase --autosquash`). Two fix passes at most.
-5. **A blocked item doesn't hold the batch.** Drop its commit from the branch (`git rebase --onto`; `git revert` it instead when later commits depend on it), push, mark it **blocked** in the ledger for the owner, and carry it to the next round.
-6. **Merge with `gh pr merge <n> --auto --rebase`**, which keeps one commit per item on `main`, so each item reverts alone. CLAUDE.md "Finishing a pull request" says `--squash`; for a batch use `--rebase` (repo setting `allow_rebase_merge` is on; a merge commit, `--merge`, is off). Never squash a batch.
+4. **Collect the findings from all sources and fix them in one push.** Send each blocker to the build agent whose commit it concerns with `SendMessage` (it still has its context); the fix lands as a new commit on the batch branch, titled `fix(<item>): ...`, and you push it normally. Never rebase or force-push the batch branch: both are the owner's. Two fix passes at most.
+5. **A blocked item doesn't hold the batch.** `git revert` its commit on the batch branch (plus its `fix(...)` commits), push, mark it **blocked** in the ledger for the owner, and carry it to the next round.
+6. **Merge with `gh pr merge <n> --auto --rebase`**, which keeps one commit per item on `main`, so each item reverts alone. Leave the branch alone if `main` moves; the rebase merge replays it. Only a conflict needs `origin/main` merged in first. CLAUDE.md "Finishing a pull request" says `--squash`; for a batch use `--rebase` (repo setting `allow_rebase_merge` is on; a merge commit, `--merge`, is off). Never squash a batch.
 7. **Fix forward on minor findings**: Sonar issues below major and reviewer or agy notes that aren't blockers go on the next round's list, not into another fix pass.
 
 ## Rounds
 
-Fixing items raises new ones, so a run goes in **rounds**, 3 at most. Round 1 is the batch the owner asked for. A round ends when its batch PR is merged and every one of its workstreams is merged or blocked (an agent that stops without a PR counts as blocked).
+Fixing items raises new ones, so a run goes in **rounds**, 3 at most. Round 1 is the batch the owner asked for. A round ends when its batch PR is merged and every one of its workstreams is merged or blocked (an agent that stops without a commit counts as blocked).
 
 1. **Triage** every new item the round raised: reviewer and agy notes that did not block, Sonar issues left open, each batch PR's "Decisions needed", and anything an agent found out of scope. Put each in the ledger under its round as one of:
    - **fallout**: a bug, gap or missing test that a PR merged in this run introduced or left half-done;
@@ -38,10 +38,10 @@ Fixing items raises new ones, so a run goes in **rounds**, 3 at most. Round 1 is
    - **backlog**: everything else, good ideas included.
 
    A PR's "Technical choices" are settled: they stay in the PR and count as none of the three.
-2. **Count the round's net**: items closed (workstreams of this round whose PR merged; a blocked one does not count) minus new items of all three kinds.
+2. **Count the round's net**: items closed (workstreams of this round whose commit merged in the batch; a blocked one does not count) minus new items of all three kinds.
 3. **Start the next round** when the round just ended raised fallout, its net is above zero and fewer than 3 rounds have run. Its batch is that fallout alone; decisions and backlog wait for the finish, and a blocked workstream stays with the owner. Otherwise, finish: fallout not yet worked moves to backlog.
 
 ## Finish
 
 1. One last small agent, in a docs PR, ticks the merged items off `docs/follow-ups.md`, adds the backlog items (unworked fallout included) under their areas, and adds each decision item, with its recommendation and PR number, to "Owner decisions open" at the top of that file.
-2. Final message, short: merged PRs (number and title, with the items each carried), open or blocked PRs with the reason, each round's closed, added and net counts, why the run stopped and the fallout it left unworked, decisions needed with your recommendation, and what is unverified (devices, signing, real services).
+2. Final message, short: merged PRs (number and title, with the items each carried), open PRs and blocked items with the reason, each round's closed, added and net counts, why the run stopped and the fallout it left unworked, decisions needed with your recommendation, and what is unverified (devices, signing, real services).
