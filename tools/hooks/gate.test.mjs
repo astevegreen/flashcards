@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { runHook, tempRepo, writeFiles, sh } from './test-helpers.mjs';
+import { runHook, tempDir, tempRepo, writeFiles, sh } from './test-helpers.mjs';
 
 // A fake pnpm on PATH: `pnpm --version` works, `pnpm gate` passes or fails on FAKE_GATE and logs each run.
-const bin = mkdtempSync(path.join(os.tmpdir(), 'flash-fake-pnpm-'));
+const bin = tempDir('flash-fake-pnpm-');
 const log = path.join(bin, 'runs.log');
 writeFileSync(
   path.join(bin, 'pnpm.mjs'),
@@ -46,7 +45,7 @@ test('finishes instantly when nothing changed', () => {
 });
 
 test('finishes instantly outside a git repository', () => {
-  const r = stop(mkdtempSync(path.join(os.tmpdir(), 'flash-nogit-')), randomUUID());
+  const r = stop(tempDir('flash-nogit-'), randomUUID());
   assert.equal(r.status, 0);
 });
 

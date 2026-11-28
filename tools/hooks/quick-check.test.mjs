@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { runHook, tempRepo, writeFiles } from './test-helpers.mjs';
+import { runHook, tempDir, tempRepo, writeFiles } from './test-helpers.mjs';
 
 // Stand-ins for the repo's ESLint and Prettier, so the tests need no install: ESLint reports an error
 // for any file containing "BAD", and Prettier exits 1 (unformatted) for any file containing "UGLY".
@@ -63,7 +61,7 @@ test('a deleted or missing file is ignored', () => {
 });
 
 test('a file outside any repository is ignored', () => {
-  const outside = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flash-outside-')));
+  const outside = tempDir('flash-outside-');
   writeFiles(outside, { 'scratch.mjs': 'BAD UGLY\n' });
   const r = runHook(
     'quick-check.mjs',

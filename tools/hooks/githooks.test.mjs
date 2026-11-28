@@ -3,11 +3,10 @@
 // them the way it does for every agent and person (Claude Code, Antigravity, the owner).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
-import os from 'node:os';
+import { chmodSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { cleanEnv, sh, tempRepo, writeFiles } from './test-helpers.mjs';
+import { cleanEnv, sh, tempDir, tempRepo, writeFiles } from './test-helpers.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const HOOKS_DIR = path.join(ROOT, '.githooks');
@@ -20,7 +19,7 @@ const git = (args, cwd) =>
 // node_modules, so pre-push skips `pnpm gate` and pre-commit skips Prettier unless a test adds a stand-in.
 function repoWithRemote() {
   const dir = tempRepo();
-  const remote = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flash-hook-remote-')));
+  const remote = tempDir('flash-hook-remote-');
   sh('git', ['init', '-q', '--bare', remote], dir);
   sh('git', ['remote', 'add', 'origin', remote], dir);
   sh('git', ['push', '-q', 'origin', 'main'], dir); // before the hooks are on
@@ -101,7 +100,7 @@ test('the prepare script points core.hooksPath at .githooks inside a checkout, a
   assert.equal(r.status, 0, r.stderr);
   assert.equal(sh('git', ['config', '--get', 'core.hooksPath'], dir), '.githooks');
 
-  const outside = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flash-no-repo-')));
+  const outside = tempDir('flash-no-repo-');
   const o = spawnSync(process.execPath, [INSTALL], {
     cwd: outside,
     encoding: 'utf8',
@@ -116,10 +115,10 @@ test('pre-push runs pnpm gate with no GIT_* repository variables, so the tool te
   // Agents push from worktrees, where git hands its hooks an absolute GIT_DIR. The gate's tool tests run git in
   // throwaway repositories; with GIT_DIR inherited, their `git config`, `add` and `commit` would hit this one.
   const main = repoWithRemote();
-  const wt = path.join(realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flash-hook-wt-'))), 'wt');
+  const wt = path.join(tempDir('flash-hook-wt-'), 'wt');
   sh('git', ['worktree', 'add', '-q', '-b', 'feat/z', wt], main);
   // A stand-in `pnpm` on PATH that records the repository variables the hook passes to the gate.
-  const bin = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flash-hook-bin-')));
+  const bin = tempDir('flash-hook-bin-');
   const out = path.join(bin, 'env.txt');
   const outPosix = out.replaceAll(path.sep, '/');
   writeFiles(bin, { pnpm: `#!/bin/sh\nenv | grep '^GIT_' > '${outPosix}'\nexit 0\n` });
