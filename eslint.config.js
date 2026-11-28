@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
+import sonarjs from 'eslint-plugin-sonarjs';
 import tseslint from 'typescript-eslint';
 
 // The React Compiler checks in react-hooks' recommended set already fired in these packages/ui/src
@@ -55,6 +56,11 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.strict,
+  // SonarCloud's rules, run locally. Findings that already existed on 28 Nov 2026 are recorded in
+  // eslint-suppressions.json (ESLint bulk suppressions): lint fails on any new finding and on a
+  // suppression that no longer matches, so the file can only shrink. Prune it with
+  // `pnpm exec eslint . --prune-suppressions`; never run --suppress-all again to silence new findings.
+  sonarjs.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
