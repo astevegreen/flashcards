@@ -44,12 +44,23 @@ describe('native boot licence wiring (S12)', () => {
       licensePublicKeyHex: 'ab'.repeat(32),
       allowLicenseKeys: false,
     });
-    expect(seen.tauri[0]).toMatchObject({ licensePublicKeyHex: 'ab'.repeat(32) });
+    expect(seen.tauri[0]).toMatchObject({
+      licensePublicKeyHex: 'ab'.repeat(32),
+      allowLicenseKeys: false,
+    });
   });
 
   it('VITE_STORE_LICENSE_KEYS=true opts a store build in', async () => {
     vi.stubEnv('VITE_STORE_LICENSE_KEYS', 'true');
     await bootNativePlatform('capacitor', {} as PlatformServices, settings);
+    await bootNativePlatform('tauri', {} as PlatformServices, settings);
     expect(seen.capacitor[0]).toMatchObject({ allowLicenseKeys: true });
+    expect(seen.tauri[0]).toMatchObject({ allowLicenseKeys: true });
+  });
+
+  it('any other VITE_STORE_LICENSE_KEYS value keeps licence keys off', async () => {
+    vi.stubEnv('VITE_STORE_LICENSE_KEYS', 'yes');
+    await bootNativePlatform('tauri', {} as PlatformServices, settings);
+    expect(seen.tauri[0]).toMatchObject({ allowLicenseKeys: false });
   });
 });

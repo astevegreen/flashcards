@@ -73,11 +73,12 @@ one does (or in a hosting provider's build settings), store the public key as a 
 
 ### Store builds: licence keys stay off
 
-Leave `VITE_STORE_LICENSE_KEYS` unset in every Android and iOS build. Store builds unlock through
-in-app purchase only, because App Store guideline 3.1.1 restricts key unlocks. The setting covers the
-Capacitor shells only (a sideloaded APK included). **A Tauri desktop build accepts licence keys
-whenever it has a public key**, so do not submit one to the Mac App Store or Microsoft Store with
-the key set until that store's purchase rules have been checked.
+Leave `VITE_STORE_LICENSE_KEYS` unset in every Android, iOS, Mac App Store and Microsoft Store build.
+Store builds unlock through in-app purchase only, because App Store guideline 3.1.1 restricts key
+unlocks. The setting covers the Capacitor and Tauri shells (a sideloaded APK included). **A Tauri
+desktop build now refuses licence keys unless `VITE_STORE_LICENSE_KEYS=true`**, so set it for a
+direct-download desktop build (Tauri has no in-app purchase of its own). A key that was already
+activated keeps working.
 
 ## 4. Issue a licence key
 

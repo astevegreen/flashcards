@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { canonicalLicenseMessage, encodeLicenseKey } from '../../core/src/license/index.ts';
 import {
   createTauriPlatform,
+  DESKTOP_LICENSE_KEYS_OFF_REASON,
   TauriDesktopLicensePurchase,
   TauriFolderSyncTransport,
   TauriGoogleAuth,
@@ -120,8 +121,22 @@ describe('Phase 8 Tauri Desktop Platform Adapters (§3.2, §4.3, §12.1)', () =>
       storage,
       isPersonalBuild: false,
       publicKeyHex,
+      allowLicenseKeys: true,
     });
     expect(await purchase.isUnlocked()).toBe(false);
+
+    // Off by default (store builds): the same valid key is refused and nothing is stored.
+    const gated = new TauriDesktopLicensePurchase({
+      storage,
+      isPersonalBuild: false,
+      publicKeyHex,
+    });
+    const refused = await gated.activateLicenseKey(signedKey);
+    expect(refused.valid).toBe(false);
+    expect(refused.reason).toBe(DESKTOP_LICENSE_KEYS_OFF_REASON);
+    expect(refused.entitlement.unlocked).toBe(false);
+    expect(await purchase.isUnlocked()).toBe(false);
+
     const res = await purchase.activateLicenseKey(signedKey);
     expect(res.valid).toBe(true);
     expect(res.entitlement.unlocked).toBe(true);

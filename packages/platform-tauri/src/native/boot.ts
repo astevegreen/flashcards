@@ -34,6 +34,8 @@ export interface TauriBootConfig {
   pickerPageUrl?: string;
   isPersonalBuild: boolean;
   licensePublicKeyHex?: string;
+  /** Accept licence keys (default false, as on Capacitor); store builds are IAP only. */
+  allowLicenseKeys?: boolean;
   /** Entra client ID for OneDrive (public client, loopback redirect `http://localhost`). */
   microsoftClientId?: string;
   microsoftTenant?: string;
@@ -103,6 +105,7 @@ export async function bootTauriPlatform(config: TauriBootConfig): Promise<Platfo
     ...(config.googleApiKey ? { googleApiKey: config.googleApiKey } : {}),
     isPersonalBuild: config.isPersonalBuild,
     ...(config.licensePublicKeyHex ? { licensePublicKeyHex: config.licensePublicKeyHex } : {}),
+    allowLicenseKeys: config.allowLicenseKeys === true,
     ...(config.packCatalogUrl ? { packCatalogUrl: config.packCatalogUrl } : {}),
     ...(config.starterCatalogUrl ? { starterCatalogUrl: config.starterCatalogUrl } : {}),
     ...(await iCloudReady),

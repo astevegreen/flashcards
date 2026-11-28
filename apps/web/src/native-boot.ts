@@ -59,5 +59,7 @@ export async function bootNativePlatform(
     ...common,
     ...nonEmpty('googleDesktopClientId', envString('VITE_GOOGLE_DESKTOP_CLIENT_ID')),
     ...nonEmpty('googleDesktopClientSecret', envString('VITE_GOOGLE_DESKTOP_CLIENT_SECRET')),
+    // Same opt-in as Capacitor: store builds (Mac App Store, Microsoft Store) are IAP only.
+    allowLicenseKeys: envString('VITE_STORE_LICENSE_KEYS') === 'true',
   });
 }
