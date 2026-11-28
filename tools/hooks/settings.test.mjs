@@ -99,7 +99,12 @@ test('skipping git hooks on a push, or switching them off, asks the owner, in Ba
 // Owner, 28 Nov 2026: a local WIP commit may skip the pre-commit hook, because .githooks/pre-push and CI still
 // check whatever is pushed, and reading core.hooksPath changes nothing.
 test('a WIP commit with --no-verify, and a core.hooksPath read, run without asking', () => {
-  for (const cmd of ['git commit --no-verify -m wip', 'git commit -n -m wip', 'git commit -m x -n -q', 'git config core.hooksPath']) {
+  for (const cmd of [
+    'git commit --no-verify -m wip',
+    'git commit -n -m wip',
+    'git commit -m x -n -q',
+    'git config core.hooksPath',
+  ]) {
     assert.notEqual(verdict('Bash', cmd), 'ask', `Bash ${cmd}`);
     assert.notEqual(verdict('PowerShell', cmd), 'ask', `PowerShell ${cmd}`);
   }
