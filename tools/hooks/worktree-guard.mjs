@@ -28,7 +28,8 @@ export function normalize(p, tool) {
   s = toPosix(s).replace(/^\/([a-z])\//i, (_, drive) => `${drive}:/`); // Git Bash /c/...
   if (!/^[a-z]:\//i.test(s) && !s.startsWith('/')) return null;
   if (s.split('/').includes('..')) return null;
-  return s.replace(/\/+$/, '').toLowerCase();
+  while (s.length > 1 && s.endsWith('/')) s = s.slice(0, -1);
+  return s.toLowerCase();
 }
 
 const TEMP = normalize(os.tmpdir());
