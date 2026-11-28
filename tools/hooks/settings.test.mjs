@@ -106,6 +106,11 @@ test('skipping git hooks on a push, or switching them off, asks the owner, in Ba
     'git -C ../K config core.hooksPath /dev/null',
     'git -C ../K config --unset core.hooksPath',
     'git -C ../K -c core.hooksPath=/dev/null commit -m x',
+    // Forms the old `git *core.hooksPath*` caught and the narrowed asks missed (course #74's rail audit).
+    'git -ccore.hooksPath=/dev/null commit -m x',
+    'git --config-env=core.hooksPath=HP commit -m x',
+    'git --git-dir=.git config core.hooksPath /dev/null',
+    'git --git-dir=.git config --unset core.hooksPath',
   ]);
   for (const [v, label] of offs) assert.equal(v, 'ask', label);
 });
@@ -120,6 +125,7 @@ test('a WIP commit with --no-verify, and a core.hooksPath read, run without aski
     'git config core.hooksPath',
     'git config --get core.hooksPath',
     'git -C ../K config core.hooksPath',
+    'git --git-dir=.git config core.hooksPath',
   ]);
   for (const [v, label] of wips) assert.notEqual(v, 'ask', label);
 });
