@@ -34,6 +34,10 @@ export const RAILS = [
     what: 'the ESLint config, which holds the core purity boundary',
   },
   {
+    test: oneOf('eslint-suppressions.json'),
+    what: "ESLint's bulk suppressions, which may only shrink",
+  },
+  {
     test: oneOf('.size-limit.json', 'scripts/check-no-fonts.mjs'),
     what: 'the §8 size and font budget',
   },

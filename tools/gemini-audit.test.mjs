@@ -288,6 +288,7 @@ test("auditPr passes the diff's files and size to pickDepth", () => {
     kind: 'change',
     files: ['packages/core/src/sync/engine.ts'],
     lines: 2,
+    outsideTests: 2,
   });
 });
 

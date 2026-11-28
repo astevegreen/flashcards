@@ -121,7 +121,33 @@ test("a diff's stats are its files and its added and removed lines, not its head
   assert.deepEqual(diffStats(diff), {
     files: ['packages/engine/src/a.ts', 'docs/new.md'],
     lines: 3,
+    outsideTests: 3,
   });
+});
+
+test('diffStats counts the lines outside tests and lockfiles apart, and pickDepth names both counts', () => {
+  const diff = [
+    'diff --git a/packages/ui/src/a.ts b/packages/ui/src/a.ts',
+    '--- a/packages/ui/src/a.ts',
+    '+++ b/packages/ui/src/a.ts',
+    '+code',
+    'diff --git a/packages/ui/src/a.test.ts b/packages/ui/src/a.test.ts',
+    '--- a/packages/ui/src/a.test.ts',
+    '+++ b/packages/ui/src/a.test.ts',
+    '+one',
+    '+two',
+    'diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml',
+    '--- a/pnpm-lock.yaml',
+    '+++ b/pnpm-lock.yaml',
+    '-old',
+    '',
+  ].join('\n');
+  const stats = diffStats(diff);
+  assert.deepEqual([stats.lines, stats.outsideTests], [4, 1]);
+  assert.equal(
+    pickDepth({ kind: 'change', ...stats }, []).why,
+    'it changes 4 lines (1 outside tests and lockfiles) and touches none of the high-risk paths',
+  );
 });
 
 test('when the first model answers, the next is never asked', () => {
