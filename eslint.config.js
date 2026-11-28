@@ -9,7 +9,6 @@ import tseslint from 'typescript-eslint';
 // deleting its rule (or its line) here; never add a file or a rule to this list.
 // tools/eslint-baseline.test.mjs pins every entry, so it can only shrink.
 export const REACT_COMPILER_BASELINE = {
-  'FlashcardsApp.tsx': ['refs'],
   // Date.now() only in click handlers, which the purity check still flags (a false positive).
   'browse/DuplicateFinderPanel.tsx': ['purity'],
   // Reads the clock during render; needs a ticking `now` (follow-up).
@@ -18,11 +17,14 @@ export const REACT_COMPILER_BASELINE = {
   'components/CoursesPanel.tsx': ['purity'],
   // Date.now() only in click handlers, which the purity check still flags (a false positive).
   'dictionary/DictionaryPanel.tsx': ['purity'],
-  'layout/ShellNotices.tsx': ['purity'],
   // Date.now() only in click handlers, which the purity check still flags (a false positive).
   'pages/PageViewer.tsx': ['purity'],
   'screens/BrowseScreen.tsx': ['incompatible-library'],
-  'screens/StudyScreen.tsx': ['purity', 'set-state-in-effect'],
+  // Builds the due queue and the study day from Date.now() in every render; a ticking `now` would
+  // change when a just-due card appears after a rating or sync (follow-up).
+  'screens/StudyScreen.tsx': ['purity'],
+  // The collection lives in refs read during render (stateRef/metaRef, re-read on stateVersion);
+  // clearing it means moving the collection into React state, a rewrite of the provider (follow-up).
   'state/AppContext.tsx': ['refs'],
   // Reads the clock during render; needs a ticking `now` (follow-up).
   'study/CustomStudySection.tsx': ['purity'],
@@ -30,10 +32,6 @@ export const REACT_COMPILER_BASELINE = {
   'study/StudyFilterPanel.tsx': ['purity'],
   // Reads the clock during render; needs a ticking `now` (follow-up).
   'study/StudySetsSection.tsx': ['purity'],
-  'study/answerModes/ChoiceMode.tsx': ['set-state-in-effect'],
-  'study/answerModes/ClozeMode.tsx': ['set-state-in-effect'],
-  'study/answerModes/DrawMode.tsx': ['set-state-in-effect'],
-  'study/answerModes/TypedAnswerPanel.tsx': ['set-state-in-effect'],
 };
 
 export default tseslint.config(

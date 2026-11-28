@@ -342,7 +342,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
     startScrollTop: number;
     scrolled: boolean;
   } | null>(null);
-  const cardShownAtRef = useRef<number>(Date.now());
+  // Set when each showing commits (the layout effect below), before any rating can read it.
+  const cardShownAtRef = useRef(0);
   // Counts card showings, so a card that comes straight back (rated Again with nothing else due,
   // or undone) is shown afresh: reveal, typed input and Listen auto-play reset as for a new card (C10).
   const [showing, setShowing] = useState(0);
@@ -519,14 +520,22 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
   const isRevealed = revealStep > 0;
   const isFullyRevealed = revealStep >= totalRevealSteps;
 
-  // Reset local card reveal state and trigger front auto-play whenever the active card changes.
-  // A layout effect, so a card that changes without a rating (a sync merge, a clock tick) is never
-  // painted with the previous card's reveal step: its answer used to flash for a frame (C4).
-  useLayoutEffect(() => {
+  // Reset local card reveal state whenever the active card changes or is shown again (a rating, an
+  // undo or a redo bumps `showing`), in the render that sees it, so a card that changes without a
+  // rating (a sync merge, a clock tick) is never committed with the previous card's reveal step:
+  // its answer used to flash for a frame (C4). `showing` holds no colon, so the key is unambiguous.
+  const showingKey = `${currentCard?.id}:${showing}`;
+  const [shownKey, setShownKey] = useState(showingKey);
+  if (shownKey !== showingKey) {
+    setShownKey(showingKey);
     setRevealStep(0);
     setFuriganaOverride(null);
     setEvaluation(null);
     setSwipe(NO_SWIPE);
+  }
+
+  // Time the new showing and trigger front auto-play, before the card is painted.
+  useLayoutEffect(() => {
     cardShownAtRef.current = Date.now();
 
     const autoPlayFront =
@@ -544,7 +553,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
     }
     // Only re-run when the active card changes or is shown again (not on unrelated state ticks)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentCard?.id, showing]);
+  }, [showingKey]);
 
   // Ruby (furigana, pinyin) is offered for ja/zh. Korean shows Hanja as plain text, so a Korean
   // card gets the toggle only when ruby already stored in it is hidden on the front.
@@ -637,10 +646,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
       stopAudio();
       const elapsed = Date.now() - cardShownAtRef.current;
       const typedAnswer = evaluation?.typedAnswer;
-      setRevealStep(0);
-      setFuriganaOverride(null);
-      setEvaluation(null);
-      cardShownAtRef.current = Date.now();
+      // The next showing resets the reveal state as it renders and is timed as it commits.
       setShowing((n) => n + 1);
       // Custom study practice records its own answers (never FSRS); everything else is a review.
       const sessionRate = studyFilter?.session?.rate;
@@ -673,10 +679,6 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
   const handleUndo = useCallback(() => {
     stopAudio();
     if ((studyFilter?.session?.undo ?? undoLastReview)()) {
-      setRevealStep(0);
-      setFuriganaOverride(null);
-      setEvaluation(null);
-      cardShownAtRef.current = Date.now();
       setShowing((n) => n + 1);
       return true;
     }
@@ -689,10 +691,6 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
     if (!canRedo) return;
     stopAudio();
     if (redoLastUndo()) {
-      setRevealStep(0);
-      setFuriganaOverride(null);
-      setEvaluation(null);
-      cardShownAtRef.current = Date.now();
       setShowing((n) => n + 1);
     }
   }, [canRedo, redoLastUndo, stopAudio]);
@@ -1160,7 +1158,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
           >
             {/* Pluggable Answer Mode renderer (§5.2). A card that throws keeps the rating bar,
                 so the queue can move past it (C2). */}
-            <LazyErrorBoundary key={`${currentCard.id}:${showing}`}>
+            <LazyErrorBoundary key={showingKey}>
               {activeModePlugin.render({
                 state,
                 card: currentCard,

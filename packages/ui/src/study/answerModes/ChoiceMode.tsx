@@ -41,10 +41,12 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
     onEvaluateAndReveal,
   } = props;
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
-
-  useEffect(() => {
+  // A new card drops the old selection in the same render it arrives.
+  const [selectionCardId, setSelectionCardId] = useState(card.id);
+  if (selectionCardId !== card.id) {
+    setSelectionCardId(card.id);
     setSelectedOptionId(null);
-  }, [card.id]);
+  }
 
   // Not on every state change: a sync that lands mid-question would reshuffle the distractors.
   const questionKey = choiceQuestionKey(card.id, studyDayIndex, note, layout);

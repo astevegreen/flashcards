@@ -5,7 +5,7 @@ import {
   resolveStrokeScriptForLang,
 } from '@flash/core/drawing';
 import type { HandwritingCandidate } from '@flash/platform';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { lazyWithRetry } from '../../lazy/lazyWithRetry.tsx';
 import { DrawLookupPanel } from '../../drawing/DrawLookupPanel.tsx';
 import { RevealedAnswer } from './AnswerShell.tsx';
@@ -50,10 +50,13 @@ function DrawModeView(props: AnswerModeRenderProps) {
   const [lookupCandidates, setLookupCandidates] = useState<readonly HandwritingCandidate[]>([]);
   const [selectedLookupChar, setSelectedLookupChar] = useState<string | null>(null);
 
-  useEffect(() => {
+  // A new card drops the old lookup in the same render it arrives.
+  const [lookupCardId, setLookupCardId] = useState(card.id);
+  if (lookupCardId !== card.id) {
+    setLookupCardId(card.id);
     setLookupCandidates([]);
     setSelectedLookupChar(null);
-  }, [card.id]);
+  }
 
   const handleLookupReveal = () => {
     const expectedFirst = drawableChars[0];

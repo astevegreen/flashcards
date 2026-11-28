@@ -1,6 +1,6 @@
 import type { CollectionState, FlashEvent, SyncCursorState } from '@flash/core';
 import type { DeviceMeta, PlatformServices, SyncConfig } from '@flash/platform';
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LazyErrorBoundary, lazyWithRetry } from './lazy/lazyWithRetry.tsx';
 import { AppShell, type NavTab } from './layout/AppShell.tsx';
 import { StudyScreen } from './screens/StudyScreen.tsx';
@@ -41,8 +41,11 @@ function ScreenRouter() {
   );
 
   // Android hardware/gesture Back button (backButton.ts, lazy: only phones have one).
-  const backTabRef = useRef({ activeTab, handleSelectTab });
-  backTabRef.current = { activeTab, handleSelectTab };
+  // Back from another tab returns to Study; read by the Back handler, which outlives a render.
+  const backToStudyRef = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    backToStudyRef.current = activeTab === 'study' ? undefined : () => handleSelectTab('study');
+  });
   useEffect(() => {
     const onBackButton = platform.onBackButton;
     if (!onBackButton) return;
@@ -52,8 +55,8 @@ function ScreenRouter() {
       if (cancelled) return;
       const handle = createBackButtonHandler(
         domBackButtonDeps(
-          () => backTabRef.current.activeTab === 'study',
-          () => backTabRef.current.handleSelectTab('study'),
+          () => !backToStudyRef.current,
+          () => backToStudyRef.current?.(),
         ),
       );
       unsubscribe = onBackButton(handle);

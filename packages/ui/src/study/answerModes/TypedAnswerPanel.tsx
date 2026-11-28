@@ -44,26 +44,38 @@ export default function TypedAnswerPanel({
   const jaKanaEquivalent = state.preferences.ja_kana_equivalent ?? true;
   const zhIgnoreTones = state.preferences.zh_ignore_tones ?? false;
 
-  useEffect(() => {
+  // A new card (or a switch to or from Japanese) clears the input in the same render it arrives;
+  // the IME flag and the focus follow once it commits.
+  const [inputFor, setInputFor] = useState({ cardId, isJa });
+  if (inputFor.cardId !== cardId || inputFor.isJa !== isJa) {
+    setInputFor({ cardId, isJa });
     setValue('');
     setResult(null);
     setLiveRomaji(isJa);
+  }
+  useEffect(() => {
     composingRef.current = false;
     inputRef.current?.focus();
   }, [cardId, isJa]);
 
   // Re-evaluate live if user flips ja_kana_equivalent / zh_ignore_tones toggle after revealing
-  useEffect(() => {
-    if (!result || !isRevealed) return;
-    const next = matchTypedAnswer(value, expectedRaw, {
-      lang,
-      jaKanaEquivalent,
-      zhIgnoreTones,
-      ...(rubyDisplay ? { rubyDisplay } : {}),
-    });
-    setResult(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jaKanaEquivalent, zhIgnoreTones]);
+  const [matchedWith, setMatchedWith] = useState({ jaKanaEquivalent, zhIgnoreTones });
+  if (
+    matchedWith.jaKanaEquivalent !== jaKanaEquivalent ||
+    matchedWith.zhIgnoreTones !== zhIgnoreTones
+  ) {
+    setMatchedWith({ jaKanaEquivalent, zhIgnoreTones });
+    if (result && isRevealed) {
+      setResult(
+        matchTypedAnswer(value, expectedRaw, {
+          lang,
+          jaKanaEquivalent,
+          zhIgnoreTones,
+          ...(rubyDisplay ? { rubyDisplay } : {}),
+        }),
+      );
+    }
+  }
 
   const submitAnswer = () => {
     if (isRevealed) return;

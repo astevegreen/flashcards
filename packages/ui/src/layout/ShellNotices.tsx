@@ -40,6 +40,27 @@ function backupReminderDue(
 }
 
 /**
+ * The earliest time `backupReminderDue` can turn true without its other inputs changing: -Infinity
+ * when nothing but those inputs holds it back, Infinity when only they can bring it on.
+ */
+function backupReminderDueFrom(
+  state: CollectionState,
+  meta: DeviceMeta | null,
+  sync: SyncUiState,
+): number {
+  if (!backupReminderDue(state, meta, sync, Infinity)) return Infinity;
+  const dismissedAt = meta?.backupReminderDismissedAt;
+  const lastBackupAt = meta?.lastBackupAt;
+  return Math.max(
+    dismissedAt === undefined ? -Infinity : dismissedAt + SEVEN_DAYS_MS,
+    // "More than seven days", so one millisecond past the mark.
+    lastBackupAt === undefined ? -Infinity : lastBackupAt + SEVEN_DAYS_MS + 1,
+  );
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
  * The secure-keys-lost notice and the weekly backup reminder, at the top of the main viewport.
  * Both are rare, so AppShell loads this lazily, outside the initial chunk (§8).
  */
@@ -72,6 +93,18 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
     storage.deleteKv(SECURE_KEYS_LOST_KV_KEY).catch(() => undefined);
   };
 
+  // The clock the backup reminder is judged by: read at mount, then again when the reminder falls
+  // due (checked at least hourly, so a sleeping device catches up) rather than on every render.
+  const [now, setNow] = useState(() => Date.now());
+  const showBackupReminder = backupReminderDue(state, meta, syncState, now);
+  const backupDueFrom = backupReminderDueFrom(state, meta, syncState);
+  useEffect(() => {
+    if (showBackupReminder || backupDueFrom === Infinity) return undefined;
+    const delayMs = Math.min(Math.max(0, backupDueFrom - Date.now()), HOUR_MS);
+    const timer = setTimeout(() => setNow(Date.now()), delayMs);
+    return () => clearTimeout(timer);
+  }, [showBackupReminder, backupDueFrom, now]);
+
   return (
     <>
       {keysLost && (
@@ -100,7 +133,7 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
         </div>
       )}
 
-      {backupReminderDue(state, meta, syncState, Date.now()) && (
+      {showBackupReminder && (
         <div role="status" className={BANNER}>
           <span>Back up your collection regularly as a .flashpkg file.</span>
           <div className="flex items-center gap-2">
