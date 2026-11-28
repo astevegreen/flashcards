@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Write a handoff note so a fresh session can pick up the work, or resume from one. Use when the owner says handoff, wrap up or resume, when the handoff hook says the conversation is past the handoff line, or before the owner moves to an unrelated task.
+description: Write a handoff note so a fresh session can pick up the work, or resume from one. Use when the owner says handoff, wrap up, clear or resume; when the handoff hook says the conversation is past the handoff line; when a task is committed and leaves open questions; or when the next request is unrelated.
 argument-hint: "[resume [note-name]]"
 ---
 
@@ -20,12 +20,13 @@ A note exists only for work still open. **Nothing outstanding means no note**: w
 
 **Close notes whose work is done.** Before writing a new note, and when this session finishes work an open note lists (`list` shows them), file that note: `node tools/handoff-notes.mjs close <name> <reason>`, with the reason in a few words ("finished in this session", "overtaken by <sha>"). It moves the note to `.handoff/done/` with a `Closed:` line; nothing is deleted. At session start the hook files open notes that leave nothing to do and lists those older than 3 days: when the owner asks, check each against the repo and close the finished ones.
 
-1. **Stop at a green point.** The Stop hook runs `pnpm gate` and won't let a turn end on a red gate, so finish the step in hand until it passes, or go back to the last step that did and put the rest under **Next**. Background work (a test run, an agent) finishes first: end the turn saying what it waits on, and write the note when its notification arrives, with the result under **Verification**.
-2. **Settle the work.** Commit what is finished, in the normal flow (a WIP commit for work set aside; the stash is shared by every worktree). Work in progress stays uncommitted and is listed by file, with its state, under **Done**; save records which folder it is in. A question whose answer changes what gets committed goes to the owner now; every other question goes under **Decide first**. Design questions (what to teach, study behaviour, scope, pricing), money, identity and accounts, and deleting data are the owner's: carry them, with your recommendation. Settle technical questions yourself and record them under **Decisions**.
-3. **Send durable facts to memory.** A fact that outlives this task (an owner preference, a tooling gotcha) goes to the memory directory; the note carries only what this task needs.
-4. **Write the draft** to `.handoff/<slug>.md` (2-4 words naming the task) from the template, at most 40 lines, as a new file even when this session began by resuming a note. Write for a **cold reader**: a session with only the note, the repo and memory. Point at code by `path:line` and at history by sha or PR number. Keep tokens, OAuth credentials and keys out of the note.
-5. **Save it**: `node tools/handoff-notes.mjs save .handoff/<slug>.md`. It writes line 2 (time, branch, HEAD, tree state, folder), checks the note, and files it under a timestamped name. Done when it prints `saved`; on `not saved`, fix what it names and save again.
-6. **Tell the owner**, in plain English, in the same turn: the note's name; each **Decide first** question on one line with its recommendation; the **Model** line, if any; and the resume line: type `/clear`, then `/handoff resume`. A quick question can be answered in place; the rest wait for the fresh session.
+1. **Gather the facts from git.** Run `git status --short` and `git log --oneline -15`. Done when every commit and uncommitted file the note will mention appears in that output.
+2. **Stop at a green point.** The Stop hook runs `pnpm gate` and won't let a turn end on a red gate, so finish the step in hand until it passes, or go back to the last step that did and put the rest under **Next**. Background work (a test run, an agent) finishes first: end the turn saying what it waits on, and write the note when its notification arrives, with the result under **Verification**.
+3. **Settle the work.** Commit what is finished, in the normal flow (a WIP commit for work set aside; the stash is shared by every worktree). Work in progress stays uncommitted and is listed by file, with its state, under **Done**; save records which folder it is in. A question whose answer changes what gets committed goes to the owner now; every other question goes under **Decide first**. Design questions (what to teach, study behaviour, scope, pricing), money, identity and accounts, and deleting data are the owner's: carry them, with your recommendation. Settle technical questions yourself and record them under **Decisions**.
+4. **Send durable facts to memory.** A fact that outlives this task (an owner preference, a tooling gotcha) goes to the memory directory; the note carries only what this task needs.
+5. **Write the draft** to `.handoff/<slug>.md` (2-4 words naming the task) from the template, at most 40 lines, as a new file even when this session began by resuming a note. Write for a **cold reader**: a session with only the note, the repo and memory. Point at code by `path:line` and at history by sha or PR number. Keep tokens, OAuth credentials and keys out of the note.
+6. **Save it**: `node tools/handoff-notes.mjs save .handoff/<slug>.md`. It writes line 2 (time, branch, HEAD, tree state, folder), checks the note, and files it under a timestamped name. Done when it prints `saved`; on `not saved`, fix what it names and save again.
+7. **Tell the owner**, in plain English, in the same turn: the note's name; each **Decide first** question on one line with its recommendation; the **Model** line, if any; and the resume line: type `/clear`, then `/handoff resume`. A quick question can be answered in place; the rest wait for the fresh session.
 
 ### Template
 
@@ -46,7 +47,7 @@ A note exists only for work still open. **Nothing outstanding means no note**: w
     1. <concrete step, starting from a named file, function or command>
 
     ## Model
-    <Opus | Sonnet> at <low | medium | high> effort — <what in Next earns it>
+    <Opus | Sonnet> at <low | medium | high | xhigh | max> effort — <what in Next earns it>
 
     ## Decisions
     - <decision> — owner: "<quote>"   (or: chosen because <reason>)
@@ -60,9 +61,12 @@ A note exists only for work still open. **Nothing outstanding means no note**: w
     ## Verification
     - pnpm gate: green on <sha> | failing: <one line> | not run
 
+    ## Waiting on
+    - <session id, scheduled task or background run> — <what it will report>
+
 Keep **Goal** and **Next** always; drop any other section that would be empty. `Complete` only while a **Decide first** or **Waiting on** remains (finished work with an owner answer or a run still pending); with neither, write no note.
 
-**Model**: Opus for design, debugging, and the tricky core (event replay, FSRS, sync convergence, untrusted import security); Sonnet for implementation with a clear spec. Effort follows the hardest step in **Next**: low for mechanical edits, medium for a specified change, high for tracing a cause or open design. Omit the section when **Next** reads `Complete`.
+**Model**: Opus for design, debugging, and the tricky core (event replay, FSRS, sync convergence, untrusted import security); Sonnet for implementation with a clear spec. Effort follows the hardest step in **Next**: `low` for mechanical edits, `medium` for a specified change, `high` for tracing a cause or a cross-file change, `xhigh` or `max` for open design or a bug with no reproduction. When **Next** mixes kinds, recommend for the part that decides the outcome. Omit the section when **Next** reads `Complete`.
 
 ## Resume
 
