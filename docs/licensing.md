@@ -33,12 +33,13 @@ a key on one as readable by anyone who has the drive.
 
 ## 3. Put the public key in a build
 
-The public key is not secret. Two build-time settings matter:
+The public key is not secret. These build-time settings matter:
 
-| Setting                    | Value for a commercial web or desktop build                               |
-| -------------------------- | ------------------------------------------------------------------------- |
-| `VITE_ENABLE_LICENSE_GATE` | `true`. Otherwise it is a personal build: everything is already unlocked. |
-| `VITE_LICENSE_PUBLIC_KEY`  | The 64 hex characters. Unset or malformed: every licence key is refused.  |
+| Setting                    | Value for a commercial web or desktop build                                                                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_ENABLE_LICENSE_GATE` | `true`. Otherwise it is a personal build: everything is already unlocked.                                                                                  |
+| `VITE_LICENSE_PUBLIC_KEY`  | The 64 hex characters. Unset or malformed: every licence key is refused.                                                                                   |
+| `VITE_STORE_LICENSE_KEYS`  | Desktop only: `true` for a direct-download (commercial) build, or it refuses every licence key. Leave it unset in store builds (see "Store builds" below). |
 
 Set them in the build's environment, or locally in `apps/web/.env.production.local` (gitignored;
 Vite reads env files from `apps/web/`, not from the repository root):
@@ -71,14 +72,19 @@ one does (or in a hosting provider's build settings), store the public key as a 
     VITE_LICENSE_PUBLIC_KEY: ${{ vars.VITE_LICENSE_PUBLIC_KEY }}
 ```
 
+A direct-download desktop build also sets `VITE_STORE_LICENSE_KEYS: 'true'` here.
+
 ### Store builds: licence keys stay off
 
 Leave `VITE_STORE_LICENSE_KEYS` unset in every Android, iOS, Mac App Store and Microsoft Store build.
 Store builds unlock through in-app purchase only, because App Store guideline 3.1.1 restricts key
 unlocks. The setting covers the Capacitor and Tauri shells (a sideloaded APK included). **A Tauri
 desktop build now refuses licence keys unless `VITE_STORE_LICENSE_KEYS=true`**, so set it for a
-direct-download desktop build (Tauri has no in-app purchase of its own). A key that was already
-activated keeps working.
+direct-download desktop build (Tauri has no in-app purchase of its own). The flag only blocks
+entering a new key: a key that was already activated keeps working on Tauri only while the build
+still embeds `VITE_LICENSE_PUBLIC_KEY`, because `TauriDesktopLicensePurchase` inherits
+`WebLicensePurchase.getEntitlement()`, which re-verifies the stored key against that public key and
+does not look at the flag. Without the public key the buyer drops to the free tier.
 
 ## 4. Issue a licence key
 
