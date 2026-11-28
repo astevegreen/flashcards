@@ -53,17 +53,12 @@ import {
   SENSE_SOURCE_LABEL,
 } from './sense-source.ts';
 
-// Now and the UTC offset, read outside the component body: the React Compiler's purity check
-// cannot tell a handler or a memo there from render code. Kept per file so it adds no shared chunk.
-const readClock = (nowMs = Date.now()) => ({
-  nowMs,
-  tzOffsetMinutes: -new Date(nowMs).getTimezoneOffset(),
-});
-
 export interface DictionaryPanelProps {
   initialQuery?: string;
   initialDrawOpen?: boolean;
   onOpenSettings?: () => void;
+  /** The clock for the events it writes (tests pass a fixed one). */
+  now?: () => number;
 }
 
 const PACK_SHORT_LABEL: Record<DictionaryPackId, string> = {
@@ -916,6 +911,7 @@ export function DictionaryPanel({
   initialQuery = '',
   initialDrawOpen = false,
   onOpenSettings,
+  now = Date.now,
 }: DictionaryPanelProps) {
   const { platform, state, stateVersion, entitlement, emitEvents, getEventFactory } = useApp();
   const { createDeck } = useLibraryActions();
@@ -1185,7 +1181,7 @@ export function DictionaryPanel({
       return;
     }
     const factory = getEventFactory();
-    const { nowMs } = readClock();
+    const nowMs = now();
 
     const ev = factory.create(
       'NoteUpserted',
@@ -1219,7 +1215,7 @@ export function DictionaryPanel({
     const sourceKey = `dict:${entry.id}`;
     const noteId = deriveNoteId(newDeckId, sourceKey);
     const factory = getEventFactory();
-    const { nowMs } = readClock();
+    const nowMs = now();
     emitEvents([
       factory.create(
         'NoteUpserted',

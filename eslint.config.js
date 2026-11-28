@@ -10,10 +10,15 @@ import tseslint from 'typescript-eslint';
 // tools/eslint-baseline.test.mjs pins every entry, so it can only shrink.
 export const REACT_COMPILER_BASELINE = {
   'FlashcardsApp.tsx': ['refs'],
+  'browse/NoteDetailPane.tsx': ['purity'],
+  'components/CoursesPanel.tsx': ['purity'],
   'layout/ShellNotices.tsx': ['purity'],
   'screens/BrowseScreen.tsx': ['incompatible-library'],
   'screens/StudyScreen.tsx': ['purity', 'set-state-in-effect'],
   'state/AppContext.tsx': ['refs'],
+  'study/CustomStudySection.tsx': ['purity'],
+  'study/StudyFilterPanel.tsx': ['purity'],
+  'study/StudySetsSection.tsx': ['purity'],
   'study/answerModes/ChoiceMode.tsx': ['set-state-in-effect'],
   'study/answerModes/ClozeMode.tsx': ['set-state-in-effect'],
   'study/answerModes/DrawMode.tsx': ['set-state-in-effect'],

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // Panels cleared from REACT_COMPILER_BASELINE (follow-ups #108, second batch). Resets that an
 // effect used to make after commit now happen during render, refs synced in render are synced in
-// a layout effect, and clock reads moved out of component bodies. These pin what the
-// rewrites must keep: nothing-to-load states show at once, a new card or platform resets, clearing
-// the ink drops the candidates, and strokes accumulate.
+// a layout effect, and handlers read an injectable `now` clock. These pin what the rewrites must
+// keep: nothing-to-load states show at once, a new card or platform resets, clearing the ink drops
+// the candidates, strokes accumulate, and mini-study answers are timed from when a card showed.
 import type {
   DictionaryService,
   HandwritingCandidate,
@@ -18,11 +18,14 @@ import { DictionaryPanel } from '../src/dictionary/DictionaryPanel.tsx';
 import { DrawLookupPanel } from '../src/drawing/DrawLookupPanel.tsx';
 import DrawQuizPanel from '../src/drawing/DrawQuizPanel.tsx';
 import { PointerInkCanvas } from '../src/drawing/PointerInkCanvas.tsx';
+import { PageViewer } from '../src/pages/PageViewer.tsx';
 import {
+  createMemoryStorage,
   createTestPlatform,
   flush,
   mountWithApp,
   must,
+  sampleEvents,
   type Mounted,
 } from './helpers/app-harness.tsx';
 
@@ -255,6 +258,44 @@ describe('DictionaryPanel', () => {
       await flush(1);
       expect(byTestId(m, 'dict-empty-packs')).toBeNull();
       expect(m.container.textContent).toContain('ㄱ');
+    });
+  });
+});
+
+describe('PageViewer mini-study', () => {
+  it('times each answer from when its card was shown', async () => {
+    let t = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => t);
+    const storage = createMemoryStorage();
+    const page = {
+      id: 'page-k1',
+      slug: 'k1',
+      title: 'K1',
+      markdown: '::cards{deck="Korean Core + Hanja"}',
+      tags: [],
+    };
+    mounted = await mountWithApp(<PageViewer page={page} />, {
+      platform: createTestPlatform(storage),
+      initialEvents: sampleEvents(),
+    });
+    const m = mounted;
+    const durations = () =>
+      storage.appended
+        .flat()
+        .filter((e) => e.type === 'ReviewRecorded')
+        .map((e) => (e.payload as { duration_ms: number }).duration_ms);
+
+    // The first card was shown at mount; it is answered 4 s later.
+    t += 4_000;
+    await click(byTestId(m, 'directive-cards-flip'));
+    await click(byTestId(m, 'directive-cards-rate-3'));
+    // The next card is shown as the first is rated, and answered 1.5 s after that.
+    t += 1_500;
+    await click(byTestId(m, 'directive-cards-flip'));
+    await click(byTestId(m, 'directive-cards-rate-3'));
+    await vi.waitFor(async () => {
+      await flush(1);
+      expect(durations()).toEqual([4_000, 1_500]);
     });
   });
 });

@@ -9,13 +9,6 @@ import { DUPLICATE_TAG, findDuplicateGroups, planDuplicateTagAdds } from '@flash
 import { useMemo, useState } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 
-// Now and the UTC offset, read outside the component body: the React Compiler's purity check
-// cannot tell a handler or a memo there from render code. Kept per file so it adds no shared chunk.
-const readClock = (nowMs = Date.now()) => ({
-  nowMs,
-  tzOffsetMinutes: -new Date(nowMs).getTimezoneOffset(),
-});
-
 /** Groups shown per page; "Show more" reveals the next page. */
 const PAGE_SIZE = 50;
 
@@ -23,6 +16,8 @@ export interface DuplicateFinderPanelProps {
   /** Opens a note in the Browse editor. */
   onOpen: (note: Note) => void;
   onClose: () => void;
+  /** The clock for the events it writes (tests pass a fixed one). */
+  now?: () => number;
 }
 
 const buttonClass =
@@ -35,7 +30,11 @@ const notesText = (n: number) => `${n} note${n === 1 ? '' : 's'}`;
  * and ruby stripping (`@flash/core/duplicates`), grouped across decks. Open, tag or archive go
  * through the same planned bulk events as the bulk edit bar. Text renders as plain text (§13).
  */
-export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFinderPanelProps>) {
+export function DuplicateFinderPanel({
+  onOpen,
+  onClose,
+  now = Date.now,
+}: Readonly<DuplicateFinderPanelProps>) {
   const { state, stateVersion, emitEvents, getEventFactory } = useApp();
   const [acrossDecksOnly, setAcrossDecksOnly] = useState(true);
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -52,7 +51,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
     const payloads = planDuplicateTagAdds(state, noteIds);
     if (payloads.length > 0) {
       const factory = getEventFactory();
-      const { nowMs } = readClock();
+      const nowMs = now();
       emitEvents(payloads.map((p) => factory.create('NoteTagsAdded', p, nowMs)));
     }
     setMessage(`Tagged "${DUPLICATE_TAG}" on ${notesText(payloads.length)}.`);
