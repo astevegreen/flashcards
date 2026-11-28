@@ -15,7 +15,7 @@ Questions waiting for the owner, each with a recommendation and its PR.
 
 - [x] **Background refreshes hold an update that would archive notes (#137).** Shipped: the update waits until a manual refresh says Continue. Recommend keeping it. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
 - [x] **Cancel on the archive preview isn't remembered (#137).** Shipped: the next manual refresh asks again. Recommend keeping it. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
-- [x] **What the dictionary speaker says for Hanja and Japanese entries (#138).** Shipped: the headword. Recommend speaking the 음훈 (물 수) for Hanja and the kana reading for JMdict entries, after listening on a device. Decided 2026-11-28: keep the headword. Owner in chat: "I approve all your recommendations". Checking how the 음훈 sounds after listening on a device stays a hands-on item.
+- [x] **What the dictionary speaker says for Hanja and Japanese entries (#138).** Shipped: the headword. Recommend speaking the 음훈 (물 수) for Hanja and the kana reading for JMdict entries, after listening on a device. Decided 2026-11-28: keep the headword for now; switch to the 음훈 and the kana reading once a device listen confirms they sound right (see "Needs the owner (hands-on)"). Owner in chat: "I approve all your recommendations".
 - [x] **Cloud TTS clips from lookups are saved in the collection and synced (#138), as on study cards.** Recommend keeping it. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
 - [x] **The language offer (#144).** Shipped: it shows only as a Library row, never on Study; "mostly another script" means CJK characters at least as many as Latin letters; it offers only ja, ko and zh; it asks once per deck, and Undo doesn't bring it back. Recommend keeping all four. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
 
@@ -969,7 +969,6 @@ Open items, grouped by area. The batch ran one round.
 
 - [ ] #146: a snapshot written before #146 still hydrates with the old rule, so a lower-HLC concurrent `DeckSettingsChanged` can lose after hydration from such a snapshot (candidate for a snapshot format upgrade).
 - [ ] #149: `SourcesPanel.tsx:201-208` render-time platform reset is dead in the app and now untested: delete it or test it.
-- [ ] #149: OneDrive/Dropbox `confirmArchive` test once package links exist there.
 - [ ] #149: `cloudFileSource.ts:519` Cancel returns before `columnMapUnsaved` (matters only if table formats reach the archive preview).
 - [ ] #152: seeding on a device with prior events stamps with the device clock, which can still hide one field's upgrade (needs a seed marker); two devices seeding different older releases (1.0.0 vs 1.1.0) can keep the 1.0.0 gloss on an untouched field.
 - [ ] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it).
@@ -990,6 +989,8 @@ Everything here needs a real device, a real account or sign-in, or a design call
 ### Real devices and services
 
 Only Chromium Playwright with faked endpoints has covered these (moved from "Not verified on real devices or services").
+
+- [ ] Listen on a device to the dictionary speaker reading the 음훈 (물 수) for Hanja and the kana reading for JMdict entries; if they sound right, switch the speaker from the headword (#138).
 
 - [ ] **`@flash/capacitor-secure-storage` on devices.** Its Java and Swift code now compiles in CI (`.github/workflows/native.yml`: Gradle `assembleDebug` and an unsigned Simulator `xcodebuild`, PR #10). On a real Android 16 tablet (`SM_X400`, SDK 36, 2026-11-24), launch verified `FlashSecureStorage` initialization, legacy-pref cleanup (`GOOGLE_LOGIN_F13oz0I_SHARED_PERF.xml`, `CapgoOAuth2ProviderPrefs.xml`), and `app.flashcards.securestorage.xml` matching `backup_rules.xml` / `data_extraction_rules.xml`. Still to check on an unlocked device: interactive Keychain/Keystore set/get round trip, Custom Tabs OneDrive redirect (including WebView < M130), plaintext token migration on upgrade, and CapacitorHttp refresh against real Entra.
 - [ ] Capacitor `pickFile({ maxBytes })`: `@capawesome/capacitor-file-picker` with `readData: false`, then `Filesystem.readFile` on the returned path (an Android `content://` URI or an iOS temporary file). Never run on a device.
