@@ -1,8 +1,7 @@
-import { after, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   claim,
@@ -15,7 +14,7 @@ import {
   sweep,
 } from './handoff-notes.mjs';
 import { canonical, toPosix } from './hooks/shared.mjs';
-import { sh, tempRepo, writeFiles } from './hooks/test-helpers.mjs';
+import { removeAtEnd, sh, tempDir, tempRepo, writeFiles } from './hooks/test-helpers.mjs';
 
 const NOW = new Date(2026, 9, 17, 14, 5);
 const LATER = new Date(2026, 9, 17, 15, 30);
@@ -50,7 +49,7 @@ test('save stamps line 2 with the time, branch, HEAD, tree state and folder, and
 
 test("a note saved in a worktree goes to the main checkout's .handoff folder", () => {
   const repo = repoWithNotes();
-  const wt = path.join(repo, '..', `${path.basename(repo)}-wt`);
+  const wt = removeAtEnd(path.join(repo, '..', `${path.basename(repo)}-wt`));
   sh('git', ['worktree', 'add', '-q', '-b', 'task/7', wt], repo);
   assert.equal(saveDraft(wt, 'card-draw').code, 0);
   const note = path.join(repo, '.handoff', '2026-10-17-1405-card-draw.md');
@@ -131,7 +130,7 @@ test("a note another session claimed can't be claimed again", () => {
 
 test('since the note sends the next session to the folder or branch that holds the work', () => {
   const repo = repoWithNotes();
-  const wt = path.join(repo, '..', `${path.basename(repo)}-wt2`);
+  const wt = removeAtEnd(path.join(repo, '..', `${path.basename(repo)}-wt2`));
   sh('git', ['worktree', 'add', '-q', '-b', 'task/9', wt], repo);
   writeFiles(wt, { 'src/c.ts': 'export const c = 1;\n' });
   saveDraft(wt, 'card-draw');
@@ -153,15 +152,7 @@ test('since the note sends the next session to the folder or branch that holds t
 // ---- the session-ids index ---------------------------------------------------------------------
 
 const SCRIPT = path.join(import.meta.dirname, 'handoff-notes.mjs');
-const configs = [];
-const configDir = () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'handoff-config-'));
-  configs.push(dir);
-  return dir;
-};
-after(() => {
-  for (const dir of configs) rmSync(dir, { recursive: true, force: true });
-});
+const configDir = () => tempDir('handoff-config-');
 const indexOf = (config) =>
   JSON.parse(readFileSync(path.join(config, 'session-ids', 'handoff.json'), 'utf8')).entries;
 const run = (args, cwd, env) =>

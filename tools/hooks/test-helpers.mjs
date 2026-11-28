@@ -1,8 +1,9 @@
-// Shared helpers for the hook tests (tools/hooks/*.test.mjs).
+// Shared helpers for the node:test files under tools/.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { after } from 'node:test';
 
 export const HOOKS = import.meta.dirname;
 
@@ -44,9 +45,32 @@ export function writeFiles(dir, files) {
   }
 }
 
+// Folders to delete when the test file ends. node --test runs each file in its own process, so importing this module
+// gives that file its own list and `after` hook.
+const made = [];
+after(() => {
+  for (const dir of made) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 2 });
+    } catch {
+      // Windows may still hold a file; a leftover temp folder must not fail the tests.
+    }
+  }
+});
+
+// Delete `dir` when the test file ends: for a folder the test makes itself, such as a worktree beside its repository.
+export function removeAtEnd(dir) {
+  made.push(dir);
+  return dir;
+}
+
+// A new folder under the system temp directory, by its real path, deleted when the test file ends.
+export const tempDir = (prefix) =>
+  removeAtEnd(realpathSync(mkdtempSync(path.join(os.tmpdir(), prefix))));
+
 // A throwaway git repository on branch main with one commit.
 export function tempRepo(files = {}) {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'flash-hook-test-')));
+  const dir = tempDir('flash-hook-test-');
   sh('git', ['init', '-q', '-b', 'main'], dir);
   sh('git', ['config', 'user.email', 'test@example.com'], dir);
   sh('git', ['config', 'user.name', 'Test'], dir);
