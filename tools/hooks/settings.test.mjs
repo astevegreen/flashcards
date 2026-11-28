@@ -36,6 +36,12 @@ const verdict = (tool, command) => {
   if (permissions.allow.some((r) => matches(r, tool, command))) return 'allow';
   return 'none';
 };
+// Every command gets the same verdict from Bash and from PowerShell.
+const inBoth = (expected, commands) => {
+  for (const cmd of commands)
+    for (const tool of ['Bash', 'PowerShell'])
+      assert.equal(verdict(tool, cmd), expected, `${tool} ${cmd}`);
+};
 
 test('the auto-compact window is the one handoff-nudge.mjs measures its handoff line against', () => {
   // handoff-nudge.mjs falls back to 200k when the variable is unset; the setting names it so both agree.
@@ -52,21 +58,18 @@ test('pushing a branch for a pull request runs without asking', () => {
 });
 
 test('main takes no direct pushes, in Bash and PowerShell (AGENTS.md "Workflow")', () => {
-  for (const cmd of [
+  inBoth('deny', [
     'git push origin main',
     'git push -u origin main',
     'git push origin HEAD:main',
     'git push origin main --tags',
     'git push origin HEAD:refs/heads/main',
     'git -C ../Korean push origin main',
-  ]) {
-    assert.equal(verdict('Bash', cmd), 'deny', `Bash ${cmd}`);
-    assert.equal(verdict('PowerShell', cmd), 'deny', `PowerShell ${cmd}`);
-  }
+  ]);
 });
 
 test('force-pushes, rebases and history rewrites are denied', () => {
-  for (const cmd of [
+  inBoth('deny', [
     'git push --force origin feat/x',
     'git push -f origin feat/x',
     'git push origin feat/x -f',
@@ -76,10 +79,7 @@ test('force-pushes, rebases and history rewrites are denied', () => {
     'git reset --hard origin/main',
     'git clean -fdx',
     'git filter-repo --path x',
-  ]) {
-    assert.equal(verdict('Bash', cmd), 'deny', `Bash ${cmd}`);
-    assert.equal(verdict('PowerShell', cmd), 'deny', `PowerShell ${cmd}`);
-  }
+  ]);
 });
 
 test('git stash is denied: the stash list is shared by every worktree', () => {
@@ -94,20 +94,17 @@ test('changing the remote or the repository is denied', () => {
 });
 
 test('skipping git hooks always asks the owner, in Bash and PowerShell', () => {
-  for (const cmd of [
+  inBoth('ask', [
     'git commit --no-verify -m x',
     'git commit -n -m x',
     'git commit -m x -n -q',
     'git push --no-verify origin feat/x',
     'git config core.hooksPath /dev/null',
-  ]) {
-    assert.equal(verdict('Bash', cmd), 'ask', `Bash ${cmd}`);
-    assert.equal(verdict('PowerShell', cmd), 'ask', `PowerShell ${cmd}`);
-  }
+  ]);
 });
 
 test("deleting a branch, a tag or a worktree asks: it may be another agent's work (AGENTS.md Workflow)", () => {
-  for (const cmd of [
+  inBoth('ask', [
     'git tag -d v1.0.0',
     'git tag --delete v1.0.0',
     'git branch -D feat/x',
@@ -120,10 +117,7 @@ test("deleting a branch, a tag or a worktree asks: it may be another agent's wor
     'git push origin --prune refs/heads/*:refs/heads/*',
     'git push origin --mirror',
     'git push origin --all',
-  ]) {
-    assert.equal(verdict('Bash', cmd), 'ask', `Bash ${cmd}`);
-    assert.equal(verdict('PowerShell', cmd), 'ask', `PowerShell ${cmd}`);
-  }
+  ]);
   for (const cmd of [
     'git branch --show-current',
     'git worktree list',
