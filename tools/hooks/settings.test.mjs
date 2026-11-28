@@ -19,7 +19,7 @@ function settings() {
     );
   }
 }
-const { permissions, hooks } = settings();
+const { env, permissions, hooks } = settings();
 
 // A rule like `Bash(git push * main)` matches a command when the pattern, with `*` as any run of
 // characters, covers the whole command. Close enough to Claude Code's prefix/wildcard matching to
@@ -36,6 +36,15 @@ const verdict = (tool, command) => {
   if (permissions.allow.some((r) => matches(r, tool, command))) return 'allow';
   return 'none';
 };
+
+test('the auto-compact window is the one handoff-nudge.mjs measures its handoff line against', () => {
+  // handoff-nudge.mjs falls back to 200k when the variable is unset; the setting names it so both agree.
+  assert.equal(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '200000');
+  assert.match(
+    read('tools/hooks/handoff-nudge.mjs'),
+    /CLAUDE_CODE_AUTO_COMPACT_WINDOW\) \|\| 200_000/,
+  );
+});
 
 test('pushing a branch for a pull request runs without asking', () => {
   for (const cmd of ['git push -u origin feat/study-gestures', 'git push origin fix/sonar-58'])
@@ -97,8 +106,10 @@ test('skipping git hooks always asks the owner, in Bash and PowerShell', () => {
   }
 });
 
-test("deleting a branch or a worktree asks: it may be another agent's work (AGENTS.md Workflow)", () => {
+test("deleting a branch, a tag or a worktree asks: it may be another agent's work (AGENTS.md Workflow)", () => {
   for (const cmd of [
+    'git tag -d v1.0.0',
+    'git tag --delete v1.0.0',
     'git branch -D feat/x',
     'git branch -d feat/x',
     'git branch --delete feat/x',

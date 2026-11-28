@@ -1,10 +1,11 @@
 // How the audits talk to agy: which model reviews what, what every prompt starts with, and how a reply is read.
 // Where agy is not installed (a cloud session), the Gemini models are asked through the Gemini API instead.
-// The same rules are in terminal-dusk/tools/gemini/agy.mjs, blockchain-technology-course/tools/agy.mjs and
-// YODC/scripts/lib/agy.mjs: change all four. Flashcards passes its own high-risk paths (rails.mjs, DEEP_PATHS) to pickDepth.
-import { readFileSync, writeFileSync } from 'node:fs';
+// The same rules are in four copies: this one (Korean/tools/gemini/agy.mjs), terminal-dusk/tools/gemini/agy.mjs,
+// blockchain-technology-course/tools/agy.mjs and YODC/scripts/lib/agy.mjs: change all four. Flashcards passes its own high-risk paths (rails.mjs, DEEP_PATHS) to pickDepth.
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { renameRetry } from '../rename-retry.mjs';
 import { geminiApi } from './gemini-api.mjs';
 import { DEEP_PATHS } from './rails.mjs';
 
@@ -300,10 +301,14 @@ export function quotaFile(file = QUOTA_FILE) {
       return t > now ? new Date(t) : null;
     },
     markOut(model, until) {
+      // The whole file, then a rename: several repos' reviews share it, so a reader never sees half of one.
+      const tmp = `${file}.${process.pid}.tmp`;
       try {
-        writeFileSync(file, JSON.stringify({ ...read(), [model]: until.toISOString() }, null, 2));
+        writeFileSync(tmp, JSON.stringify({ ...read(), [model]: until.toISOString() }, null, 2));
+        renameRetry(tmp, file);
       } catch {
         // A review never fails because it could not write down a quota.
+        rmSync(tmp, { force: true });
       }
     },
   };
