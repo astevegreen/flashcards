@@ -173,6 +173,71 @@ function concatChunks(chunks: readonly Uint8Array[], totalLength: number): Uint8
   return out;
 }
 
+/** Input is fed to fflate in slices this size, so the uncompressed cap trips early (§13). */
+const GUNZIP_SLICE_BYTES = 4096;
+
+/**
+ * The one capped gunzip both decoders share: the whole-buffer {@link safeGunzip} and the streamed
+ * {@link safeGunzipStream} push the same bytes through it, so they return the same output and
+ * refuse the same files. Only the error text for an over-cap compressed size differs, since a
+ * stream doesn't know its total.
+ */
+class CappedGunzip {
+  private readonly chunks: Uint8Array[] = [];
+  private totalUncompressed = 0;
+  private streamError: SyncCodecError | null = null;
+  private readonly gunzip: Gunzip;
+  private readonly maxUncompressed: number;
+
+  constructor(maxUncompressed: number) {
+    this.maxUncompressed = maxUncompressed;
+    this.gunzip = new Gunzip((chunk) => {
+      if (this.streamError) return;
+      if (chunk.byteLength > 0) {
+        this.totalUncompressed += chunk.byteLength;
+        if (this.totalUncompressed > this.maxUncompressed) {
+          this.streamError = new SyncCodecError(
+            `Decompressed sync payload exceeds limit (${this.maxUncompressed} bytes).`,
+          );
+          return;
+        }
+        this.chunks.push(chunk);
+      }
+    });
+  }
+
+  /** Pushes `input` in slices; `final` marks the last bytes of the payload. */
+  push(input: Uint8Array, final: boolean): void {
+    try {
+      for (let offset = 0; offset < input.byteLength; offset += GUNZIP_SLICE_BYTES) {
+        const end = Math.min(offset + GUNZIP_SLICE_BYTES, input.byteLength);
+        this.gunzip.push(input.subarray(offset, end), final && end >= input.byteLength);
+        if (this.streamError) throw this.streamError;
+      }
+    } catch (err) {
+      if (this.streamError) throw this.streamError;
+      if (err instanceof SyncCodecError) throw err;
+      throw new SyncCodecError(
+        `Failed to decompress gzip sync payload: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  result(): Uint8Array {
+    return concatChunks(this.chunks, this.totalUncompressed);
+  }
+}
+
+function gunzipCaps(limits?: Partial<typeof SYNC_CODEC_LIMITS>): {
+  maxCompressed: number;
+  maxUncompressed: number;
+} {
+  return {
+    maxCompressed: limits?.maxCompressedBytes ?? SYNC_CODEC_LIMITS.maxCompressedBytes,
+    maxUncompressed: limits?.maxUncompressedBytes ?? SYNC_CODEC_LIMITS.maxUncompressedBytes,
+  };
+}
+
 /**
  * Streaming gzip decompression with strict compressed & uncompressed byte caps (§13)
  * so gzip bombs abort immediately before exhausting memory.
@@ -181,8 +246,7 @@ export function safeGunzip(
   compressed: Uint8Array,
   limits?: Partial<typeof SYNC_CODEC_LIMITS>,
 ): Uint8Array {
-  const maxCompressed = limits?.maxCompressedBytes ?? SYNC_CODEC_LIMITS.maxCompressedBytes;
-  const maxUncompressed = limits?.maxUncompressedBytes ?? SYNC_CODEC_LIMITS.maxUncompressedBytes;
+  const { maxCompressed, maxUncompressed } = gunzipCaps(limits);
 
   if (compressed.byteLength === 0) {
     throw new SyncCodecError('Empty gzip payload.');
@@ -193,43 +257,49 @@ export function safeGunzip(
     );
   }
 
-  const chunks: Uint8Array[] = [];
-  let totalUncompressed = 0;
-  let streamError: Error | null = null;
+  const gunzip = new CappedGunzip(maxUncompressed);
+  gunzip.push(compressed, true);
+  return gunzip.result();
+}
 
-  const gunzip = new Gunzip((chunk) => {
-    if (streamError) return;
-    if (chunk.byteLength > 0) {
-      totalUncompressed += chunk.byteLength;
-      if (totalUncompressed > maxUncompressed) {
-        streamError = new SyncCodecError(
-          `Decompressed sync payload exceeds limit (${maxUncompressed} bytes).`,
-        );
-        return;
-      }
-      chunks.push(chunk);
-    }
-  });
+/**
+ * A sync file read as a stream of byte chunks (`SyncStoreTransport.readStream`). It is an
+ * `AsyncIterable` so `@flash/core` needs no DOM `ReadableStream` type; leaving the loop early
+ * (a cap, a corrupt file) calls the iterator's `return()`, which cancels the download.
+ */
+export type SyncByteStream = AsyncIterable<Uint8Array>;
 
-  const CHUNK_SIZE = 4096;
-  try {
-    for (let offset = 0; offset < compressed.byteLength; offset += CHUNK_SIZE) {
-      const end = Math.min(offset + CHUNK_SIZE, compressed.byteLength);
-      const isFinal = end >= compressed.byteLength;
-      gunzip.push(compressed.subarray(offset, end), isFinal);
-      if (streamError) {
-        throw streamError;
-      }
+/**
+ * {@link safeGunzip} over a stream: the same caps, the same output, but the compressed bytes are
+ * never held whole, and a file past `maxCompressedBytes` is refused (and its stream cancelled) as
+ * soon as it passes the cap instead of after it was read in full. `onCompressedBytes` gets the
+ * compressed size once the stream ends.
+ */
+export async function safeGunzipStream(
+  stream: SyncByteStream,
+  limits?: Partial<typeof SYNC_CODEC_LIMITS>,
+  onCompressedBytes?: (bytes: number) => void,
+): Promise<Uint8Array> {
+  const { maxCompressed, maxUncompressed } = gunzipCaps(limits);
+  const gunzip = new CappedGunzip(maxUncompressed);
+  let compressedBytes = 0;
+  // One chunk is held back so the last bytes are pushed with `final`, exactly as `safeGunzip`.
+  let held: Uint8Array | null = null;
+  for await (const chunk of stream) {
+    if (chunk.byteLength === 0) continue;
+    compressedBytes += chunk.byteLength;
+    if (compressedBytes > maxCompressed) {
+      throw new SyncCodecError(
+        `Compressed sync payload exceeds limit (more than ${maxCompressed} bytes).`,
+      );
     }
-  } catch (err) {
-    if (streamError) throw streamError;
-    if (err instanceof SyncCodecError) throw err;
-    throw new SyncCodecError(
-      `Failed to decompress gzip sync payload: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    if (held) gunzip.push(held, false);
+    held = chunk;
   }
-
-  return concatChunks(chunks, totalUncompressed);
+  if (!held) throw new SyncCodecError('Empty gzip payload.');
+  gunzip.push(held, true);
+  onCompressedBytes?.(compressedBytes);
+  return gunzip.result();
 }
 
 const HLC_FORMAT = /^[\da-f]{12}-[\da-f]{4}-./;
@@ -245,7 +315,21 @@ export function decodeEventsSegment(
   compressed: Uint8Array,
   limits?: Partial<typeof SYNC_CODEC_LIMITS>,
 ): FlashEvent[] {
-  const rawBytes = safeGunzip(compressed, limits);
+  return parseEventsSegment(safeGunzip(compressed, limits));
+}
+
+/**
+ * {@link decodeEventsSegment} over a streamed read: the same events, byte for byte, and the same
+ * caps, enforced while the file streams in.
+ */
+export async function decodeEventsSegmentStream(
+  stream: SyncByteStream,
+  limits?: Partial<typeof SYNC_CODEC_LIMITS>,
+): Promise<FlashEvent[]> {
+  return parseEventsSegment(await safeGunzipStream(stream, limits));
+}
+
+function parseEventsSegment(rawBytes: Uint8Array): FlashEvent[] {
   const text = decodeUtf8(rawBytes);
   const lines = text.split(/\r?\n/);
   const events: FlashEvent[] = [];
@@ -417,10 +501,34 @@ export function decodeSyncSnapshot(
   compressed: Uint8Array,
   limits?: Partial<typeof SYNC_SNAPSHOT_LIMITS>,
 ): SyncSnapshot {
-  const rawBytes = safeGunzip(compressed, {
+  return parseSyncSnapshot(safeGunzip(compressed, snapshotGunzipLimits(limits)));
+}
+
+/**
+ * {@link decodeSyncSnapshot} over a streamed read: the same snapshot and the same caps, enforced
+ * while the file streams in, so a snapshot past `maxCompressedBytes` is refused before it is read
+ * in full. `onCompressedBytes` gets the gzipped size once the stream ends.
+ */
+export async function decodeSyncSnapshotStream(
+  stream: SyncByteStream,
+  limits?: Partial<typeof SYNC_SNAPSHOT_LIMITS>,
+  onCompressedBytes?: (bytes: number) => void,
+): Promise<SyncSnapshot> {
+  return parseSyncSnapshot(
+    await safeGunzipStream(stream, snapshotGunzipLimits(limits), onCompressedBytes),
+  );
+}
+
+function snapshotGunzipLimits(
+  limits?: Partial<typeof SYNC_SNAPSHOT_LIMITS>,
+): Partial<typeof SYNC_CODEC_LIMITS> {
+  return {
     maxCompressedBytes: limits?.maxCompressedBytes ?? SYNC_SNAPSHOT_LIMITS.maxCompressedBytes,
     maxUncompressedBytes: limits?.maxUncompressedBytes ?? SYNC_SNAPSHOT_LIMITS.maxUncompressedBytes,
-  });
+  };
+}
+
+function parseSyncSnapshot(rawBytes: Uint8Array): SyncSnapshot {
   let parsed: unknown;
   try {
     parsed = JSON.parse(decodeUtf8(rawBytes));

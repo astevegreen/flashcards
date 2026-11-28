@@ -8,7 +8,7 @@ import {
   type GraphChildrenPage,
   type GraphDriveItem,
 } from './graph-client.ts';
-import { readSyncBodyCapped } from './sync-read-caps.ts';
+import { readSyncBodyCapped, streamSyncBodyCapped } from './sync-read-caps.ts';
 
 export { parseRetryAfterMs } from './graph-client.ts';
 
@@ -186,6 +186,15 @@ export class OneDriveAppFolderTransport implements SyncTransport {
   }
 
   async read(path: string): Promise<Uint8Array> {
+    return readSyncBodyCapped(await this.download(path), path, 'OneDrive');
+  }
+
+  async readStream(path: string): Promise<AsyncIterable<Uint8Array>> {
+    return streamSyncBodyCapped(await this.download(path), path, 'OneDrive');
+  }
+
+  /** The download response for `path`, its body unread. */
+  private async download(path: string): Promise<Response> {
     const segments = oneDrivePathSegments(path);
     // Item metadata carries a short-lived pre-authenticated download URL. Fetching it directly
     // (instead of following `/content`'s 302) avoids cross-origin redirect quirks in WebViews.
@@ -200,7 +209,7 @@ export class OneDriveAppFolderTransport implements SyncTransport {
       ? await this.client.sendUnauthenticated(downloadUrl)
       : await this.graph(this.itemUrl(segments, '/content'));
     if (!res.ok) throw await toTransportError(res, `download "${path}"`);
-    return readSyncBodyCapped(res, path, 'OneDrive');
+    return res;
   }
 
   async write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void> {
