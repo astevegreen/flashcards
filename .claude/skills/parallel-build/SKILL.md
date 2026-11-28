@@ -9,7 +9,7 @@ You are the **orchestrator**: you dispatch work to build agents, ship each round
 
 - **Start each workstream** as its own session (`start_session`, `context: "fresh"`, `use_worktree: true`), or, when the owner is on Remote Control (it refuses `start_session`), as a background `Agent` call that makes its own worktree off `origin/main`. Name a `model` and `effort` on every one: Opus medium for engine, sync, import and native work; Sonnet medium for UI copy, docs and content.
 - **At most 4 code-writing agents at once.** Research-only agents don't count. Two workstreams that touch the same files run one after the other.
-- **Give each agent a distinct `E2E_PORT`** (4401, 4402, …) **and its own scratch subfolder**: subagents share the session scratchpad, and one agent's PR body has overwritten another's.
+- **Give each agent a distinct `E2E_PORT`** (4401, 4402, …) **and its own scratch subfolder**: subagents share the session scratchpad, and one agent's scratch file has overwritten another's.
 - **Send the child rules below** with every brief.
 - **Keep a ledger** at `<scratchpad>/ledger.md`: per workstream, its session or agent id, branch, commit, state (queued / running / committed / in batch / fixing / merged / blocked) and a one-line note, plus the round's batch PR. Update it after every event; after a compaction, read it before anything else.
 - **Don't poll.** A session that ends a turn wakes you; a background agent notifies you when done.
@@ -23,9 +23,9 @@ You are the **orchestrator**: you dispatch work to build agents, ship each round
 1. **Cap the batch at about 600 changed lines**, not counting tests, lockfiles and generated files: agy's Flash timed out on a 401-line deep review. Fill the round in dependency order up to the cap; the rest waits for the next round.
 2. **Assemble one branch** off `origin/main` and `git cherry-pick` each finished commit onto it in dependency order. One commit per item stays: never squash them together. Then run `pnpm gate`, `pnpm build` and `pnpm size` on the branch and open one PR for the round, listing each item with its commit, "Decisions needed" and "Technical choices".
 3. Check CI yourself with `gh pr checks <n>`. Run a fresh `reviewer` agent on the PR (only the PR number and the items it builds, never your opinion), then `node tools/gemini-audit.mjs pr <n>` and `node tools/sonar-gate.mjs <n>`. Reviewers find real must-fixes in about half of PRs here.
-4. **Collect the findings from all sources and fix them in one push.** Send each blocker to the build agent whose commit it concerns with `SendMessage` (it still has its context); the fix lands as a new commit on the batch branch, titled `fix(<item>): ...`, and you push it normally. Never rebase or force-push the batch branch: both are the owner's. Two fix passes at most.
-5. **A blocked item doesn't hold the batch.** `git revert` its commit on the batch branch (plus its `fix(...)` commits), push, mark it **blocked** in the ledger for the owner, and carry it to the next round.
-6. **Merge with `gh pr merge <n> --auto --rebase`**, which keeps one commit per item on `main`, so each item reverts alone. Leave the branch alone if `main` moves; the rebase merge replays it. Only a conflict needs `origin/main` merged in first. CLAUDE.md "Finishing a pull request" says `--squash`; for a batch use `--rebase` (repo setting `allow_rebase_merge` is on; a merge commit, `--merge`, is off). Never squash a batch.
+4. **Collect the findings from all sources and fix them in one push.** Send each blocker to the build agent whose commit it concerns with `SendMessage` (it still has its context); the agent commits the fix on its own branch, and you cherry-pick it onto the batch branch as a separate commit titled `fix(<item>): ...` and push normally. Never rebase or force-push the batch branch: both are the owner's. Two fix passes at most.
+5. **A blocked item doesn't hold the batch.** `git revert` its commit on the batch branch (plus its `fix(...)` commits), push, mark it **blocked** in the ledger for the owner, and carry it to the next round. If the revert conflicts because later items build on it, cut a fresh branch off `origin/main`, re-cherry-pick only the items that don't depend on it, and open that as the round's PR.
+6. **Merge with `gh pr merge <n> --auto --rebase`**, which keeps one commit per item on `main`, so each item reverts alone. Leave the branch alone if `main` moves; the rebase merge replays it. On a conflict with `main`, re-cherry-pick the items onto a fresh branch off `origin/main` (a merge commit would break the rebase merge). CLAUDE.md "Finishing a pull request" says `--squash`; for a batch use `--rebase` (repo setting `allow_rebase_merge` is on; a merge commit, `--merge`, is off). Never squash a batch.
 7. **Fix forward on minor findings**: Sonar issues below major and reviewer or agy notes that aren't blockers go on the next round's list, not into another fix pass.
 
 ## Rounds
@@ -33,7 +33,7 @@ You are the **orchestrator**: you dispatch work to build agents, ship each round
 Fixing items raises new ones, so a run goes in **rounds**, 3 at most. Round 1 is the batch the owner asked for. A round ends when its batch PR is merged and every one of its workstreams is merged or blocked (an agent that stops without a commit counts as blocked).
 
 1. **Triage** every new item the round raised: reviewer and agy notes that did not block, Sonar issues left open, each batch PR's "Decisions needed", and anything an agent found out of scope. Put each in the ledger under its round as one of:
-   - **fallout**: a bug, gap or missing test that a PR merged in this run introduced or left half-done;
+   - **fallout**: a bug, gap or missing test that a batch merged in this run introduced or left half-done;
    - **decision**: needs the owner (design, scope, money, identity, deleting data);
    - **backlog**: everything else, good ideas included.
 
