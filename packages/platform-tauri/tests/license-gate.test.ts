@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { LICENSE_KV_KEY } from '@flash/platform-web/purchase-license';
 import {
   createTauriPlatform,
   DESKTOP_LICENSE_KEYS_OFF_REASON,
@@ -10,30 +11,35 @@ import { signedLicence } from './support/signed-licence.ts';
 
 async function activate(allowLicenseKeys: boolean | undefined) {
   const { key, publicKeyHex } = await signedLicence();
+  const sqlDb = memoryTauriDb();
   const platform = createTauriPlatform({
     deviceId: 'pc',
-    sqlDb: memoryTauriDb(),
+    sqlDb,
     isPersonalBuild: false,
     licensePublicKeyHex: publicKeyHex,
     ...(allowLicenseKeys === undefined ? {} : { allowLicenseKeys }),
   });
   const purchase = await platform.getPurchase?.();
-  return purchase?.activateLicenseKey(key);
+  const res = await purchase?.activateLicenseKey(key);
+  const stored = await new TauriSqliteStorage(sqlDb).getKv(LICENSE_KV_KEY);
+  return { res, stored };
 }
 
 describe('Tauri licence-key gate (VITE_STORE_LICENSE_KEYS)', () => {
   it.each([undefined, false])(
     'createTauriPlatform refuses licence keys when the flag is %s',
     async (flag) => {
-      const res = await activate(flag);
+      const { res, stored } = await activate(flag);
       expect(res?.valid).toBe(false);
       expect(res?.reason).toBe(DESKTOP_LICENSE_KEYS_OFF_REASON);
       expect(res?.entitlement.unlocked).toBe(false);
+      expect(stored).toBeUndefined();
     },
   );
 
   it('createTauriPlatform passes allowLicenseKeys through so a desktop can activate', async () => {
-    const res = await activate(true);
+    const { res, stored } = await activate(true);
+    expect(stored).toBeDefined();
     expect(res?.reason).toBeUndefined();
     expect(res?.valid).toBe(true);
     expect(res?.entitlement).toMatchObject({ unlocked: true, source: 'license_key' });
@@ -49,5 +55,15 @@ describe('Tauri licence-key gate (VITE_STORE_LICENSE_KEYS)', () => {
     const gated = new TauriDesktopLicensePurchase(base);
     expect(await gated.isUnlocked()).toBe(true);
     expect((await gated.getEntitlement()).source).toBe('license_key');
+  });
+
+  it('warns about a missing public key only when licence keys are on', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const base = { storage: new TauriSqliteStorage(memoryTauriDb()), isPersonalBuild: false };
+    new TauriDesktopLicensePurchase(base);
+    expect(warn).not.toHaveBeenCalled();
+    new TauriDesktopLicensePurchase({ ...base, allowLicenseKeys: true });
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

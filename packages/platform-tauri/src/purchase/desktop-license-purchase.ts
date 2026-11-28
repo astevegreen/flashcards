@@ -24,7 +24,8 @@ export class TauriDesktopLicensePurchase extends WebLicensePurchase {
   private readonly allowLicenseKeys: boolean;
 
   constructor(options: TauriDesktopLicenseOptions) {
-    super(options);
+    // Only a build that offers licence keys needs the key; a keys-off build stays quiet (as Capacitor).
+    super({ ...options, warnOnMissingKey: options.allowLicenseKeys === true });
     this.allowLicenseKeys = options.allowLicenseKeys ?? false;
   }
 
