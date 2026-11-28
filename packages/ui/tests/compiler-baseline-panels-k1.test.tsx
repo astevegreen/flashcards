@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Panels cleared from REACT_COMPILER_BASELINE (follow-ups #108, second batch). Resets that an
 // effect used to make after commit now happen during render, refs synced in render are synced in
-// a layout effect, and handlers read an injectable `now` clock. These pin what the rewrites must
+// a layout effect, and the clock is read in handlers and lazy state. These pin what the rewrites must
 // keep: nothing-to-load states show at once, a new card or platform resets, clearing the ink drops
 // the candidates, strokes accumulate, and mini-study answers are timed from when a card showed.
 import type {

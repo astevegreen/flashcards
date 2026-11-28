@@ -57,8 +57,6 @@ export interface DictionaryPanelProps {
   initialQuery?: string;
   initialDrawOpen?: boolean;
   onOpenSettings?: () => void;
-  /** The clock for the events it writes (tests pass a fixed one). */
-  now?: () => number;
 }
 
 const PACK_SHORT_LABEL: Record<DictionaryPackId, string> = {
@@ -911,7 +909,6 @@ export function DictionaryPanel({
   initialQuery = '',
   initialDrawOpen = false,
   onOpenSettings,
-  now = Date.now,
 }: DictionaryPanelProps) {
   const { platform, state, stateVersion, entitlement, emitEvents, getEventFactory } = useApp();
   const { createDeck } = useLibraryActions();
@@ -1181,7 +1178,7 @@ export function DictionaryPanel({
       return;
     }
     const factory = getEventFactory();
-    const nowMs = now();
+    const nowMs = Date.now();
 
     const ev = factory.create(
       'NoteUpserted',
@@ -1215,7 +1212,7 @@ export function DictionaryPanel({
     const sourceKey = `dict:${entry.id}`;
     const noteId = deriveNoteId(newDeckId, sourceKey);
     const factory = getEventFactory();
-    const nowMs = now();
+    const nowMs = Date.now();
     emitEvents([
       factory.create(
         'NoteUpserted',

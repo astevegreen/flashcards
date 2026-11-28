@@ -115,22 +115,19 @@ function InlineCardsWidget({
   tagFilter,
   onStudyDeck,
   previewMode = false,
-  now = Date.now,
 }: {
   deckRef: string;
   tagFilter?: string;
   onStudyDeck?: ((deckId: string) => void) | undefined;
   /** Editor preview: flip-through only, never records reviews. */
   previewMode?: boolean;
-  /** The clock for shown-at times and answer durations (tests pass a fixed one). */
-  now?: () => number;
 }) {
   const { state, stateVersion, rateCard } = useApp();
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
   // When the current card was shown: the first at mount, each next one when it is flipped to.
-  const [mountedAtMs] = useState(now);
+  const [mountedAtMs] = useState(() => Date.now());
   const shownAtRef = useRef(mountedAtMs);
 
   const { deck, notes } = useMemo(() => {
@@ -211,12 +208,12 @@ function InlineCardsWidget({
   const goNext = () => {
     setIndex((prev) => (prev + 1) % notes.length);
     setRevealed(false);
-    shownAtRef.current = now();
+    shownAtRef.current = Date.now();
   };
 
   const handleRate = (rating: ReviewRating) => {
     if (!studyCard) return;
-    rateCard(studyCard, rating, now() - shownAtRef.current);
+    rateCard(studyCard, rating, Date.now() - shownAtRef.current);
     setReviewedCount((n) => n + 1);
     goNext();
   };

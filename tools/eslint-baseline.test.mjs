@@ -14,9 +14,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** packages/ui/src file and the react-hooks rules off in it, as of 25 Nov 2026 (review T3). */
 const PINNED = new Map([
   ['FlashcardsApp.tsx', ['refs']],
+  ['browse/DuplicateFinderPanel.tsx', ['purity']],
   ['browse/NoteDetailPane.tsx', ['purity']],
   ['components/CoursesPanel.tsx', ['purity']],
+  ['dictionary/DictionaryPanel.tsx', ['purity']],
   ['layout/ShellNotices.tsx', ['purity']],
+  ['pages/PageViewer.tsx', ['purity']],
   ['screens/BrowseScreen.tsx', ['incompatible-library']],
   ['screens/StudyScreen.tsx', ['purity', 'set-state-in-effect']],
   ['state/AppContext.tsx', ['refs']],
