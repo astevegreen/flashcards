@@ -24,10 +24,13 @@ const { env, permissions, hooks } = settings();
 // A rule like `Bash(git push * main)` matches a command when the pattern, with `*` as any run of
 // characters, covers the whole command. Close enough to Claude Code's prefix/wildcard matching to
 // catch a rule that no longer covers the command it was written for.
+// As the permissions docs ("Wildcard patterns") say, a trailing ` *` that is the rule's only wildcard also matches
+// the bare command: `Bash(git config core.hooksPath *)` asks on the plain read `git config core.hooksPath`.
 function matches(rule, tool, command) {
   const m = new RegExp(`^${tool}\\((.*)\\)$`).exec(rule);
   if (!m) return false;
   const re = m[1].split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&'));
+  if (re.length === 2 && m[1].endsWith(' *') && command === m[1].slice(0, -2)) return true;
   return new RegExp(`^${re.join('.*')}$`).test(command);
 }
 const verdict = (tool, command) => {
@@ -97,6 +100,13 @@ test('skipping git hooks on a push, or switching them off, asks the owner, in Ba
     'git config core.hooksPath /dev/null',
     'git config --unset core.hooksPath',
     'git -c core.hooksPath=/dev/null push origin feat/x',
+    'git config --local core.hooksPath /dev/null',
+    'git config set core.hooksPath /dev/null',
+    'git config unset core.hooksPath',
+    'git config --global --unset core.hooksPath',
+    'git config --unset-all core.hooksPath',
+    'git -C ../K config core.hooksPath /dev/null',
+    'git -C ../K config --unset core.hooksPath',
   ]) {
     assert.equal(verdict('Bash', cmd), 'ask', `Bash ${cmd}`);
     assert.equal(verdict('PowerShell', cmd), 'ask', `PowerShell ${cmd}`);
@@ -112,6 +122,8 @@ test('a WIP commit with --no-verify, and a core.hooksPath read, run without aski
       'git commit -n -m wip',
       'git commit -m x -n -q',
       'git config core.hooksPath',
+      'git config --get core.hooksPath',
+      'git -C ../K config core.hooksPath',
     ],
     runsUnasked,
   );
@@ -142,7 +154,9 @@ test("deleting a branch or a worktree asks: it may be another agent's work (AGEN
 });
 
 // Owner, 28 Nov 2026: a scratch worktree under a session's temp folder holds nobody else's work, so removing it
-// runs without asking; a worktree in the repo or beside it may be another agent's and still asks.
+// runs without asking; a worktree in the repo or beside it may be another agent's and still asks. Ask rules can only
+// list paths, so tools/hooks/worktree-guard.mjs asks for every other path; these rules back it up for agents' usual
+// worktree paths.
 test('removing a scratch worktree under the temp folder runs without asking; a repo or sibling worktree asks', () => {
   inBothShells(
     [
@@ -154,7 +168,9 @@ test('removing a scratch worktree under the temp folder runs without asking; a r
   inBothShells(
     [
       'git worktree remove ../Korean-decision-queue',
+      'git worktree remove ../other',
       'git worktree remove C:/Antigravity/Korean-w7',
+      'git worktree remove C:/Antigravity/other',
       'git worktree remove --force .claude/worktrees/feat-x',
       'git worktree remove C:\\Antigravity\\Korean\\.claude\\worktrees\\feat-x',
     ],
@@ -208,6 +224,12 @@ test('settings and the hooks they wire ask before an edit, and every wired scrip
     );
     assert.ok(existsSync(path.join(ROOT, script)), `${script} does not exist`);
   }
+});
+
+test('every Bash and PowerShell call passes the worktree guard first', () => {
+  const guard = hooks.PreToolUse?.find((h) => /worktree-guard\.mjs/.test(JSON.stringify(h)));
+  assert.ok(guard, 'PreToolUse does not wire tools/hooks/worktree-guard.mjs');
+  assert.equal(guard.matcher, 'Bash|PowerShell');
 });
 
 test('the Stop hook runs a gate script that package.json defines', () => {
