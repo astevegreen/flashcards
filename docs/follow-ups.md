@@ -6,13 +6,18 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
+### Decisions needed (overnight 2026-11-28)
+
+- [ ] **Pages-viewer warnings (#147).** `speakText` warnings from the Pages viewer no longer reach the Study banner, and Pages has no warning display of its own. Recommend leaving it until Pages gets its own warning display.
+- [ ] **Tauri licence keys are off by default (#157).** Desktop builds refuse licence keys unless built with `VITE_STORE_LICENSE_KEYS=true`, and the keys-off message says "unlock it through the store" though Tauri has no in-app purchase. No release workflow sets the flag today. Recommend keeping keys off by default and setting the flag in the direct-download release build when one exists (reword the message then).
+
 ### Open, batch 2026-11-27 (#137, #138, #144)
 
-- [ ] **Background refreshes hold an update that would archive notes (#137).** Shipped: the update waits until a manual refresh says Continue. Recommend keeping it.
-- [ ] **Cancel on the archive preview isn't remembered (#137).** Shipped: the next manual refresh asks again. Recommend keeping it.
-- [ ] **What the dictionary speaker says for Hanja and Japanese entries (#138).** Shipped: the headword. Recommend speaking the 음훈 (물 수) for Hanja and the kana reading for JMdict entries, after listening on a device.
-- [ ] **Cloud TTS clips from lookups are saved in the collection and synced (#138), as on study cards.** Recommend keeping it.
-- [ ] **The language offer (#144).** Shipped: it shows only as a Library row, never on Study; "mostly another script" means CJK characters at least as many as Latin letters; it offers only ja, ko and zh; it asks once per deck, and Undo doesn't bring it back. Recommend keeping all four.
+- [x] **Background refreshes hold an update that would archive notes (#137).** Shipped: the update waits until a manual refresh says Continue. Recommend keeping it. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
+- [x] **Cancel on the archive preview isn't remembered (#137).** Shipped: the next manual refresh asks again. Recommend keeping it. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
+- [x] **What the dictionary speaker says for Hanja and Japanese entries (#138).** Shipped: the headword. Recommend speaking the 음훈 (물 수) for Hanja and the kana reading for JMdict entries, after listening on a device. Decided 2026-11-28: keep the headword. Owner in chat: "I approve all your recommendations". Checking how the 음훈 sounds after listening on a device stays a hands-on item.
+- [x] **Cloud TTS clips from lookups are saved in the collection and synced (#138), as on study cards.** Recommend keeping it. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
+- [x] **The language offer (#144).** Shipped: it shows only as a Library row, never on Study; "mostly another script" means CJK characters at least as many as Latin letters; it offers only ja, ko and zh; it asks once per deck, and Undo doesn't bring it back. Recommend keeping all four. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
 
 ### Decided 2026-11-27
 
@@ -453,7 +458,7 @@ Kept as shipped on 2026-11-27, when the owner approved clearing the decision que
 - Moved to "Needs the owner (hands-on)": the upstream download and measurement.
 - [ ] The `SenseRelation` attribute (`lemma` / `writtenForm`) is unverified against a real export.
 - [x] **To build (owner, 2026-11-27): a dictionary speaker button that uses device TTS; KRDict audio stays out.** **KRDict audio licence: researched 2026-11-23, unclear, so audio stays out.** KRDict's copyright policy (https://krdict.korean.go.kr/eng/kboardPolicy/copyRightTermsInfo) puts text under CC BY-SA 2.0 KR (commercial use allowed, attribution and share-alike), which matches `packages/core/src/dictionary/licenses.ts`. Sounds and pronunciations are excluded from that grant: commercial use and modification are set per file, and no machine-readable flag or bulk audio download was found (the Open API has a `multimedia_info` link, unconfirmed without a key). To use it, the owner would need written confirmation from NIKL, or separately licensed audio. The dictionary has no speaker button yet, so the TTS fallback is not wired either. Done in #138: the dictionary has a speaker button that speaks the headword through the existing TTS chain, hidden without a voice.
-- [ ] The speaker button shows when cloud TTS is configured but `platform.createTtsProvider` is missing and only a language-key clip is cached, so a press stays silent (#138). Also, `SpeechWarning` shows the shared `lastAudioWarning`, so a study-card failure can appear in the dictionary.
+- [x] The speaker button shows when cloud TTS is configured but `platform.createTtsProvider` is missing and only a language-key clip is cached, so a press stays silent (#138). Also, `SpeechWarning` shows the shared `lastAudioWarning`, so a study-card failure can appear in the dictionary. Done in #147: the speaker plays cached clips without a TTS provider, and audio warnings are scoped so a study-card failure no longer shows in the dictionary (the remaining edges are in "Left over from the overnight run 2026-11-28").
 
 ### #19 Linked OneDrive sources
 
@@ -477,7 +482,7 @@ Kept as shipped on 2026-11-27, when the owner approved clearing the decision que
 - [x] The AppContext comment says Keystore/Keychain, but the notice is Android-only. Fixed in PR #27.
 - [x] While a collection choice is pending, the sidebar badge reads "Choose" (amber, tooltip "Choose a collection in Settings") and opens Settings. Pull-to-refresh still syncs and asks again.
 - [x] An answered collection choice latches: a sync that started before the answer drops its stale "choice required" result.
-- [ ] A local `DeckCreated` that carries an explicit `new_card_order` for a deterministic deck id (starter, sample, Anki, inbox) can beat a per-deck order set on another device under last-write-wins, when both create the deck offline (#136). Fix: `DeckCreated` settings lose to any `DeckSettingsChanged`.
+- [x] A local `DeckCreated` that carries an explicit `new_card_order` for a deterministic deck id (starter, sample, Anki, inbox) can beat a per-deck order set on another device under last-write-wins, when both create the deck offline (#136). Fix: `DeckCreated` settings lose to any `DeckSettingsChanged`. Done in #146: `DeckCreated` settings lose to any `DeckSettingsChanged` (a snapshot written before #146 still hydrates with the old rule, see "Left over from the overnight run 2026-11-28").
 
 ### #21 How tags work
 
@@ -536,9 +541,9 @@ Observed while bringing up the Capacitor Android debug build on a Pixel 9 Pro an
 
 ### Desktop (`apps/desktop`, `@flash/platform-tauri`)
 
-- [ ] **Background study reminders.** `boot.ts` (`platform-tauri`) uses `studyReminderDelivery: 'while-app-runs'` because `tauri-plugin-notification` cannot schedule OS notifications after quit (documented in Settings, no tray/daemon scheduler planned yet).
+- [x] **Background study reminders.** `boot.ts` (`platform-tauri`) uses `studyReminderDelivery: 'while-app-runs'` because `tauri-plugin-notification` cannot schedule OS notifications after quit (documented in Settings, no tray/daemon scheduler planned yet). Decided 2026-11-28: keep `while-app-runs`. Owner in chat: "I approve all your recommendations".
 - [ ] **Linux WebKitGTK media codecs & keyring availability.** `<audio>` playback of MP3/M4A clips on Linux depends on host GStreamer plugins (`gst-plugins-good`/`bad`/`ugly`), and Linux without Secret Service (GNOME Keyring/KWallet) falls back to SQLite token storage with a Settings warning; neither Linux runtime has been smoke-tested on a real machine.
-- [ ] **Gate Tauri store builds on `VITE_STORE_LICENSE_KEYS` before a Mac App Store or Microsoft Store build ships (#87).** Today Tauri accepts licence keys whenever a public key is set; only Capacitor checks the flag, and store builds are in-app purchase only (#74, App Store guideline 3.1.1).
+- [x] **Gate Tauri store builds on `VITE_STORE_LICENSE_KEYS` before a Mac App Store or Microsoft Store build ships (#87).** Today Tauri accepts licence keys whenever a public key is set; only Capacitor checks the flag, and store builds are in-app purchase only (#74, App Store guideline 3.1.1). Done in #157: Tauri refuses licence keys unless built with `VITE_STORE_LICENSE_KEYS=true` (default off); see "Decisions needed (overnight 2026-11-28)".
 
 ### Web / PWA (`apps/web`, `@flash/platform-web`)
 
@@ -551,7 +556,7 @@ Observed while bringing up the Capacitor Android debug build on a Pixel 9 Pro an
 - Moved to "Needs the owner (hands-on)": Tatoeba and example sentences.
 - [x] **No empty reveal step.** The study screen already drops reveal steps whose fields are all empty, so a Korean starter card (empty `example` and `notes`) now reveals in one step, and a Mandarin card shows the last step only when it has "Also read: …".
 - [x] **To build (owner, 2026-11-27): the new event.** **Starter-upgrade race (#83).** An unsynced edit of a still-old-text field can lose to the upgrade. Fixing it in the UI would be a patch; it needs a new event. Recommend a `starter_upgraded` event, so replay can order the upgrade against local edits. Done in #142: an unsynced edit always wins over the starter upgrade, through the log-retained `StarterNoteUpgraded` event.
-- [ ] Seed factories stamp at `STARTER_SEED_EPOCH_MS`, so two devices that seed before syncing tie on HLC except for node id (#142). The upgrade can then be skipped for good on a field, and its pre-1.2 Notes/credit text stays. No user text is lost. Fix: treat a register written by an older release's starter seed as not an edit.
+- [x] Seed factories stamp at `STARTER_SEED_EPOCH_MS`, so two devices that seed before syncing tie on HLC except for node id (#142). The upgrade can then be skipped for good on a field, and its pre-1.2 Notes/credit text stays. No user text is lost. Fix: treat a register written by an older release's starter seed as not an edit. Done in #152: a starter seed never hides the starter upgrade (the remaining cases are in "Left over from the overnight run 2026-11-28").
 
 ### Review and consolidate tags (deferred by the user)
 
@@ -590,7 +595,7 @@ Left over from #72–#75 and #79–#85, which burned down the 2026-11-25 code re
 - [x] The 50 MB cap on Sheets `values.get` JSON is tighter than the same data as CSV. Done in #123: the read asks for compact JSON (`prettyPrint=false`) and the cap is the linked-file cap × 3 (150 MB), derived from `MAX_DRIVE_FILE_BYTES`.
 - [ ] Behaviour changes to keep in mind: the 401 refresh no longer counts as an attempt for OneDrive and Dropbox (up to `maxAttempts + 1` requests), Google no longer retries 501, and the Dropbox picker's network-error text changed.
 - [x] The native Dropbox and Microsoft auths keep their own `inFlightRefresh` (`dropbox-native-auth.ts`, `microsoft-native-auth.ts`). Move them onto `TokenRefresher`. Done in #97: both moved onto `TokenRefresher`.
-- [ ] The Google Drive, Dropbox and OneDrive transport `read()`s still load the whole file into memory. Skipped in #103: it needs an interface change in six transports and a streaming codec; see the design note in #103.
+- [x] The Google Drive, Dropbox and OneDrive transport `read()`s still load the whole file into memory. Skipped in #103: it needs an interface change in six transports and a streaming codec; see the design note in #103. Done in #159 for the web transports (Drive, Dropbox, OneDrive, local folder, BroadcastChannel); the native ones are listed in "Left over from the overnight run 2026-11-28".
 - [ ] Run one real desktop sign-in per provider. The shared loopback helper (`platform-tauri/src/native/loopback-sign-in.ts`) has only mocks so far.
 - [x] Picker deep link: require the `state` nonce once the hosted `picker.js` has been live a while. A callback with no `state` is still accepted (`native-picker-bridge.ts`). Done in #103: a callback with no `state` is refused.
 - Moved to "Needs the owner (hands-on)": the Entra redirect URI.
@@ -614,7 +619,7 @@ Left over from #72–#75 and #79–#85, which burned down the 2026-11-25 code re
 - [x] "Refresh all" still skips Google Sheets and Docs with no message while Google is disconnected. The Drive row message could apply to them too. Done in #97: linked sources and refresh.
 - [x] A device that has synced linked decks but never opened Sources doesn't refresh them at launch. The launch check reads only the saved registry (`sources/hasLinkedSources.ts`). Done in #97: linked sources and refresh.
 - [x] Local-folder `.xlsx` scans skip `canParseXlsx` (`sourceRunner.ts` ~1946). Done in #97: linked sources and refresh.
-- [ ] The folder archive dialog names the file rather than the package title (#137). The OneDrive, Dropbox and Drive picker contexts have no `confirmArchive`, so a re-link that would archive is held rather than asked.
+- [ ] The OneDrive and Dropbox pickers now pass `confirmArchive`, but they accept only `.csv`/`.tsv`/`.xlsx`, so a re-link there can never archive and the path has no test. Add a `confirmArchive` test once package links exist there. Done in #149 for the rest: the archive dialog names the package title (with a muted "From <file>" line), and a Drive picker re-link now asks instead of being held (#137).
 
 ### Import, CSV and zip (#72, #85)
 
@@ -663,7 +668,8 @@ Left over from #72–#75 and #79–#85, which burned down the 2026-11-25 code re
 
 - [x] Burn down `REACT_COMPILER_BASELINE` (88 sites in 37 files; `purity` is off in `StudyScreen`). Partly done in #108; about 36 files are left (see "Left over from the follow-ups batch 2").
 - Moved to "Needs the owner (hands-on)": the required Security checks.
-- [ ] CodeQL covers JavaScript, TypeScript and Actions only. Add Rust, Kotlin and Swift to `desktop.yml` and `native.yml` if wanted.
+- [x] CodeQL covers JavaScript, TypeScript and Actions only. Add Rust, Kotlin and Swift to `desktop.yml` and `native.yml` if wanted. Done in #155: Rust (`build-mode: none`) joined the CodeQL matrix in `security.yml`.
+- [ ] Add Kotlin and Swift CodeQL to `native.yml` if wanted.
 - [ ] Watch the first Gradle Dependabot PRs on the Capacitor project: `cap sync` rewrites `capacitor.build.gradle` and `capacitor.settings.gradle`.
 - [x] The string-value `__proto__` test and the `({}).polluted` check can't fail. Done in #94: the check can fail now.
 - [x] `phase5-audio.spec.ts` ~351: polling `getVoices` can pass before the key press reaches `speak`. Done in #105.
@@ -706,7 +712,7 @@ The audit (`docs/Audit.md`, untracked in the main checkout) was about the plan f
 - [x] #90: shrink or lazily build the 26 MiB D12 snapshot fixture in `sync-engine.test.ts`, then the coverage-only 15 s `testTimeout` could go back toward 5 s. Mostly done in #105: built lazily once, 25 MiB + 1 byte, `testTimeout` 8 s. The floor is the codec cap.
 - [x] #90: put a floor (≥ 50) on each threshold in `tools/hooks/settings.test.mjs`. Done in #94.
 - [x] #90: fake `Date` as well as timers in the web badge test (`packages/ui/tests/effect-wiring.test.tsx` ~39). Wait for a ready signal rather than `flush(5)` in the P3 render test. `apps/*` shell code sits in the coverage denominator. Done in #122: both reminder timer tests pin a fake clock. The P3 render test already waited on `whenSyncReady` since #104. `apps/*` stays in the coverage count on purpose: every shell file has tests.
-- [ ] #90: `pnpm gate` runs plain `pnpm test`, so parallel branches can each pass and together drop under the coverage thresholds (like the bundle budget). Run `pnpm coverage` after merging main.
+- [x] #90: `pnpm gate` runs plain `pnpm test`, so parallel branches can each pass and together drop under the coverage thresholds (like the bundle budget). Run `pnpm coverage` after merging main. Decided 2026-11-28: keep plain `pnpm test` in the gate; the orchestrator runs `pnpm coverage` on main at the end of each batch. Owner in chat: "I approve all your recommendations".
 
 ### Left over from the follow-ups batch (#94–#97)
 
@@ -756,8 +762,8 @@ Kept as shipped on 2026-11-27, when the owner approved clearing the decision que
 
 ## Left over from batch 2026-11-27 (#136–#144)
 
-- [ ] Library (#144): no tests for the read-only guard on the language offer or for the Undo banner's Close. `LANGUAGE_NAMES` shows raw tags (`en-US`, or empty) in the offer copy.
-- [ ] Core (#136): `newDeckCardOrder` (`packages/core/src/decks/new-deck-order.ts`) repeats the `studyOrderToNewCardOrder` mapping (`packages/core/src/study/card-order.ts`); it should call it.
+- [x] Library (#144): no tests for the read-only guard on the language offer or for the Undo banner's Close. `LANGUAGE_NAMES` shows raw tags (`en-US`, or empty) in the offer copy. Done in #154.
+- [x] Core (#136): `newDeckCardOrder` (`packages/core/src/decks/new-deck-order.ts`) repeats the `studyOrderToNewCardOrder` mapping (`packages/core/src/study/card-order.ts`); it should call it. Done in #146.
 
 ## Decisions needed (follow-ups batch, 2026-11-26)
 
@@ -806,7 +812,7 @@ Open items, grouped by PR. Dependabot and CI come last.
 
 ### #108
 
-- [ ] About 36 files are left in `REACT_COMPILER_BASELINE`. All are genuine `purity`, `set-state-in-effect`, `refs` or `incompatible-library` findings, and clearing them needs behaviour-changing rewrites. `StudyScreen` `purity` was deliberately not forced. #129 cleared 14 panels; 22 files are left (the study screens and answer modes, `AppContext`, `FlashcardsApp`, drawing, dictionary, `BrowseScreen`, and 11 `purity` panels (DuplicateFinderPanel, NoteDetailPane, CoursesPanel, ShellNotices, PageViewer, LibraryScreen, StatsScreen, CustomStudySection, StudyFilterPanel, StudySetsSection, DictionaryPanel)).
+- [ ] 11 files are left in `REACT_COMPILER_BASELINE` (`eslint.config.js`), from about 36 at #108; #129, #156, #158 and #162 cleared the rest. Left by kind: `purity`, 9 files: five read the clock during render and need a ticking `now` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection), three are false positives (`Date.now()` only in click handlers: DuplicateFinderPanel, DictionaryPanel, PageViewer), and StudyScreen builds the due queue from `Date.now()` in every render (a ticking `now` would change when a just-due card appears, so it needs care). `incompatible-library`, 1: BrowseScreen (TanStack `useVirtualizer`). `refs`, 1: AppContext (the collection lives in refs read during render; needs a provider rewrite).
 - [x] Hardening: `noteEditDiff.ts:32` and `ColumnMapping.tsx:287,291` still use raw `x.fields[key]` lookups on edit snapshots and import-preview rows (not Notes), with the same prototype-key exposure. Done in #112.
 - [x] `packages/core/src/tags/duplicates.ts:105` reads `note.fields[field]` raw. `findDuplicateGroups` throws a TypeError when a note type's key field is `constructor` and the note lacks it. Route it through `noteField`, with a test. Done in #112.
 - [x] The Draw prototype-key test has no assertion of its own; it relies on a crash or a React log. Done in #112.
@@ -889,7 +895,7 @@ Open items, grouped by area. The batch ran one round; its fallout is here instea
 
 ### Sync transports (#117)
 
-- [ ] The full streamed `read()` interface (#103 design note) is still open; #115 and #117 only cap `read()` per file kind.
+- [x] The full streamed `read()` interface (#103 design note) is still open; #115 and #117 only cap `read()` per file kind. Done in #159 for the web transports; the native remainder is in "Left over from the overnight run 2026-11-28".
 - [x] The native adapter cap wiring is untested: `createICloudDocumentPlugin` forwarding `maxBytes`, and `createFsBridge` returning TOO_LARGE with the size. Done in #141.
 - [x] iCloud downloads an oversized placeholder before the `max_bytes` check (`icloud.rs` `placeholder_size`, and the Swift side). Check the placeholder size first. Done in #141.
 - [x] `assertSyncReadCapsCover` rejects any override above the defaults, stricter than its description ("transports would refuse"). Done in #141 (description fixed to match the code).
@@ -939,12 +945,12 @@ Open items, grouped by area.
 
 ### Known limits
 
-- [ ] MediaImage keeps one object URL alive after `src` changes to a non-media value, until the next read or unmount (#129).
-- [ ] The SourcesPanel platform-change test swaps the platform inside one `AppProvider`, which the app never does, so it pins only the reset logic (#129).
+- [x] MediaImage keeps one object URL alive after `src` changes to a non-media value, until the next read or unmount (#129). Done in #153.
+- [x] The SourcesPanel platform-change test swaps the platform inside one `AppProvider`, which the app never does, so it pins only the reset logic (#129). Done in #149: the test now mounts five boots, as the app does.
 
 ### Tests
 
-- [ ] Under heavy local load (several agents at once), `pnpm test:e2e` failed `phase4` Markdown pages and `rebuild-reload-prompt`, and unit tests `sync-read-caps` (100k segments) and `writer-tabs` (yielding) timed out; each passes alone (#129 run).
+- [ ] Under heavy local load (several agents at once), `phase4` Markdown pages failed once in the #129 run. Done in #148 for the rest: the `sync-read-caps` (100k segments) and `writer-tabs` (yielding) unit tests no longer sit near their timeout, and `rebuild-reload-prompt` no longer races a second app page. #148 could not reproduce the `phase4` failure and changed nothing there, so that e2e stays open until it is seen again (#129 run).
 
 ## Left over from the follow-ups batch 2026-11-27c (#139–#141)
 
@@ -952,12 +958,30 @@ Open items, grouped by area. The batch ran one round.
 
 ### Merge-gate tooling (#139)
 
-- [ ] A heading with the colon outside the bold, `**Blockers**:` or `**Blocker**:`, over an untagged list still reads clean in `tools/gemini/rails.mjs`: after the `*` are stripped, the answer is empty. It is older than #139, and singular and plural behave the same. Making it retry only tightens the gate.
-- [ ] `tools/gemini/rails.mjs:135`: the `(?:^|[^a-z])` boundary in `NEGATION_WORD` (so `Cannot blocker: a.ts:1 wrong` is not read as negated) has no test in `rails.test.mjs` (agy note on #139).
+- [x] A heading with the colon outside the bold, `**Blockers**:` or `**Blocker**:`, over an untagged list still reads clean in `tools/gemini/rails.mjs`: after the `*` are stripped, the answer is empty. It is older than #139, and singular and plural behave the same. Making it retry only tightens the gate. Done in #151.
+- [x] `tools/gemini/rails.mjs:135`: the `(?:^|[^a-z])` boundary in `NEGATION_WORD` (so `Cannot blocker: a.ts:1 wrong` is not read as negated) has no test in `rails.test.mjs` (agy note on #139). Done in #151.
 
 ### Sync (#140, #141)
 
 - [ ] On-device check of the iCloud pre-download size check (`sizeBeforeDownload` in `ICloudDocumentsPlugin.swift`, `size_before_download` in `icloud.rs`) with dataless and `.icloud` placeholder files. CI compiles both, but neither has run on a device (#141).
+
+## Left over from the overnight run 2026-11-28 (#146–#162)
+
+- [ ] #146: a snapshot written before #146 still hydrates with the old rule, so a lower-HLC concurrent `DeckSettingsChanged` can lose after hydration from such a snapshot (candidate for a snapshot format upgrade).
+- [ ] #149: `SourcesPanel.tsx:201-208` render-time platform reset is dead in the app and now untested: delete it or test it.
+- [ ] #149: OneDrive/Dropbox `confirmArchive` test once package links exist there.
+- [ ] #149: `cloudFileSource.ts:519` Cancel returns before `columnMapUnsaved` (matters only if table formats reach the archive preview).
+- [ ] #152: seeding on a device with prior events stamps with the device clock, which can still hide one field's upgrade (needs a seed marker); two devices seeding different older releases (1.0.0 vs 1.1.0) can keep the 1.0.0 gloss on an untouched field.
+- [ ] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it).
+- [ ] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build.
+- [ ] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill.
+- [ ] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap.
+- [ ] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test.
+- [ ] #158: DictionaryPanel platform switch none to service briefly shows 'no-packs'; service to none keeps stale `installedPacks`; render-time reset paths (platform without service/recognizer; installed packs to empty) lack tests.
+- [ ] #159: stream the Capacitor iCloud, Tauri folder and Tauri iCloud reads (needs chunked Swift/Rust APIs); decompressed JSON is still built whole before `JSON.parse`.
+- [ ] #159: `engine.ts:770` crash-recovery segment re-read through `readStream` has no streaming-transport test.
+- [ ] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite).
+- [ ] #162: no render test drives the rewritten Android Back wiring (`FlashcardsApp.tsx:43-60`: non-Study tab goes to Study; Study falls through); the render-time resets in `ClozeMode.tsx:104-110` and `DrawMode.tsx:53-59` have no test that fails on revert; `TypedAnswerPanel.tsx:62-77` re-grade can overwrite the reset if card and a matching preference change in one render (unreachable today because the panel remounts per card).
 
 ## Needs the owner (hands-on)
 
