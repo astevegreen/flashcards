@@ -302,3 +302,16 @@ test('trustedAuthor fails closed when gh fails', () => {
   assert.equal(trustedAuthor(failing, ''), false);
   assert.equal(trustedAuthor(failing, 'astevegreen'), true);
 });
+
+test('trustedAuthor trusts the greenbean-agent App and greenbeanbot without a collaborator lookup', () => {
+  const failing = () => {
+    throw new Error('gh api failed: HTTP 404');
+  };
+  for (const l of [
+    'greenbean-agent[bot]',
+    'app/greenbean-agent',
+    'greenbean-agent',
+    'greenbeanbot',
+  ])
+    assert.equal(trustedAuthor(failing, l), true, l);
+});
