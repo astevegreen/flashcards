@@ -28,23 +28,12 @@ import {
   sampleEvents,
   type Mounted,
 } from './helpers/app-harness.tsx';
+import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
 
 let mounted: Mounted | undefined;
 afterEach(async () => {
-  await mounted?.unmount();
-  mounted = undefined;
-  vi.useRealTimers();
-  vi.restoreAllMocks();
+  mounted = await teardownMounted(mounted);
 });
-
-const byTestId = <T extends Element = HTMLElement>(m: Mounted, id: string): T | null =>
-  m.container.querySelector<T>(`[data-testid="${id}"]`);
-
-async function click(el: Element | null): Promise<void> {
-  await act(async () => {
-    must(el, 'element to click').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  });
-}
 
 /**
  * Records the markup of `children` as first committed, before any passive effect runs: a state

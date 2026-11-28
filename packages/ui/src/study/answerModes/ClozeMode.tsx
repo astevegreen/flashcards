@@ -5,7 +5,7 @@ import {
   stripRichText,
   noteField,
 } from '@flash/core';
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { lazyWithRetry } from '../../lazy/lazyWithRetry.tsx';
 import { RichText, renderRichNodes } from '../../components/RichText.tsx';
 import { RevealedAnswer } from './AnswerShell.tsx';
@@ -102,9 +102,12 @@ function ClozeModeView(props: AnswerModeRenderProps) {
     onEvaluateAndReveal,
   } = props;
   const [typedOverride, setTypedOverride] = useState<boolean | null>(null);
-  useEffect(() => {
+  // A new card goes back to the layout's typed / tap choice in the same render it arrives.
+  const [overrideCardId, setOverrideCardId] = useState(card.id);
+  if (overrideCardId !== card.id) {
+    setOverrideCardId(card.id);
     setTypedOverride(null);
-  }, [card.id]);
+  }
 
   const useTypedCloze = typedOverride ?? Boolean(layout.cloze_typed);
 

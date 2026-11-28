@@ -5,7 +5,7 @@ import {
   resolveStrokeScriptForLang,
 } from '@flash/core/drawing';
 import type { HandwritingCandidate } from '@flash/platform';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { lazyWithRetry } from '../../lazy/lazyWithRetry.tsx';
 import { DrawLookupPanel } from '../../drawing/DrawLookupPanel.tsx';
 import { RevealedAnswer } from './AnswerShell.tsx';
@@ -14,29 +14,29 @@ import type { AnswerModePlugin, AnswerModeRenderProps } from './types.ts';
 
 const LazyDrawQuizPanel = lazyWithRetry(() => import('../../drawing/DrawQuizPanel.tsx'));
 
-function DrawModeView(props: AnswerModeRenderProps) {
-  const {
-    state,
-    card,
-    note,
-    deck,
-    layout,
-    noteType,
-    fieldMetaByKey,
-    isRevealed,
-    onEvaluateAndReveal,
-  } = props;
+/** The field drawn from: the layout's answer field, else the first non-media field shown first. */
+function drawAnswerFieldKey({
+  layout,
+  noteType,
+}: Pick<AnswerModeRenderProps, 'layout' | 'noteType'>): string {
   const step0 = layout.reveal_steps[0] ?? [];
   const nonMediaStep0 = step0.filter((k) => {
     const f = noteType?.fields.find((nf) => nf.key === k);
     return f?.kind !== 'image' && f?.kind !== 'audio';
   });
-  const answerFieldKey =
+  return (
     layout.answer_field ??
     nonMediaStep0.find((k) => k === 'word' || k === 'character' || k === 'hanja') ??
     nonMediaStep0[0] ??
     step0[0] ??
-    'word';
+    'word'
+  );
+}
+
+function DrawModeView(props: AnswerModeRenderProps) {
+  const { state, card, note, deck, layout, fieldMetaByKey, isRevealed, onEvaluateAndReveal } =
+    props;
+  const answerFieldKey = drawAnswerFieldKey(props);
 
   const expectedRaw = noteField(note, answerFieldKey) ?? '';
   const answerMeta = fieldMetaByKey.get(answerFieldKey);
@@ -50,10 +50,13 @@ function DrawModeView(props: AnswerModeRenderProps) {
   const [lookupCandidates, setLookupCandidates] = useState<readonly HandwritingCandidate[]>([]);
   const [selectedLookupChar, setSelectedLookupChar] = useState<string | null>(null);
 
-  useEffect(() => {
+  // A new card drops the old lookup in the same render it arrives.
+  const [lookupCardId, setLookupCardId] = useState(card.id);
+  if (lookupCardId !== card.id) {
+    setLookupCardId(card.id);
     setLookupCandidates([]);
     setSelectedLookupChar(null);
-  }, [card.id]);
+  }
 
   const handleLookupReveal = () => {
     const expectedFirst = drawableChars[0];
