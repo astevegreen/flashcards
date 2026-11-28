@@ -12,8 +12,10 @@ import {
   checkManifestCompatibility,
   decodeDeviceHead,
   decodeEventsSegment,
+  decodeEventsSegmentStream,
   decodeManifest,
   decodeSyncSnapshot,
+  decodeSyncSnapshotStream,
   deviceHeadPath,
   deviceSegmentPath,
   devicesPrefix,
@@ -297,6 +299,38 @@ function eventsForFold(
 }
 
 /**
+ * Reads and decodes a segment, streamed when the transport has `readStream` (the codec then
+ * enforces its caps while the file downloads), else whole. Both give the same events.
+ */
+async function readSegmentFile(transport: SyncStoreTransport, path: string): Promise<FlashEvent[]> {
+  if (transport.readStream) {
+    return decodeEventsSegmentStream(await transport.readStream(path));
+  }
+  return decodeEventsSegment(await transport.read(path));
+}
+
+/** {@link readSegmentFile} for a snapshot, with its gzipped size. */
+async function readSyncSnapshotFile(
+  transport: SyncStoreTransport,
+  path: string,
+  limits: Partial<typeof SYNC_SNAPSHOT_LIMITS> | undefined,
+): Promise<{ snapshot: SyncSnapshot; bytes: number }> {
+  if (transport.readStream) {
+    let bytes = 0;
+    const snapshot = await decodeSyncSnapshotStream(
+      await transport.readStream(path),
+      limits,
+      (n) => {
+        bytes = n;
+      },
+    );
+    return { snapshot, bytes };
+  }
+  const compressed = await transport.read(path);
+  return { snapshot: decodeSyncSnapshot(compressed, limits), bytes: compressed.byteLength };
+}
+
+/**
  * Pure TypeScript `sync/v1` engine implementing blueprint §4.2:
  * 1. Manifest & forward/backward compatibility gate (`format_version` / `min_app_version`)
  * 2. Pull (optional snapshot bootstrap + per-device `head.json` + unseen segments only)
@@ -433,8 +467,11 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
 
     for (const candidate of candidates) {
       try {
-        const snapBytes = await transport.read(candidate.file.path);
-        const snap = decodeSyncSnapshot(snapBytes, snapshotLimits);
+        const { snapshot: snap, bytes: snapBytes } = await readSyncSnapshotFile(
+          transport,
+          candidate.file.path,
+          snapshotLimits,
+        );
         if (
           snap.format_version <= maxFormatVersion &&
           // A newer state format would be hydrated lossily while the watermarks suppress the
@@ -455,7 +492,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
             cursor.lastSnapshotTotalEvents,
             snap.total_events,
           );
-          cursor.lastSnapshotBytes = snapBytes.byteLength;
+          cursor.lastSnapshotBytes = snapBytes;
           break;
         }
       } catch (err) {
@@ -547,8 +584,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
     for (const segNum of segmentNumbersToFetch) {
       let segEvents: FlashEvent[];
       try {
-        const segBytes = await transport.read(deviceSegmentPath(devId, segNum));
-        segEvents = decodeEventsSegment(segBytes);
+        segEvents = await readSegmentFile(transport, deviceSegmentPath(devId, segNum));
       } catch (err) {
         // A listed segment that can't be read (listing lag, a deleted file, a corrupt or newer
         // format) ends this device's pull here; other devices still sync. Skipping it would let
@@ -731,8 +767,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
             }
             // Crash recovery: if a previous run already uploaded this exact segment before updating head.json, adopt it.
             try {
-              const existingBytes = await transport.read(segPath);
-              const existingEvents = decodeEventsSegment(existingBytes);
+              const existingEvents = await readSegmentFile(transport, segPath);
               if (sameSegmentContent(existingEvents, chunk)) {
                 writtenSegNum = nextSeg;
                 break;

@@ -2,6 +2,7 @@ import {
   createEventFactory,
   createHlcState,
   createInitialSyncCursor,
+  decodeEventsSegmentStream,
   deviceHeadPath,
   deviceSegmentPath,
   manifestPath,
@@ -16,6 +17,7 @@ import {
 import { sha256Hex } from '@flash/core/sources';
 import { runSync } from '@flash/core/sync';
 import type { SyncTransport } from '@flash/platform';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { DropboxAppFolderTransport } from '../src/sync/dropbox-transport.ts';
 import { GoogleDriveAppDataTransport } from '../src/sync/google-drive-transport.ts';
@@ -29,7 +31,7 @@ import {
 import { FakeDriveServer } from './fakes/fake-drive.ts';
 import { FakeDropboxServer } from './fakes/fake-dropbox.ts';
 import { FAKE_DOWNLOAD_ORIGIN, FakeGraphServer } from './fakes/fake-graph.ts';
-import { declaredBody, streamedBody } from './helpers/oversized-body.ts';
+import { bytesBody, declaredBody, streamedBody } from './helpers/oversized-body.ts';
 
 const MiB = 1024 * 1024;
 const CHUNK = MiB;
@@ -120,13 +122,21 @@ function oneDrive(): Harness {
   return { transport, setDownload };
 }
 
-/** Serves `replies[path]` instead of the stored file for each read of that path. */
+/** Serves `replies[path]` instead of the stored file for each read of that path, whole or streamed. */
 function overrideReads(harness: Harness, replies: Record<string, () => Response>): void {
   const real = harness.transport.read.bind(harness.transport);
   vi.spyOn(harness.transport, 'read').mockImplementation(async (path) => {
     harness.setDownload(replies[path]);
     return real(path);
   });
+  const realStream = harness.transport.readStream?.bind(harness.transport);
+  if (!realStream) throw new Error('expected a streaming transport');
+  vi.spyOn(harness.transport as Required<SyncTransport>, 'readStream').mockImplementation(
+    async (path) => {
+      harness.setDownload(replies[path]);
+      return realStream(path);
+    },
+  );
 }
 
 async function errorOf(promise: Promise<unknown>): Promise<unknown> {
@@ -161,6 +171,36 @@ let head100k: Uint8Array | undefined;
 function longLivedHead100k(): Uint8Array {
   head100k ??= longLivedHead(100_000);
   return head100k;
+}
+
+function streamOf(transport: SyncTransport): Required<Pick<SyncTransport, 'readStream'>> {
+  const { readStream } = transport;
+  if (!readStream) throw new Error('expected a streaming transport');
+  return { readStream: (path) => readStream.call(transport, path) };
+}
+
+async function drain(stream: AsyncIterable<Uint8Array>): Promise<number> {
+  let bytes = 0;
+  for await (const chunk of stream) bytes += chunk.byteLength;
+  return bytes;
+}
+
+let segment12MiB: Uint8Array | undefined;
+
+/** A valid gzip of 12 MiB of noise: past the codec's 10 MiB, under the 20 MiB segment read cap. */
+function oversizedSegment(): Uint8Array {
+  if (!segment12MiB) {
+    const raw = new Uint8Array(12 * MiB);
+    let x = 0x9e3779b9;
+    for (let i = 0; i < raw.length; i++) {
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      raw[i] = x & 0xff;
+    }
+    segment12MiB = new Uint8Array(gzipSync(raw, { level: 0 }));
+  }
+  return segment12MiB;
 }
 
 /** The first index where `a` and `b` differ, or -1 when they hold the same bytes. */
@@ -227,6 +267,61 @@ describe.each([
       expect(body.cancelled).toBe(true);
       expect(body.pulled).toBeLessThanOrEqual(cap + 2 * CHUNK);
     });
+
+    it('readStream refuses a Content-Length over the cap before yielding a byte', async () => {
+      const { transport, setDownload } = make();
+      await transport.write(path, new Uint8Array([1, 2, 3]));
+      setDownload(() => declaredBody(cap + 1));
+      const err = await errorOf(streamOf(transport).readStream(path));
+      expect(err).toBeInstanceOf(SyncReadTooLargeError);
+      expect((err as Error).message).toBe(
+        `${label} sync file "${path}" is too large to read (${cap + 1} > ${cap} bytes, the ${kind} limit).`,
+      );
+    });
+
+    it('readStream fails once a streamed body passes the cap, and cancels it', async () => {
+      const { transport, setDownload } = make();
+      await transport.write(path, new Uint8Array([1, 2, 3]));
+      const body = streamedBody(cap + 8 * CHUNK, CHUNK);
+      setDownload(() => body.response);
+      const err = await errorOf(drain(await streamOf(transport).readStream(path)));
+      expect(err).toBeInstanceOf(SyncReadTooLargeError);
+      expect((err as Error).message).toContain(`(more than ${cap} bytes, the ${kind} limit)`);
+      expect(body.cancelled).toBe(true);
+      expect(body.pulled).toBeLessThanOrEqual(cap + 2 * CHUNK);
+    });
+  });
+
+  it('streams a segment the codec refuses, and stops the download at the codec limit', async () => {
+    const { transport, setDownload } = make();
+    await transport.write(SEGMENT, new Uint8Array([1]));
+    const gz = oversizedSegment();
+    // Under the 20 MiB segment read cap, over the codec's 10 MiB: only the codec refuses it.
+    expect(gz.byteLength).toBeLessThan(SYNC_READ_CAPS.segment);
+    const body = bytesBody(gz, CHUNK);
+    setDownload(() => body.response);
+    const err = await errorOf(
+      decodeEventsSegmentStream(await streamOf(transport).readStream(SEGMENT)),
+    );
+    expect(err).toBeInstanceOf(SyncCodecError);
+    expect((err as Error).message).toBe(
+      `Compressed sync payload exceeds limit (more than ${SYNC_CODEC_LIMITS.maxCompressedBytes} bytes).`,
+    );
+    expect(body.cancelled).toBe(true);
+    expect(body.pulled).toBeLessThanOrEqual(SYNC_CODEC_LIMITS.maxCompressedBytes + 2 * CHUNK);
+  });
+
+  it('cancels the download when the reader leaves the loop early', async () => {
+    const { transport, setDownload } = make();
+    await transport.write(SNAPSHOT, new Uint8Array([1]));
+    const body = streamedBody(8 * CHUNK, CHUNK);
+    setDownload(() => body.response);
+    for await (const chunk of await streamOf(transport).readStream(SNAPSHOT)) {
+      expect(chunk.byteLength).toBe(CHUNK);
+      break;
+    }
+    expect(body.cancelled).toBe(true);
+    expect(body.pulled).toBeLessThanOrEqual(3 * CHUNK);
   });
 
   it('still reads the largest snapshot the codec reads, in full', async () => {

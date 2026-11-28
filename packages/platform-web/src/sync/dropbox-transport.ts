@@ -3,7 +3,7 @@ import { isUnsafeCloudPath } from './cloud-path.ts';
 import type { SyncFileInfo, SyncTransport } from '@flash/platform';
 import { AuthorizedHttpClient } from './authorized-http.ts';
 import { dropboxFailure } from './dropbox-errors.ts';
-import { readSyncBodyCapped } from './sync-read-caps.ts';
+import { readSyncBodyCapped, streamSyncBodyCapped } from './sync-read-caps.ts';
 
 const DROPBOX_API_BASE = 'https://api.dropboxapi.com/2';
 const DROPBOX_CONTENT_BASE = 'https://content.dropboxapi.com/2';
@@ -152,13 +152,22 @@ export class DropboxAppFolderTransport implements SyncTransport {
   }
 
   async read(path: string): Promise<Uint8Array> {
+    return readSyncBodyCapped(await this.download(path), path, 'Dropbox');
+  }
+
+  async readStream(path: string): Promise<AsyncIterable<Uint8Array>> {
+    return streamSyncBodyCapped(await this.download(path), path, 'Dropbox');
+  }
+
+  /** The `files/download` response for `path`, its body unread. */
+  private async download(path: string): Promise<Response> {
     const dropboxPath = normalizeSyncPath(path, this.rootPrefix);
     const res = await this.client.send(`${DROPBOX_CONTENT_BASE}/files/download`, {
       method: 'POST',
       headers: { 'Dropbox-API-Arg': JSON.stringify({ path: dropboxPath }) },
     });
     if (!res.ok) throw await dropboxFailure(res, `download of "${path}"`);
-    return readSyncBodyCapped(res, path, 'Dropbox');
+    return res;
   }
 
   async write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void> {

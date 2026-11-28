@@ -10,10 +10,76 @@ export interface FileSystemWritableLike {
   close(): Promise<void>;
 }
 
+/** What the transport reads from a `File`; `stream()` is used when present. */
+export interface LocalSyncFile {
+  size: number;
+  lastModified: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  stream?(): ReadableStream<Uint8Array>;
+}
+
+/** Maps a File System Access failure to the `SyncTransport` codes; anything else is unchanged. */
+function localReadError(path: string, err: unknown): unknown {
+  if (isFsNotFoundError(err)) {
+    return new SyncTransportError('NOT_FOUND', `Local sync file not found: "${path}"`);
+  }
+  if (isFsPermissionError(err)) {
+    return new SyncTransportError(
+      'PERMISSION_DENIED',
+      `Permission denied reading "${path}" in local sync folder.`,
+    );
+  }
+  return err;
+}
+
+/**
+ * The file's bytes as chunks, under its kind's read cap: a file that grew past the cap after it
+ * was opened fails the iteration, and the read stops there.
+ */
+async function* localFileChunks(file: LocalSyncFile, path: string): AsyncGenerator<Uint8Array> {
+  if (typeof file.stream !== 'function') {
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch (err) {
+      throw localReadError(path, err);
+    }
+    assertSyncReadSize('Local folder', path, bytes.byteLength);
+    if (bytes.byteLength > 0) yield bytes;
+    return;
+  }
+  const reader = file.stream().getReader();
+  let loaded = 0;
+  let finished = false;
+  try {
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        // A stream is read in order, one chunk at a time.
+        chunk = await reader.read(); // NOSONAR (S9382)
+      } catch (err) {
+        throw localReadError(path, err);
+      }
+      if (chunk.done) {
+        finished = true;
+        return;
+      }
+      if (chunk.value.byteLength === 0) continue;
+      loaded += chunk.value.byteLength;
+      assertSyncReadSize('Local folder', path, loaded);
+      yield chunk.value;
+    }
+  } finally {
+    // Over the cap, a decode error or an early `break`: stop reading the file.
+    if (!finished) await reader.cancel().catch(() => undefined); // NOSONAR (S9382)
+    reader.releaseLock();
+  }
+}
+
 export interface FileSystemFileHandleLike {
   readonly kind: 'file';
   readonly name: string;
-  getFile(): Promise<{ size: number; lastModified: number; arrayBuffer(): Promise<ArrayBuffer> }>;
+  getFile(): Promise<LocalSyncFile>;
   createWritable(): Promise<FileSystemWritableLike>;
 }
 
@@ -173,6 +239,24 @@ export class LocalFolderSyncTransport implements SyncTransport {
   }
 
   async read(path: string): Promise<Uint8Array> {
+    const file = await this.openSyncFile(path);
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch (err) {
+      throw localReadError(path, err);
+    }
+    // The file can grow between the size check and the read.
+    assertSyncReadSize('Local folder', path, bytes.byteLength);
+    return bytes;
+  }
+
+  async readStream(path: string): Promise<AsyncIterable<Uint8Array>> {
+    return localFileChunks(await this.openSyncFile(path), path);
+  }
+
+  /** The file at `path`, refused past its kind's read cap before any byte is read. */
+  private async openSyncFile(path: string): Promise<LocalSyncFile> {
     await this.assertReadWritePermission();
     const parts = splitSafeRelativePath(path);
     const fileName = parts[parts.length - 1];
@@ -181,28 +265,17 @@ export class LocalFolderSyncTransport implements SyncTransport {
     }
     const dirParts = parts.slice(0, -1);
 
+    let file: LocalSyncFile;
     try {
       const parent = await this.resolveParentDirectory(dirParts, false);
       const fh = await parent.getFileHandle(fileName, { create: false });
-      const file = await fh.getFile();
-      // Refuse a file past its kind's read cap before buffering it (`file.size` is free).
-      assertSyncReadSize('Local folder', path, file.size);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      // The file can grow between the size check and the read.
-      assertSyncReadSize('Local folder', path, bytes.byteLength);
-      return bytes;
+      file = await fh.getFile();
     } catch (err) {
-      if (isFsNotFoundError(err)) {
-        throw new SyncTransportError('NOT_FOUND', `Local sync file not found: "${path}"`);
-      }
-      if (isFsPermissionError(err)) {
-        throw new SyncTransportError(
-          'PERMISSION_DENIED',
-          `Permission denied reading "${path}" in local sync folder.`,
-        );
-      }
-      throw err;
+      throw localReadError(path, err);
     }
+    // Refuse a file past its kind's read cap before buffering it (`file.size` is free).
+    assertSyncReadSize('Local folder', path, file.size);
+    return file;
   }
 
   async write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void> {
