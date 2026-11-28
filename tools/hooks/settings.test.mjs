@@ -107,6 +107,7 @@ test('skipping git hooks on a push, or switching them off, asks the owner, in Ba
     'git config --unset-all core.hooksPath',
     'git -C ../K config core.hooksPath /dev/null',
     'git -C ../K config --unset core.hooksPath',
+    'git -C ../K -c core.hooksPath=/dev/null commit -m x',
   ]) {
     assert.equal(verdict('Bash', cmd), 'ask', `Bash ${cmd}`);
     assert.equal(verdict('PowerShell', cmd), 'ask', `PowerShell ${cmd}`);
