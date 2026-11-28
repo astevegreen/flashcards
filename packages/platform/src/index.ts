@@ -238,6 +238,15 @@ export interface SyncFileInfo {
 export interface SyncTransport {
   list(prefix: string): Promise<SyncFileInfo[]>;
   read(path: string): Promise<Uint8Array>;
+  /**
+   * Optional streamed `read` for large files (segments, snapshots): the same bytes as `read`,
+   * as chunks, so the codec can refuse an over-cap file before it is downloaded in full. Errors
+   * that `read` throws before the body (`NOT_FOUND`, `AUTH_REQUIRED`, …) reject the promise; the
+   * per-kind read cap (`syncReadCap`, `@flash/core`) fails the iteration with
+   * `SyncReadTooLargeError`. Leaving the loop early cancels the download. A transport without it
+   * is read whole.
+   */
+  readStream?(path: string): Promise<AsyncIterable<Uint8Array>>;
   write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void>;
 }
 

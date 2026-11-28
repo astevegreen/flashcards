@@ -6,6 +6,7 @@ import {
   type FileSystemFileHandleLike,
   type FileSystemWritableLike,
   type FsPermissionState,
+  type LocalSyncFile,
 } from '../src/sync/local-folder-transport.ts';
 import { describeSyncTransportContract } from './helpers/sync-transport-contract.ts';
 
@@ -17,6 +18,11 @@ class MockFileHandle implements FileSystemFileHandleLike {
   /** When set, `getFile().size` reports this instead of the real length. */
   reportedSize: number | undefined;
   arrayBufferCalls = 0;
+  /** `stream()` chunk size; `0` leaves `stream()` out, like an old `File` shim. */
+  streamChunk = 64 * 1024;
+  /** Bytes `stream()` handed out, and whether the reader cancelled it. */
+  streamPulled = 0;
+  streamCancelled = false;
 
   constructor(name: string, data: Uint8Array = new Uint8Array(0)) {
     this.name = name;
@@ -24,12 +30,12 @@ class MockFileHandle implements FileSystemFileHandleLike {
     this.lastModified = Date.now();
   }
 
-  async getFile() {
+  async getFile(): Promise<LocalSyncFile> {
     const bytes = this.data;
     const onRead = () => {
       this.arrayBufferCalls++;
     };
-    return {
+    const file: LocalSyncFile = {
       size: this.reportedSize ?? bytes.byteLength,
       lastModified: this.lastModified,
       async arrayBuffer() {
@@ -39,6 +45,25 @@ class MockFileHandle implements FileSystemFileHandleLike {
         return copy.buffer;
       },
     };
+    if (this.streamChunk > 0) {
+      const chunk = this.streamChunk;
+      file.stream = () =>
+        new ReadableStream<Uint8Array>({
+          pull: (controller) => {
+            if (this.streamPulled >= bytes.byteLength) {
+              controller.close();
+              return;
+            }
+            const end = Math.min(this.streamPulled + chunk, bytes.byteLength);
+            controller.enqueue(bytes.slice(this.streamPulled, end));
+            this.streamPulled = end;
+          },
+          cancel: () => {
+            this.streamCancelled = true;
+          },
+        });
+    }
+    return file;
   }
 
   async createWritable(): Promise<FileSystemWritableLike> {
@@ -245,5 +270,78 @@ describe('LocalFolderSyncTransport read caps', () => {
     file.reportedSize = 3;
     file.data = new Uint8Array(SYNC_READ_CAPS.segment + 1);
     await expect(transport.read(SEGMENT)).rejects.toBeInstanceOf(SyncReadTooLargeError);
+  });
+});
+
+describe('LocalFolderSyncTransport readStream', () => {
+  const SEGMENT = 'sync/v1/devices/dev-pc/seg-000001.jsonl.gz';
+
+  async function setup(
+    data: Uint8Array,
+  ): Promise<{ transport: LocalFolderSyncTransport; file: MockFileHandle }> {
+    const root = new MockDirectoryHandle('FlashcardsSync');
+    const transport = new LocalFolderSyncTransport(root);
+    await transport.write(SEGMENT, data);
+    const dir = await (
+      await (
+        await (await root.getDirectoryHandle('sync')).getDirectoryHandle('v1')
+      ).getDirectoryHandle('devices')
+    ).getDirectoryHandle('dev-pc');
+    const file = (await dir.getFileHandle('seg-000001.jsonl.gz')) as MockFileHandle;
+    return { transport, file };
+  }
+
+  async function collect(stream: AsyncIterable<Uint8Array>): Promise<number[]> {
+    const out: number[] = [];
+    for await (const chunk of stream) for (const byte of chunk) out.push(byte);
+    return out;
+  }
+
+  it('streams the file through File.stream() in chunks, never arrayBuffer()', async () => {
+    const data = new Uint8Array(1000).map((_, i) => i & 0xff);
+    const { transport, file } = await setup(data);
+    file.streamChunk = 64;
+    expect(await collect(await transport.readStream(SEGMENT))).toEqual(Array.from(data));
+    expect(file.arrayBufferCalls).toBe(0);
+    expect(file.streamPulled).toBe(1000);
+  });
+
+  it('reads a File without stream() whole, under the same cap', async () => {
+    const { transport, file } = await setup(new Uint8Array([7, 8, 9]));
+    file.streamChunk = 0;
+    expect(await collect(await transport.readStream(SEGMENT))).toEqual([7, 8, 9]);
+    file.reportedSize = 3;
+    file.data = new Uint8Array(SYNC_READ_CAPS.segment + 1);
+    await expect(collect(await transport.readStream(SEGMENT))).rejects.toBeInstanceOf(
+      SyncReadTooLargeError,
+    );
+  });
+
+  it('refuses a file past its kind cap from its size, before reading a byte', async () => {
+    const { transport, file } = await setup(new Uint8Array([1]));
+    file.reportedSize = SYNC_READ_CAPS.segment + 1;
+    await expect(transport.readStream(SEGMENT)).rejects.toBeInstanceOf(SyncReadTooLargeError);
+    expect(file.streamPulled).toBe(0);
+    expect(file.arrayBufferCalls).toBe(0);
+  });
+
+  it('stops a file that grew past the cap after the size check, and cancels the read', async () => {
+    const { transport, file } = await setup(
+      new Uint8Array(SYNC_READ_CAPS.segment + 4 * 1024 * 1024),
+    );
+    file.reportedSize = 3;
+    file.streamChunk = 1024 * 1024;
+    await expect(collect(await transport.readStream(SEGMENT))).rejects.toSatisfy(
+      (err) => err instanceof SyncReadTooLargeError && err.kind === 'segment',
+    );
+    expect(file.streamCancelled).toBe(true);
+    expect(file.streamPulled).toBeLessThanOrEqual(SYNC_READ_CAPS.segment + 2 * 1024 * 1024);
+  });
+
+  it('maps a missing file to NOT_FOUND', async () => {
+    const { transport } = await setup(new Uint8Array([1]));
+    await expect(
+      transport.readStream('sync/v1/devices/dev-pc/seg-000009.jsonl.gz'),
+    ).rejects.toSatisfy((err) => isSyncTransportError(err) && err.code === 'NOT_FOUND');
   });
 });

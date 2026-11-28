@@ -1,7 +1,7 @@
 import { compareCodeUnits, SyncTransportError } from '@flash/core';
 import type { Auth, SyncFileInfo, SyncTransport } from '@flash/platform';
 import { createGoogleFetch, type GoogleFetch } from './google-http.ts';
-import { readSyncBodyCapped } from './sync-read-caps.ts';
+import { readSyncBodyCapped, streamSyncBodyCapped } from './sync-read-caps.ts';
 
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -208,6 +208,15 @@ export class GoogleDriveAppDataTransport implements SyncTransport {
   }
 
   async read(path: string): Promise<Uint8Array> {
+    return readSyncBodyCapped(await this.download(path), path, 'Google Drive');
+  }
+
+  async readStream(path: string): Promise<AsyncIterable<Uint8Array>> {
+    return streamSyncBodyCapped(await this.download(path), path, 'Google Drive');
+  }
+
+  /** The `alt=media` response for `path`, its body unread. */
+  private async download(path: string): Promise<Response> {
     const cachedId = this.pathToId.get(path);
     let fileId = cachedId ?? (await this.findFileId(path, true));
     if (!fileId) {
@@ -240,7 +249,7 @@ export class GoogleDriveAppDataTransport implements SyncTransport {
       );
     }
 
-    return readSyncBodyCapped(res, path, 'Google Drive');
+    return res;
   }
 
   async write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void> {
