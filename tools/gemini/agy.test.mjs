@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -239,7 +247,14 @@ test('the quota file is written whole through a rename and leaves no temporary f
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agy-quota-test-'));
   try {
     const file = path.join(dir, 'quota.json');
+    // A hard link shares the old file: a write in place would change both names, a rename only the quota file's.
+    writeFileSync(file, '{}');
+    const alias = path.join(dir, 'alias.json');
+    linkSync(file, alias);
     quotaFile(file).markOut(ARGON, new Date(NOW + HOUR));
+    assert.equal(readFileSync(alias, 'utf8'), '{}');
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, 'utf8'))), [ARGON]);
+    rmSync(alias);
     assert.deepEqual(readdirSync(dir), ['quota.json']);
     // A rename that cannot land (a folder holds the name) is swallowed, and its temporary file removed.
     const blocked = path.join(dir, 'blocked.json');
