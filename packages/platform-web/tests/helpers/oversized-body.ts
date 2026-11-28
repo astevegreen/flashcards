@@ -45,6 +45,35 @@ export function streamedBody(
   };
 }
 
+/** Streams `bytes` in `chunk`-byte pieces with no `Content-Length`, counting what was pulled. */
+export function bytesBody(bytes: Uint8Array, chunk = 64 * 1024): OversizedBody {
+  let pulled = 0;
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const end = Math.min(pulled + chunk, bytes.byteLength);
+      controller.enqueue(bytes.slice(pulled, end));
+      pulled = end;
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return {
+    response: new Response(stream, { status: 200 }),
+    get pulled() {
+      return pulled;
+    },
+    get cancelled() {
+      return cancelled;
+    },
+  };
+}
+
 /** A small body whose `Content-Length` header declares `declared` bytes. */
 export function declaredBody(declared: number, headers: Record<string, string> = {}): Response {
   return new Response('x', {

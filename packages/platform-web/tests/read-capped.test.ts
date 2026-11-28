@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readBodyCapped, readTextCapped } from '../src/net/read-capped.ts';
+import { readBodyCapped, readTextCapped, streamBodyCapped } from '../src/net/read-capped.ts';
 
 class TooLarge extends Error {
   constructor(readonly declared?: number) {
@@ -86,5 +86,69 @@ describe('readBodyCapped (P8)', () => {
 
   it('decodes text', async () => {
     await expect(readTextCapped(new Response('한글'), 100, { tooLarge })).resolves.toBe('한글');
+  });
+});
+
+async function drain(stream: AsyncIterable<Uint8Array>): Promise<number[]> {
+  const out: number[] = [];
+  for await (const chunk of stream) out.push(...chunk);
+  return out;
+}
+
+describe('streamBodyCapped', () => {
+  it('yields the chunks of a body that fits, the same bytes readBodyCapped returns', async () => {
+    expect(await drain(streamBodyCapped(streamed([3, 4]).res, 10, { tooLarge }))).toEqual([
+      1, 1, 1, 2, 2, 2, 2,
+    ]);
+  });
+
+  it('throws on a declared Content-Length over the cap before yielding anything', () => {
+    const s = streamed([1], { 'content-length': '11' });
+    let err: unknown;
+    try {
+      streamBodyCapped(s.res, 10, { tooLarge });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(TooLarge);
+    expect((err as TooLarge).declared).toBe(11);
+    expect(s.pulled()).toBeLessThanOrEqual(1);
+  });
+
+  it('fails the iteration and cancels once the cap is passed', async () => {
+    const s = streamed([6, 6, 6, 6, 6]);
+    const err = await drain(streamBodyCapped(s.res, 10, { tooLarge })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(TooLarge);
+    expect(s.pulled()).toBeLessThanOrEqual(3);
+    expect(s.cancelled()).toBe(true);
+  });
+
+  it('cancels the body when the reader stops early', async () => {
+    const s = streamed([2, 2, 2, 2]);
+    for await (const chunk of streamBodyCapped(s.res, 100, { tooLarge })) {
+      expect(chunk.byteLength).toBe(2);
+      break;
+    }
+    expect(s.cancelled()).toBe(true);
+  });
+
+  it('does not cancel a body read to the end', async () => {
+    const s = streamed([2, 2]);
+    await drain(streamBodyCapped(s.res, 100, { tooLarge }));
+    expect(s.cancelled()).toBe(false);
+  });
+
+  it('caps a body without a stream reader', async () => {
+    const fake = (size: number) =>
+      ({
+        headers: new Headers(),
+        body: null,
+        arrayBuffer: async () => new Uint8Array(size).buffer,
+      }) as unknown as Response;
+    await expect(drain(streamBodyCapped(fake(12), 10, { tooLarge }))).rejects.toBeInstanceOf(
+      TooLarge,
+    );
+    expect(await drain(streamBodyCapped(fake(3), 10, { tooLarge }))).toEqual([0, 0, 0]);
+    expect(await drain(streamBodyCapped(fake(0), 10, { tooLarge }))).toEqual([]);
   });
 });

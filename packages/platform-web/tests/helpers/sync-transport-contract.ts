@@ -104,6 +104,35 @@ export function describeSyncTransportContract(
       expect(isSyncTransportError(err) && err.code).toBe('NOT_FOUND');
     });
 
+    it('streams, when it has readStream, the same bytes read() returns', async (ctx) => {
+      const transport = await createTransport();
+      if (!transport.readStream) return ctx.skip();
+      const path = 'sync/v1/devices/a/seg-000002.jsonl.gz';
+      const payload = new Uint8Array(200_000).map((_, i) => (i * 31 + 7) & 0xff);
+      await transport.write(path, payload, { ifAbsent: true });
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of await transport.readStream(path)) chunks.push(chunk);
+      const streamed = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+      let offset = 0;
+      for (const chunk of chunks) {
+        streamed.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      const whole = await transport.read(path);
+      expect(streamed.byteLength).toBe(whole.byteLength);
+      expect(streamed.every((b, i) => b === whole[i])).toBe(true);
+    });
+
+    it('rejects readStream of a missing file with NOT_FOUND, before any chunk', async (ctx) => {
+      const transport = await createTransport();
+      if (!transport.readStream) return ctx.skip();
+      const err = await transport.readStream('sync/v1/devices/zz/seg-000001.jsonl.gz').then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(isSyncTransportError(err) && err.code).toBe('NOT_FOUND');
+    });
+
     it('refreshes once after a 401, then reports AUTH_REQUIRED', async (ctx) => {
       const { transport, faults } = await harness();
       if (!faults) return ctx.skip();

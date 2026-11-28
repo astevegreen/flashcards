@@ -52,6 +52,13 @@ export interface SyncFileInfo {
 export interface SyncStoreTransport {
   list(prefix: string): Promise<SyncFileInfo[]>;
   read(path: string): Promise<Uint8Array>;
+  /**
+   * Optional streamed `read`: the file as byte chunks, under the same per-kind read cap
+   * (`syncReadCap`) and failure codes. Missing-file and sign-in errors reject the returned
+   * promise, before any chunk; an over-cap file fails the iteration with `SyncReadTooLargeError`.
+   * The engine decodes segments and snapshots from it when present and falls back to `read`.
+   */
+  readStream?(path: string): Promise<AsyncIterable<Uint8Array>>;
   write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void>;
 }
 
