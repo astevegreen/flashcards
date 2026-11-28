@@ -266,8 +266,11 @@ describe('streamed decode enforces the codec caps while the file streams in', ()
 /** {@link MemorySyncTransport} with `readStream`, cutting every file into `chunk`-byte pieces. */
 class StreamingMemoryTransport extends MemorySyncTransport {
   readonly streamLog: string[] = [];
-  constructor(private readonly chunk: number) {
+  private readonly chunk: number;
+
+  constructor(chunk: number) {
     super();
+    this.chunk = chunk;
   }
 
   async readStream(path: string): Promise<SyncByteStream> {
