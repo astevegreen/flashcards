@@ -12,9 +12,12 @@ const REMOVE = /\bworktree\s+remove\b/;
 // `$env:TEMP\x`, `$TMP/x`, `${TEMP}/x` and `%TEMP%\x` start in the temp folder.
 const TEMP_VAR = /^(?:\$env:(?:TEMP|TMP)|\$\{?(?:TEMP|TMP)\}?|%(?:TEMP|TMP)%)(?=[\\/]|$)/i;
 
-// A comparable form of an absolute path, or null when `p` is relative or climbs with `..`.
+// A comparable form of an absolute path, or null when `p` is relative, climbs with `..`, or still holds a variable,
+// substitution or backtick that could point anywhere.
 export function normalize(p) {
+  if (/^'.*\$/.test(p)) return null; // single quotes keep `$env:TEMP` literal, in PowerShell and Bash alike
   let s = p.replace(/^["']|["']$/g, '').replace(TEMP_VAR, () => os.tmpdir());
+  if (/[$`%]/.test(s)) return null;
   s = toPosix(s).replace(/^\/([a-z])\//i, (_, drive) => `${drive}:/`); // Git Bash /c/...
   if (!/^[a-z]:\//i.test(s) && !s.startsWith('/')) return null;
   if (s.split('/').includes('..')) return null;
@@ -27,17 +30,20 @@ const underTemp = (p) => {
   return n !== null && n.startsWith(`${TEMP}/`);
 };
 
+const QUOTED = /"[^"]*"|'[^']*'/g;
+
 // The paths each `git worktree remove` names; [] for one that names none.
 export function removedPaths(command) {
   const found = [];
-  for (const part of command.split(/&&|\|\||[;|\n]/)) {
+  const unredirected = command.replace(/\s\d*>+&?\s*[^\s;|&]+/g, ' '); // 2>&1, > out.txt
+  for (const part of unredirected.split(/&&|\|\||[;|&\n]/)) {
     const at = part.search(REMOVE);
     if (at < 0) continue;
-    const rest = part
-      .slice(at)
-      .replace(REMOVE, '')
-      .replace(/\s\d*>+&?\s*\S+/g, ''); // redirects such as 2>&1 or > out.txt
-    const words = rest.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+    const words =
+      part
+        .slice(at)
+        .replace(REMOVE, '')
+        .match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
     found.push(words.filter((w) => !w.startsWith('-')));
   }
   return found;
@@ -45,6 +51,10 @@ export function removedPaths(command) {
 
 export function verdict(command) {
   if (!REMOVE.test(command)) return null;
+  // A separator inside quotes, or a quote left open, would cut a path in two when the command is split: ask.
+  const quoted = command.match(QUOTED) ?? [];
+  if (quoted.some((q) => /[;&|\n]/.test(q)) || /["']/.test(command.replace(QUOTED, '')))
+    return 'ask';
   const removals = removedPaths(command);
   const safe = removals.every((paths) => paths.length > 0 && paths.every(underTemp));
   return safe ? null : 'ask';

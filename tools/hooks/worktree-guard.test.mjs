@@ -41,6 +41,16 @@ test("a worktree anywhere else asks: it may be another agent's", () => {
     'git worktree remove --force',
     `git worktree remove ${scratch} && git worktree remove ../other`,
     `git worktree remove ${scratch} ../other`,
+    `git worktree remove ${scratch} & git worktree remove ../other`,
+    // A variable or substitution after the temp folder could point anywhere.
+    'git worktree remove "$TEMP/$dir"',
+    'git worktree remove $TEMP/$(pwd)',
+    'git worktree remove "$env:TEMP\\$name"',
+    // Single quotes keep $env:TEMP literal: a relative folder named "$env:TEMP".
+    "git worktree remove '$env:TEMP\\x'",
+    // A separator inside quotes, or an open quote, would split the path when the command is split.
+    'git worktree remove "$TEMP/a;/../../../Korean"',
+    `git worktree remove "${slashed}`,
   ]) {
     assert.equal(verdict(cmd), 'ask', cmd);
   }
