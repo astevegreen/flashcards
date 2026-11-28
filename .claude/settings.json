@@ -52,6 +52,7 @@
       "Bash(gh pr edit *)",
       "Bash(gh pr ready *)",
       "Bash(gh pr merge * --auto --squash)",
+      "Bash(gh pr merge * --auto --rebase)",
       "Bash(gh run view *)",
       "Bash(gh run list *)",
       "Bash(gh issue view *)",

@@ -6,6 +6,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { renameRetry } from '../rename-retry.mjs';
+import { isLockfile, isTest } from './budget.mjs';
 import { geminiApi } from './gemini-api.mjs';
 import { DEEP_PATHS } from './rails.mjs';
 
@@ -154,7 +155,7 @@ export { DEEP_PATHS };
 // kind: "spec" (a plan, before any code), "repo" (a whole-repo audit) or "change" (a diff's files and lines).
 // deepPaths: the path prefixes where a mistake costs most in this repo. Depth comes from paths alone (owner, 28 Nov
 // 2026): a size rule would make every batched pull request deep.
-export function pickDepth({ kind, files = [], lines = 0 }, deepPaths = DEEP_PATHS) {
+export function pickDepth({ kind, files = [], lines = 0, outsideTests }, deepPaths = DEEP_PATHS) {
   if (kind === 'spec')
     return { depth: 'deep', why: 'it is a spec, where a gap is cheapest to fix' };
   if (kind === 'repo')
@@ -164,20 +165,37 @@ export function pickDepth({ kind, files = [], lines = 0 }, deepPaths = DEEP_PATH
     };
   const hit = files.find((f) => deepPaths.some((p) => f.startsWith(p)));
   if (hit) return { depth: 'deep', why: `it touches ${hit}` };
+  // The parallel-build skill caps a batch at about 600 lines not counting tests, lockfiles and generated files: say
+  // the count without tests and lockfiles too (generated files still count). Flashcards only; the other copies don't.
+  const size =
+    outsideTests === undefined || outsideTests === lines
+      ? `${lines} lines`
+      : `${lines} lines (${outsideTests} outside tests and lockfiles)`;
   return {
     depth: 'standard',
-    why: `it changes ${lines} lines and touches none of the high-risk paths`,
+    why: `it changes ${size} and touches none of the high-risk paths`,
   };
 }
 
-// The files a unified diff changes, and how many lines it adds or removes. A renamed file counts by both paths, so
-// moving a file out of a high-risk path is still a change to that path.
+// The files a unified diff changes, how many lines it adds or removes, and how many of those are outside tests and
+// lockfiles (budget.mjs, isTest and isLockfile), the count the batch cap uses. A renamed file counts by both paths,
+// so moving a file out of a high-risk path is still a change to that path.
 export function diffStats(diff) {
   const files = [...diff.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)].flatMap((m) =>
     m[1] === m[2] ? [m[2]] : [m[1], m[2]],
   );
-  const lines = diff.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
-  return { files, lines };
+  let lines = 0;
+  let outsideTests = 0;
+  let counted = true;
+  for (const l of diff.split('\n')) {
+    const head = /^diff --git a\/.+? b\/(.+)$/.exec(l);
+    if (head) counted = !isTest(head[1]) && !isLockfile(head[1]);
+    else if (/^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)) {
+      lines += 1;
+      if (counted) outsideTests += 1;
+    }
+  }
+  return { files, lines, outsideTests };
 }
 
 // How long agy may run before it is cut off (its --print-timeout); the prompt tells the model so it can pace itself.

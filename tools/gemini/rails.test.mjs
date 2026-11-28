@@ -56,6 +56,7 @@ test('every rail the owner named counts, wherever in it the change is', () => {
     'GEMINI.md',
     '.agents/rules/project.md',
     'eslint.config.js',
+    'eslint-suppressions.json',
     '.size-limit.json',
     'scripts/check-no-fonts.mjs',
     'vitest.config.ts',
