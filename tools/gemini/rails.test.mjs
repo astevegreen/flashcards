@@ -538,7 +538,13 @@ test('a one-call rail answer: the rail reason stops at `Findings:`, and only wha
     'LOOSENS: no\nNo blockers: the rails only gain a check.\nFindings:\n[note] a.ts:1 a risk';
   assert.equal(railAnswer(answer).reason, 'No blockers: the rails only gain a check.');
   assert.equal(findingsPart(answer), '[note] a.ts:1 a risk');
-  assert.equal(findingsPart('**Findings:** No findings.'), 'No findings.');
+  assert.equal(findingsPart('LOOSENS: no\nx\n**Findings:** No findings.'), 'No findings.');
+  const plain = '[blocker] a.ts:1 wrong\nFindings:\n[note] b.ts:2';
+  assert.equal(
+    findingsPart(plain),
+    plain,
+    'a plain review keeps what comes before its own heading',
+  );
   assert.equal(
     findingsPart('[blocker] a.ts:1 x'),
     '[blocker] a.ts:1 x',

@@ -523,6 +523,11 @@ export function batchAudit(io, { ifDue = false } = {}) {
     mark(verdict.verdict),
     report(`batch ${range}`, review),
     filed.length ? `Filed: ${refs}.` : 'Nothing filed.',
+    ...(diff.length > MAX_DIFF
+      ? [
+          `The diff was cut at ${MAX_DIFF} characters: what came after the cut was not read. Read it in a pull request audit or by hand.`,
+        ]
+      : []),
   ];
   io.post(issueNo, parts.join('\n\n'));
   record(verdict.verdict, review);

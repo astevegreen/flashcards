@@ -208,12 +208,14 @@ export function railAnswer(response) {
 
 // The findings part of an answer. A one-call rail review answers the rail question first and puts the review's
 // findings after a `Findings:` line (prompts/rail-audit.md), so the rail lines are never read as findings; an answer
-// without that line is read whole. "Findings: No findings." on one line is the clean answer.
+// without that line, or with one that no `LOOSENS:` line comes before (a plain review's own heading), is read
+// whole. "Findings: No findings." on one line is the clean answer.
 const FINDINGS_LINE = /^[^\w\n]*Findings:/i;
 export function findingsPart(response) {
   const text = String(response ?? '');
   const lines = text.split('\n');
-  const at = lines.findIndex((l) => FINDINGS_LINE.test(l));
+  const rail = lines.findIndex((l) => /^[^\w\n]*LOOSENS:/i.test(l));
+  const at = rail < 0 ? -1 : lines.findIndex((l, k) => k > rail && FINDINGS_LINE.test(l));
   if (at < 0) return text;
   const same = lines[at].replace(FINDINGS_LINE, '').replace(/^[*_\s]+/, '');
   return [same, ...lines.slice(at + 1)].join('\n').trim();
