@@ -35,11 +35,11 @@ a key on one as readable by anyone who has the drive.
 
 The public key is not secret. These build-time settings matter:
 
-| Setting                    | Value for a commercial web or desktop build                                                                                                                |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_ENABLE_LICENSE_GATE` | `true`. Otherwise it is a personal build: everything is already unlocked.                                                                                  |
-| `VITE_LICENSE_PUBLIC_KEY`  | The 64 hex characters. Unset or malformed: every licence key is refused.                                                                                   |
-| `VITE_STORE_LICENSE_KEYS`  | Desktop only: `true` for a direct-download (commercial) build, or it refuses every licence key. Leave it unset in store builds (see "Store builds" below). |
+| Setting                    | Value for a commercial web or desktop build                                                                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_ENABLE_LICENSE_GATE` | `true`. Otherwise it is a personal build: everything is already unlocked.                                                                                                  |
+| `VITE_LICENSE_PUBLIC_KEY`  | The 64 hex characters. Unset or malformed: every licence key is refused.                                                                                                   |
+| `VITE_STORE_LICENSE_KEYS`  | Not used by the web build. Capacitor store builds leave it unset; a direct-download desktop build sets `true`, or it refuses every licence key (see "Store builds" below). |
 
 Set them in the build's environment, or locally in `apps/web/.env.production.local` (gitignored;
 Vite reads env files from `apps/web/`, not from the repository root):
