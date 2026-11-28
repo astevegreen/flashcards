@@ -71,6 +71,8 @@ export interface WebLicensePurchaseOptions {
   publicKeyHex?: string;
   cryptoProvider?: Ed25519CryptoProvider;
   onStartCheckout?: () => void;
+  /** Warn when a non-personal build has no usable public key (default true). */
+  warnOnMissingKey?: boolean;
 }
 
 /**
@@ -87,7 +89,9 @@ export class WebLicensePurchase implements Purchase {
     this.storage = options.storage;
     this.isPersonalBuild = options.isPersonalBuild ?? true;
     this.publicKeyHex = usableLicensePublicKey(options.publicKeyHex);
-    if (!this.publicKeyHex && !this.isPersonalBuild) warnLicensePublicKeyMissing();
+    if (!this.publicKeyHex && !this.isPersonalBuild && options.warnOnMissingKey !== false) {
+      warnLicensePublicKeyMissing();
+    }
     this.cryptoProvider = options.cryptoProvider ?? webCryptoEd25519Provider;
     if (options.onStartCheckout) {
       this.onStartCheckout = options.onStartCheckout;

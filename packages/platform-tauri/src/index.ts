@@ -41,6 +41,7 @@ export {
 } from './auth/refresh-token-store.ts';
 export { TauriGoogleAuth, type TauriLoopbackOAuthPlugin } from './auth/tauri-google-auth.ts';
 export {
+  DESKTOP_LICENSE_KEYS_OFF_REASON,
   TauriDesktopLicensePurchase,
   type TauriDesktopLicenseOptions,
 } from './purchase/desktop-license-purchase.ts';
@@ -73,6 +74,8 @@ export interface CreateTauriPlatformOptions {
   googleApiKey?: string;
   isPersonalBuild?: boolean;
   licensePublicKeyHex?: string;
+  /** Accept licence keys (default false, as on Capacitor); `VITE_STORE_LICENSE_KEYS` in `apps/web`. */
+  allowLicenseKeys?: boolean;
   createDriveTransport?: (auth: Auth) => Promise<SyncTransport>;
   files?: Files;
   audioPlayer?: AudioPlayer;
@@ -123,6 +126,7 @@ export function createTauriPlatform(options: CreateTauriPlatformOptions): Platfo
     storage,
     isPersonalBuild: options.isPersonalBuild ?? true,
     ...(options.licensePublicKeyHex ? { publicKeyHex: options.licensePublicKeyHex } : {}),
+    allowLicenseKeys: options.allowLicenseKeys ?? false,
   });
 
   const files: Files = options.files ?? {

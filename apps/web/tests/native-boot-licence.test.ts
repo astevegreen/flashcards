@@ -37,19 +37,19 @@ afterEach(() => {
 });
 
 describe('native boot licence wiring (S12)', () => {
-  it('hands the licence key to both shells; store builds keep licence keys off by default', async () => {
-    await bootNativePlatform('capacitor', {} as PlatformServices, settings);
-    await bootNativePlatform('tauri', {} as PlatformServices, settings);
-    expect(seen.capacitor[0]).toMatchObject({
-      licensePublicKeyHex: 'ab'.repeat(32),
-      allowLicenseKeys: false,
-    });
-    expect(seen.tauri[0]).toMatchObject({ licensePublicKeyHex: 'ab'.repeat(32) });
-  });
-
-  it('VITE_STORE_LICENSE_KEYS=true opts a store build in', async () => {
-    vi.stubEnv('VITE_STORE_LICENSE_KEYS', 'true');
-    await bootNativePlatform('capacitor', {} as PlatformServices, settings);
-    expect(seen.capacitor[0]).toMatchObject({ allowLicenseKeys: true });
-  });
+  it.each([
+    ['unset (the default)', undefined, false],
+    ['true', 'true', true],
+    ['any other value', 'yes', false],
+  ])(
+    'VITE_STORE_LICENSE_KEYS %s: both shells get the key; value %s',
+    async (_label, value, allowed) => {
+      if (value !== undefined) vi.stubEnv('VITE_STORE_LICENSE_KEYS', value);
+      await bootNativePlatform('capacitor', {} as PlatformServices, settings);
+      await bootNativePlatform('tauri', {} as PlatformServices, settings);
+      const expected = { licensePublicKeyHex: 'ab'.repeat(32), allowLicenseKeys: allowed };
+      expect(seen.capacitor[0]).toMatchObject(expected);
+      expect(seen.tauri[0]).toMatchObject(expected);
+    },
+  );
 });
