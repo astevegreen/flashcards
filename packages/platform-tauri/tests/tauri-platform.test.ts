@@ -1,6 +1,4 @@
-import { webcrypto } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { canonicalLicenseMessage, encodeLicenseKey } from '../../core/src/license/index.ts';
 import {
   createTauriPlatform,
   TauriDesktopLicensePurchase,
@@ -11,10 +9,7 @@ import {
   type TauriFsBridge,
 } from '../src/index.ts';
 import { memoryTauriDb } from './support/memory-tauri-db.ts';
-
-function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+import { signedLicence } from './support/signed-licence.ts';
 
 describe('Phase 8 Tauri Desktop Platform Adapters (§3.2, §4.3, §12.1)', () => {
   it('TauriLocalFolderWatcher scans folder, detects Inbox/, moves to imported/, and watches changes', async () => {
@@ -94,32 +89,13 @@ describe('Phase 8 Tauri Desktop Platform Adapters (§3.2, §4.3, §12.1)', () =>
   });
 
   it('TauriDesktopLicensePurchase activates offline Ed25519 keys and TauriGoogleAuth signs in without Worker', async () => {
-    const pair = (await webcrypto.subtle.generateKey('Ed25519', true, [
-      'sign',
-      'verify',
-    ])) as CryptoKeyPair;
-    const publicKeyHex = bytesToHex(
-      new Uint8Array(await webcrypto.subtle.exportKey('raw', pair.publicKey)),
-    );
-    const payload = {
-      v: 1 as const,
-      product: 'flashcards-unlock-v1' as const,
-      edition: 'lifetime' as const,
-      keyId: 'desktop-key-42',
-      issuedAt: 1_760_000_000_000,
-    };
-    const provisional = encodeLicenseKey(payload, new Uint8Array(64));
-    const msg = canonicalLicenseMessage(provisional.split('.')[1] ?? '');
-    const sig = new Uint8Array(
-      await webcrypto.subtle.sign('Ed25519', pair.privateKey, new Uint8Array(msg).buffer),
-    );
-    const signedKey = encodeLicenseKey(payload, sig);
-
+    const { key: signedKey, publicKeyHex } = await signedLicence();
     const storage = new TauriSqliteStorage(memoryTauriDb());
     const purchase = new TauriDesktopLicensePurchase({
       storage,
       isPersonalBuild: false,
       publicKeyHex,
+      allowLicenseKeys: true,
     });
     expect(await purchase.isUnlocked()).toBe(false);
     const res = await purchase.activateLicenseKey(signedKey);

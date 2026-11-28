@@ -9,6 +9,7 @@ import {
   resolveRefreshTokenStore,
 } from '../auth/refresh-token-store.ts';
 import { createTauriPlatform } from '../index.ts';
+import { tauriPlatformOptions } from './platform-options.ts';
 import { scrubFreePagesOnce } from '../storage/scrub-once.ts';
 import {
   asSqlPluginDatabase,
@@ -34,6 +35,8 @@ export interface TauriBootConfig {
   pickerPageUrl?: string;
   isPersonalBuild: boolean;
   licensePublicKeyHex?: string;
+  /** Accept licence keys (default false, as on Capacitor); store builds are IAP only. */
+  allowLicenseKeys?: boolean;
   /** Entra client ID for OneDrive (public client, loopback redirect `http://localhost`). */
   microsoftClientId?: string;
   microsoftTenant?: string;
@@ -90,25 +93,17 @@ export async function bootTauriPlatform(config: TauriBootConfig): Promise<Platfo
     : undefined;
 
   const base = config.base;
-  const native = createTauriPlatform({
-    deviceId: 'tauri-desktop',
-    deviceLabel: 'Desktop App',
-    sqlDb,
-    fsBridge,
-    files: createDesktopFiles(fsBridge),
-    ...(oauthPlugin ? { oauthPlugin } : {}),
-    ...(config.googleDesktopClientId ? { googleClientId: config.googleDesktopClientId } : {}),
-    pickerLauncher: createSystemBrowserLauncher(),
-    ...(config.pickerPageUrl ? { pickerPageUrl: config.pickerPageUrl } : {}),
-    ...(config.googleApiKey ? { googleApiKey: config.googleApiKey } : {}),
-    isPersonalBuild: config.isPersonalBuild,
-    ...(config.licensePublicKeyHex ? { licensePublicKeyHex: config.licensePublicKeyHex } : {}),
-    ...(config.packCatalogUrl ? { packCatalogUrl: config.packCatalogUrl } : {}),
-    ...(config.starterCatalogUrl ? { starterCatalogUrl: config.starterCatalogUrl } : {}),
-    ...(await iCloudReady),
-    // Only relevant when Google sign-in is configured at all.
-    ...(oauthPlugin && secureStorageWarning ? { secureStorageWarning } : {}),
-  });
+  const native = createTauriPlatform(
+    tauriPlatformOptions(config, {
+      sqlDb,
+      fsBridge,
+      files: createDesktopFiles(fsBridge),
+      pickerLauncher: createSystemBrowserLauncher(),
+      ...(oauthPlugin ? { oauthPlugin } : {}),
+      ...(secureStorageWarning ? { secureStorageWarning } : {}),
+      ...(await iCloudReady),
+    }),
+  );
 
   // After the Google token has moved to the keychain: rebuild the file once so rows deleted by
   // older builds (before SQLite had secure_delete on) leave nothing in free pages (N9).
