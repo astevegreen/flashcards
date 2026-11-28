@@ -3,7 +3,8 @@
   "env": {
     "FORCE_COLOR": "0",
     "NO_COLOR": "1",
-    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2"
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"
   },
   "permissions": {
     "allow": [
@@ -79,6 +80,8 @@
       "Bash(git branch -d *)",
       "Bash(git branch -D *)",
       "Bash(git branch --delete *)",
+      "Bash(git tag -d *)",
+      "Bash(git tag --delete *)",
       "Bash(git worktree remove *)",
       "Bash(git push * --delete *)",
       "Bash(git push * -d *)",
@@ -92,6 +95,8 @@
       "PowerShell(git branch -d *)",
       "PowerShell(git branch -D *)",
       "PowerShell(git branch --delete *)",
+      "PowerShell(git tag -d *)",
+      "PowerShell(git tag --delete *)",
       "PowerShell(git worktree remove *)",
       "PowerShell(git push * --delete *)",
       "PowerShell(git push * -d *)",
