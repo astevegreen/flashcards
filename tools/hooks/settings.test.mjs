@@ -37,20 +37,6 @@ const verdict = (tool, command) => {
   return 'none';
 };
 
-test('the auto-compact window is the one handoff-nudge.mjs measures its handoff line against', () => {
-  // handoff-nudge.mjs falls back to 200k when the variable is unset; the setting names it so both agree.
-  assert.equal(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '200000');
-  assert.match(read('tools/hooks/handoff-nudge.mjs'), /AUTO_COMPACT_WINDOW\) \|\| 200_000/);
-});
-
-test("deleting a tag asks, like deleting a branch: it may be another agent's", () => {
-  const tags = ['git tag -d v1.0.0', 'git tag --delete v1.0.0'];
-  assert.deepEqual(
-    ['Bash', 'PowerShell'].flatMap((tool) => tags.map((cmd) => verdict(tool, cmd))),
-    ['ask', 'ask', 'ask', 'ask'],
-  );
-});
-
 test('pushing a branch for a pull request runs without asking', () => {
   for (const cmd of ['git push -u origin feat/study-gestures', 'git push origin fix/sonar-58'])
     assert.equal(verdict('Bash', cmd), 'allow', cmd);
@@ -220,4 +206,18 @@ test("CI's required verify check aggregates checks, never skips, and checks runs
     assert.ok(m, metric);
     assert.ok(Number(m[1]) >= COVERAGE_FLOOR, `${metric}: ${m[1]} is under ${COVERAGE_FLOOR}`);
   }
+});
+
+test("deleting a tag asks, like deleting a branch: it may be another agent's", () => {
+  const tags = ['git tag -d v1.0.0', 'git tag --delete v1.0.0'];
+  assert.deepEqual(
+    ['Bash', 'PowerShell'].flatMap((tool) => tags.map((cmd) => verdict(tool, cmd))),
+    ['ask', 'ask', 'ask', 'ask'],
+  );
+});
+
+test('the auto-compact window is the one handoff-nudge.mjs measures its handoff line against', () => {
+  // handoff-nudge.mjs falls back to 200k when the variable is unset; the setting names it so both agree.
+  assert.equal(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '200000');
+  assert.match(read('tools/hooks/handoff-nudge.mjs'), /AUTO_COMPACT_WINDOW\) \|\| 200_000/);
 });
