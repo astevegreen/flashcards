@@ -92,17 +92,13 @@ test('a change touching a high-risk path gets a deep review, and the reason name
   assert.deepEqual(pick, { depth: 'deep', why: 'it touches packages/engine/src/apply.ts' });
 });
 
-test('a large change gets a deep review anywhere; a small one elsewhere gets a standard review', () => {
+test('depth comes from paths alone: a change of any size off the high-risk paths gets a standard review', () => {
   assert.deepEqual(
-    pickDepth({ kind: 'change', files: ['docs/a.md'], lines: 301 }, ['packages/engine/']),
+    pickDepth({ kind: 'change', files: ['docs/a.md'], lines: 5000 }, ['packages/engine/']),
     {
-      depth: 'deep',
-      why: 'it changes 301 lines',
+      depth: 'standard',
+      why: 'it changes 5000 lines and touches none of the high-risk paths',
     },
-  );
-  assert.equal(
-    pickDepth({ kind: 'change', files: ['docs/a.md'], lines: 300 }, ['packages/engine/']).depth,
-    'standard',
   );
 });
 
@@ -125,12 +121,44 @@ test("a diff's stats are its files and its added and removed lines, not its head
   assert.deepEqual(diffStats(diff), {
     files: ['packages/engine/src/a.ts', 'docs/new.md'],
     lines: 3,
+    outsideTests: 3,
   });
+});
+
+test('diffStats counts the lines outside tests and lockfiles apart, and pickDepth names both counts', () => {
+  const diff = [
+    'diff --git a/packages/ui/src/a.ts b/packages/ui/src/a.ts',
+    '--- a/packages/ui/src/a.ts',
+    '+++ b/packages/ui/src/a.ts',
+    '+code',
+    'diff --git a/packages/ui/src/a.test.ts b/packages/ui/src/a.test.ts',
+    '--- a/packages/ui/src/a.test.ts',
+    '+++ b/packages/ui/src/a.test.ts',
+    '+one',
+    '+two',
+    'diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml',
+    '--- a/pnpm-lock.yaml',
+    '+++ b/pnpm-lock.yaml',
+    '-old',
+    '',
+  ].join('\n');
+  const stats = diffStats(diff);
+  assert.deepEqual([stats.lines, stats.outsideTests], [4, 1]);
+  assert.equal(
+    pickDepth({ kind: 'change', ...stats }, []).why,
+    'it changes 4 lines (1 outside tests and lockfiles) and touches none of the high-risk paths',
+  );
 });
 
 test('when the first model answers, the next is never asked', () => {
   const { result, asked } = ask(['a', 'b'], { a: 'looks fine', b: 'unused' });
-  assert.deepEqual(result, { model: 'a', response: 'looks fine', passed: [] });
+  assert.deepEqual(result, {
+    model: 'a',
+    response: 'looks fine',
+    passed: [],
+    seconds: 0,
+    tokens: null,
+  });
   assert.deepEqual(asked, ['a']);
 });
 

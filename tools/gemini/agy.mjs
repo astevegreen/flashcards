@@ -6,8 +6,25 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { renameRetry } from '../rename-retry.mjs';
+import { isLockfile, isTest } from './budget.mjs';
 import { geminiApi } from './gemini-api.mjs';
 import { DEEP_PATHS } from './rails.mjs';
+
+// What agy is not asked about, what it need not read again, and the quota ledger: tools/gemini/budget.mjs, exported
+// from here as the other copies export them from their agy.mjs.
+export {
+  CARRY,
+  LEDGER_FILE,
+  SMALL,
+  appendLedger,
+  carryOver,
+  deltaPreamble,
+  isDoc,
+  isLockfile,
+  isTest,
+  readLedger,
+  skipReason,
+} from './budget.mjs';
 
 // Every model runs at high effort; agy names the effort in the model id.
 export const EFFORT = 'high';
@@ -129,9 +146,6 @@ export function modelName(model) {
   return `${name} (${m[2]})`;
 }
 
-// A change of more than this many lines (added plus removed) gets a deep review wherever it is.
-export const LARGE = 300;
-
 // Where a mistake costs most in this repository: Flashcards' own list (rails.mjs, DEEP_PATHS), so a caller that
 // passes none still gets this repo's high-risk paths, never another repo's. A change touching one gets the deep review.
 export { DEEP_PATHS };
@@ -139,8 +153,9 @@ export { DEEP_PATHS };
 // How deep a review must be, from what it reviews, with the reason in words for the report. The depth picks
 // the order the models are asked in (ORDERS), and is named with its reason in the report.
 // kind: "spec" (a plan, before any code), "repo" (a whole-repo audit) or "change" (a diff's files and lines).
-// deepPaths: the path prefixes where a mistake costs most in this repo.
-export function pickDepth({ kind, files = [], lines = 0 }, deepPaths = DEEP_PATHS) {
+// deepPaths: the path prefixes where a mistake costs most in this repo. Depth comes from paths alone (owner, 28 Nov
+// 2026): a size rule would make every batched pull request deep.
+export function pickDepth({ kind, files = [], lines = 0, outsideTests }, deepPaths = DEEP_PATHS) {
   if (kind === 'spec')
     return { depth: 'deep', why: 'it is a spec, where a gap is cheapest to fix' };
   if (kind === 'repo')
@@ -150,21 +165,37 @@ export function pickDepth({ kind, files = [], lines = 0 }, deepPaths = DEEP_PATH
     };
   const hit = files.find((f) => deepPaths.some((p) => f.startsWith(p)));
   if (hit) return { depth: 'deep', why: `it touches ${hit}` };
-  if (lines > LARGE) return { depth: 'deep', why: `it changes ${lines} lines` };
+  // The parallel-build skill caps a batch at about 600 lines not counting tests, lockfiles and generated files: say
+  // the count without tests and lockfiles too (generated files still count). Flashcards only; the other copies don't.
+  const size =
+    outsideTests === undefined || outsideTests === lines
+      ? `${lines} lines`
+      : `${lines} lines (${outsideTests} outside tests and lockfiles)`;
   return {
     depth: 'standard',
-    why: `it changes ${lines} lines and touches none of the high-risk paths`,
+    why: `it changes ${size} and touches none of the high-risk paths`,
   };
 }
 
-// The files a unified diff changes, and how many lines it adds or removes. A renamed file counts by both paths, so
-// moving a file out of a high-risk path is still a change to that path.
+// The files a unified diff changes, how many lines it adds or removes, and how many of those are outside tests and
+// lockfiles (budget.mjs, isTest and isLockfile), the count the batch cap uses. A renamed file counts by both paths,
+// so moving a file out of a high-risk path is still a change to that path.
 export function diffStats(diff) {
   const files = [...diff.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)].flatMap((m) =>
     m[1] === m[2] ? [m[2]] : [m[1], m[2]],
   );
-  const lines = diff.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
-  return { files, lines };
+  let lines = 0;
+  let outsideTests = 0;
+  let counted = true;
+  for (const l of diff.split('\n')) {
+    const head = /^diff --git a\/.+? b\/(.+)$/.exec(l);
+    if (head) counted = !isTest(head[1]) && !isLockfile(head[1]);
+    else if (/^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)) {
+      lines += 1;
+      if (counted) outsideTests += 1;
+    }
+  }
+  return { files, lines, outsideTests };
 }
 
 // How long agy may run before it is cut off (its --print-timeout); the prompt tells the model so it can pace itself.
@@ -263,16 +294,33 @@ const agyArgs = (prompt, model, extra, timeout = TIMEOUT) => [
 // command (Opus ended a rail audit on `echo blocked`, 28 Oct), or by running out of time (Flash on a 401-line deep
 // review, 5 Nov). Either way its conversation is resumed once, told why, so the reading is not thrown away.
 // Where agy is not installed and GEMINI_API_KEY is set, `api` asks the model instead (see geminiApi).
-export function askModel(run, prompt, model, extra = [], api = geminiApi()) {
-  const first = run(agyArgs(prompt, model, extra));
+// meter, when given, adds up the tokens agy reports for every run, the resume included (replyTokens).
+export function askModel(run, prompt, model, extra = [], api = geminiApi(), meter = null) {
+  const counted = (args) => {
+    const r = run(args);
+    const tokens = replyTokens(r);
+    if (meter && tokens !== null) meter.tokens = (meter.tokens ?? 0) + tokens;
+    return r;
+  };
+  const first = counted(agyArgs(prompt, model, extra));
   if (first.error?.code === 'ENOENT' && api) return api(prompt, model);
   try {
     return parseReply(first);
   } catch (err) {
     if (!err.conversation) throw err;
     const resume = [...extra, '--conversation', err.conversation];
-    if (err.timedOut) return parseReply(run(agyArgs(LATE, model, resume, RESUME_TIMEOUT)));
-    return parseReply(run(agyArgs(REFUSED, model, resume)));
+    if (err.timedOut) return parseReply(counted(agyArgs(LATE, model, resume, RESUME_TIMEOUT)));
+    return parseReply(counted(agyArgs(REFUSED, model, resume)));
+  }
+}
+
+// The tokens one agy run reports (its JSON's usage.total_tokens), or null when it reports none.
+export function replyTokens(r) {
+  try {
+    const n = JSON.parse(r?.stdout ?? '')?.usage?.total_tokens;
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
   }
 }
 
@@ -287,10 +335,12 @@ export function resetsAt(message, now) {
 // 40 seconds finding out again. One file serves every repo on this PC, because the quota is the account's.
 export const QUOTA_FILE = path.join(os.tmpdir(), 'agy-quota.json');
 
-export function quotaFile(file = QUOTA_FILE) {
+// fs stands in for the file calls in the tests.
+const FS = { readFileSync, writeFileSync, rename: renameRetry, rmSync };
+export function quotaFile(file = QUOTA_FILE, fs = FS) {
   const read = () => {
     try {
-      return JSON.parse(readFileSync(file, 'utf8'));
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch {
       return {};
     }
@@ -304,11 +354,17 @@ export function quotaFile(file = QUOTA_FILE) {
       // The whole file, then a rename: several repos' reviews share it, so a reader never sees half of one.
       const tmp = `${file}.${process.pid}.tmp`;
       try {
-        writeFileSync(tmp, JSON.stringify({ ...read(), [model]: until.toISOString() }, null, 2));
-        renameRetry(tmp, file);
+        fs.writeFileSync(tmp, JSON.stringify({ ...read(), [model]: until.toISOString() }, null, 2));
+        fs.rename(tmp, file);
       } catch {
-        // A review never fails because it could not write down a quota.
-        rmSync(tmp, { force: true });
+        // A review never fails because it could not write down a quota. The clean-up has its own catch: on Windows
+        // the temp file can still be held (EPERM), and that error would otherwise fail the review instead of moving
+        // on to the next model.
+        try {
+          fs.rmSync(tmp, { force: true });
+        } catch {
+          // Left behind; the next write replaces it.
+        }
       }
     },
   };
@@ -346,9 +402,19 @@ const passedOver = (p) => {
 // Asks each model in turn until one answers, skipping any the store knows is out of usage. Running out of
 // usage, or any reason in PASS_ON, moves on to the next model; anything else (agy missing, not signed in)
 // would fail the same way on every model, so it is thrown with the model's name in front.
-// Returns { model, response, passed }: passed lists the models it went past, for the report.
+// Returns { model, response, passed, seconds, tokens }: passed lists the models it went past, for the report;
+// seconds and tokens cover the whole call, for the ledger (tokens null when agy reported none). `ask(model, meter)`
+// may add to meter.tokens (askModel's meter). An error it throws carries seconds and tokens too.
 export function askFirstAvailable(models, ask, store = quotaFile(), now = Date.now) {
   const passed = [];
+  const meter = { tokens: 0 };
+  const start = now();
+  const spent = () => ({
+    seconds: Math.round((now() - start) / 100) / 10,
+    tokens: meter.tokens || null,
+  });
+  const fail = (message, cause) =>
+    Object.assign(new Error(message, cause ? { cause } : undefined), spent());
   for (const model of models) {
     const until = store.outUntil(model, now());
     if (until) {
@@ -356,19 +422,20 @@ export function askFirstAvailable(models, ask, store = quotaFile(), now = Date.n
       continue;
     }
     try {
-      return { model, response: ask(model), passed };
+      const response = ask(model, meter);
+      return { model, response, passed, ...spent() };
     } catch (err) {
-      if (err.stop) throw new Error(`${modelName(model)}: ${err.message}`, { cause: err });
+      if (err.stop) throw fail(`${modelName(model)}: ${err.message}`, err);
       const why = PASS_ON.find(([pattern]) => pattern.test(err.message))?.[1];
       if (USED_UP.test(err.message)) {
         const reset = resetsAt(err.message, now());
         store.markOut(model, reset);
         passed.push({ model, until: reset });
       } else if (why) passed.push({ model, why });
-      else throw new Error(`${modelName(model)}: ${err.message}`, { cause: err });
+      else throw fail(`${modelName(model)}: ${err.message}`, err);
     }
   }
-  throw new Error(`no model answered: ${passed.map(passedOver).join('; ')}`);
+  throw fail(`no model answered: ${passed.map(passedOver).join('; ')}`);
 }
 
 // One line for the report: which model answered, how deep a review it was and why, and whom it stood in for.

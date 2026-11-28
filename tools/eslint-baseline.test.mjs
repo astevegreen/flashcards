@@ -3,7 +3,7 @@
 // file or a rule, or swapping one file for another, fails. Fixing a file means deleting its rule
 // (or its line) both there and here, in the same change. Never add to either list.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -46,4 +46,25 @@ test('every baselined file still exists, so a renamed file is not silently exemp
   for (const file of Object.keys(REACT_COMPILER_BASELINE)) {
     assert.ok(existsSync(join(ROOT, 'packages', 'ui', 'src', file)), `${file} is gone: drop it`);
   }
+});
+
+// eslint-suppressions.json (ESLint bulk suppressions) may only shrink, too: lint already fails on a new finding, so
+// this catches `eslint --suppress-all` run again to hide one. Pruning lowers the total: lower PINNED_SUPPRESSIONS
+// with it, in the same change. Never raise it.
+const PINNED_SUPPRESSIONS = 684; // as of 28 Nov 2026
+
+test('the bulk suppressions never grow past the pinned total', () => {
+  const file = JSON.parse(readFileSync(join(ROOT, 'eslint-suppressions.json'), 'utf8'));
+  const total = Object.values(file)
+    .flatMap((rules) => Object.values(rules))
+    .reduce((sum, { count }) => sum + count, 0);
+  assert.ok(
+    total <= PINNED_SUPPRESSIONS,
+    `${total} suppressions, over ${PINNED_SUPPRESSIONS}: fix the new findings instead`,
+  );
+  assert.equal(
+    total,
+    PINNED_SUPPRESSIONS,
+    `suppressions fell to ${total}: lower PINNED_SUPPRESSIONS to match`,
+  );
 });
