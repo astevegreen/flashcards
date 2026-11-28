@@ -36,6 +36,13 @@ const verdict = (tool, command) => {
   if (permissions.allow.some((r) => matches(r, tool, command))) return 'allow';
   return 'none';
 };
+// Runs `check` on each command's verdict, in Bash and in PowerShell.
+const inBothShells = (cmds, check) => {
+  for (const cmd of cmds)
+    for (const tool of ['Bash', 'PowerShell']) check(verdict(tool, cmd), `${tool} ${cmd}`);
+};
+const asks = (v, label) => assert.equal(v, 'ask', label);
+const runsUnasked = (v, label) => assert.notEqual(v, 'ask', label);
 
 test('pushing a branch for a pull request runs without asking', () => {
   for (const cmd of ['git push -u origin feat/study-gestures', 'git push origin fix/sonar-58'])
@@ -99,15 +106,15 @@ test('skipping git hooks on a push, or switching them off, asks the owner, in Ba
 // Owner, 28 Nov 2026: a local WIP commit may skip the pre-commit hook, because .githooks/pre-push and CI still
 // check whatever is pushed, and reading core.hooksPath changes nothing.
 test('a WIP commit with --no-verify, and a core.hooksPath read, run without asking', () => {
-  for (const cmd of [
-    'git commit --no-verify -m wip',
-    'git commit -n -m wip',
-    'git commit -m x -n -q',
-    'git config core.hooksPath',
-  ]) {
-    assert.notEqual(verdict('Bash', cmd), 'ask', `Bash ${cmd}`);
-    assert.notEqual(verdict('PowerShell', cmd), 'ask', `PowerShell ${cmd}`);
-  }
+  inBothShells(
+    [
+      'git commit --no-verify -m wip',
+      'git commit -n -m wip',
+      'git commit -m x -n -q',
+      'git config core.hooksPath',
+    ],
+    runsUnasked,
+  );
 });
 
 test("deleting a branch or a worktree asks: it may be another agent's work (AGENTS.md Workflow)", () => {
@@ -137,22 +144,22 @@ test("deleting a branch or a worktree asks: it may be another agent's work (AGEN
 // Owner, 28 Nov 2026: a scratch worktree under a session's temp folder holds nobody else's work, so removing it
 // runs without asking; a worktree in the repo or beside it may be another agent's and still asks.
 test('removing a scratch worktree under the temp folder runs without asking; a repo or sibling worktree asks', () => {
-  for (const cmd of [
-    'git worktree remove --force C:/Users/me/AppData/Local/Temp/claude/ab12/cd34/scratchpad/main-check',
-    'git worktree remove /c/Users/me/AppData/Local/Temp/claude/ab12/cd34/scratchpad/ws-K1/main',
-  ]) {
-    assert.notEqual(verdict('Bash', cmd), 'ask', `Bash ${cmd}`);
-    assert.notEqual(verdict('PowerShell', cmd), 'ask', `PowerShell ${cmd}`);
-  }
-  for (const cmd of [
-    'git worktree remove ../Korean-decision-queue',
-    'git worktree remove C:/Antigravity/Korean-w7',
-    'git worktree remove --force .claude/worktrees/feat-x',
-    'git worktree remove C:\\Antigravity\\Korean\\.claude\\worktrees\\feat-x',
-  ]) {
-    assert.equal(verdict('Bash', cmd), 'ask', `Bash ${cmd}`);
-    assert.equal(verdict('PowerShell', cmd), 'ask', `PowerShell ${cmd}`);
-  }
+  inBothShells(
+    [
+      'git worktree remove --force C:/Users/me/AppData/Local/Temp/claude/ab12/cd34/scratchpad/main-check',
+      'git worktree remove /c/Users/me/AppData/Local/Temp/claude/ab12/cd34/scratchpad/ws-K1/main',
+    ],
+    runsUnasked,
+  );
+  inBothShells(
+    [
+      'git worktree remove ../Korean-decision-queue',
+      'git worktree remove C:/Antigravity/Korean-w7',
+      'git worktree remove --force .claude/worktrees/feat-x',
+      'git worktree remove C:\\Antigravity\\Korean\\.claude\\worktrees\\feat-x',
+    ],
+    asks,
+  );
 });
 
 test('a push the settings cannot read as main is left to .githooks/pre-push (githooks.test.mjs)', () => {
