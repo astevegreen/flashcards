@@ -229,6 +229,12 @@ test('every Bash and PowerShell call passes the worktree guard first', () => {
   assert.equal(guard.matcher, 'Bash|PowerShell');
 });
 
+test('every Bash and PowerShell call passes the hookspath ask (any spelling of core.hooksPath)', () => {
+  const ask = hooks.PreToolUse?.find((h) => /hookspath-ask\.mjs/.test(JSON.stringify(h)));
+  assert.ok(ask, 'PreToolUse does not wire tools/hooks/hookspath-ask.mjs');
+  assert.equal(ask.matcher, 'Bash|PowerShell');
+});
+
 test('the Stop hook runs a gate script that package.json defines', () => {
   const pkg = JSON.parse(read('package.json'));
   assert.ok(pkg.scripts.gate, 'package.json has no gate script');

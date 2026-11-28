@@ -131,6 +131,7 @@ Only Chromium Playwright with faked endpoints has covered these.
 
 ### Small code follow-ups
 
+- [ ] `tools/hooks/hookspath-ask.mjs` carries 8 baselined sonarjs findings (#170): four over-complex regexes, two with super-linear backtracking (`GIT_PLACE`, `GLOB_TARGET`, quadratic on repeated `.g` or `>` segments), one over-complex function, and a publicly writable temp dir in its test. Simplify the regexes without loosening what the hook asks about, port the change to the other repos' copies (root owns the canonical one), and drop the entries from `eslint-suppressions.json`.
 - [x] The OneDrive session KV key is defined once (`ONEDRIVE_NATIVE_SESSION_KV_KEY` in `packages/platform-web/src/auth/microsoft-native-session-key.ts`, exported from `@flash/platform-web/native-support`), and `secure-store.ts` imports it.
 - [x] SQLite free pages are scrubbed: the phone database opens with `PRAGMA secure_delete = ON`, and the launch that first runs the secure-store migration sweep also runs `VACUUM` once (`prepareSecureStorageAtLaunch`). Not run on a device yet.
 - [x] `packs/_headers` was dead in both places `scripts/build-packs.mjs` wrote it (the app's `public/packs` and the CDN's `dist-static/packs`), because Cloudflare Pages applies only the root `_headers`. The packs CDN gets its CORS headers from the root `_headers` that `publish-packs.yml` writes, and the app loads its own packs from the same origin. The file and its generator are removed.
