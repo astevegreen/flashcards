@@ -976,12 +976,17 @@ Open items, grouped by area. The batch ran one round.
 - [ ] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build.
 - [ ] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill.
 - [ ] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap.
-- [ ] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test.
+- [x] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test. Done in #175: compared by value (the bug predates #158), with render tests in `packages/ui/tests/draw-quiz-rerender.test.tsx`.
 - [ ] #158: DictionaryPanel platform switch none to service briefly shows 'no-packs'; service to none keeps stale `installedPacks`; render-time reset paths (platform without service/recognizer; installed packs to empty) lack tests.
 - [ ] #159: stream the Capacitor iCloud, Tauri folder and Tauri iCloud reads (needs chunked Swift/Rust APIs); decompressed JSON is still built whole before `JSON.parse`.
 - [ ] #159: `engine.ts:770` crash-recovery segment re-read through `readStream` has no streaming-transport test.
 - [ ] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite).
 - [ ] #162: no render test drives the rewritten Android Back wiring (`FlashcardsApp.tsx:43-60`: non-Study tab goes to Study; Study falls through); the render-time resets in `ClozeMode.tsx:104-110` and `DrawMode.tsx:53-59` have no test that fails on revert; `TypedAnswerPanel.tsx:62-77` re-grade can overwrite the reset if card and a matching preference change in one render (unreachable today because the panel remounts per card).
+
+## Left over from #175 (draw quiz reset, 2026-11-28)
+
+- [ ] A graded draw word that repeats a character in a row (妈妈) never starts the second quiz: the writer effect in `DrawQuizPanel.tsx` depends on `[activeChar, strokeData, cardId]`, none of which change when only `charIndex` advances (likely fix: add `charIndex`, with a test). Reproduced in a render test; older than #175.
+- [ ] Cancel on the archive preview during a manual refresh (Refresh all, or a row’s Refresh) marks the row failed: `refreshCloudFiles` and `refreshMatchingRow` (`cloudFileSource.ts`) and the package-subscription loop of `refreshAllSources` (`sourceRunner.ts`) record any `ArchiveHoldError` as an error, while a cancelled link keeps the row’s last status (`recordFailedLink`). Recommend the same for a cancelled refresh (`cancelled: true`), saying it was not updated in the status line instead of the error line; a background hold stays as it is. Found by the agy batch audit behind #175.
 
 ## Needs the owner (hands-on)
 

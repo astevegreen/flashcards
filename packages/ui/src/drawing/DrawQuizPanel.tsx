@@ -59,14 +59,16 @@ export default function DrawQuizPanel({
   const totalChars = characters.length;
 
   // Reset entire multi-character session when card changes: the state in the same render, the
-  // mistake counters (read only by the quiz callbacks) once it commits.
-  const [sessionFor, setSessionFor] = useState({ cardId, characters, script });
+  // mistake counters (read only by the quiz callbacks) once it commits. The characters are compared
+  // by value, because the caller passes a new array on every render.
+  const characterKey = characters.join('');
+  const [sessionFor, setSessionFor] = useState({ cardId, characterKey, script });
   if (
     sessionFor.cardId !== cardId ||
-    sessionFor.characters !== characters ||
+    sessionFor.characterKey !== characterKey ||
     sessionFor.script !== script
   ) {
-    setSessionFor({ cardId, characters, script });
+    setSessionFor({ cardId, characterKey, script });
     setCharIndex(0);
     setTotalMistakes(0);
     setCurrentStrokeNum(0);
@@ -78,7 +80,7 @@ export default function DrawQuizPanel({
   useEffect(() => {
     totalMistakesRef.current = 0;
     charMistakesAtStartRef.current = 0;
-  }, [cardId, characters, script]);
+  }, [cardId, characterKey, script]);
 
   // A new character (or platform or script) shows Loading in the same render, or the freehand
   // fallback when there is nothing to load.
