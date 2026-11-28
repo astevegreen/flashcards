@@ -165,7 +165,8 @@ export function pickDepth({ kind, files = [], lines = 0, outsideTests }, deepPat
     };
   const hit = files.find((f) => deepPaths.some((p) => f.startsWith(p)));
   if (hit) return { depth: 'deep', why: `it touches ${hit}` };
-  // The parallel-build skill caps a batch at about 600 lines not counting tests and lockfiles: say that count too.
+  // The parallel-build skill caps a batch at about 600 lines not counting tests, lockfiles and generated files: say
+  // the count without tests and lockfiles too (generated files still count). Flashcards only; the other copies don't.
   const size =
     outsideTests === undefined || outsideTests === lines
       ? `${lines} lines`
