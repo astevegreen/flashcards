@@ -10,8 +10,6 @@
 // every agent follows; and the configs whose loosening lets a broken change pass: lint (the core purity boundary),
 // the §8 size and font budget, the test runners, SonarCloud, Prettier, TypeScript, and the root package.json,
 // whose scripts are the gate.
-import { sameAccount } from './agent-logins.mjs';
-
 const under = (dir) => (f) => f.startsWith(dir);
 const oneOf =
   (...names) =>
@@ -300,7 +298,7 @@ export function readVerdict(body) {
 // the audit runs again. comments: { author: { login }, body }, oldest first.
 export function reusableVerdict(comments, sha, me) {
   if (!me) return null;
-  const mine = (c) => sameAccount(c.author?.login, me);
+  const mine = (c) => String(c.author?.login ?? '').toLowerCase() === me.toLowerCase();
   const v = comments
     .filter(mine)
     .map((c) => readVerdict(c.body))

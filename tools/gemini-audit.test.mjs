@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { REPO, auditPr, report, trustedAuthor } from './gemini-audit.mjs';
+import { REPO, auditPr, report, signedIn, trustedAuthor } from './gemini-audit.mjs';
 import { ORDERS, buildPrompt } from './gemini/agy.mjs';
 import { NO_API, apiPrompt } from './gemini/gemini-api.mjs';
 import { verdictMarker } from './gemini/rails.mjs';
@@ -303,15 +303,27 @@ test('trustedAuthor fails closed when gh fails', () => {
   assert.equal(trustedAuthor(failing, 'astevegreen'), true);
 });
 
-test('trustedAuthor trusts the greenbean-agent App and greenbeanbot without a collaborator lookup', () => {
+test('trustedAuthor trusts the greenbean-agent App without a collaborator lookup, and nothing else by name', () => {
   const failing = () => {
     throw new Error('gh api failed: HTTP 404');
   };
-  for (const l of [
-    'greenbean-agent[bot]',
-    'app/greenbean-agent',
-    'greenbean-agent',
-    'greenbeanbot',
-  ])
+  for (const l of ['greenbean-agent[bot]', 'app/greenbean-agent'])
     assert.equal(trustedAuthor(failing, l), true, l);
+  // A stranger may register the bare login; greenbeanbot keeps the collaborator check (it had read access only).
+  for (const l of ['greenbean-agent', 'greenbeanbot'])
+    assert.equal(trustedAuthor(failing, l), false, l);
+});
+
+test('signedIn asks gh auth status, never gh api user, and reads no login as empty', () => {
+  const calls = [];
+  const ghRun =
+    (out) =>
+    (...args) => {
+      calls.push(args);
+      return out;
+    };
+  assert.equal(signedIn(ghRun('greenbean-agent[bot]\n')), 'greenbean-agent[bot]');
+  assert.deepEqual(calls[0].slice(0, 5), ['auth', 'status', '--active', '--json', 'hosts']);
+  assert.ok(calls[0][6].endsWith('// ""'), 'a missing login prints "", not null');
+  assert.equal(signedIn(ghRun('\n')), '');
 });

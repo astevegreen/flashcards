@@ -17,7 +17,7 @@ import {
   pickDepth,
   reviewModels,
 } from './gemini/agy.mjs';
-import { isAgentLogin } from './gemini/agent-logins.mjs';
+import { isTrustedApp } from './gemini/agent-logins.mjs';
 import { CUT_LINE, NO_API, apiFor } from './gemini/gemini-api.mjs';
 import {
   DEEP_PATHS,
@@ -111,8 +111,8 @@ function issue(ghRun, n) {
 // tools/github-trust.mjs.)
 const WRITE = new Set(['admin', 'maintain', 'write']);
 export function trustedAuthor(ghRun, login) {
-  // Claude Code's own accounts (gemini/agent-logins.mjs): the App is no collaborator, so it is trusted by name.
-  if (isAgentLogin(login)) return true;
+  // Claude Code's GitHub App (gemini/agent-logins.mjs): no collaborator, and its login can't be forged.
+  if (isTrustedApp(login)) return true;
   if (!login || !/^[A-Za-z0-9-]+(?:\[bot\])?$/.test(login)) return false;
   if (login.toLowerCase() === REPO.split('/')[0].toLowerCase()) return true;
   try {
@@ -124,16 +124,17 @@ export function trustedAuthor(ghRun, login) {
 }
 
 // The login gh is signed in as: the account this script posts its audits under. Asked of gh auth status, not
-// `gh api user`, which a GitHub App installation token (greenbean-agent) may not call.
-function signedIn() {
-  return gh(
+// `gh api user`, which a GitHub App installation token (greenbean-agent) may not call. No login reads as '' (never
+// "null"), so reusableVerdict trusts no earlier verdict.
+export function signedIn(ghRun = gh) {
+  return ghRun(
     'auth',
     'status',
     '--active',
     '--json',
     'hosts',
     '--jq',
-    '.hosts["github.com"][0].login',
+    '.hosts["github.com"][0].login // ""',
   ).trim();
 }
 

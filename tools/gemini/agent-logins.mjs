@@ -1,19 +1,8 @@
-// The GitHub accounts Claude Code's gh posts as: the GitHub App `greenbean-agent` (its REST login is
-// `greenbean-agent[bot]`, gh's GraphQL JSON names it `app/greenbean-agent`) and the older bot account greenbeanbot.
-// The App is not a repository collaborator, so the collaborator-permission check can't vouch for it; it is trusted
-// by name here instead. Every spelling counts as the same agent.
-export const AGENT_LOGINS = new Set([
-  'app/greenbean-agent',
-  'greenbean-agent',
-  'greenbean-agent[bot]',
-  'greenbeanbot',
-]);
+// Claude Code's gh posts as the GitHub App `greenbean-agent`. GitHub's REST API names it `greenbean-agent[bot]` and
+// gh's GraphQL JSON `app/greenbean-agent`; GitHub reserves both forms for the App, so nobody else can hold them and
+// they are trusted by name (gemini-audit.mjs, trustedAuthor). The App is no repository collaborator, so the
+// collaborator-permission check could not vouch for it. The bare `greenbean-agent` is a user login anyone may
+// register, and the older bot account greenbeanbot only ever had read access: both still go through that check.
+const TRUSTED_APP_LOGINS = new Set(['greenbean-agent[bot]', 'app/greenbean-agent']);
 
-export const isAgentLogin = (login) => AGENT_LOGINS.has(String(login ?? '').toLowerCase());
-
-// Whether two logins name the same account: equal ignoring case, or both spellings of the agent.
-export const sameAccount = (a, b) => {
-  const x = String(a ?? '').toLowerCase();
-  const y = String(b ?? '').toLowerCase();
-  return Boolean(x) && (x === y || (isAgentLogin(x) && isAgentLogin(y)));
-};
+export const isTrustedApp = (login) => TRUSTED_APP_LOGINS.has(String(login ?? '').toLowerCase());
