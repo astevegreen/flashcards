@@ -18,13 +18,33 @@ test('a worktree under the temp folder is removed without asking, in any spellin
     `git worktree remove --force "${scratch}"`,
     `git worktree remove '${slashed}/'`,
     `git -C C:/Antigravity/Korean worktree remove -f ${slashed} 2>&1`,
-    'git worktree remove "$env:TEMP\\claude\\x\\main-check"',
     'git worktree remove $TEMP/claude/x/main-check',
+    'git worktree remove "${TMP}/claude/x/main-check"',
   ];
   if (/^[a-z]:/i.test(slashed))
     spellings.push(`git worktree remove /${slashed[0]}${slashed.slice(2)}`);
-  for (const cmd of spellings) assert.equal(verdict(cmd), null, cmd);
+  for (const cmd of spellings) assert.equal(verdict(cmd, 'Bash'), null, cmd);
+  for (const cmd of [
+    `git worktree remove --force "${scratch}"`,
+    'git worktree remove "$env:TEMP\\claude\\x\\main-check"',
+    'git worktree remove $Env:Tmp\\claude\\x\\main-check',
+  ])
+    assert.equal(verdict(cmd, 'PowerShell'), null, cmd);
   assert.equal(asksOwner(spellings[0]), undefined);
+});
+
+test('a temp variable asks where that shell would not expand it, or where the command sets it', () => {
+  for (const [tool, cmd] of [
+    ['Bash', 'git worktree remove "$env:TEMP\\claude\\x"'],
+    ['PowerShell', 'git worktree remove $TEMP/claude/x'],
+    ['Bash', 'git worktree remove %TEMP%\\claude\\x'],
+    ['PowerShell', 'git worktree remove %TEMP%\\claude\\x'],
+    ['Bash', 'TEMP=C:/Antigravity git worktree remove $TEMP/Korean-w7'],
+    ['Bash', 'export TMP=C:/Antigravity; git worktree remove $TMP/Korean-w7'],
+    ['PowerShell', '$env:TEMP = "C:\\Antigravity"; git worktree remove "$env:TEMP\\Korean-w7"'],
+    [undefined, `git worktree remove $TEMP/claude/x`],
+  ])
+    assert.equal(verdict(cmd, tool), 'ask', `${tool} ${cmd}`);
 });
 
 test("a worktree anywhere else asks: it may be another agent's", () => {
