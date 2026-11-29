@@ -61,7 +61,7 @@ These rules bind every agent here, Claude Code and Antigravity alike. Several ag
 - **Bundle budget is shared.** Each branch can pass `pnpm size` alone while the sum of open branches overflows 160 KB: aim for zero initial-bundle growth (lazy-load new screens) and give the size before and after in the pull request.
 - **Deterministic sorting:** compare strings with `compareCodeUnits` (`packages/core/src/compare.ts`, exported from `@flash/core`). `localeCompare` differs by device locale and breaks replay, even where SonarCloud suggests it.
 - **`docs/follow-ups.md`** holds owner decisions and the backlog. Other agents commit to it often: edit it from your own worktree and merge `origin/main` just before you push.
-- **Gates:** `pnpm verify` runs before every push (`.githooks/pre-push`) and is the same script CI's required `verify` check runs; CI adds only e2e. SonarCloud's quality gate (3% duplication on new lines) can fail while `verify` is green: check it before merging (`node tools/sonar-gate.mjs <pr>`).
+- **Gates:** `pnpm verify` runs before every push (`.githooks/pre-push`) and is the same script CI's required `verify` check runs; CI adds only e2e. It takes about 4-5 minutes, so an agent pushes with a 10-minute tool timeout or in the background. SonarCloud's quality gate (3% duplication on new lines) can fail while `verify` is green: check it before merging (`node tools/sonar-gate.mjs <pr>`).
 - **Ask the owner only about design** (what to teach, study behaviour, scope, pricing), money, identity and accounts, and deleting data or history, each with your recommendation. Decide technical questions yourself and note the reason in the pull request.
 
 ## Workflow Checkpoints (Antigravity)
