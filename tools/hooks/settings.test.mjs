@@ -283,7 +283,7 @@ test("deleting a tag asks, like deleting a branch: it may be another agent's", (
 });
 
 test('the auto-compact window is the one handoff-nudge.mjs measures its handoff line against', () => {
-  // handoff-nudge.mjs falls back to 200k when the variable is unset; the setting names it so both agree.
-  assert.equal(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '200000');
-  assert.match(read('tools/hooks/handoff-nudge.mjs'), /AUTO_COMPACT_WINDOW\) \|\| 200_000/);
+  // handoff-nudge.mjs falls back to 300k when the variable is unset; the setting names it so both agree.
+  assert.equal(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '300000');
+  assert.match(read('tools/hooks/handoff-nudge.mjs'), /AUTO_COMPACT_WINDOW\) \|\| 300_000/);
 });
