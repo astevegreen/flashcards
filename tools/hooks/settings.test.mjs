@@ -195,6 +195,7 @@ test('opening, readying and auto-merging a pull request run without asking', () 
     'gh pr ready 70',
     'gh pr merge 70 --auto --squash',
     'pnpm gate',
+    'pnpm verify',
   ])
     assert.equal(verdict('Bash', cmd), 'allow', cmd);
   assert.equal(verdict('Bash', 'gh pr merge 70 --squash'), 'none', 'a merge without --auto');
@@ -235,10 +236,11 @@ test('every Bash and PowerShell call passes the hookspath ask (any spelling of c
   assert.equal(ask.matcher, 'Bash|PowerShell');
 });
 
-test('the Stop hook runs a gate script that package.json defines', () => {
-  const pkg = JSON.parse(read('package.json'));
-  assert.ok(pkg.scripts.gate, 'package.json has no gate script');
-  assert.match(JSON.stringify(hooks.Stop), /tools\/hooks\/gate\.mjs/);
+test('no Stop hook blocks on a test run; each edited file is still checked as it is written', () => {
+  // The blocking Stop gate (up to 600 s) went in the 2026-11-28 system review: pre-push runs `pnpm verify`.
+  assert.doesNotMatch(JSON.stringify(hooks.Stop), /gate\.mjs|pnpm (gate|verify|test)/);
+  const post = hooks.PostToolUse?.find((h) => /quick-check\.mjs/.test(JSON.stringify(h)));
+  assert.ok(post, 'PostToolUse does not wire tools/hooks/quick-check.mjs');
 });
 
 test("CI's required verify check aggregates checks, never skips, and checks runs pre-push's verify script", () => {

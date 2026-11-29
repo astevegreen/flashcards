@@ -51,7 +51,7 @@ test('every baselined file still exists, so a renamed file is not silently exemp
 // eslint-suppressions.json (ESLint bulk suppressions) may only shrink, too: lint already fails on a new finding, so
 // this catches `eslint --suppress-all` run again to hide one. Pruning lowers the total: lower PINNED_SUPPRESSIONS
 // with it, in the same change. Never raise it.
-const PINNED_SUPPRESSIONS = 684; // as of 28 Nov 2026
+const PINNED_SUPPRESSIONS = 681; // as of 28 Nov 2026
 
 test('the bulk suppressions never grow past the pinned total', () => {
   const file = JSON.parse(readFileSync(join(ROOT, 'eslint-suppressions.json'), 'utf8'));

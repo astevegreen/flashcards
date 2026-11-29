@@ -29,7 +29,7 @@ const notification = (id) =>
 const startup = (model) => ({ ...said(30_000), message: { ...said(30_000).message, model } });
 
 // Runs the Stop hook. `window` and `line` set the env vars ('' leaves them unset); `settings` is written as the
-// user's ~/.claude/settings.json, read for `model`'s autoCompactWindow.
+// user's ~/.claude/settings.json (a string as it is), read for `model`'s autoCompactWindow.
 function stop(
   entries,
   { session = randomUUID(), window = '200000', line = '', model, settings } = {},
@@ -37,7 +37,10 @@ function stop(
   const dir = tempDir('flash-handoff-');
   const transcript = path.join(dir, 't.jsonl');
   writeFileSync(transcript, [startup(model), ...entries].map((e) => JSON.stringify(e)).join('\n'));
-  if (settings) writeFiles(dir, { '.claude/settings.json': JSON.stringify(settings) });
+  if (settings)
+    writeFiles(dir, {
+      '.claude/settings.json': typeof settings === 'string' ? settings : JSON.stringify(settings),
+    });
   return runHook(
     'handoff-nudge.mjs',
     { hook_event_name: 'Stop', session_id: session, transcript_path: transcript, cwd: os.tmpdir() },
@@ -122,6 +125,16 @@ test('no window anywhere falls back to 200k, so a 140k line', () => {
   assert.equal(at(135_000, sonnet).status, 0);
   assert.equal(at(145_000, sonnet).status, 2);
   assert.equal(at(145_000, { window: '' }).status, 2);
+});
+
+test('a missing or unreadable settings file falls back to 200k instead of failing the hook', () => {
+  for (const settings of [undefined, '{ not json', '[]', JSON.stringify({ modelSettings: null })]) {
+    const opts = { window: '', model: 'claude-opus-5-5', settings };
+    assert.equal(at(135_000, opts).status, 0, String(settings));
+    const r = at(145_000, opts);
+    assert.equal(r.status, 2, String(settings));
+    assert.match(r.stderr, /under the 200k auto-compact window/);
+  }
 });
 
 test('waits for background work to finish, then asks on the turn after its notification', () => {
