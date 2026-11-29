@@ -780,5 +780,6 @@ describe('starter-deck upgrade vs another device’s seed (HLC tie)', () => {
       ),
       { numRuns: 25 },
     );
-  });
+    // About 0.8 s alone, but over the 8 s coverage-run limit in a full local `pnpm coverage` (which pre-push runs).
+  }, 30_000);
 });
