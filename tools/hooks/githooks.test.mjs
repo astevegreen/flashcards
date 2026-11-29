@@ -16,7 +16,7 @@ const git = (args, cwd) =>
   spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, env: cleanEnv() });
 
 // A repository on main with a bare `origin` that already has main, and the real hooks switched on. It has no
-// node_modules, so pre-push skips `pnpm gate` and pre-commit skips Prettier unless a test adds a stand-in.
+// node_modules, so pre-push skips `pnpm verify` and pre-commit skips Prettier unless a test adds a stand-in.
 function repoWithRemote() {
   const dir = tempRepo();
   const remote = tempDir('flash-hook-remote-');
@@ -49,12 +49,12 @@ test('pre-push refuses main however the push names it', () => {
   assert.match(onMain.stderr, /main takes no direct pushes/);
 });
 
-test('pre-push lets a branch through, and says why the gate was skipped without node_modules', () => {
+test('pre-push lets a branch through, and says why verify was skipped without node_modules', () => {
   const dir = repoWithRemote();
   sh('git', ['switch', '-q', '-c', 'feat/y'], dir);
   const r = git(['push', '-q', '-u', 'origin', 'feat/y'], dir);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /pnpm gate was skipped/);
+  assert.match(r.stderr, /pnpm verify was skipped/);
 });
 
 test('pre-commit checks only the staged files with Prettier, and blocks the commit when one fails', () => {
@@ -111,13 +111,13 @@ test('the prepare script points core.hooksPath at .githooks inside a checkout, a
   assert.equal(o.stderr, '');
 });
 
-test('pre-push runs pnpm gate with no GIT_* repository variables, so the tool tests never touch the real repo', () => {
-  // Agents push from worktrees, where git hands its hooks an absolute GIT_DIR. The gate's tool tests run git in
+test('pre-push runs pnpm verify with no GIT_* repository variables, so the tool tests never touch the real repo', () => {
+  // Agents push from worktrees, where git hands its hooks an absolute GIT_DIR. verify's tool tests run git in
   // throwaway repositories; with GIT_DIR inherited, their `git config`, `add` and `commit` would hit this one.
   const main = repoWithRemote();
   const wt = path.join(tempDir('flash-hook-wt-'), 'wt');
   sh('git', ['worktree', 'add', '-q', '-b', 'feat/z', wt], main);
-  // A stand-in `pnpm` on PATH that records the repository variables the hook passes to the gate.
+  // A stand-in `pnpm` on PATH that records the repository variables the hook passes to verify.
   const bin = tempDir('flash-hook-bin-');
   const out = path.join(bin, 'env.txt');
   const outPosix = out.replaceAll(path.sep, '/');
@@ -133,5 +133,5 @@ test('pre-push runs pnpm gate with no GIT_* repository variables, so the tool te
   assert.equal(r.status, 0, r.stderr);
   const seen = readFileSync(out, 'utf8');
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'])
-    assert.doesNotMatch(seen, new RegExp(`^${name}=`, 'm'), `${name} reached pnpm gate`);
+    assert.doesNotMatch(seen, new RegExp(`^${name}=`, 'm'), `${name} reached pnpm verify`);
 });

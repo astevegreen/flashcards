@@ -1,8 +1,9 @@
 // Stop and SessionStart hook for the /handoff skill (the notes themselves: tools/handoff-notes.mjs).
-// Stop: once the conversation passes 60% of the auto-compact window, send Claude back to write a handoff
-// before the turn ends (exit 2). Fires once per session, and again only after the context drops below the
-// line (a compaction) and climbs past it again. Held while background work runs, so a note never says
-// "still running".
+// Stop: once the conversation passes the handoff line (240k, its own setting; see handoffLine), send Claude back to
+// write a handoff before the turn ends (exit 2). The line also sits at least GROWTH past the session's first model
+// call, so a session that starts big gets room to work. Fires once per session, and again only after the context
+// drops below the line (a compaction) and climbs past it again. Held while background work runs, so a note never
+// says "still running".
 // SessionStart (startup, clear): file open notes that leave nothing to do, tell the owner about open notes, and
 // tell Claude which are over STALE_DAYS old so it can close the finished ones when asked.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,7 +12,9 @@ import path from 'node:path';
 import { readInput } from './shared.mjs';
 import { openNotes, STALE_DAYS, storeDir, sweep } from '../handoff-notes.mjs';
 
-const SHARE = 0.6;
+const HANDOFF_AT = 240_000; // the handoff line, set apart from the compact window; CLAUDE_HANDOFF_LINE overrides it
+const NOTE_ROOM = 60_000; // never later than this before the window: compaction starts ~33k early, the note needs the rest
+const GROWTH = 50_000;
 const STALE_MS = 2 * 60 * 60 * 1000;
 const input = await readInput();
 if (input.hook_event_name === 'SessionStart') sessionStart();
@@ -74,8 +77,9 @@ function stop() {
   } catch {
     process.exit(0);
   }
-  const window = Number(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) || 300_000;
-  const line = Math.round(window * SHARE);
+  const window = compactWindow(entries);
+  const start = startSize(entries);
+  const line = handoffLine(window, start);
   const context = contextSize(entries);
   const dir = path.join(os.tmpdir(), 'flashcards-handoff');
   const marker = path.join(dir, String(input.session_id).replace(/[^\w-]/g, ''));
@@ -91,7 +95,9 @@ function stop() {
 
   process.stderr.write(
     `The conversation is ${Math.round(context / 1000)}k tokens, past the handoff line ` +
-      `(${Math.round(line / 1000)}k, 60% of the auto-compact window). Before this turn ends, write a handoff ` +
+      `(${Math.round(line / 1000)}k: the handoff line, held ${NOTE_ROOM / 1000}k under the ${Math.round(window / 1000)}k ` +
+      `auto-compact window and ${GROWTH / 1000}k past the ${Math.round(start / 1000)}k this session started at). ` +
+      `Before this turn ends, write a handoff ` +
       `with the handoff skill (/handoff). If the gate is red, get it green first; a question you were about ` +
       `to ask the owner goes under Decide first. If the task is finished and nothing waits on the owner or a ` +
       `run, write no note: put future work on docs/follow-ups.md, close this session's own open notes, and ` +
@@ -100,18 +106,62 @@ function stop() {
   process.exit(2);
 }
 
+// The handoff line: its own setting (CLAUDE_HANDOFF_LINE, else 240k), not a share of the compact window. It moves
+// earlier only to leave NOTE_ROOM before the window, and later only to sit GROWTH past the session's start.
+export function handoffLine(window, start, env = process.env) {
+  const own = Number(env.CLAUDE_HANDOFF_LINE) > 0 ? Number(env.CLAUDE_HANDOFF_LINE) : HANDOFF_AT;
+  return Math.max(Math.min(own, window - NOTE_ROOM), start + GROWTH);
+}
+
+// The auto-compact window this session really has: the env var, else the user settings' per-model
+// `modelSettings.<model>.autoCompactWindow` for the model of the latest call, else Claude Code's 200k default.
+export function compactWindow(
+  entries,
+  env = process.env,
+  settingsPath = path.join(os.homedir(), '.claude', 'settings.json'),
+) {
+  const fromEnv = Number(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
+  if (fromEnv > 0) return fromEnv;
+  const model = entries.findLast((e) => e.type === 'assistant' && e.message?.model)?.message.model;
+  if (model) {
+    try {
+      const settings = JSON.parse(readFileSync(settingsPath, 'utf8'));
+      // A suffixed id (claude-opus-5-5[1m]) falls back to its base entry. No regex: Sonar flags the backtracking one.
+      const id = String(model);
+      const base = id.endsWith(']') && id.includes('[') ? id.slice(0, id.indexOf('[')) : id;
+      const n = Number(
+        settings.modelSettings?.[model]?.autoCompactWindow ??
+          settings.modelSettings?.[base]?.autoCompactWindow,
+      );
+      if (n > 0) return n;
+    } catch {
+      // unreadable settings: fall through to the default
+    }
+  }
+  return 200_000;
+}
+
 // What the latest model call read, cached or not.
 function contextSize(entries) {
   for (let i = entries.length - 1; i >= 0; i--) {
     const usage = entries[i].type === 'assistant' && entries[i].message?.usage;
-    if (usage)
-      return (
-        (usage.input_tokens ?? 0) +
-        (usage.cache_read_input_tokens ?? 0) +
-        (usage.cache_creation_input_tokens ?? 0)
-      );
+    if (usage) return tokens(usage);
   }
   return 0;
+}
+
+// What the session's first model call read: the system prompt, tools, rules and first message, before any work.
+function startSize(entries) {
+  const first = entries.find((e) => e.type === 'assistant' && e.message?.usage);
+  return first ? tokens(first.message.usage) : 0;
+}
+
+function tokens(usage) {
+  return (
+    (usage.input_tokens ?? 0) +
+    (usage.cache_read_input_tokens ?? 0) +
+    (usage.cache_creation_input_tokens ?? 0)
+  );
 }
 
 function textOf(content) {

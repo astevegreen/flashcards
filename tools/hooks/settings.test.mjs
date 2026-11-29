@@ -241,29 +241,32 @@ test('the Stop hook runs a gate script that package.json defines', () => {
   assert.match(JSON.stringify(hooks.Stop), /tools\/hooks\/gate\.mjs/);
 });
 
-test("CI's required verify check aggregates checks, never skips, and checks runs the whole gate", () => {
+test("CI's required verify check aggregates checks, never skips, and checks runs pre-push's verify script", () => {
   const ci = read('.github/workflows/ci.yml');
   const verify = ci.slice(ci.indexOf('\n  verify:'), ci.indexOf('\n  starter-decks:'));
   const checks = ci.slice(ci.indexOf('\n  checks:'), ci.indexOf('\n  verify:'));
   assert.match(verify, /needs: \[checks\]/);
   // A skipped required check counts as passed, so verify runs (and fails) even when checks was cancelled.
   assert.match(verify, /if: \$\{\{ always\(\) \}\}/);
-  for (const step of [
-    'typecheck',
-    'lint',
-    'format:check',
-    'packs:check',
-    // `pnpm test` with coverage and its threshold (asserted below).
-    'coverage',
-    'test:tools',
-    'build',
-    'size',
-    'test:e2e',
-  ])
+  // One script in CI and in .githooks/pre-push, so a push that passed locally can't fail CI on a step it skipped
+  // (15 of 25 sampled CI failures were coverage thresholds the old local gate never ran). Only e2e is CI's own.
+  for (const step of ['verify', 'test:e2e'])
     assert.match(checks, new RegExp(`run: pnpm ${step}\n`), step);
-  // CI runs the unit tests through `coverage`: exactly `pnpm test`'s command plus `--coverage`,
-  // against a config that keeps its thresholds, so the required step can't quietly get narrower.
+  assert.match(read('.githooks/pre-push'), /pnpm --silent verify \|\|/);
   const pkg = JSON.parse(read('package.json'));
+  assert.deepEqual(pkg.scripts.verify.split(' && '), [
+    'pnpm typecheck',
+    'pnpm lint',
+    'pnpm format:check',
+    'pnpm packs:check',
+    // `pnpm test` with coverage and its threshold (asserted below).
+    'pnpm coverage',
+    'pnpm test:tools',
+    'pnpm build',
+    'pnpm size',
+  ]);
+  // verify runs the unit tests through `coverage`: exactly `pnpm test`'s command plus `--coverage`,
+  // against a config that keeps its thresholds, so the required step can't quietly get narrower.
   assert.equal(pkg.scripts.coverage, `${pkg.scripts.test} --coverage`);
   const vitestConfig = read('vitest.config.ts');
   // Each threshold has a floor: a present but near-zero number would keep the step and drop the check.
@@ -283,7 +286,12 @@ test("deleting a tag asks, like deleting a branch: it may be another agent's", (
 });
 
 test('the auto-compact window is the one handoff-nudge.mjs measures its handoff line against', () => {
-  // handoff-nudge.mjs falls back to 300k when the variable is unset; the setting names it so both agree.
+  // handoff-nudge.mjs reads the variable first (then the user's modelSettings, then 200k), so the line it keeps
+  // under the window follows this setting.
   assert.equal(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '300000');
-  assert.match(read('tools/hooks/handoff-nudge.mjs'), /AUTO_COMPACT_WINDOW\) \|\| 300_000/);
+  const hook = read('tools/hooks/handoff-nudge.mjs');
+  assert.match(
+    hook,
+    /const fromEnv = Number\(env\.CLAUDE_CODE_AUTO_COMPACT_WINDOW\);\n\s*if \(fromEnv > 0\) return fromEnv;/,
+  );
 });
