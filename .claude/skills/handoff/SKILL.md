@@ -59,7 +59,7 @@ A note exists only for work still open. **Nothing outstanding means no note**: w
     - <path:line> — <why>   (five at most)
 
     ## Verification
-    - pnpm gate: green on <sha> | failing: <one line> | not run
+    - pnpm verify: green on <sha> | failing: <one line> | not run
 
     ## Waiting on
     - <session id, scheduled task or background run> — <what it will report>
