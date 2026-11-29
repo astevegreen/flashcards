@@ -42,7 +42,7 @@ test('every rail the owner named counts, wherever in it the change is', () => {
     '.claude/settings.local.json',
     '.claude/agents/reviewer.md',
     '.claude/skills/parallel-build/SKILL.md',
-    'tools/hooks/gate.mjs',
+    'tools/hooks/quick-check.mjs',
     'tools/gemini/rails.mjs',
     'tools/gemini/prompts/rail-audit.md',
     'tools/gemini-audit.mjs',

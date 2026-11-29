@@ -1544,14 +1544,6 @@
       "count": 1
     }
   },
-  "tools/hooks/gate.mjs": {
-    "sonarjs/no-nested-conditional": {
-      "count": 1
-    },
-    "sonarjs/no-os-command-from-path": {
-      "count": 2
-    }
-  },
   "tools/hooks/githooks.test.mjs": {
     "sonarjs/no-os-command-from-path": {
       "count": 2

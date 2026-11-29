@@ -9,6 +9,7 @@
   "permissions": {
     "allow": [
       "Bash(pnpm gate)",
+      "Bash(pnpm verify)",
       "Bash(pnpm typecheck)",
       "Bash(pnpm lint)",
       "Bash(pnpm lint *)",
@@ -199,7 +200,9 @@
           {
             "type": "command",
             "command": "node",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/hooks/env-check.mjs"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/tools/hooks/env-check.mjs"
+            ],
             "timeout": 15
           }
         ]
@@ -210,7 +213,9 @@
           {
             "type": "command",
             "command": "node",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/hooks/handoff-nudge.mjs"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/tools/hooks/handoff-nudge.mjs"
+            ],
             "timeout": 10
           }
         ]
@@ -223,13 +228,17 @@
           {
             "type": "command",
             "command": "node",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/hooks/worktree-guard.mjs"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/tools/hooks/worktree-guard.mjs"
+            ],
             "timeout": 10
           },
           {
             "type": "command",
             "command": "node",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/hooks/hookspath-ask.mjs"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/tools/hooks/hookspath-ask.mjs"
+            ],
             "timeout": 10
           }
         ]
@@ -242,7 +251,9 @@
           {
             "type": "command",
             "command": "node",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/hooks/quick-check.mjs"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/tools/hooks/quick-check.mjs"
+            ],
             "timeout": 60
           }
         ]
@@ -254,13 +265,9 @@
           {
             "type": "command",
             "command": "node",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/hooks/gate.mjs"],
-            "timeout": 600
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/hooks/handoff-nudge.mjs"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/tools/hooks/handoff-nudge.mjs"
+            ],
             "timeout": 15
           }
         ]
