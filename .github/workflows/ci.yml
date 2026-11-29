@@ -8,6 +8,8 @@ on:
     branches: [main]
   schedule:
     - cron: '17 6 * * 1'
+  # Refreshes the caches PRs read (saved on main) after a lockfile or starter-source pin change.
+  workflow_dispatch:
 
 concurrency:
   # One group per branch: a newer push to a pull request cancels its older run.
