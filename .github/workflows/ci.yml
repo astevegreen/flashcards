@@ -1,17 +1,18 @@
 name: CI
 
+# No run on the push to main: the ruleset requires `verify` on a branch that is up to date with main, so
+# every merge was already checked as main will hold it. The weekly run on main still catches drift from
+# outside (the starter-deck sources, a new runner image).
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '17 6 * * 1'
 
 concurrency:
-  # Pull requests share one group per branch, so a newer push cancels the older run. Every other
-  # event gets its own group per commit: GitHub also drops a *pending* run when a newer one joins
-  # its group, so a shared main group would leave the middle of three quick pushes unverified.
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # One group per branch: a newer push to a pull request cancels its older run.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
