@@ -25,18 +25,24 @@ const notification = (id) =>
     `<task-notification>\n<tool-use-id>${id}</tool-use-id>\n<status>completed</status>\n</task-notification>`,
   );
 
-// The session's first model call read 30k (its tools, rules and first message), so the line sits past start + 50k.
-const startup = (model) => ({ ...said(30_000), message: { ...said(30_000).message, model } });
+// The session's first model call (its tools, rules and first message) reads 30k unless a test passes `start`.
+const startup = (tokens, model) => ({
+  ...said(tokens),
+  message: { ...said(tokens).message, model },
+});
 
 // Runs the Stop hook. `window` and `line` set the env vars ('' leaves them unset); `settings` is written as the
 // user's ~/.claude/settings.json (a string as it is), read for `model`'s autoCompactWindow.
 function stop(
   entries,
-  { session = randomUUID(), window = '200000', line = '', model, settings } = {},
+  { session = randomUUID(), window = '200000', line = '', start = 30_000, model, settings } = {},
 ) {
   const dir = tempDir('flash-handoff-');
   const transcript = path.join(dir, 't.jsonl');
-  writeFileSync(transcript, [startup(model), ...entries].map((e) => JSON.stringify(e)).join('\n'));
+  writeFileSync(
+    transcript,
+    [startup(start, model), ...entries].map((e) => JSON.stringify(e)).join('\n'),
+  );
   if (settings)
     writeFiles(dir, {
       '.claude/settings.json': typeof settings === 'string' ? settings : JSON.stringify(settings),
@@ -89,12 +95,24 @@ const opus300 = { modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 300_0
 const opus400 = { modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 400_000 } } };
 const at = (tokens, opts) => stop([owner('a'), said(tokens)], opts);
 
-test('the line keeps 60k of room under a small window, and sits 50k past the first call', () => {
+test('the line keeps 60k of room under a small window', () => {
   assert.equal(at(89_000, { window: '150000' }).status, 0);
   assert.equal(at(91_000, { window: '150000' }).status, 2);
-  // A 100k window would put it at 40k; the 30k start plus 50k wins.
-  assert.equal(at(79_000, { window: '100000' }).status, 0);
-  assert.equal(at(81_000, { window: '100000' }).status, 2);
+});
+
+test('the line sits 50k past a first call that read more than 190k, where the window allows', () => {
+  const opts = { window: '', start: 220_000, model: 'claude-opus-5-5', settings: opus400 };
+  assert.equal(at(265_000, opts).status, 0);
+  const r = at(275_000, opts);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /past the handoff line \(270k/);
+});
+
+test('a session that starts near the window gets the line 60k under it, not 50k past its start', () => {
+  assert.equal(at(135_000, { start: 180_000 }).status, 0);
+  const r = at(185_000, { start: 180_000 });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /past the handoff line \(140k/);
 });
 
 test('a 300k window from user settings keeps the line at 240k, and a bigger one does not move it', () => {

@@ -1,9 +1,9 @@
 // Stop and SessionStart hook for the /handoff skill (the notes themselves: tools/handoff-notes.mjs).
 // Stop: once the conversation passes the handoff line (240k, its own setting; see handoffLine), send Claude back to
 // write a handoff before the turn ends (exit 2). The line also sits at least GROWTH past the session's first model
-// call, so a session that starts big gets room to work. Fires once per session, and again only after the context
-// drops below the line (a compaction) and climbs past it again. Held while background work runs, so a note never
-// says "still running".
+// call, so a session that starts big gets room to work, as far as the window allows. Fires once per session, and
+// again only after the context drops below the line (a compaction) and climbs past it again. Held while background
+// work runs, so a note never says "still running".
 // SessionStart (startup, clear): file open notes that leave nothing to do, tell the owner about open notes, and
 // tell Claude which are over STALE_DAYS old so it can close the finished ones when asked.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -96,7 +96,8 @@ function stop() {
   process.stderr.write(
     `The conversation is ${Math.round(context / 1000)}k tokens, past the handoff line ` +
       `(${Math.round(line / 1000)}k: the handoff line, held ${NOTE_ROOM / 1000}k under the ${Math.round(window / 1000)}k ` +
-      `auto-compact window and ${GROWTH / 1000}k past the ${Math.round(start / 1000)}k this session started at). ` +
+      `auto-compact window and, where that allows, ${GROWTH / 1000}k past the ` +
+      `${Math.round(start / 1000)}k this session started at). ` +
       `Before this turn ends, write a handoff ` +
       `with the handoff skill (/handoff). If the gate is red, get it green first; a question you were about ` +
       `to ask the owner goes under Decide first. If the task is finished and nothing waits on the owner or a ` +
@@ -107,10 +108,11 @@ function stop() {
 }
 
 // The handoff line: its own setting (CLAUDE_HANDOFF_LINE, else 240k), not a share of the compact window. It moves
-// earlier only to leave NOTE_ROOM before the window, and later only to sit GROWTH past the session's start.
+// earlier only to leave NOTE_ROOM before the window, and later only to sit GROWTH past the session's start. The
+// window wins: a session that starts within GROWTH + NOTE_ROOM of it gets the line NOTE_ROOM under the window.
 export function handoffLine(window, start, env = process.env) {
   const own = Number(env.CLAUDE_HANDOFF_LINE) > 0 ? Number(env.CLAUDE_HANDOFF_LINE) : HANDOFF_AT;
-  return Math.max(Math.min(own, window - NOTE_ROOM), start + GROWTH);
+  return Math.min(Math.max(own, start + GROWTH), window - NOTE_ROOM);
 }
 
 // The auto-compact window this session really has: the env var, else the user settings' per-model

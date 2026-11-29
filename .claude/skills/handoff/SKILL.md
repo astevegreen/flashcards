@@ -8,7 +8,7 @@ argument-hint: "[resume [note-name]]"
 
 A long conversation costs more on every turn and attends worse; a 40-line note costs almost nothing to carry.
 The note lets the owner `/clear` and carry on in a fresh session, at the PC or through Remote Control.
-A Stop hook (`tools/hooks/handoff-nudge.mjs`) asks for one once the conversation passes the handoff line: 240k (`CLAUDE_HANDOFF_LINE` overrides it), a setting of its own apart from the auto-compact window. It moves earlier only to stay 60k under the session's real window (the env var, else the model's `autoCompactWindow` in `~/.claude/settings.json`, else 200k), and later only to sit 50k past the first model call.
+A Stop hook (`tools/hooks/handoff-nudge.mjs`) asks for one once the conversation passes the handoff line: 240k (`CLAUDE_HANDOFF_LINE` overrides it), a setting of its own apart from the auto-compact window. It moves earlier only to stay 60k under the session's real window (the env var, else the model's `autoCompactWindow` in `~/.claude/settings.json`, else 200k), and later only to sit 50k past the first model call. The window wins: that later line also stays 60k under it.
 
 `node tools/handoff-notes.mjs` keeps the notes in `.handoff/` at the main checkout. Every worktree's sessions share
 that folder, and it is git-ignored, so notes are never committed or pushed.
