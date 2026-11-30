@@ -1,5 +1,5 @@
-// Fixtures for linked Google Drive file tests: the real Drive client over a fake Drive API, an
-// in-memory collection, and a `.flashpkg` builder.
+// Fixtures for linked Google Drive file tests: the real Drive client over a fake Drive API, and a
+// `.flashpkg` builder.
 import {
   applyEvents,
   BUILTIN_NOTE_TYPE_IDS,
@@ -7,29 +7,19 @@ import {
   createEventFactory,
   createHlcState,
   deriveNoteId,
-  type KnownEvent,
 } from '@flash/core';
 import { exportFlashpkg } from '@flash/core/flashpkg';
-import type { Auth, PlatformServices, Storage } from '@flash/platform';
+import type { Auth } from '@flash/platform';
 import { vi } from 'vitest';
 // Relative path: the real Drive client (no workspace export), driven by a fake Drive API.
 import { WebGoogleSourcesClient } from '../../../platform-web/src/sources/google-sheets-docs.ts';
+import { sourceContext } from './source-context.ts';
 
 const enc = new TextEncoder();
 export const CSV_MIME = 'text/csv';
 
-export function memoryStorage(): Storage {
-  const kv = new Map<string, unknown>();
-  return {
-    getKv: async <T = unknown>(k: string) => kv.get(k) as T | undefined,
-    setKv: async (k: string, v: unknown) => {
-      kv.set(k, structuredClone(v));
-    },
-    deleteKv: async (k: string) => {
-      kv.delete(k);
-    },
-    putMedia: async () => undefined,
-  } as unknown as Storage;
+function urlOf(input: RequestInfo | URL): string {
+  return input instanceof Request ? input.url : input.toString();
 }
 
 interface DriveFile {
@@ -51,8 +41,15 @@ class FakeDrive {
     this.files.set(id, { name, mimeType, bytes, md5: `md5-${this.counter}` });
   }
 
-  readonly fetch = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
-    const url = new URL(String(input));
+  readonly fetch = vi.fn((input: RequestInfo | URL): Promise<Response> =>
+    Promise.resolve(this.respond(new URL(urlOf(input)))),
+  );
+
+  downloads(): number {
+    return this.fetch.mock.calls.filter(([u]) => urlOf(u).includes('alt=media')).length;
+  }
+
+  private respond(url: URL): Response {
     const id = decodeURIComponent(url.pathname.split('/').pop() ?? '');
     const forced = this.status.get(id);
     if (forced) return new Response('denied', { status: forced });
@@ -67,10 +64,6 @@ class FakeDrive {
       md5Checksum: file.md5,
       webViewLink: `https://drive.google.com/file/d/${id}/view`,
     });
-  });
-
-  downloads(): number {
-    return this.fetch.mock.calls.filter(([u]) => String(u).includes('alt=media')).length;
   }
 }
 
@@ -86,44 +79,26 @@ export function setupDrive(options: { connected?: boolean; canParseXlsx?: boolea
   let connected = options.connected !== false;
   const auth = {
     isConfigured: () => true,
-    isConnected: async () => connected,
-    getValidAccessToken: async () => 'tok',
+    isConnected: () => Promise.resolve(connected),
+    getValidAccessToken: () => Promise.resolve('tok'),
   } as unknown as Auth;
   const client = new WebGoogleSourcesClient({
     auth,
     fetchImpl: drive.fetch,
-    sleep: async () => {},
+    sleep: () => Promise.resolve(),
   });
-  const state = createEmptyState();
-  const factory = createEventFactory('dev-gd', 0, createHlcState('dev-gd', 1000));
-  const emitted: KnownEvent[] = [];
-  const platform = {
-    storage: memoryStorage(),
-    googleOAuthConfigured: true,
-    getGoogleAuth: async () => auth,
-    getGoogleSourcesClient: async () => client,
-    getLocalFolderSources: async () => ({
-      canParseXlsx: () => options.canParseXlsx !== false,
-      parseXlsxBytes: async () => [
-        ['word', 'definition'],
-        ['달', 'moon'],
-      ],
-    }),
-  } as unknown as PlatformServices;
-  const ctx = {
-    platform,
-    getState: () => state,
-    getEventFactory: () => factory,
-    emitEvents: (events: readonly KnownEvent[]) => {
-      emitted.push(...events);
-      applyEvents(state, events);
+  const run = sourceContext(
+    'dev-gd',
+    {
+      googleOAuthConfigured: true,
+      getGoogleAuth: () => Promise.resolve(auth),
+      getGoogleSourcesClient: () => Promise.resolve(client),
     },
-  };
+    options,
+  );
   return {
     drive,
-    ctx,
-    state,
-    emitted,
+    ...run,
     setConnected: (v: boolean) => {
       connected = v;
     },
