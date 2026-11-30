@@ -79,14 +79,14 @@ function shownWord(m: Mounted, words: readonly string[]): string | undefined {
 }
 
 /** Clicks the element `find` returns after a flush, failing when it is missing. */
-async function press(m: Mounted, what: string, find: () => Element | null): Promise<void> {
+async function press(what: string, find: () => Element | null): Promise<void> {
   const el = find();
   if (!el) throw new Error(`no ${what}`);
   await click(el);
   await flush();
 }
 
-const pressId = (m: Mounted, id: string) => press(m, id, () => byTestId(m, id));
+const pressId = (m: Mounted, id: string) => press(id, () => byTestId(m, id));
 
 async function reveal(m: Mounted, rating: 'rate-again' | 'rate-good'): Promise<void> {
   await pressId(m, 'reveal-button');
@@ -94,7 +94,7 @@ async function reveal(m: Mounted, rating: 'rate-again' | 'rate-good'): Promise<v
 }
 
 const undo = (m: Mounted) =>
-  press(m, 'Undo button', () => m.container.querySelector('button[title^="Undo last review"]'));
+  press('Undo button', () => m.container.querySelector('button[title^="Undo last review"]'));
 
 async function rateAgain(m: Mounted): Promise<void> {
   await reveal(m, 'rate-again');
@@ -148,6 +148,25 @@ describe('StudyScreen queue clock', () => {
     },
     30_000,
   );
+
+  it('rebuilds at once when a collection change lands after a study-day rollover', async () => {
+    const m = await mountDeck(['사과']);
+    // Graduate the only card to a review due days from now, so the screen is caught up.
+    for (let i = 0; i < 10 && byTestId(m, 'reveal-button'); i += 1) {
+      await rateGood(m);
+      await passMinutes(15);
+    }
+    expect(byTestId(m, 'reveal-button')).toBeNull();
+    expect(m.container.textContent).not.toContain('It will appear automatically');
+
+    // The clock jumps a year on with no timer firing (a sleeping laptop, a hidden tab), and a
+    // change (a sync, say) rebuilds the queue from the stale time: the rollover check must stamp
+    // straight away rather than wait for its next hourly timer.
+    vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
+    await act(async () => m.app().updatePreferences({ auto_play_audio: false }));
+    await flush();
+    expect(byTestId(m, 'reveal-button')).not.toBeNull();
+  }, 30_000);
 
   it('wakes a caught-up screen when its learning card falls due', async () => {
     const m = await mountDeck(['사과']);
