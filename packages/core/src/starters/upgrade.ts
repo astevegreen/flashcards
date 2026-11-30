@@ -1,13 +1,15 @@
 import { getDeckDescription } from '../decks/description.ts';
 import type { CollectionState, EventFactory } from '../events/replay.ts';
+import { compareCodeUnits } from '../compare.ts';
 import type {
   DeckDescriptionChangedPayload,
   KnownEvent,
+  StarterDeckSeededPayload,
   StarterDeckUpgradedPayload,
   StarterFieldUpgrade,
   StarterNoteUpgradedPayload,
 } from '../events/types.ts';
-import { noteFieldRegisterKey } from '../events/starter-upgrades.ts';
+import { isStarterSeedRegister, noteFieldRegisterKey } from '../events/starter-upgrades.ts';
 import { deriveNoteId } from '../ids.ts';
 import { comparePackageVersions, shouldUpgradePackage } from '../sources/package-version.ts';
 import { STARTER_DECKS, starterDeckId } from './index.ts';
@@ -39,6 +41,15 @@ import type {
  *   rewrite the deck's source and could undo another device's unlink). A relaunch, or another
  *   device once it has synced, sees the new release and does nothing. Two devices that upgrade
  *   before syncing write the same values, so they converge.
+ * - It also writes the fields that already show the current release's text (a deck seeded from
+ *   1.1.0 has 1.0.0's glosses replaced already), so that another device's seed of an older
+ *   release, synced later, cannot leave its text there (replay never lets a seed hide an
+ *   upgrade of a newer release, `events/starter-upgrades.ts`).
+ * - A deck already at the catalog's release is checked again when the log holds a release record
+ *   (a seed marker or a `StarterDeckUpgraded`) of an older release that no upgrade had seen: a
+ *   device that seeded an older release before syncing with this one. Only fields whose register
+ *   is a seed (`isStarterSeedRegister`) still at an older release's text change then, never an
+ *   edit back to that text, and the `StarterDeckUpgraded` lists what it saw.
  *
  * The older texts are rebuilt from the current deck data: the credit formats of 1.0.0 and 1.1.0
  * (`content/starters/README.md`) from `meaningSource`/`meaningEdited`, and the 1.0.0 glosses from
@@ -148,18 +159,73 @@ export function starterDeckVersion(
   return version;
 }
 
-/** Whether this build can bring a deck at `version` up to `info`'s release. */
-function canUpgrade(version: string | undefined, info: StarterDeckInfo): boolean {
-  return (
-    version !== undefined &&
-    info.version === STARTER_UPGRADE_TARGET &&
-    shouldUpgradePackage(version, info.version)
+/** A deck's release records: its seed markers and `StarterDeckUpgraded` events. */
+interface ReleaseRecords {
+  /** Ids and releases of every record. */
+  records: { id: string; release: string }[];
+  /** Ids some `StarterDeckUpgraded` listed as seen, with the release it upgraded to. */
+  seenBy: Map<string, string[]>;
+}
+
+function releaseRecords(state: CollectionState, deckId: string): ReleaseRecords {
+  const records: { id: string; release: string }[] = [];
+  const seenBy = new Map<string, string[]>();
+  for (const ev of state.unknownEvents) {
+    if (ev.type !== 'StarterDeckUpgraded' && ev.type !== 'StarterDeckSeeded') continue;
+    const p = ev.payload as Partial<StarterDeckUpgradedPayload & StarterDeckSeededPayload> | null;
+    if (p?.deck_id !== deckId || typeof p.package_version !== 'string') continue;
+    records.push({ id: ev.id, release: p.package_version });
+    if (ev.type === 'StarterDeckUpgraded') addSeen(seenBy, p.seen, p.package_version);
+  }
+  return { records, seenBy };
+}
+
+/** Records that an upgrade to `release` saw each id of `seen` (read defensively). */
+function addSeen(seenBy: Map<string, string[]>, seen: unknown, release: string): void {
+  if (!Array.isArray(seen)) return;
+  for (const id of seen) {
+    if (typeof id !== 'string') continue;
+    const by = seenBy.get(id);
+    if (by) by.push(release);
+    else seenBy.set(id, [release]);
+  }
+}
+
+/**
+ * Whether the deck holds a release record older than `release` that no upgrade to `release` (or
+ * later) had seen: another device's seed of an older release, synced after this deck reached it.
+ */
+function hasUnseenOlderRecord(state: CollectionState, deckId: string, release: string): boolean {
+  const { records, seenBy } = releaseRecords(state, deckId);
+  return records.some(
+    (r) =>
+      comparePackageVersions(r.release, release) < 0 &&
+      !(seenBy.get(r.id) ?? []).some((v) => comparePackageVersions(v, release) >= 0),
   );
 }
 
-/** Starter decks in the collection that were seeded from an older release than the catalog's. */
+/** How this build would upgrade a deck at `version`, if at all. */
+function upgradeMode(
+  state: CollectionState,
+  version: string | undefined,
+  info: StarterDeckInfo,
+): 'release' | 'recheck' | undefined {
+  if (version === undefined || info.version !== STARTER_UPGRADE_TARGET) return undefined;
+  if (shouldUpgradePackage(version, info.version)) return 'release';
+  if (comparePackageVersions(version, info.version) !== 0) return undefined;
+  return hasUnseenOlderRecord(state, starterDeckId(info.slug), info.version)
+    ? 'recheck'
+    : undefined;
+}
+
+/**
+ * Starter decks in the collection that were seeded from an older release than the catalog's, or
+ * that another device seeded from one before syncing (see the module comment).
+ */
 export function starterDecksDueForUpgrade(state: CollectionState): StarterDeckInfo[] {
-  return STARTER_DECKS.filter((info) => canUpgrade(starterDeckVersion(state, info), info));
+  return STARTER_DECKS.filter(
+    (info) => upgradeMode(state, starterDeckVersion(state, info), info) !== undefined,
+  );
 }
 
 /** Whether the user ever wrote (or cleared) this deck's description: theirs always wins. */
@@ -192,6 +258,8 @@ function planStarterNoteUpgrade(
   slug: string,
   starter: StarterNote,
   legacyGlosses: StarterLegacyGlosses,
+  release: string,
+  mode: 'release' | 'recheck',
 ): StarterNoteUpgradedPayload | undefined {
   // The id never changes, so a note the user moved to another deck is still found. The event
   // names no deck, so the note stays where it is, even after a move that hasn't synced yet.
@@ -203,9 +271,15 @@ function planStarterNoteUpgrade(
     const next = starter.fields[field];
     const base = state.fieldHlcs.get(noteFieldRegisterKey(note.id, field));
     if (value === undefined || next === undefined || base === undefined) continue;
-    if (values.has(value)) fields[field] = { value: next, base_hlc: base };
+    // A recheck changes only a seed's old text, never an edit back to it.
+    if (mode === 'recheck' && !(values.has(value) && isStarterSeedRegister(state, base))) continue;
+    if (values.has(value) || value === next) {
+      fields[field] = { value: next, base_hlc: base };
+    }
   }
-  return Object.keys(fields).length === 0 ? undefined : { note_id: note.id, fields };
+  return Object.keys(fields).length === 0
+    ? undefined
+    : { note_id: note.id, fields, package_version: release };
 }
 
 /**
@@ -219,19 +293,31 @@ export function planStarterDeckUpgrade(
   legacyGlosses: StarterLegacyGlosses,
 ): StarterDeckUpgradePlan | undefined {
   const deckId = starterDeckId(info.slug);
-  if (!canUpgrade(starterDeckVersion(state, info), info)) return undefined;
+  const mode = upgradeMode(state, starterDeckVersion(state, info), info);
+  if (mode === undefined) return undefined;
   if (content.slug !== info.slug) throw new Error(`Starter deck content is not "${info.slug}"`);
 
   const notes: StarterNoteUpgradedPayload[] = [];
   for (const starter of content.notes) {
-    const upgrade = planStarterNoteUpgrade(state, deckId, info.slug, starter, legacyGlosses);
+    const upgrade = planStarterNoteUpgrade(
+      state,
+      deckId,
+      info.slug,
+      starter,
+      legacyGlosses,
+      info.version,
+      mode,
+    );
     if (upgrade !== undefined) notes.push(upgrade);
   }
 
+  const seen = releaseRecords(state, deckId)
+    .records.map((r) => r.id)
+    .sort(compareCodeUnits);
   const plan: StarterDeckUpgradePlan = {
     deckId,
     notes,
-    upgraded: { deck_id: deckId, package_version: info.version },
+    upgraded: { deck_id: deckId, package_version: info.version, seen },
   };
   // A description the user wrote (or cleared) always wins over a package one, so none is written
   // over it: such an event would only sit in the log.
