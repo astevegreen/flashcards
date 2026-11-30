@@ -10,8 +10,9 @@ import {
 import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
 import type { EventPayloadMap, FlashEvent } from '../src/events/types.ts';
 import { compareHlc, createHlcState } from '../src/hlc.ts';
+import { buildDeckSettingsLog, deckSettingsActionArb } from './helpers/deck-settings-log.ts';
 import { FLASH_NAMESPACE_UUID, uuidv5 } from '../src/ids.ts';
-import { DEFAULT_DECK_SETTINGS, type DeckSettings, type NewCardOrder } from '../src/model/types.ts';
+import { DEFAULT_DECK_SETTINGS, type DeckSettings } from '../src/model/types.ts';
 
 // #136 follow-up: a deterministic deck (starter, sample, Anki, inbox) can be created offline on
 // several devices, and a create may carry `settings` (the Settings card order, a restore). Those
@@ -78,21 +79,7 @@ function expected(events: readonly FlashEvent[]): Settings {
   return out as Settings;
 }
 
-const settingsArb = fc.record(
-  {
-    new_card_order: fc.constantFrom<NewCardOrder>('source', 'random'),
-    new_cards_per_day: fc.integer({ min: 1, max: 50 }),
-  },
-  { requiredKeys: [] },
-);
-
-const actionArb = fc.record({
-  kind: fc.constantFrom('create' as const, 'change' as const),
-  device: fc.integer({ min: 0, max: DEVICES.length - 1 }),
-  settings: settingsArb,
-  withSettings: fc.boolean(),
-  dt: fc.integer({ min: -5_000, max: 60_000 }),
-});
+const actionArb = deckSettingsActionArb(DEVICES.length);
 
 describe('DeckCreated settings lose to DeckSettingsChanged (#136)', () => {
   it('the #136 case: a later offline create with an explicit order keeps the order set on another device', () => {
@@ -149,22 +136,14 @@ describe('DeckCreated settings lose to DeckSettingsChanged (#136)', () => {
           const f0 = factories[firstDevice] ?? factories[0];
           if (!f0) throw new Error('no factory');
           // At least one device creates the deck; changes may still arrive before any create.
-          const events: FlashEvent[] = [f0.create('DeckCreated', createPayload(), T0)];
-          let clock = T0;
-          for (const act of actions) {
-            clock += act.dt;
-            const f = factories[act.device] ?? f0;
-            const settings = act.withSettings ? act.settings : undefined;
-            events.push(
-              act.kind === 'create'
-                ? f.create('DeckCreated', createPayload(settings), clock)
-                : f.create(
-                    'DeckSettingsChanged',
-                    { deck_id: DECK, settings: settings ?? {} },
-                    clock,
-                  ),
-            );
-          }
+          const events = buildDeckSettingsLog({
+            factories,
+            first: f0,
+            actions,
+            deckId: DECK,
+            createPayload,
+            t0: T0,
+          });
 
           const want = expected(events);
           expect(observe(replayAllEvents(events))).toEqual(want);
