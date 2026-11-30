@@ -15,12 +15,8 @@ import {
   saveSourcesRegistry,
   unlinkSource,
 } from '../src/sources/sourceRunner.ts';
-import {
-  buildFlashpkg,
-  CSV_MIME,
-  memoryStorage,
-  setupDrive as setup,
-} from './helpers/drive-sources.ts';
+import { buildFlashpkg, CSV_MIME, setupDrive as setup } from './helpers/drive-sources.ts';
+import { memoryStorage } from './helpers/source-context.ts';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
