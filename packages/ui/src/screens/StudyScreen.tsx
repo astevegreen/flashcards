@@ -432,7 +432,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
     const onVisible = () => {
       if (document.visibilityState === 'visible') check();
     };
-    arm();
+    // Check at once: a queue rebuilt (by a sync, say) from a time before the rollover is stale now.
+    check();
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearTimeout(timer);

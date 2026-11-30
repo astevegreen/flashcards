@@ -147,6 +147,28 @@ describe('StudyScreen queue clock', () => {
     expect(shownWord(m, words)).toBe(a);
   }, 30_000);
 
+  it('shows a learning card that fell due since the last tick after a redo', async () => {
+    const words = ['사과', '바나나', '포도', '딸기'];
+    const m = await mountDeck(words);
+    const a = await rateAgainAtFortySeconds(m, words);
+    await advance(10_000);
+    await click(byTestId(m, 'reveal-button'));
+    await click(byTestId(m, 'rate-good'));
+    await flush();
+    await advance(5_000);
+    const undo = m.container.querySelector('button[title^="Undo last review"]');
+    if (!undo) throw new Error('no Undo button');
+    await click(undo);
+    await flush();
+    expect(shownWord(m, words)).not.toBe(a);
+    await advance(55_000);
+    const redo = byTestId(m, 'study-redo');
+    if (!redo) throw new Error('no Redo button');
+    await click(redo);
+    await flush();
+    expect(shownWord(m, words)).toBe(a);
+  }, 30_000);
+
   it('wakes a caught-up screen when its learning card falls due', async () => {
     const m = await mountDeck(['사과']);
     for (let i = 0; i < 10 && byTestId(m, 'reveal-button'); i += 1) await rateAgain(m);
