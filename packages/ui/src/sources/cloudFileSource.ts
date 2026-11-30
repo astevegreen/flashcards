@@ -639,26 +639,40 @@ export async function refreshCloudFiles<
       // One file at a time on purpose: each pull may download up to 50 MB (one buffer at a time
       // on a phone), and the providers throttle bursts of requests from one app.
       const res = await refreshCloudFile(p, src, ctx, refreshOpts); // NOSONAR (S9382)
-      if (res.pending) tally.pendingReconciliations.push(res.pending);
-      if (res.updated) tally.updatedSources += 1;
-      tally.importedNotes += res.notesTouched;
-      tally.warningsCount += res.warnings.length;
-      if (src.skipReason || src.lastStatus === 'permission_required') {
-        tally.skipped.push(`${src.name}: ${src.lastError ?? 'not refreshed'}`);
-      }
+      tallyRefreshed(tally, src, res);
     } catch (err) {
-      if (isArchiveCancel(err)) {
-        // The user's choice, not a failure: the row keeps its last status.
-        tally.cancelled.push(err.message);
-        continue;
-      }
-      const msg = err instanceof Error ? err.message : String(err);
-      src.lastStatus = 'error';
-      src.lastError = msg;
-      tally.errors.push(`${src.name}: ${msg}`);
+      tallyFailed(tally, src, err);
     }
   }
   return tally;
+}
+
+/** Adds one finished row refresh to the tally. */
+function tallyRefreshed(
+  tally: CloudFileRefreshTally,
+  src: CloudFileRow,
+  res: CloudFileRefreshResult,
+): void {
+  if (res.pending) tally.pendingReconciliations.push(res.pending);
+  if (res.updated) tally.updatedSources += 1;
+  tally.importedNotes += res.notesTouched;
+  tally.warningsCount += res.warnings.length;
+  if (src.skipReason || src.lastStatus === 'permission_required') {
+    tally.skipped.push(`${src.name}: ${src.lastError ?? 'not refreshed'}`);
+  }
+}
+
+/** Adds one row whose refresh threw: a Cancel on the archive preview, else an error. */
+function tallyFailed(tally: CloudFileRefreshTally, src: CloudFileRow, err: unknown): void {
+  if (isArchiveCancel(err)) {
+    // The user's choice, not a failure: the row keeps its last status.
+    tally.cancelled.push(err.message);
+    return;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  src.lastStatus = 'error';
+  src.lastError = msg;
+  tally.errors.push(`${src.name}: ${msg}`);
 }
 
 export type CloudFileRowOutcome =

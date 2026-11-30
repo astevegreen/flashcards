@@ -107,7 +107,8 @@ describe('package update that archives notes (C9 preview)', () => {
     expect(await saved()).toMatchObject({ lastStatus: 'synced', version: '1.0.0' });
     expect((await saved())?.lastError).toBeUndefined();
 
-    const { confirmArchive: _asked, ...background } = s.ctx;
+    const background = { ...s.ctx };
+    delete background.confirmArchive;
     const held = await refreshAllSources(background, { force: true });
     expect(held.cancelled).toEqual([]);
     expect(held.errors).toEqual([expect.stringMatching(/^Words: Not updated: this version/)]);
