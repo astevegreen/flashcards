@@ -34,6 +34,7 @@ import { useApp, type AppContextValue, type UndoEntry } from '../state/AppContex
 import { useSyncState } from '../state/syncStateStore.ts';
 import { inStudyScope } from '../state/undoGuard.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
+import { eventTimeMs, useNow } from '../state/useNow.ts';
 import { getAnswerMode } from '../study/answerModes/registry.ts';
 import { dueCountsText } from '../study/dueCounts.ts';
 import { msUntilNextLocalHour, studyDayKey } from '../study/queueClock.ts';
@@ -320,7 +321,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
   const [swipe, setSwipe] = useState<SwipeState>(NO_SWIPE);
   const [bounceBack, setBounceBack] = useState(false);
   const [showSwipeGuide, setShowSwipeGuide] = useState(() => shouldShowSwipeGuide());
-  const [clockTick, setClockTick] = useState(0);
+  // When a timer or a handler last asked for a fresh queue (wake, study-day rollover, rate, undo,
+  // redo). Read from the clock outside render; see `queueNowMs` below.
+  const [queueStampMs, setQueueStampMs] = useState(0);
+  const stampQueue = useCallback(() => setQueueStampMs(eventTimeMs()), []);
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const storedStudyFilter = useStudyFilter();
   // A filter only applies to the deck selection it was started under and while its decks exist;
@@ -369,41 +373,51 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
     onOpenSettings();
   }, [addDeviceLink, hasDecks, onOpenSettings]);
 
-  const nowMs = Date.now();
-  const tzOffsetMinutes = -new Date(nowMs).getTimezoneOffset();
+  // The minute-ticking clock for what only displays time (the study day, "due in 3 min"); it reads
+  // the clock again on every collection change.
+  const clock = useNow({ refreshOn: stateVersion });
+  const { nowMs, tzOffsetMinutes } = clock;
+  // The queue's own `now`: the later of the ticking clock and the last stamp. The queue is rebuilt
+  // only when its inputs change (a rating, a sync, a filter) or a stamp lands, never on a bare tick,
+  // so a card that falls due while another is on screen waits for the next rating instead of
+  // replacing the card being answered. Rate, undo, redo and the timers stamp, so those rebuilds see
+  // the real time; any other rebuild (a sync merge, a filter) sees a time at most one tick old.
+  const queueNowMs = Math.max(queueStampMs, nowMs);
 
   // A filter naming its own decks (e.g. a Study Set saved under another deck) runs on those decks.
   const queueDeckId = resolveStudyQueueDeckId(studyFilter, activeDeckId);
   // Study options chip: this session's card order (`undefined` = Settings defaults).
   const sessionOrder = useSessionStudyOrder(activeDeckId);
   const queueResult = useMemo(
-    () => buildScreenQueue(state, studyFilter, queueDeckId, nowMs, tzOffsetMinutes, sessionOrder),
+    () =>
+      buildScreenQueue(state, studyFilter, queueDeckId, queueNowMs, tzOffsetMinutes, sessionOrder),
+    // `queueNowMs` is left out on purpose: a tick alone must not rebuild the queue (see above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, stateVersion, queueDeckId, studyFilter, sessionOrder, clockTick],
+    [state, stateVersion, queueDeckId, studyFilter, sessionOrder, queueStampMs],
   );
 
   // Auto-wake queue when an intraday learning/relearning card becomes due
   const nextLearningDueAt = queueResult.nextLearningDueAt;
   useEffect(() => {
     if (queueResult.queue.length > 0 || nextLearningDueAt === undefined) return;
-    const delayMs = Math.max(250, Math.min(nextLearningDueAt - Date.now() + 100, 60_000));
-    const timer = window.setTimeout(() => setClockTick((t) => t + 1), delayMs);
+    const delayMs = Math.max(250, Math.min(nextLearningDueAt - eventTimeMs() + 100, 60_000));
+    const timer = window.setTimeout(stampQueue, delayMs);
     return () => window.clearTimeout(timer);
-  }, [queueResult.queue.length, nextLearningDueAt, clockTick]);
+  }, [queueResult.queue.length, nextLearningDueAt, queueStampMs, stampQueue]);
 
   // A queue left open across a study-day rollover never refreshed (C5). Check at each local hour
   // and when the app comes back to the foreground; rebuild only when some deck's study day has
   // changed, so a revealed card isn't swapped out for nothing.
   useEffect(() => {
-    const builtFor = studyDayKey(state, Date.now());
+    const builtFor = studyDayKey(state, eventTimeMs());
     let timer = 0;
     const check = () => {
-      if (studyDayKey(state, Date.now()) !== builtFor) setClockTick((t) => t + 1);
+      if (studyDayKey(state, eventTimeMs()) !== builtFor) stampQueue();
       else arm();
     };
     const arm = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(check, msUntilNextLocalHour(Date.now()));
+      timer = window.setTimeout(check, msUntilNextLocalHour(eventTimeMs()));
     };
     const onVisible = () => {
       if (document.visibilityState === 'visible') check();
@@ -414,7 +428,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [state, stateVersion, clockTick]);
+  }, [state, stateVersion, queueStampMs, stampQueue]);
 
   const currentCard = queueResult.queue[0];
   const {
@@ -491,7 +505,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
     [currentLayout?.answer_mode],
   );
 
-  // `nowMs` changes every render, so a memo here would never hit.
+  // Cheap enough to recompute each render; `nowMs` moves at each tick.
   const studyDayIndex = getStudyDayIndex(
     nowMs,
     tzOffsetMinutes,
@@ -563,8 +577,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
 
   const intervals = useMemo(() => {
     if (!currentCard || !isRevealed) return null;
-    const cfg = resolveDeckFsrsConfig(state, currentCard.deck_id, nowMs);
-    return previewIntervals(currentCard.schedule, nowMs, cfg);
+    const cfg = resolveDeckFsrsConfig(state, currentCard.deck_id, queueNowMs);
+    return previewIntervals(currentCard.schedule, queueNowMs, cfg);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentCard, isRevealed, state, stateVersion]);
 
@@ -648,6 +662,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
       const typedAnswer = evaluation?.typedAnswer;
       // The next showing resets the reveal state as it renders and is timed as it commits.
       setShowing((n) => n + 1);
+      stampQueue();
       // Custom study practice records its own answers (never FSRS); everything else is a review.
       const sessionRate = studyFilter?.session?.rate;
       if (sessionRate) sessionRate(currentCard, rating, elapsed);
@@ -665,6 +680,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
       isRevealed,
       rateCard,
       stopAudio,
+      stampQueue,
       studyFilter,
       unlockAudio,
     ],
@@ -680,10 +696,11 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
     stopAudio();
     if ((studyFilter?.session?.undo ?? undoLastReview)()) {
       setShowing((n) => n + 1);
+      stampQueue();
       return true;
     }
     return false;
-  }, [stopAudio, studyFilter, undoLastReview]);
+  }, [stampQueue, stopAudio, studyFilter, undoLastReview]);
 
   // Redo is for FSRS reviews only; a practice session keeps its own one-way Undo.
   const canRedo = !studyFilter?.session?.undo && lastInScope(redoStack, activeDeckId);
@@ -692,8 +709,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
     stopAudio();
     if (redoLastUndo()) {
       setShowing((n) => n + 1);
+      stampQueue();
     }
-  }, [canRedo, redoLastUndo, stopAudio]);
+  }, [canRedo, redoLastUndo, stampQueue, stopAudio]);
 
   // A layout that shows only readings or only bases has no ruby to hide, so F does nothing there.
   const rubyFlagged =
