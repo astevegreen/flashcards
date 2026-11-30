@@ -17,8 +17,6 @@ export const REACT_COMPILER_BASELINE = {
   // Reads the clock during render; needs a ticking `now` (follow-up).
   'components/CoursesPanel.tsx': ['purity'],
   // Date.now() only in click handlers, which the purity check still flags (a false positive).
-  'dictionary/DictionaryPanel.tsx': ['purity'],
-  // Date.now() only in click handlers, which the purity check still flags (a false positive).
   'pages/PageViewer.tsx': ['purity'],
   'screens/BrowseScreen.tsx': ['incompatible-library'],
   // Builds the due queue and the study day from Date.now() in every render; a ticking `now` would

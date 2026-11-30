@@ -216,9 +216,11 @@ export default function DrawQuizPanel({
       writerRef.current = null;
       container.innerHTML = '';
     };
-    // Intentionally recreate writer only when character or strokeData changes (outline toggles imperatively)
+    // Recreate the writer only for a new character position or stroke data (outline toggles
+    // imperatively). The position counts on its own: a word that repeats a character back to back
+    // (妈妈) keeps `activeChar` and `strokeData` when it moves on, and still needs a fresh quiz.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeChar, strokeData, cardId]);
+  }, [activeChar, charIndex, strokeData, cardId]);
 
   // Sync outline visibility without restarting active quiz
   useEffect(() => {
