@@ -266,10 +266,16 @@ test.describe('Linked Google Drive files', () => {
       'From family-pack.flashpkg',
     );
 
-    // Cancel writes nothing.
+    // Cancel writes nothing and isn't a failure: the status line (not the row, not the error
+    // line) says it was not updated, and the row keeps its last status.
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(row).toContainText('you cancelled the update of "Drive Family Pack"');
+    await expect(page.getByTestId('library-status')).toContainText(
+      'Not updated: you cancelled the update of "Drive Family Pack"',
+    );
+    await expect(page.getByRole('alert').filter({ hasText: 'cancelled' })).toHaveCount(0);
+    await expect(row).toContainText('Synced');
+    await expect(row).not.toContainText('cancelled');
     await expect(deckRow(page, 'Drive Family Pack')).toContainText('3 notes');
 
     // Cancel isn't remembered: the next refresh asks again, and Continue archives the two.
