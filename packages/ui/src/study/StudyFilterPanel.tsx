@@ -99,7 +99,7 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: StudyFilterPanelP
     return list;
   }, [baseFilter, browseFilter.states]);
 
-  const { nowMs, tzOffsetMinutes } = useNow();
+  const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
   const counts = useMemo(() => {
     const out = new Map<string, { matching: number; dueNow: number }>();
     for (const opt of options) {

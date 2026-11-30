@@ -907,8 +907,9 @@ export function LibraryScreen({
     [state, stateVersion],
   );
 
-  // Ticks once a minute while the page shows, so due counts stay current on an open screen.
-  const { nowMs, tzOffsetMinutes } = useNow();
+  // Ticks once a minute while the page shows, and reads the clock again on every collection change
+  // (a sync, a rating), so due counts stay current on an open screen.
+  const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
   const queues = new Map(
     decks.map((d) => [d.id, buildStudyQueue(state, { deckId: d.id, nowMs, tzOffsetMinutes })]),
   );

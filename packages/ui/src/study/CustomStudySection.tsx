@@ -56,7 +56,7 @@ export function CustomStudySection({
   const [aheadDays, setAheadDays] = useState(3);
   const [extraNew, setExtraNew] = useState(10);
 
-  const { nowMs, tzOffsetMinutes } = useNow();
+  const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
   const counts = useMemo(() => {
     return {
       ahead: buildReviewAheadQueue(state, {

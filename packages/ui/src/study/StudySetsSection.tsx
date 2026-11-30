@@ -121,7 +121,7 @@ export function StudySetsSection({
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
-  const { nowMs, tzOffsetMinutes } = useNow();
+  const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
   const rows = useMemo(() => {
     return listStudySets(state).map((set) => {
       const filter = studySetScopeFilter(set.filter, deckId);

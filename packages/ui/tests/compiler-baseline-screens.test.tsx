@@ -93,6 +93,44 @@ describe('LibraryScreen deck-limit drafts follow the deck settings', () => {
     expect(newPerDay().value).toBe(String(next));
     expect(maxRev().value).toBe('');
   });
+
+  it('refills the target-retention draft when the retention changes elsewhere (#156)', async () => {
+    mounted = await mountWithApp(createElement(LibraryScreen, { onStudyDeck: () => undefined }), {
+      initialEvents: oneDeck(),
+    });
+    const m = mounted;
+    const row = await vi.waitFor(async () => {
+      await flush(1);
+      return must(m.container.querySelector(`[data-testid="deck-row-${DECK_ID}"]`), 'deck row');
+    });
+    const options = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Options');
+    await click(must(options, 'the Options button'));
+    const retention = () =>
+      must(
+        m.container.querySelector<HTMLInputElement>('input[aria-label="Target retention"]'),
+        'the retention input',
+      );
+    const newPerDay = () => inputLabelled(m, 'New cards / day');
+    const before = must(m.app().state.decks.get(DECK_ID), 'the deck').settings.target_retention;
+    expect(retention().value).toBe(String(before));
+    // A half-typed new-card limit stays as typed while only the retention changes.
+    await typeInto(newPerDay(), '');
+
+    const next = before > 0.84 && before < 0.86 ? 0.8 : 0.85;
+    await act(async () => {
+      const f = m.app().getEventFactory();
+      m.app().emitEvents([
+        f.create(
+          'DeckSettingsChanged',
+          { deck_id: DECK_ID, settings: { target_retention: next } },
+          Date.now(),
+        ),
+      ]);
+    });
+    await flush();
+    expect(retention().value).toBe(String(next));
+    expect(newPerDay().value).toBe('');
+  });
 });
 
 describe('LibraryScreen opens Import / Export for each shell request', () => {
@@ -115,5 +153,23 @@ describe('LibraryScreen opens Import / Export for each shell request', () => {
 
     await m.rerender(render({ tab: 'export', nonce: 2 }));
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows the tab each request names (#156)', async () => {
+    const render = (request: { tab: ImportExportTab; nonce: number }) =>
+      createElement(LibraryScreen, { onStudyDeck: () => undefined, initialImportExport: request });
+    const selectedTab = () =>
+      must(m.container.querySelector('[role="tab"][aria-selected="true"]'), 'the selected tab')
+        .textContent;
+    mounted = await mountWithApp(render({ tab: 'export', nonce: 1 }), {
+      initialEvents: oneDeck(),
+    });
+    const m = mounted;
+    expect(selectedTab()).toMatch(/export/i);
+    // A new request for the other tab while the panel is still open switches it.
+    await m.rerender(render({ tab: 'import', nonce: 2 }));
+    expect(selectedTab()).toMatch(/import/i);
+    await m.rerender(render({ tab: 'export', nonce: 3 }));
+    expect(selectedTab()).toMatch(/export/i);
   });
 });

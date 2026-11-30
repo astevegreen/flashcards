@@ -387,7 +387,7 @@ function HardestCards({
   stateVersion: number;
   filter: CardFilter;
 }>) {
-  const clock = useNow();
+  const clock = useNow({ refreshOn: stateVersion });
   const cards = useMemo(() => {
     return computeHardestCards(state, filter, clock, HARDEST_CARDS_DEFAULT_LIMIT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -449,7 +449,7 @@ export function StatsScreen() {
     [selectedDeckId, categoryFilter],
   );
 
-  const clock = useNow();
+  const clock = useNow({ refreshOn: stateVersion });
   const stats = useMemo(() => {
     return computeFilteredCollectionStats(state, cardFilter, clock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
