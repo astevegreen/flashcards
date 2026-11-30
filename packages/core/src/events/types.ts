@@ -323,6 +323,25 @@ export interface DeckGroupingChangedPayload {
 export interface StarterDeckUpgradedPayload {
   deck_id: string;
   package_version: string;
+  /**
+   * The ids of the deck's release records (`StarterDeckSeeded` and `StarterDeckUpgraded`) the
+   * upgrading device had seen, sorted by code unit. A record of an older release missing from
+   * every upgrade's list makes a device at the current release check the deck again
+   * (`starters/upgrade.ts`). Absent before seed markers: such an upgrade saw none.
+   */
+  seen?: string[];
+}
+
+/**
+ * The seed marker: records that the events this device stamped from `from_hlc` up to (not
+ * including) this event's own HLC are the seed of a starter deck at `package_version`
+ * (`starters/index.ts`). Replay reads a field register in that range as a seed of that release,
+ * never as an edit, whatever the device clock was (`events/starter-upgrades.ts`). Log-retained.
+ */
+export interface StarterDeckSeededPayload {
+  deck_id: string;
+  package_version: string;
+  from_hlc: string;
 }
 
 /** One field of a `StarterNoteUpgraded`. */
@@ -341,6 +360,8 @@ export interface StarterFieldUpgrade {
 export interface StarterNoteUpgradedPayload {
   note_id: string;
   fields: Record<string, StarterFieldUpgrade>;
+  /** The release the values are from. Absent before seed markers, when every upgrade was 1.2.0. */
+  package_version?: string;
 }
 
 /**
@@ -391,6 +412,7 @@ export interface EventPayloadMap {
   DeckFolderDeleted: DeckFolderDeletedPayload;
   DeckGroupingChanged: DeckGroupingChangedPayload;
   StarterDeckUpgraded: StarterDeckUpgradedPayload;
+  StarterDeckSeeded: StarterDeckSeededPayload;
   StarterNoteUpgraded: StarterNoteUpgradedPayload;
   DeckLanguageOffered: DeckLanguageOfferedPayload;
 }

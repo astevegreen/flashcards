@@ -12,6 +12,7 @@ import {
   type EventFactory,
   type KnownEvent,
 } from '../src/index.ts';
+import { compareCodeUnits } from '../src/compare.ts';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
 import { createHlcState as hlcAt } from '../src/hlc.ts';
@@ -78,8 +79,21 @@ async function deck(slug: string) {
   return { info, content: await loadStarterDeck(slug), legacy: await loadStarterLegacyGlosses() };
 }
 
-/** What a device seeded at onboarding when the app shipped `version` of the starter decks. */
+/**
+ * What a device seeded at onboarding when the app shipped `version` of the starter decks. Those
+ * builds wrote no seed marker; `markedSeed` is the same seed as a build with markers writes it.
+ */
 async function legacySeed(
+  factory: EventFactory,
+  slug: string,
+  version: LegacyStarterVersion,
+): Promise<KnownEvent[]> {
+  const events = await markedSeed(factory, slug, version);
+  return events.filter((e) => e.type !== 'StarterDeckSeeded');
+}
+
+/** `version` of a starter deck, seeded by today's `buildStarterDeckEvents` (with its marker). */
+async function markedSeed(
   factory: EventFactory,
   slug: string,
   version: LegacyStarterVersion,
@@ -256,18 +270,34 @@ describe('starter-deck upgrade', () => {
       expect(Object.keys(ev.payload.fields).every((f) => f === 'meaning' || f === 'notes')).toBe(
         true,
       );
-      expect(Object.keys(ev.payload)).toEqual(['note_id', 'fields']);
+      expect(Object.keys(ev.payload)).toEqual(['note_id', 'fields', 'package_version']);
+      expect(ev.payload.package_version).toBe(info.version);
     }
   });
 
-  it('a 1.1.0 deck only loses its credits: its meanings are already current', async () => {
+  it('a 1.1.0 deck loses its credits and restates its (already current) reworded meanings', async () => {
+    const { content } = await deck('starter-ko-core');
     const seed = await legacySeed(device('dev-a'), 'starter-ko-core', '1.1.0');
     const state = replay(seed);
     const events = await upgrade(device('dev-a'), state);
     const notes = events.flatMap((e) => (e.type === 'StarterNoteUpgraded' ? [e.payload] : []));
     expect(notes).toHaveLength(145);
     for (const p of notes) expect(p).toMatchObject({ fields: { notes: { value: '' } } });
-    expect(notes.every((p) => !('meaning' in p.fields))).toBe(true);
+    // A meaning travels only where 1.0.0 had another gloss, and then as the text it already shows,
+    // so another device's 1.0.0 seed synced later can't put the old gloss back.
+    const reworded = new Map(
+      content.notes.filter((n) => n.meaningEdited === true).map((n) => [n.key, n.fields]),
+    );
+    const withMeaning = notes.filter((p) => 'meaning' in p.fields);
+    expect(withMeaning.length).toBeGreaterThan(0);
+    for (const p of withMeaning) {
+      const note = must(state.notes.get(p.note_id), p.note_id);
+      expect(reworded.has(note.source_key)).toBe(true);
+      expect(p.fields['meaning']?.value).toBe(note.fields['meaning']);
+    }
+    expect(noteFields(replay(seed, events), 'starter-ko-core')).toEqual(
+      Object.fromEntries(content.notes.map((n) => [n.key, n.fields])),
+    );
   });
 
   it('leaves every field the user edited as it is, and still upgrades the rest', async () => {
@@ -781,5 +811,281 @@ describe('starter-deck upgrade vs another device’s seed (HLC tie)', () => {
       { numRuns: 25 },
     );
     // About 0.8 s alone, but over the 8 s coverage-run limit in a full local `pnpm coverage` (which pre-push runs).
+  }, 30_000);
+});
+
+describe('seed markers order a seed by release, not by the device clock', () => {
+  const slug = 'starter-ko-core';
+  /** A reworded note (1.0.0 had another gloss) and an ordinary one. */
+  const REWORDED = 'nikl:나03:pronoun';
+  const KEY = 'nikl:사람:noun';
+  const upgradeAt = STARTER_SEED_EPOCH_MS + 10 * 60_000;
+  /** A device with no events yet: its seed stamps the epoch. */
+  const fresh = (id: string) => createEventFactory(id, 0, createHlcState(id, 0));
+  /** A device with events up to `minute` minutes after the epoch: its seed stamps that clock. */
+  const used = (id: string, minute: number) =>
+    createEventFactory(id, 0, createHlcState(id, STARTER_SEED_EPOCH_MS + minute * 60_000));
+
+  const target = async () =>
+    Object.fromEntries((await deck(slug)).content.notes.map((n) => [n.key, { ...n.fields }]));
+
+  /** The upgrade `factory` writes at `at` having seen only `seen`, as the app runs it at launch. */
+  async function upgradeSeeing(
+    factory: EventFactory,
+    seen: KnownEvent[] | CollectionState,
+    at = upgradeAt,
+  ): Promise<KnownEvent[]> {
+    const { content, legacy } = await deck(slug);
+    const state = Array.isArray(seen) ? replay(seen) : seen;
+    const events: KnownEvent[] = [];
+    for (const info of starterDecksDueForUpgrade(state)) {
+      const plan = must(planStarterDeckUpgrade(state, info, content, legacy), 'plan');
+      events.push(...buildStarterDeckUpgradeEvents(factory, plan, at));
+    }
+    return events;
+  }
+
+  /** Runs the launch upgrade on `state` (a device that has seen everything) and applies it. */
+  async function launch(state: CollectionState): Promise<KnownEvent[]> {
+    const out = await upgradeSeeing(used('dev-l', 500), state, STARTER_SEED_EPOCH_MS + 9e7);
+    applyEvents(state, out);
+    expect(starterDecksDueForUpgrade(state)).toEqual([]);
+    return out;
+  }
+
+  it('the seed ends with a marker covering exactly its own events', async () => {
+    const seed = await markedSeed(used('dev-a', 30), slug, '1.1.0');
+    const marker = must(seed.at(-1), 'marker');
+    expect(marker.type).toBe('StarterDeckSeeded');
+    expect(isKnownEventType(marker.type)).toBe(false);
+    expect(marker.payload).toEqual({
+      deck_id: starterDeckId(slug),
+      package_version: '1.1.0',
+      from_hlc: must(seed[0], 'first').hlc,
+    });
+    // Stamped at the device clock, not the epoch: the case the marker exists for.
+    expect(must(seed[0], 'first').hlc.startsWith(STARTER_SEED_EPOCH_MS.toString(16))).toBe(false);
+    // Today's seed records the catalog release.
+    const { info, content } = await deck(slug);
+    const now = buildStarterDeckEvents(fresh('dev-b'), info, content);
+    expect(now.at(-1)?.payload).toMatchObject({ package_version: info.version });
+  });
+
+  it('a seed on a device with earlier events no longer hides another device’s upgrade', async () => {
+    const a = fresh('dev-a');
+    const seedA = await markedSeed(a, slug, '1.0.0');
+    const upA = await upgradeSeeing(a, seedA);
+    // B had events an hour past A's upgrade, then seeded 1.0.0 before syncing.
+    const seedB = await markedSeed(used('dev-b', 70), slug, '1.0.0');
+    const expected = await target();
+
+    // Without the marker (an older build's seed) B's clock still wins: the gap this closes.
+    const unmarked = seedB.filter((e) => e.type !== 'StarterDeckSeeded');
+    expect(noteFields(replay(seedA, unmarked, upA), slug)).not.toEqual(expected);
+
+    // The marker may travel in its own chunk, before or after its seed.
+    const markerB = seedB.filter((e) => e.type === 'StarterDeckSeeded');
+    for (const order of [
+      ...everyOrder([seedA, seedB, upA]),
+      ...everyOrder([seedA, unmarked, markerB, upA]),
+    ]) {
+      expect(noteFields(replayInTurn(...order), slug)).toEqual(expected);
+    }
+    const full = replay(seedA, seedB, upA);
+    expect(noteFields(full, slug)).toEqual(expected);
+    const hydrated = deserializeCollectionState(serializeCollectionState(replay(seedA, upA)));
+    applyEvents(hydrated, unmarked);
+    applyEvents(hydrated, markerB);
+    expect(noteFields(hydrated, slug)).toEqual(expected);
+    await launch(full);
+    expect(noteFields(full, slug)).toEqual(expected);
+  });
+
+  /** A seeds `va`, B seeds `vb` at the given clocks; `upgraders` upgrade having seen only their seed. */
+  async function twoReleases(opts: {
+    clockA: number | undefined;
+    clockB: number | undefined;
+    upgraders: readonly ('a' | 'b')[];
+    marked?: boolean;
+  }) {
+    const fa = opts.clockA === undefined ? fresh('dev-a') : used('dev-a', opts.clockA);
+    const fb = opts.clockB === undefined ? fresh('dev-b') : used('dev-b', opts.clockB);
+    const seedOf = opts.marked === false ? legacySeed : markedSeed;
+    const seedA = await seedOf(fa, slug, '1.0.0');
+    const seedB = await seedOf(fb, slug, '1.1.0');
+    const at = STARTER_SEED_EPOCH_MS + (Math.max(opts.clockA ?? 0, opts.clockB ?? 0) + 20) * 60_000;
+    const ups: KnownEvent[][] = [];
+    if (opts.upgraders.includes('a')) ups.push(await upgradeSeeing(fa, seedA, at));
+    if (opts.upgraders.includes('b')) ups.push(await upgradeSeeing(fb, seedB, at));
+    return { seedA, seedB, ups };
+  }
+
+  const SCENARIOS = [
+    { name: 'both fresh (epoch tie)', clockA: undefined, clockB: undefined },
+    { name: 'A seeds first', clockA: 30, clockB: 60 },
+    { name: 'B seeds first', clockA: 60, clockB: 30 },
+  ] as const;
+  const UPGRADERS = [['b'], ['a'], ['a', 'b']] as const;
+
+  it.each(
+    SCENARIOS.flatMap((s) =>
+      UPGRADERS.map((u) => [`${s.name}, upgraded on ${u.join('+')}`, s, u] as const),
+    ),
+  )('1.0.0 on A and 1.1.0 on B (%s): untouched fields end at 1.2.0', async (_, s, upgraders) => {
+    const { seedA, seedB, ups } = await twoReleases({ ...s, upgraders });
+    const expected = await target();
+    for (const order of everyOrder([seedA, seedB, ...ups])) {
+      const merged = replayInTurn(...order);
+      expect(noteFields(merged, slug)[REWORDED]).toEqual(expected[REWORDED]);
+      expect(noteFields(merged, slug)).toEqual(expected);
+    }
+    const merged = replay(seedA, seedB, ...ups);
+    const hydrated = deserializeCollectionState(serializeCollectionState(merged));
+    expect(noteFields(hydrated, slug)).toEqual(expected);
+    // A later launch has nothing old left to change, and stops checking.
+    const recheck = await launch(merged);
+    expect(recheck.filter((e) => e.type === 'StarterNoteUpgraded')).toEqual([]);
+    expect(noteFields(merged, slug)).toEqual(expected);
+  });
+
+  it('older builds’ fresh seeds (no markers) of 1.0.0 and 1.1.0 also end at 1.2.0', async () => {
+    // B (1.1.0) upgrades before seeing A's 1.0.0 gloss; A never upgrades.
+    const { seedA, seedB, ups } = await twoReleases({
+      clockA: undefined,
+      clockB: undefined,
+      upgraders: ['b'],
+      marked: false,
+    });
+    const expected = await target();
+    for (const order of everyOrder([seedA, seedB, ...ups])) {
+      expect(noteFields(replayInTurn(...order), slug)).toEqual(expected);
+    }
+  });
+
+  it('a recheck fills a field an older build’s upgrade left at another device’s seed', async () => {
+    // A seeded 1.1.0 and upgraded with a build that wrote only the changed fields (no meaning,
+    // no release, no `seen`); B, with markers, seeded 1.0.0 later.
+    const a = used('dev-a', 5);
+    const seedA = await markedSeed(a, slug, '1.1.0');
+    const upA = (await upgradeSeeing(a, seedA)).flatMap((e): KnownEvent[] => {
+      if (e.type === 'StarterNoteUpgraded') {
+        const fields = { ...e.payload.fields };
+        delete fields['meaning'];
+        return [{ ...e, payload: { note_id: e.payload.note_id, fields } }];
+      }
+      if (e.type === 'StarterDeckUpgraded') {
+        return [{ ...e, payload: { deck_id: e.payload.deck_id, package_version: '1.2.0' } }];
+      }
+      return [e];
+    });
+    const seedB = await markedSeed(used('dev-b', 60), slug, '1.0.0');
+    const expected = await target();
+    const merged = replay(seedA, upA, seedB);
+    const old = noteFields(replay(seedB), slug);
+    expect(noteFields(merged, slug)[REWORDED]?.['meaning']).toBe(old[REWORDED]?.['meaning']);
+    // B's marker is older than 1.2.0 and no upgrade saw it, so the deck is checked again.
+    expect(starterDecksDueForUpgrade(merged).map((d) => d.slug)).toEqual([slug]);
+    const recheck = await launch(merged);
+    expect(noteFields(merged, slug)).toEqual(expected);
+    const written = recheck.flatMap((e) => (e.type === 'StarterNoteUpgraded' ? [e.payload] : []));
+    expect(written.length).toBeGreaterThan(0);
+    expect(written.every((p) => Object.keys(p.fields).join() === 'meaning')).toBe(true);
+    const upgraded = recheck.find((e) => e.type === 'StarterDeckUpgraded');
+    const seen = upgraded?.type === 'StarterDeckUpgraded' ? (upgraded.payload.seen ?? []) : [];
+    expect(seen).toHaveLength(3);
+    expect(seen).toEqual([...seen].sort(compareCodeUnits));
+    // Every delivery order of the same log agrees.
+    for (const order of everyOrder([seedA, upA, seedB, recheck])) {
+      expect(noteFields(replayInTurn(...order), slug)).toEqual(expected);
+    }
+  });
+
+  it('a recheck never turns an edit back to the old text into the new one', async () => {
+    const a = used('dev-a', 5);
+    const seedA = await markedSeed(a, slug, '1.1.0');
+    const upA = await upgradeSeeing(a, seedA);
+    const seedB = await markedSeed(used('dev-b', 60), slug, '1.0.0');
+    const merged = replay(seedA, upA, seedB);
+    const oldNotes = must(noteFields(replay(seedB), slug)[KEY]?.['notes'], 'old notes');
+    const revert = edit(used('dev-e', 90), merged, slug, KEY, { notes: oldNotes });
+    applyEvents(merged, [revert]);
+    expect(starterDecksDueForUpgrade(merged).map((d) => d.slug)).toEqual([slug]);
+    await launch(merged);
+    expect(noteFields(merged, slug)[KEY]?.['notes']).toBe(oldNotes);
+  });
+
+  it('property: release order wins for untouched fields, and every later edit wins', async () => {
+    const expectedBase = await target();
+    const before = replay(await legacySeed(fresh('dev-x'), slug, '1.0.0'));
+    const keys = [KEY, REWORDED, 'nikl:것01:dependent-noun'];
+    const ids = ['dev-0', 'dev-a', 'dev-m'];
+    const seederArb = fc.record({
+      version: fc.constantFrom<LegacyStarterVersion>('1.0.0', '1.1.0'),
+      // Minutes of earlier events on the device (undefined: a fresh install, seeding the epoch).
+      clock: fc.option(fc.integer({ min: 1, max: 90 }), { nil: undefined }),
+      upgrades: fc.boolean(),
+      // Whether the marker reaches others in a chunk of its own.
+      splitMarker: fc.boolean(),
+    });
+    const editArb = fc.record({
+      key: fc.constantFrom(...keys),
+      field: fc.constantFrom('notes', 'meaning'),
+      value: fc.constantFrom('mine', ''),
+      // Minutes after the epoch: after every seed (seeds stamp at most minute 90).
+      minute: fc.integer({ min: 100, max: 140 }),
+    });
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(seederArb, { minLength: 2, maxLength: ids.length }),
+        fc.uniqueArray(editArb, { maxLength: 3, selector: (e) => e.minute }),
+        fc.integer({ min: 0, max: 1_000_000 }),
+        async (seeders, edits, shuffleSeed) => {
+          const chunks: KnownEvent[][] = [];
+          for (const [i, s] of seeders.entries()) {
+            const id = must(ids[i], 'id');
+            const factory = s.clock === undefined ? fresh(id) : used(id, s.clock);
+            const seed = await markedSeed(factory, slug, s.version);
+            if (s.splitMarker) chunks.push(seed.slice(0, -1), seed.slice(-1));
+            else chunks.push(seed);
+            if (i === 0 || s.upgrades) {
+              chunks.push(await upgradeSeeing(factory, seed, STARTER_SEED_EPOCH_MS + 95 * 60_000));
+            }
+          }
+          const editor = used('dev-e', 99);
+          const expected = structuredClone(expectedBase);
+          const editEvents = [...edits]
+            .sort((x, y) => x.minute - y.minute)
+            .map((e) => {
+              const note = must(before.notes.get(deriveNoteId(starterDeckId(slug), e.key)), e.key);
+              must(expected[e.key], e.key)[e.field] = e.value;
+              return editor.create(
+                'NoteUpserted',
+                {
+                  note_id: note.id,
+                  deck_id: note.deck_id,
+                  source_key: note.source_key,
+                  fields: { [e.field]: e.value },
+                },
+                STARTER_SEED_EPOCH_MS + e.minute * 60_000,
+              );
+            });
+          chunks.push(...editEvents.map((e) => [e]));
+          let r = shuffleSeed;
+          for (let i = chunks.length - 1; i > 0; i -= 1) {
+            r = (r * 1_103_515_245 + 12_345) % 2_147_483_648;
+            const j = r % (i + 1);
+            [chunks[i], chunks[j]] = [must(chunks[j], 'chunk'), must(chunks[i], 'chunk')];
+          }
+          const inTurn = replayInTurn(...chunks);
+          expect(noteFields(inTurn, slug)).toEqual(expected);
+          expect(noteFields(replay(...chunks), slug)).toEqual(expected);
+          const hydrated = deserializeCollectionState(serializeCollectionState(inTurn));
+          expect(noteFields(hydrated, slug)).toEqual(expected);
+          await launch(inTurn);
+          expect(noteFields(inTurn, slug)).toEqual(expected);
+        },
+      ),
+      { numRuns: 25 },
+    );
   }, 30_000);
 });

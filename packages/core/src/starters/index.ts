@@ -53,6 +53,9 @@ export async function loadStarterDeck(slug: string): Promise<StarterDeckContent>
 /**
  * Seed events for one starter deck: `DeckCreated` (a native deck that records where it came
  * from), `DeckDescriptionChanged` with the catalog description, and one `NoteUpserted` per note, with ids derived from the slug and each note's source key.
+ * A `StarterDeckSeeded` marker ends them, so replay orders these field writes against upgrades by
+ * release rather than by the device clock (`events/starter-upgrades.ts`). Emit them in this order
+ * and with nothing from the same factory in between: the marker covers the HLCs since the first.
  */
 export function buildStarterDeckEvents(
   eventFactory: EventFactory,
@@ -110,5 +113,16 @@ export function buildStarterDeckEvents(
       ),
     );
   });
+  // The seed marker, last: it covers every event above (all from this factory, in one call).
+  const first = events[0];
+  if (first !== undefined) {
+    events.push(
+      eventFactory.create(
+        'StarterDeckSeeded',
+        { deck_id: deckId, package_version: info.version, from_hlc: first.hlc },
+        nowMs,
+      ),
+    );
+  }
   return events;
 }

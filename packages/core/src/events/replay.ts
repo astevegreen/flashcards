@@ -29,7 +29,12 @@ import {
   type SourceRef,
 } from '../model/types.ts';
 import { applySuspensionRegister, isCardSuspendedIn } from './suspension.ts';
-import { applyStarterNoteUpgrades, starterUpgradeNoteId } from './starter-upgrades.ts';
+import {
+  applyStarterNoteUpgrades,
+  STARTER_DECK_SEEDED,
+  starterUpgradedNoteIds,
+  starterUpgradeNoteId,
+} from './starter-upgrades.ts';
 import { applyTagAddRegisters, canonicalizeNoteTags, noteHasTagAdds } from './tag-adds.ts';
 import {
   isKnownEventType,
@@ -1647,18 +1652,27 @@ function isEventAlreadyCompacted(state: CollectionState, event: FlashEvent): boo
   return false;
 }
 
-/** Shows a just-retained `StarterNoteUpgraded` on its note (see ./starter-upgrades.ts). */
+/**
+ * Shows a just-retained `StarterNoteUpgraded` on its note, or re-checks every upgraded note after
+ * a seed marker (see ./starter-upgrades.ts).
+ */
 function applyRetainedStarterUpgrade(
   state: CollectionState,
   event: UnknownEvent,
   dirtyNotes: Set<string>,
   collector?: ApplyMutationCollector,
 ): void {
-  const noteId = starterUpgradeNoteId(event);
-  const note = noteId === undefined ? undefined : state.notes.get(noteId);
-  if (!note || !applyStarterNoteUpgrades(state, note)) return;
-  collector?.noteIds.add(note.id);
-  dirtyNotes.add(note.id);
+  // A seed marker can make any upgraded note's upgrade show (it never hides one).
+  const noteIds =
+    event.type === STARTER_DECK_SEEDED
+      ? starterUpgradedNoteIds(state)
+      : [starterUpgradeNoteId(event)];
+  for (const noteId of noteIds) {
+    const note = noteId === undefined ? undefined : state.notes.get(noteId);
+    if (!note || !applyStarterNoteUpgrades(state, note)) continue;
+    collector?.noteIds.add(note.id);
+    dirtyNotes.add(note.id);
+  }
 }
 
 /**
