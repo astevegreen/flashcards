@@ -1,12 +1,4 @@
-import {
-  applyEvents,
-  BUILTIN_NOTE_TYPE_IDS,
-  createEmptyState,
-  createEventFactory,
-  createHlcState,
-  type KnownEvent,
-} from '@flash/core';
-import type { PlatformServices, Storage } from '@flash/platform';
+import { BUILTIN_NOTE_TYPE_IDS } from '@flash/core';
 import { describe, expect, it, vi } from 'vitest';
 import { DropboxAppFolderFilePicker } from '../../platform-web/src/sources/dropbox-picker.ts';
 import { FakeDropboxServer } from '../../platform-web/tests/fakes/fake-dropbox.ts';
@@ -18,21 +10,9 @@ import {
   refreshSingleDropboxSource,
   unlinkSource,
 } from '../src/sources/sourceRunner.ts';
+import { sourceContext } from './helpers/source-context.ts';
 
 const enc = new TextEncoder();
-
-function memoryStorage(): Storage {
-  const kv = new Map<string, unknown>();
-  return {
-    getKv: async <T = unknown>(k: string) => kv.get(k) as T | undefined,
-    setKv: async (k: string, v: unknown) => {
-      kv.set(k, structuredClone(v));
-    },
-    deleteKv: async (k: string) => {
-      kv.delete(k);
-    },
-  } as unknown as Storage;
-}
 
 function setup(options: { connected?: boolean; canParseXlsx?: boolean } = {}) {
   const server = new FakeDropboxServer();
@@ -49,30 +29,11 @@ function setup(options: { connected?: boolean; canParseXlsx?: boolean } = {}) {
     signIn: async () => null,
   };
   const picker = new DropboxAppFolderFilePicker({ auth, fetchImpl: fetchSpy });
-  const state = createEmptyState();
-  const factory = createEventFactory('dev-dbx', 0, createHlcState('dev-dbx', 1000));
-  const emitted: KnownEvent[] = [];
-  const platform = {
-    storage: memoryStorage(),
-    dropboxConfigured: true,
-    getDropboxPicker: async () => picker,
-    getLocalFolderSources: async () => ({
-      canParseXlsx: () => options.canParseXlsx !== false,
-      parseXlsxBytes: async () => [
-        ['word', 'definition'],
-        ['달', 'moon'],
-      ],
-    }),
-  } as unknown as PlatformServices;
-  const ctx = {
-    platform,
-    getState: () => state,
-    getEventFactory: () => factory,
-    emitEvents: (events: readonly KnownEvent[]) => {
-      emitted.push(...events);
-      applyEvents(state, events);
-    },
-  };
+  const { ctx, state, emitted } = sourceContext(
+    'dev-dbx',
+    { dropboxConfigured: true, getDropboxPicker: () => Promise.resolve(picker) },
+    options,
+  );
   const downloads = () =>
     fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/files/download')).length;
   return { server, ctx, state, emitted, downloads, fetchSpy, fileId: initial.id };

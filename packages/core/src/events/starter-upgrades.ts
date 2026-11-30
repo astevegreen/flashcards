@@ -31,6 +31,13 @@ import type { UnknownEvent } from './types.ts';
  * newer release than an upgrade (a future release) can show the older upgrade's text until a
  * device at the newer release checks the deck again (`starters/upgrade.ts`).
  *
+ * Known gap: the field registers themselves are plain last-writer-wins, and a seed is ordered
+ * against an edit by HLC alone (the marker orders a seed only against upgrades). So an edit not
+ * yet synced can lose to another device's seed of the same deck stamped at a later clock (a
+ * device with earlier events seeds at its own clock, not the epoch): that field shows the seed's
+ * text, and the edit stays in the log. Whether a seed should ever beat an edit is the owner's
+ * call (`docs/follow-ups.md`); the order is left as it is until then.
+ *
  * When several upgrades apply to a field, the one with the greatest `(release, hlc, id)` shows.
  * Every input is an event in the log and the register is LWW, so any delivery order, duplicate
  * or chunking gives the same fields.

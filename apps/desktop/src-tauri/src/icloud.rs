@@ -17,7 +17,7 @@
 
 use serde::Serialize;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -296,6 +296,48 @@ pub fn read_file(
     max_bytes: Option<u64>,
     ensure_downloaded: impl Fn(&Path) -> Result<(), IcloudError>,
 ) -> Result<Vec<u8>, IcloudError> {
+    let path = prepare_read(root, relative, max_bytes, ensure_downloaded)?;
+    fs::read(&path).map_err(|e| IcloudError::io(&e, relative))
+}
+
+/// The most one `read_chunk` returns (the JS side asks for 256 KiB).
+pub const MAX_CHUNK_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Up to `length` bytes from `offset` (fewer at the end of the file), for a streamed read. Checks
+/// `max_bytes` and downloads the file like `read_file`.
+pub fn read_chunk(
+    root: &Path,
+    relative: &str,
+    offset: u64,
+    length: u64,
+    max_bytes: Option<u64>,
+    ensure_downloaded: impl Fn(&Path) -> Result<(), IcloudError>,
+) -> Result<Vec<u8>, IcloudError> {
+    if length == 0 || length > MAX_CHUNK_BYTES {
+        return Err(IcloudError::new(
+            "UNKNOWN",
+            format!("iCloud Drive chunk length {length} is out of range."),
+        ));
+    }
+    let path = prepare_read(root, relative, max_bytes, ensure_downloaded)?;
+    let mut file = fs::File::open(&path).map_err(|e| IcloudError::io(&e, relative))?;
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| IcloudError::io(&e, relative))?;
+    let mut out = Vec::new();
+    file.take(length)
+        .read_to_end(&mut out)
+        .map_err(|e| IcloudError::io(&e, relative))?;
+    Ok(out)
+}
+
+/// Resolves `relative`, refuses it past `max_bytes` (before downloading when the size is known up
+/// front) and downloads it, returning the local path to read.
+fn prepare_read(
+    root: &Path,
+    relative: &str,
+    max_bytes: Option<u64>,
+    ensure_downloaded: impl Fn(&Path) -> Result<(), IcloudError>,
+) -> Result<PathBuf, IcloudError> {
     let path = resolve(root, relative)?;
     if !exists_locally_or_in_cloud(&path) {
         return Err(IcloudError::new(
@@ -317,7 +359,7 @@ pub fn read_file(
             return Err(too_large(relative, size, max));
         }
     }
-    fs::read(&path).map_err(|e| IcloudError::io(&e, relative))
+    Ok(path)
 }
 
 /// With `if_absent`, an exclusive create that fails with `ALREADY_EXISTS` (also when only the
@@ -611,6 +653,28 @@ pub async fn icloud_read_file(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Up to `length` bytes from `offset` as raw bytes, for a streamed read.
+#[tauri::command]
+pub async fn icloud_read_chunk(
+    path: String,
+    offset: u64,
+    length: u64,
+    max_bytes: Option<u64>,
+) -> Result<tauri::ipc::Response, IcloudError> {
+    let bytes = blocking(move || {
+        read_chunk(
+            &root()?,
+            &path,
+            offset,
+            length,
+            max_bytes,
+            ensure_downloaded,
+        )
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// The body is the raw file bytes; the path (URI-encoded) and `ifAbsent` travel as headers.
 #[tauri::command]
 pub async fn icloud_write_file(request: tauri::ipc::Request<'_>) -> Result<(), IcloudError> {
@@ -799,6 +863,32 @@ mod tests {
         );
         let err = read_file(&root, "sync/big.seg", Some(4), no_download).unwrap_err();
         assert_eq!(err.code, "TOO_LARGE");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn reads_a_file_in_chunks_under_the_same_checks() {
+        let root = temp_root("chunks");
+        write_file(&root, "sync/a.seg", b"12345", false).unwrap();
+        let chunk =
+            |offset, length| read_chunk(&root, "sync/a.seg", offset, length, Some(5), no_download);
+        assert_eq!(chunk(0, 2).unwrap(), b"12");
+        assert_eq!(chunk(2, 2).unwrap(), b"34");
+        assert_eq!(chunk(4, 2).unwrap(), b"5");
+        assert_eq!(chunk(5, 2).unwrap(), b"");
+        assert_eq!(chunk(9, 2).unwrap(), b"");
+        assert_eq!(chunk(0, 0).unwrap_err().code, "UNKNOWN");
+        assert_eq!(chunk(0, MAX_CHUNK_BYTES + 1).unwrap_err().code, "UNKNOWN");
+        let over = read_chunk(&root, "sync/a.seg", 0, 2, Some(4), no_download).unwrap_err();
+        assert_eq!(over.code, "TOO_LARGE");
+        let missing = read_chunk(&root, "sync/none.seg", 0, 2, None, no_download).unwrap_err();
+        assert_eq!(missing.code, "NOT_FOUND");
+        assert_eq!(
+            read_chunk(&root, "../x", 0, 2, None, no_download)
+                .unwrap_err()
+                .code,
+            "UNKNOWN"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 

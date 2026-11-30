@@ -9,6 +9,7 @@ import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialo
 import {
   exists,
   mkdir,
+  open,
   readDir,
   readFile,
   rename,
@@ -27,6 +28,7 @@ import Database from '@tauri-apps/plugin-sql';
 import type { Files, PickedFile } from '@flash/platform';
 import { isPickerCallback, type SystemBrowserLauncher } from '@flash/platform-capacitor';
 import type { SecureSecretBackend } from '../auth/refresh-token-store.ts';
+import { readTauriFileChunk } from '../files/tauri-file-chunk.ts';
 import type { TauriLoopbackOAuthPlugin } from '../auth/tauri-google-auth.ts';
 import type { DesktopNotificationBridge } from '../reminders/desktop-reminders.ts';
 import { createAddDeviceUrlSourceFrom } from './add-device-url.ts';
@@ -167,6 +169,8 @@ export function createFsBridge(): TauriFsBridge {
       }
       return readFile(absPath);
     },
+    readFileChunk: (absPath, offset, length, maxBytes) =>
+      readTauriFileChunk({ open, stat }, absPath, offset, length, maxBytes),
     writeFileBytes: async (absPath, data, opts) => {
       await mkdir(parentDir(absPath), { recursive: true });
       if (opts?.ifAbsent) {
