@@ -18,6 +18,10 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [ ] **Pages-viewer warnings (#147).** `speakText` warnings from the Pages viewer no longer reach the Study banner, and Pages has no warning display of its own. Recommend leaving it until Pages gets its own warning display.
 - [ ] **Tauri licence keys are off by default (#157).** Desktop builds refuse licence keys unless built with `VITE_STORE_LICENSE_KEYS=true`, and the keys-off message says "unlock it through the store" though Tauri has no in-app purchase. No release workflow sets the flag today. Recommend keeping keys off by default and setting the flag in the direct-download release build when one exists (reword the message then).
 
+### Decisions needed (section 4 follow-ups, #205)
+
+- [ ] **Should a starter seed ever beat your edit (W6)?** Today a starter deck's text and your edits to it are plain last-writer-wins by clock. So an edit not yet synced can lose to another device seeding the same starter deck at a later clock: that field then shows the starter text again (your edit stays in the history, it isn't deleted). Recommend: a user edit always wins over a starter seed, whatever the clock (seeds rank below every edit; upgrades keep their own order). The alternative is to leave it, since it needs two devices seeding the same deck while an edit is unsynced. `packages/core/src/events/starter-upgrades.ts` ("Known gap").
+
 ### Open, batch 2026-11-27 (#137, #138, #144)
 
 - [x] **Background refreshes hold an update that would archive notes (#137).** Shipped: the update waits until a manual refresh says Continue. Recommend keeping it. Decided 2026-11-28: kept as shipped. Owner in chat: "I approve all your recommendations".
@@ -820,7 +824,7 @@ Open items, grouped by PR. Dependabot and CI come last.
 
 ### #108
 
-- [x] `REACT_COMPILER_BASELINE` (`eslint.config.js`) is down to three files: StudyScreen `purity`, BrowseScreen `incompatible-library`, AppContext `refs`. Done in #184.
+- [x] `REACT_COMPILER_BASELINE` (`eslint.config.js`) is down to three files: StudyScreen `purity`, BrowseScreen `incompatible-library`, AppContext `refs`. Done in #184. Down to two in #205 (StudyScreen cleared).
 - [x] Hardening: `noteEditDiff.ts:32` and `ColumnMapping.tsx:287,291` still use raw `x.fields[key]` lookups on edit snapshots and import-preview rows (not Notes), with the same prototype-key exposure. Done in #112.
 - [x] `packages/core/src/tags/duplicates.ts:105` reads `note.fields[field]` raw. `findDuplicateGroups` throws a TypeError when a note type's key field is `constructor` and the note lacks it. Route it through `noteField`, with a test. Done in #112.
 - [x] The Draw prototype-key test has no assertion of its own; it relies on a crash or a React log. Done in #112.
@@ -980,7 +984,7 @@ Open items, grouped by area. The batch ran one round.
 - [x] #149: `cloudFileSource.ts:519` Cancel returns before `columnMapUnsaved` (matters only if table formats reach the archive preview). Done in #184: Cancel now takes the failure path; untested, as tables can't reach the preview.
 - [x] #152: seeding on a device with prior events stamps with the device clock, which can still hide one field's upgrade (needs a seed marker); two devices seeding different older releases (1.0.0 vs 1.1.0) can keep the 1.0.0 gloss on an untouched field. Done in #189 (d058a4d): the starter seed marker orders seeds by release.
 - [x] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it). Done in #184: `canPlayAnyAudio` now checks `createTtsProvider`.
-- [x] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build. Done in #184: the shared `useNow` hook is in LibraryScreen, StatsScreen and the five panels; StudyScreen is left.
+- [x] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build. Done in #184: the shared `useNow` hook is in LibraryScreen, StatsScreen and the five panels; StudyScreen is left. StudyScreen done in #205: its queue rebuilds only when its inputs change or a timer or rate/undo/redo stamps it, never on a bare tick, so a card falling due never replaces the one being answered; render tests pin both.
 - [x] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill. Done in 347237d (#191): tests for both.
 - [ ] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap.
 - [x] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test. Done in #175: compared by value (the bug predates #158), with render tests in `packages/ui/tests/draw-quiz-rerender.test.tsx`.
@@ -1005,7 +1009,7 @@ Open items, grouped by area. The batch ran one round.
 ## Left over from wave 2 (#189, #191)
 
 - [x] W5: the cold-start replay path in `apps/web/src/main.tsx` (`snapshotNeedsLogReplay`) has no test of its own. Done in #196 and #198: `planColdStart` (`apps/web/src/cold-start-replay.ts`) has unit tests, and #198 adds boot-level tests for current, old-format and gapped snapshots.
-- [ ] W5: format 2 snapshots written after #146 also trigger one full log replay per device on first load (cost, not a bug).
+- [x] W5: format 2 snapshots written after #146 also trigger one full log replay per device on first load (cost, not a bug). Left as is (checked 2026-11-30 in #205): nothing in a version 2 snapshot tells one written from scratch by a build with #146 from one that build wrote after hydrating an older snapshot, so skipping the replay would need a new marker and risks keeping a bad register. The cost is one replay per device, once: the resave then writes format 3.
 - [x] W6: pin a test for a fresh newer-release seed against an older upgrade (SEED_WALL before the marker). Done in #196: pinned by a test in `starter-upgrade.test.ts`, which also fixes the "stamped at the device clock" assertion.
 - [x] W6: restore the "Known gap" sentence in `packages/core/src/events/starter-upgrades.ts`. Done in #196.
 
@@ -1015,7 +1019,7 @@ Open items, grouped by area. The batch ran one round.
 - [x] #159 remainder: the sync codec still builds the whole decompressed JSON of a segment or snapshot before `JSON.parse`. Only the compressed bytes stream. Done in #202 and #203: segments parse line by line and snapshots through an incremental parser while they decompress; peak memory on a synthetic 250k-card snapshot fell from 497 to 325 MiB, parsing about 2x slower than native.
 - [x] Chunked native reads reopen the file for every chunk. That is safe only because the engine streams just write-once segments and snapshots. If a head or the manifest ever goes through `readStream`, give the native APIs a handle (open, read, close) instead. Done in #201: `openSyncChunkStream` refuses every path except write-once segments and snapshots, so a head or the manifest can't be read torn.
 - [x] `pullDrivePackage` never clears `columnMapUnsaved`, and `preparePull` skips the unchanged-content-tag shortcut while it is set, so a `.flashpkg` row carrying the flag would re-download and re-import on every refresh. No UI path sets it on a package row today. Fix: delete the flag in `pullDrivePackage`, or set it only for table rows. Low priority (found in #196). Done in #201: cleared after a successful package pull.
-- [ ] W6: an unsynced edit can lose to a later-clocked seed (plain last-writer-wins).
+- [ ] W6: an unsynced edit can lose to a later-clocked seed (plain last-writer-wins). Waiting on the owner: see "Decisions needed (section 4 follow-ups, #205)".
 - [x] W8: the heredoc `<<` loop in `tools/hooks/hookspath-ask.mjs` is still quadratic (40k `<<` takes 26 s). Done in #197.
 - [x] `hookspath-ask.mjs`: `joinLines` treats a trailing `^` or backtick as a line continuation in every shell, so in Bash `echo x^` with `git -c alias.x=y status` on the next line is joined into one line, and the hook passes it. Join on `^` and a backtick only where the shell is cmd or PowerShell, or check each line both joined and as written. Found in #197; the same before it. Done in #201: the hook checks the command as written and joined, and asks if either matches.
 
