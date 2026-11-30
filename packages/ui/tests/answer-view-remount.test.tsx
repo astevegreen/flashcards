@@ -6,32 +6,22 @@ import { BUILTIN_NOTE_TYPE_IDS, deriveNoteId } from '@flash/core';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StudyScreen } from '../src/screens/StudyScreen.tsx';
-import type * as LaunchSourceCheck from '../src/sources/launchSourceCheck.ts';
 import { DECK, deckEvents, deckState } from './helpers/answer-view.tsx';
 import { flush, mountWithApp, must, typeInto, type Mounted } from './helpers/app-harness.tsx';
+import { resetLaunchCheck, whenLaunchCheckDone } from './helpers/launch-check.ts';
 import { byTestId, teardownMounted } from './helpers/mounted-dom.ts';
 
-// The launch check's own promise, so the test acts only after it has finished.
-const check = vi.hoisted(() => ({ runs: [] as Promise<void>[] }));
-vi.mock('../src/sources/launchSourceCheck.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof LaunchSourceCheck>();
-  return {
-    ...actual,
-    runLaunchSourceCheck: (...args: Parameters<typeof actual.runLaunchSourceCheck>) => {
-      const run = actual.runLaunchSourceCheck(...args);
-      check.runs.push(run);
-      return run;
-    },
-  };
-});
+vi.mock('../src/sources/launchSourceCheck.ts', async (importOriginal) =>
+  (await import('./helpers/launch-check.ts')).trackLaunchCheck(await importOriginal()),
+);
 
 let mounted: Mounted | undefined;
 afterEach(async () => {
   mounted = await teardownMounted(mounted);
-  check.runs.length = 0;
+  resetLaunchCheck();
 });
 
-/** Flushes React until `assertion` passes (lazy chunks, the 50 ms launch timer). */
+/** Flushes React until `assertion` passes (lazy chunks). */
 const settle = <T,>(assertion: () => T) =>
   vi.waitFor(
     async () => {
@@ -56,10 +46,7 @@ describe('StudyScreen answer view', () => {
       initialEvents: deckEvents(BUILTIN_NOTE_TYPE_IDS.VOCAB_KO, 'ko', notes),
     });
     const m = mounted;
-    await settle(() => expect(check.runs).toHaveLength(1));
-    await act(async () => {
-      await check.runs[0];
-    });
+    await whenLaunchCheckDone(10_000);
     await act(async () => {
       const factory = m.app().getEventFactory();
       m.app().emitEvents(
