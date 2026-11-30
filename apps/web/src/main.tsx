@@ -207,15 +207,16 @@ async function boot(): Promise<void> {
   // Fast cold-start hydration: load local snapshot + only incremental delta events when available
   let initialState: CollectionState;
   let localSnapshot = await platform.storage.getLocalSnapshot();
-  // A snapshot from a build before media removal lacks the media add registers. When the log has
-  // every event it covers, replay the log instead, so this device agrees with the others.
+  // A snapshot from a build before media removal lacks the media add registers, and one from before
+  // #146 can't tell a deck's create settings from its changes. When the log has every event it
+  // covers, replay the log instead, so this device agrees with the others.
   let replayedLog: Awaited<ReturnType<typeof platform.storage.getAllEvents>> | undefined;
   // Such a snapshot whose log is incomplete is kept, and saved again in the current format below,
   // so later launches don't read the whole log again before first paint.
   let resaveSnapshot = false;
   if (localSnapshot) {
-    const { snapshotLacksMediaRecords } = await import('@flash/core/snapshot');
-    if (snapshotLacksMediaRecords(localSnapshot.snapshot)) {
+    const { snapshotNeedsLogReplay } = await import('@flash/core/snapshot');
+    if (snapshotNeedsLogReplay(localSnapshot.snapshot)) {
       resaveSnapshot = true;
       const [{ checkLogCoverage }, all] = await Promise.all([
         import('@flash/core/check'),

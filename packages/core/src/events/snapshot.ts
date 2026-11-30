@@ -25,6 +25,7 @@ import {
   foldSourceUnlinkedFromUnknown,
   foldSuspensionEventsFromUnknown,
   foldTagAddEventsFromUnknown,
+  restoreDeckCreateSettingsRecords,
 } from './snapshot-upgrade.ts';
 import { compareHlc } from '../hlc.ts';
 import { SERIALIZED_STATE_FORMAT_VERSION } from './snapshot-format.ts';
@@ -32,7 +33,12 @@ import type { UnknownEvent } from './types.ts';
 import { compareCodeUnits } from '../compare.ts';
 import { addToMapSet } from '../map-set.ts';
 
-export { SERIALIZED_STATE_FORMAT_VERSION, snapshotLacksMediaRecords } from './snapshot-format.ts';
+export {
+  SERIALIZED_STATE_FORMAT_VERSION,
+  snapshotLacksDeckSettingsRecords,
+  snapshotLacksMediaRecords,
+  snapshotNeedsLogReplay,
+} from './snapshot-format.ts';
 
 /**
  * Gives each media entry of a version 1 snapshot an add register at the newest register HLC the
@@ -532,6 +538,8 @@ export function deserializeCollectionState(serialized: SerializedCollectionState
   // Before folding removals: a version 1 snapshot has no add registers for its media.
   if (serialized.formatVersion < 2) restoreMediaAddRecords(state);
   restoreMediaFieldRecords(state);
+  // Before #146 a `DeckCreated`'s settings shared the settings register with changes.
+  if (serialized.formatVersion < 3) restoreDeckCreateSettingsRecords(state);
   // Snapshots from builds that predate `NoteTagsAdded` carry those events as unknown.
   // The retained events are copies: the same serialized snapshot can hydrate twice (a backup read
   // returns both, a storage stub hands out one object), and no live state may alias it.

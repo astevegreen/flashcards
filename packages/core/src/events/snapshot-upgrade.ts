@@ -3,6 +3,7 @@ import { hasOptionalCardRules } from '../model/optional-cards.ts';
 import {
   applyMediaRemoved,
   applySourceUnlinkedAt,
+  DECK_SETTING_KEYS,
   getEnabledLayoutsForDeck,
   planNoteCards,
   rebuildCardsForNote,
@@ -188,4 +189,30 @@ export function foldTagAddEventsFromUnknown(
     if (note) canonicalizeNoteTags(state, note);
   }
   return remaining;
+}
+
+/**
+ * Upgrade path for snapshots older than format 3 (#146), whose `deck:<id>:settings:<key>` register
+ * may hold a `DeckCreated`'s HLC. Only creates write `deck:<id>:note_type_id`, so it holds the
+ * latest create's HLC; a settings register with that same HLC came from that create (event HLCs
+ * are unique). Each such register moves to `deck:<id>:created:<key>`, which is what a full replay
+ * writes, so a later lower-HLC `DeckSettingsChanged` or a newer create still wins.
+ *
+ * This is the best the snapshot allows, not an exact answer. A settings register from an *older*
+ * create (the latest one didn't carry the key) has no HLC to match and stays a change, and a
+ * change that a newer create beat under the old rule left no value behind. Both keep a setting the
+ * device already showed until the deck's next settings change; replaying the full log (see
+ * `snapshotLacksDeckSettingsRecords`) is exact. A no-op on snapshots without such registers.
+ */
+export function restoreDeckCreateSettingsRecords(state: CollectionState): void {
+  for (const deckId of state.decks.keys()) {
+    const createdAt = state.fieldHlcs.get(`deck:${deckId}:note_type_id`);
+    if (createdAt === undefined) continue;
+    for (const key of DECK_SETTING_KEYS) {
+      const changed = `deck:${deckId}:settings:${key}`;
+      if (state.fieldHlcs.get(changed) !== createdAt) continue;
+      state.fieldHlcs.delete(changed);
+      state.fieldHlcs.set(`deck:${deckId}:created:${key}`, createdAt);
+    }
+  }
 }
