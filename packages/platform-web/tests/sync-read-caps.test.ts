@@ -196,7 +196,9 @@ function oversizedSegment(): Uint8Array {
       x ^= x << 13;
       x ^= x >>> 17;
       x ^= x << 5;
-      raw[i] = x & 0xff;
+      // No newline: the codec parses a segment a line at a time, so this one line is never
+      // parsed, and only the compressed cap can refuse the file.
+      raw[i] = (x & 0xff) === 0x0a ? 0x20 : x & 0xff;
     }
     segment12MiB = new Uint8Array(gzipSync(raw, { level: 0 }));
   }

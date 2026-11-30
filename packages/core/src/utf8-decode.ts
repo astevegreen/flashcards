@@ -10,37 +10,25 @@
  * appending one character at a time took about 5 s and 2 GB of garbage for a 66 MiB snapshot.
  */
 export function decodeUtf8(bytes: Uint8Array): string {
+  units ??= new Uint16Array(UNIT_BUFFER + 2);
+  const buf = units;
   const parts: string[] = [];
-  const buf = new Uint16Array(UNIT_BUFFER + 1);
   let n = 0;
-  const flush = () => {
-    // `apply` takes the typed array as is; spreading it walks an iterator, several times slower.
-    parts.push(String.fromCharCode.apply(null, buf.subarray(0, n) as unknown as number[]));
-    n = 0;
-  };
-  const unit = (u: number) => {
-    buf[n++] = u;
-    if (n >= UNIT_BUFFER) flush();
-  };
-  const point = (cp: number) => {
-    if (cp > 0xffff) {
-      unit(0xd800 + ((cp - 0x10000) >> 10));
-      unit(0xdc00 + ((cp - 0x10000) & 0x3ff));
-    } else {
-      unit(cp);
-    }
-  };
   let i = 0;
   while (i < bytes.length) {
+    // One step writes at most two code units, so the buffer has room for the next step.
+    if (n >= UNIT_BUFFER) {
+      parts.push(unitsText(buf, n));
+      n = 0;
+    }
     const b = bytes[i++] ?? 0;
     if (b < 0x80) {
       buf[n++] = b;
-      if (n >= UNIT_BUFFER) flush();
       continue;
     }
     const lead = leadByte(b);
     if (!lead) {
-      unit(0xfffd);
+      buf[n++] = 0xfffd;
       continue;
     }
     let [needed, cp, lower, upper] = lead;
@@ -54,14 +42,35 @@ export function decodeUtf8(bytes: Uint8Array): string {
       lower = 0x80;
       upper = 0xbf;
     }
-    point(needed === 0 ? cp : 0xfffd);
+    if (needed !== 0) {
+      buf[n++] = 0xfffd;
+    } else if (cp > 0xffff) {
+      buf[n++] = 0xd800 + ((cp - 0x10000) >> 10);
+      buf[n++] = 0xdc00 + ((cp - 0x10000) & 0x3ff);
+    } else {
+      buf[n++] = cp;
+    }
   }
-  if (n > 0) flush();
+  const last = unitsText(buf, n);
+  if (parts.length === 0) return last;
+  parts.push(last);
   return parts.join('');
 }
 
 /** Code units per `String.fromCharCode` call: well under any engine's argument limit. */
 const UNIT_BUFFER = 4096;
+
+/**
+ * The code unit buffer, shared by every call: decoding is synchronous, so no two calls use it at
+ * once, and a snapshot's many short strings don't each allocate one (#159).
+ */
+let units: Uint16Array | undefined;
+
+function unitsText(buf: Uint16Array, n: number): string {
+  if (n === 0) return '';
+  // `apply` takes the typed array as is; spreading it walks an iterator, several times slower.
+  return String.fromCharCode.apply(null, buf.subarray(0, n) as unknown as number[]);
+}
 
 /**
  * For a valid lead byte: the continuation bytes it needs, its payload bits, and the range the
