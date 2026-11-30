@@ -985,8 +985,8 @@ Open items, grouped by area. The batch ran one round.
 - [ ] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap.
 - [x] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test. Done in #175: compared by value (the bug predates #158), with render tests in `packages/ui/tests/draw-quiz-rerender.test.tsx`.
 - [x] #158: DictionaryPanel platform switch none to service briefly shows 'no-packs'; service to none keeps stale `installedPacks`; render-time reset paths (platform without service/recognizer; installed packs to empty) lack tests. Done in #184: the DictionaryPanel platform switch no longer shows 'no-packs' or keeps stale `installedPacks`.
-- [ ] #159: stream the Capacitor iCloud, Tauri folder and Tauri iCloud reads (needs chunked Swift/Rust APIs); decompressed JSON is still built whole before `JSON.parse`.
-- [ ] #159: `engine.ts:770` crash-recovery segment re-read through `readStream` has no streaming-transport test.
+- [x] #159: stream the Capacitor iCloud, Tauri folder and Tauri iCloud reads (needs chunked Swift/Rust APIs); decompressed JSON is still built whole before `JSON.parse`. Done in #193: all three have `readStream` over chunked native reads (`readFileChunk` in Swift, `icloud_read_chunk` in Rust, plugin-fs `open`/`seek`/`read` for the folder). The decompressed-JSON part is left over below.
+- [x] #159: `engine.ts:770` crash-recovery segment re-read through `readStream` has no streaming-transport test. Done in #191: `packages/core/tests/sync-crash-recovery-stream.test.ts`.
 - [ ] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite).
 - [ ] #162: no render test drives the rewritten Android Back wiring (`FlashcardsApp.tsx:43-60`: non-Study tab goes to Study; Study falls through); the render-time resets in `ClozeMode.tsx:104-110` and `DrawMode.tsx:53-59` have no test that fails on revert; `TypedAnswerPanel.tsx:62-77` re-grade can overwrite the reset if card and a matching preference change in one render (unreachable today because the panel remounts per card).
 
@@ -1008,6 +1008,12 @@ Open items, grouped by area. The batch ran one round.
 - [ ] W5: format 2 snapshots written after #146 also trigger one full log replay per device on first load (cost, not a bug).
 - [ ] W6: pin a test for a fresh newer-release seed against an older upgrade (SEED_WALL before the marker).
 - [ ] W6: restore the "Known gap" sentence in `packages/core/src/events/starter-upgrades.ts`.
+
+## Left over from wave 3 (#193)
+
+- [ ] `ICloudDocumentsPlugin.readFileChunk` (Swift) has never been compiled: #193 was written on Windows. The first Xcode build or iOS CI run should confirm it. Both native chunk reads (`readFileChunk` on iOS, `icloud_read_chunk` on macOS) also need an on-device sync run, alongside the iCloud pre-download check under Sync (#140, #141).
+- [ ] #159 remainder: the sync codec still builds the whole decompressed JSON of a segment or snapshot before `JSON.parse`. Only the compressed bytes stream.
+- [ ] Chunked native reads reopen the file for every chunk. That is safe only because the engine streams just write-once segments and snapshots. If a head or the manifest ever goes through `readStream`, give the native APIs a handle (open, read, close) instead.
 - [ ] W6: an unsynced edit can lose to a later-clocked seed (plain last-writer-wins).
 - [ ] W8: the heredoc `<<` loop in `tools/hooks/hookspath-ask.mjs` is still quadratic (40k `<<` takes 26 s).
 
