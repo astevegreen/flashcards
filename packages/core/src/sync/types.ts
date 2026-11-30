@@ -57,6 +57,8 @@ export interface SyncStoreTransport {
    * (`syncReadCap`) and failure codes. Missing-file and sign-in errors reject the returned
    * promise, before any chunk; an over-cap file fails the iteration with `SyncReadTooLargeError`.
    * The engine decodes segments and snapshots from it when present and falls back to `read`.
+   * Only those write-once files may go through it: native transports read in chunks that reopen
+   * the file and reject any other path (`openSyncChunkStream`), so stream no head or manifest.
    */
   readStream?(path: string): Promise<AsyncIterable<Uint8Array>>;
   write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void>;

@@ -245,6 +245,12 @@ export interface SyncTransport {
    * per-kind read cap (`syncReadCap`, `@flash/core`) fails the iteration with
    * `SyncReadTooLargeError`. Leaving the loop early cancels the download. A transport without it
    * is read whole.
+   *
+   * Callers stream only write-once files: device segments and snapshots. A transport may read the
+   * file in several native reads that each reopen it (the iCloud and Tauri folder transports, via
+   * `openSyncChunkStream`), so a file rewritten in place between two chunks (a head, the manifest)
+   * would come back torn; those transports reject any other path before reading. Read heads and
+   * the manifest with `read`.
    */
   readStream?(path: string): Promise<AsyncIterable<Uint8Array>>;
   write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void>;
