@@ -218,6 +218,9 @@ async function pullDrivePackage(
   source.packageId = pkgRes.manifest.package_id;
   source.version = pkgRes.manifest.version;
   if (uri) source.uri = uri;
+  // A package has no column mapping to save; a flag left by a cancelled relink would defeat the
+  // unchanged-content-tag shortcut and re-import it on every refresh.
+  delete source.columnMapUnsaved;
   if (info.contentTag) source.contentTag = info.contentTag;
   markCloudFileSynced(source, nowMs);
   source.warnings = pkgRes.warnings.map((w) => ({ code: w.code, message: w.message }));
