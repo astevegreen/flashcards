@@ -16,7 +16,6 @@ const PINNED = new Map([
   ['browse/DuplicateFinderPanel.tsx', ['purity']],
   ['browse/NoteDetailPane.tsx', ['purity']],
   ['components/CoursesPanel.tsx', ['purity']],
-  ['dictionary/DictionaryPanel.tsx', ['purity']],
   ['pages/PageViewer.tsx', ['purity']],
   ['screens/BrowseScreen.tsx', ['incompatible-library']],
   ['screens/StudyScreen.tsx', ['purity']],
