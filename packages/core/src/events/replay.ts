@@ -683,7 +683,7 @@ const DECK_SETTING_FIELDS: Record<keyof DeckSettings, true> = {
   enabled_layout_ids: true,
   day_start_hour: true,
 };
-const DECK_SETTING_KEYS = Object.keys(DECK_SETTING_FIELDS) as (keyof DeckSettings)[];
+export const DECK_SETTING_KEYS = Object.keys(DECK_SETTING_FIELDS) as (keyof DeckSettings)[];
 
 /** Copies one present setting (a fresh array for `enabled_layout_ids`). */
 function copyDeckSetting<K extends keyof DeckSettings>(

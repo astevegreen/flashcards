@@ -398,6 +398,58 @@ describe('SyncEngine & Codec unit tests (§4.2 & §13)', () => {
     expect(syncB.pulledEvents.map((e) => e.seq)).toEqual([1, 2]);
   });
 
+  it('replays segments instead of a format 2 snapshot with deck settings registers (#146)', async () => {
+    const transport = new RecordingMemoryTransport();
+    const t0 = Date.UTC(2026, 10, 29, 9, 0, 0);
+    const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', t0));
+    const events: FlashEvent[] = [
+      factory.create(
+        'DeckCreated',
+        {
+          deck_id: 'd1',
+          name: 'Snap Deck',
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+          created_at: t0,
+          settings: { new_card_order: 'random' },
+        },
+        t0,
+      ),
+    ];
+    // What a build before #146 wrote: version 2, the create's settings in the settings register.
+    const old = serializeCollectionState(applyEvents(createEmptyState(), events), { 'dev-a': 1 });
+    old.formatVersion = 2;
+    const created = old.fieldHlcs['deck:d1:created:new_card_order'];
+    expect(created).toBeDefined();
+    old.fieldHlcs = Object.fromEntries(
+      Object.entries(old.fieldHlcs).filter(([k]) => k !== 'deck:d1:created:new_card_order'),
+    );
+    old.fieldHlcs['deck:d1:settings:new_card_order'] = created ?? '';
+    await runSync({
+      transport,
+      deviceId: 'dev-a',
+      cursor: createInitialSyncCursor(),
+      localOwnSeq: 1,
+      currentTotalEvents: 1,
+      snapshotThreshold: 1,
+      nowMs: () => t0 + 100,
+      getLocalEventsAfterSeq: async (afterSeq) => events.filter((e) => e.seq > afterSeq),
+      buildSnapshotState: async () => ({ state: old, totalEvents: 1, watermarks: { 'dev-a': 1 } }),
+    });
+
+    const syncB = await runSync({
+      transport,
+      deviceId: 'dev-b',
+      cursor: createInitialSyncCursor(),
+      localOwnSeq: 0,
+      canBootstrapFromSnapshot: true,
+      nowMs: () => t0 + 400,
+      getLocalEventsAfterSeq: async () => [],
+    });
+    expect(syncB.hydratedSnapshot).toBeUndefined();
+    expect(syncB.pulledEvents.map((e) => e.seq)).toEqual([1]);
+  });
+
   it('enforces format_version and min_app_version read-only gate with 0 writes while preserving unknown events/fields', async () => {
     const transport = new RecordingMemoryTransport();
     const t0 = Date.UTC(2026, 4, 1, 9, 0, 0);
