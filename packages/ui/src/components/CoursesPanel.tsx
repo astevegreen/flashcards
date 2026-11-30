@@ -10,6 +10,7 @@ import {
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
+import { useNow } from '../state/useNow.ts';
 
 export interface CoursesPanelProps {
   onOpenPage: (pageId: string) => void;
@@ -451,8 +452,7 @@ export function CoursesPanel({ onOpenPage, onStudyDeck, onExportCourse }: Course
   const { upsertCourse } = useLibraryActions();
   const [editorMode, setEditorMode] = useState<CourseEditorMode>(null);
 
-  const nowMs = Date.now();
-  const tzOffsetMinutes = -new Date(nowMs).getTimezoneOffset();
+  const { nowMs, tzOffsetMinutes } = useNow();
 
   const pages = useMemo(
     () =>
@@ -490,7 +490,7 @@ export function CoursesPanel({ onOpenPage, onStudyDeck, onExportCourse }: Course
         .sort((a, b) => compareCodeUnits(a.name, b.name) || compareCodeUnits(a.id, b.id))
         .map((course) => evaluateCourseProgress(state, course, { nowMs, tzOffsetMinutes })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, stateVersion],
+    [state, stateVersion, nowMs, tzOffsetMinutes],
   );
 
   const handleSaveCourse = (course: Course) => {

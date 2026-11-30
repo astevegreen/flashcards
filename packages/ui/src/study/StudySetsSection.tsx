@@ -13,6 +13,7 @@ import {
   type StudySetMode,
 } from '@flash/core';
 import { useMemo, useState } from 'react';
+import { eventTimeMs, useNow } from '../state/useNow.ts';
 
 const BTN =
   'rounded-lg border border-[var(--border)] px-2 py-0.5 text-xs font-medium hover:bg-[var(--surface-2)] disabled:opacity-40';
@@ -120,9 +121,8 @@ export function StudySetsSection({
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
+  const { nowMs, tzOffsetMinutes } = useNow();
   const rows = useMemo(() => {
-    const nowMs = Date.now();
-    const tzOffsetMinutes = -new Date(nowMs).getTimezoneOffset();
     return listStudySets(state).map((set) => {
       const filter = studySetScopeFilter(set.filter, deckId);
       return {
@@ -133,7 +133,7 @@ export function StudySetsSection({
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, stateVersion, deckId]);
+  }, [state, stateVersion, deckId, nowMs, tzOffsetMinutes]);
 
   return (
     <section aria-label="Study sets" data-testid="study-sets" className="flex flex-col gap-2">
@@ -225,7 +225,7 @@ export function StudySetsSection({
                         deps.emitEvents([
                           deps
                             .getEventFactory()
-                            .create('StudySetDeleted', { set_id: set.id }, Date.now()),
+                            .create('StudySetDeleted', { set_id: set.id }, eventTimeMs()),
                         ]);
                       }}
                       className={BTN}

@@ -8,6 +8,7 @@ import {
 import { DUPLICATE_TAG, findDuplicateGroups, planDuplicateTagAdds } from '@flash/core/duplicates';
 import { useMemo, useState } from 'react';
 import { useApp } from '../state/AppContext.tsx';
+import { eventTimeMs } from '../state/useNow.ts';
 
 /** Groups shown per page; "Show more" reveals the next page. */
 const PAGE_SIZE = 50;
@@ -45,7 +46,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
     const payloads = planDuplicateTagAdds(state, noteIds);
     if (payloads.length > 0) {
       const factory = getEventFactory();
-      const nowMs = Date.now();
+      const nowMs = eventTimeMs();
       emitEvents(payloads.map((p) => factory.create('NoteTagsAdded', p, nowMs)));
     }
     setMessage(`Tagged "${DUPLICATE_TAG}" on ${notesText(payloads.length)}.`);
@@ -58,7 +59,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
       return;
     }
     if (plan.events.length > 0) {
-      emitEvents(createBulkEvents(getEventFactory(), plan.events, Date.now()));
+      emitEvents(createBulkEvents(getEventFactory(), plan.events, eventTimeMs()));
     }
     setMessage(`${verb} ${notesText(plan.changedNoteCount)}.`);
   };
