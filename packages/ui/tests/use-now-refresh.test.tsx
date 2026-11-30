@@ -4,8 +4,7 @@
 // It now reads the clock again when `refreshOn` (the app's stateVersion) changes. Also the tick
 // tests StatsScreen and the panels lacked.
 import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { normalizeCardFilter } from '@flash/core';
 import { LibraryScreen } from '../src/screens/LibraryScreen.tsx';
 import { StatsScreen } from '../src/screens/StatsScreen.tsx';
@@ -21,33 +20,13 @@ import {
   sampleEvents,
   type Mounted,
 } from './helpers/app-harness.tsx';
+import { renderBare, useFakeClockWithSlots } from './helpers/clock-render.ts';
 
 const T0 = Date.UTC(2026, 10, 1, 9, 0, 0);
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-beforeEach(() => {
-  vi.useFakeTimers({
-    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
-  });
-  vi.setSystemTime(T0);
-});
-
-let root: Root | undefined;
-let container: HTMLElement | undefined;
-let mounted: Mounted | undefined;
-afterEach(async () => {
-  if (root) {
-    const r = root;
-    await act(async () => r.unmount());
-  }
-  container?.remove();
-  root = undefined;
-  container = undefined;
-  await mounted?.unmount();
-  mounted = undefined;
-  vi.useRealTimers();
-});
+const slots = useFakeClockWithSlots(T0);
 
 /** Moves the wall clock without firing any timer, as time passing between two ticks does. */
 function jumpClock(ms: number): void {
@@ -68,11 +47,7 @@ describe('useNow refreshOn', () => {
       seen.push(useNow({ refreshOn: k }));
       return null;
     }
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    const r = createRoot(container);
-    root = r;
-    await act(async () => r.render(createElement(Probe, { k: initialKey })));
+    const r = await renderBare(slots, createElement(Probe, { k: initialKey }));
     const rerender = (k: number) => act(async () => r.render(createElement(Probe, { k })));
     return { seen, rerender };
   }
@@ -103,10 +78,13 @@ function learningCount(m: Mounted): number {
 
 describe('LibraryScreen due counts follow a collection change', () => {
   it('counts a learning card that fell due since the last tick as soon as the collection changes', async () => {
-    mounted = await mountWithApp(createElement(LibraryScreen, { onStudyDeck: () => undefined }), {
-      initialEvents: sampleEvents(),
-    });
-    const m = mounted;
+    slots.mounted = await mountWithApp(
+      createElement(LibraryScreen, { onStudyDeck: () => undefined }),
+      {
+        initialEvents: sampleEvents(),
+      },
+    );
+    const m = slots.mounted;
     const card = newCard(m);
     await act(async () => m.app().rateCard(card, 1, 1000));
     await flush();
@@ -126,8 +104,10 @@ describe('StatsScreen', () => {
       .textContent;
 
   async function mountStatsWithReview(): Promise<Mounted> {
-    mounted = await mountWithApp(createElement(StatsScreen), { initialEvents: sampleEvents() });
-    const m = mounted;
+    slots.mounted = await mountWithApp(createElement(StatsScreen), {
+      initialEvents: sampleEvents(),
+    });
+    const m = slots.mounted;
     await act(async () => m.app().rateCard(newCard(m), 3, 1000));
     await flush();
     expect(todayReviews(m)).toContain('1');
@@ -172,8 +152,8 @@ describe('CustomStudySection', () => {
     );
 
   async function mountPanelWithReview(): Promise<{ m: Mounted; before: number }> {
-    mounted = await mountWithApp(createElement(Panel), { initialEvents: sampleEvents() });
-    const m = mounted;
+    slots.mounted = await mountWithApp(createElement(Panel), { initialEvents: sampleEvents() });
+    const m = slots.mounted;
     await act(async () => m.app().rateCard(newCard(m), 3, 1000));
     await flush();
     return { m, before: aheadCount(m) };

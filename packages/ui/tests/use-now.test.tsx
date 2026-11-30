@@ -3,18 +3,11 @@
 // during render. It ticks once a minute, stops while the page is hidden and reads the clock again
 // as soon as the page shows.
 import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LibraryScreen } from '../src/screens/LibraryScreen.tsx';
 import { NOW_TICK_MS, useNow, type LocalClock } from '../src/state/useNow.ts';
-import {
-  advance,
-  flush,
-  mountWithApp,
-  newCard,
-  sampleEvents,
-  type Mounted,
-} from './helpers/app-harness.tsx';
+import { advance, flush, mountWithApp, newCard, sampleEvents } from './helpers/app-harness.tsx';
+import { renderBare, unmountBare, useFakeClockWithSlots } from './helpers/clock-render.ts';
 
 const T0 = Date.UTC(2026, 10, 1, 9, 0, 0);
 const MINUTE_MS = 60_000;
@@ -25,32 +18,16 @@ function setVisibility(next: DocumentVisibilityState): void {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
+const slots = useFakeClockWithSlots(T0);
+
 beforeEach(() => {
   visibility = 'visible';
   Object.defineProperty(document, 'visibilityState', {
     configurable: true,
     get: () => visibility,
   });
-  vi.useFakeTimers({
-    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
-  });
-  vi.setSystemTime(T0);
 });
-
-let root: Root | undefined;
-let container: HTMLElement | undefined;
-let mounted: Mounted | undefined;
-afterEach(async () => {
-  if (root) {
-    const r = root;
-    await act(async () => r.unmount());
-  }
-  container?.remove();
-  root = undefined;
-  container = undefined;
-  await mounted?.unmount();
-  mounted = undefined;
-  vi.useRealTimers();
+afterEach(() => {
   Reflect.deleteProperty(document, 'visibilityState');
 });
 
@@ -61,11 +38,7 @@ async function mountProbe(intervalMs?: number): Promise<LocalClock[]> {
     seen.push(useNow(intervalMs === undefined ? {} : { intervalMs }));
     return null;
   }
-  container = document.createElement('div');
-  document.body.appendChild(container);
-  const r = createRoot(container);
-  root = r;
-  await act(async () => r.render(createElement(Probe)));
+  await renderBare(slots, createElement(Probe));
   return seen;
 }
 
@@ -121,19 +94,20 @@ describe('useNow', () => {
   it('clears its timer and listener on unmount', async () => {
     await mountProbe();
     expect(vi.getTimerCount()).toBe(1);
-    const r = root;
-    root = undefined;
-    await act(async () => r?.unmount());
+    await unmountBare(slots);
     expect(vi.getTimerCount()).toBe(0);
   });
 });
 
 describe('LibraryScreen due counts tick', () => {
   it('shows a learning card as due once its step passes, with the screen left open', async () => {
-    mounted = await mountWithApp(createElement(LibraryScreen, { onStudyDeck: () => undefined }), {
-      initialEvents: sampleEvents(),
-    });
-    const m = mounted;
+    slots.mounted = await mountWithApp(
+      createElement(LibraryScreen, { onStudyDeck: () => undefined }),
+      {
+        initialEvents: sampleEvents(),
+      },
+    );
+    const m = slots.mounted;
     const card = newCard(m);
     const learning = () =>
       [...m.container.querySelectorAll('span')]
