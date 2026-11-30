@@ -9,6 +9,9 @@ Questions waiting for the owner, each with a recommendation and its PR.
 ### Decisions needed (wave 1, #184)
 
 - [ ] **Token for `keep-prs-current.yml`.** The workflow only lists behind PRs until it has a token that can update their branches (the default `GITHUB_TOKEN` would not start CI on the update). Recommend a new GitHub App used only for this, installed on `flashcards` only, with Contents, Pull requests and Workflows read/write. Add a `branch-updater` environment limited to `main`, the variable `BRANCH_UPDATER_CLIENT_ID` and the secret `BRANCH_UPDATER_PRIVATE_KEY`. Alternatives: reuse `greenbean-agent` (its key then sits in this repo), or keep pressing Update branch by hand.
+- [x] **Decided 2026-11-29** (owner in chat: "I approve all your recommendations"): `keep-prs-current.yml` gets a new dedicated GitHub App. The workflow already reads `BRANCH_UPDATER_CLIENT_ID` and `BRANCH_UPDATER_PRIVATE_KEY` in the `branch-updater` environment. Pending on the owner: create the App, then dispatch the workflow once to check.
+- [x] **Decided 2026-11-29** (same words): port the `hookspath-ask` one-pass fix to the other repos now that #191 merged.
+- [x] **Decided 2026-11-29** (same words): accepted, an older build can't restore a format 3 backup.
 
 ### Decisions needed (overnight 2026-11-28)
 
@@ -135,7 +138,7 @@ Only Chromium Playwright with faked endpoints has covered these.
 
 ### Small code follow-ups
 
-- [ ] `tools/hooks/hookspath-ask.mjs` carries 8 baselined sonarjs findings (#170): four over-complex regexes, two with super-linear backtracking (`GIT_PLACE`, `GLOB_TARGET`, quadratic on repeated `.g` or `>` segments), one over-complex function, and a publicly writable temp dir in its test. Simplify the regexes without loosening what the hook asks about, port the change to the other repos' copies (root owns the canonical one), and drop the entries from `eslint-suppressions.json`.
+- [x] `tools/hooks/hookspath-ask.mjs` carries 8 baselined sonarjs findings (#170): four over-complex regexes, two with super-linear backtracking (`GIT_PLACE`, `GLOB_TARGET`, quadratic on repeated `.g` or `>` segments), one over-complex function, and a publicly writable temp dir in its test. Simplify the regexes without loosening what the hook asks about, port the change to the other repos' copies (root owns the canonical one), and drop the entries from `eslint-suppressions.json`. Done in #191: it matches in one pass and the lint baseline entries are gone. Porting the fix to the other repos is decided (see "Decisions needed (wave 1, #184)"); the heredoc `<<` loop is still quadratic (see "Left over from wave 2").
 - [x] The OneDrive session KV key is defined once (`ONEDRIVE_NATIVE_SESSION_KV_KEY` in `packages/platform-web/src/auth/microsoft-native-session-key.ts`, exported from `@flash/platform-web/native-support`), and `secure-store.ts` imports it.
 - [x] SQLite free pages are scrubbed: the phone database opens with `PRAGMA secure_delete = ON`, and the launch that first runs the secure-store migration sweep also runs `VACUUM` once (`prepareSecureStorageAtLaunch`). Not run on a device yet.
 - [x] `packs/_headers` was dead in both places `scripts/build-packs.mjs` wrote it (the app's `public/packs` and the CDN's `dist-static/packs`), because Cloudflare Pages applies only the root `_headers`. The packs CDN gets its CORS headers from the root `_headers` that `publish-packs.yml` writes, and the app loads its own packs from the same origin. The file and its generator are removed.
@@ -972,10 +975,10 @@ Open items, grouped by area. The batch ran one round.
 
 ## Left over from the overnight run 2026-11-28 (#146–#162)
 
-- [ ] #146: a snapshot written before #146 still hydrates with the old rule, so a lower-HLC concurrent `DeckSettingsChanged` can lose after hydration from such a snapshot (candidate for a snapshot format upgrade).
+- [x] #146: a snapshot written before #146 still hydrates with the old rule, so a lower-HLC concurrent `DeckSettingsChanged` can lose after hydration from such a snapshot (candidate for a snapshot format upgrade). Done in #191: snapshot format 3; an older snapshot is replayed from the log once.
 - [x] #149: `SourcesPanel.tsx:201-208` render-time platform reset is dead in the app and now untested: delete it or test it. Done in #184: deleted.
 - [x] #149: `cloudFileSource.ts:519` Cancel returns before `columnMapUnsaved` (matters only if table formats reach the archive preview). Done in #184: Cancel now takes the failure path; untested, as tables can't reach the preview.
-- [ ] #152: seeding on a device with prior events stamps with the device clock, which can still hide one field's upgrade (needs a seed marker); two devices seeding different older releases (1.0.0 vs 1.1.0) can keep the 1.0.0 gloss on an untouched field.
+- [x] #152: seeding on a device with prior events stamps with the device clock, which can still hide one field's upgrade (needs a seed marker); two devices seeding different older releases (1.0.0 vs 1.1.0) can keep the 1.0.0 gloss on an untouched field. Done in #189 (d058a4d): the starter seed marker orders seeds by release.
 - [x] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it). Done in #184: `canPlayAnyAudio` now checks `createTtsProvider`.
 - [x] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build. Done in #184: the shared `useNow` hook is in LibraryScreen, StatsScreen and the five panels; StudyScreen is left.
 - [ ] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill.
@@ -994,10 +997,19 @@ Open items, grouped by area. The batch ran one round.
 
 ## Left over from wave 1 (#184)
 
-- [ ] `useNow` holds `now` for up to 60 s, so a re-render from a sync or an event no longer brings it forward. A learning card due just after a sync can be missing from Library's due count for up to a minute. Consider re-reading the clock when the collection's state version changes. StatsScreen and the five panels have no tick test.
+- [x] `useNow` holds `now` for up to 60 s, so a re-render from a sync or an event no longer brings it forward. A learning card due just after a sync can be missing from Library's due count for up to a minute. Consider re-reading the clock when the collection's state version changes. StatsScreen and the five panels have no tick test. Done in #191: `useNow` refreshes when the collection changes, with render tests.
 - [ ] `DictionaryPanel.tsx` has its own module-level `clockMs()`, which duplicates `eventTimeMs()` in `packages/ui/src/state/useNow.ts`: use the shared one.
 - [ ] `cloudFileSource.ts` ~529-537: Cancel while linking now reaches `columnMapUnsaved`, but no test covers it, since no current path carries a chosen mapping into a Cancel.
 - [ ] `keep-prs-current.yml` has never run on GitHub. The `create-github-app-token` inputs (`client-id`) and `deployment: false` are unchecked. If the `branch-updater` environment is missing, GitHub creates it on the first run with no branch limit.
+
+## Left over from wave 2 (#189, #191)
+
+- [ ] W5: the cold-start replay path in `apps/web/src/main.tsx` (`snapshotNeedsLogReplay`) has no test of its own.
+- [ ] W5: format 2 snapshots written after #146 also trigger one full log replay per device on first load (cost, not a bug).
+- [ ] W6: pin a test for a fresh newer-release seed against an older upgrade (SEED_WALL before the marker).
+- [ ] W6: restore the "Known gap" sentence in `packages/core/src/events/starter-upgrades.ts`.
+- [ ] W6: an unsynced edit can lose to a later-clocked seed (plain last-writer-wins).
+- [ ] W8: the heredoc `<<` loop in `tools/hooks/hookspath-ask.mjs` is still quadratic (40k `<<` takes 26 s).
 
 ## System review 2026-11-28 (#4, owner: "I approve 2-5")
 
