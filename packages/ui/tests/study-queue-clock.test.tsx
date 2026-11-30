@@ -78,14 +78,26 @@ function shownWord(m: Mounted, words: readonly string[]): string | undefined {
   return words.find((w) => text.includes(w));
 }
 
-async function rateAgain(m: Mounted): Promise<void> {
-  const reveal = byTestId(m, 'reveal-button');
-  if (!reveal) throw new Error('no card to reveal');
-  await click(reveal);
-  const again = byTestId(m, 'rate-again');
-  if (!again) throw new Error('no Again button');
-  await click(again);
+/** Clicks the element `find` returns after a flush, failing when it is missing. */
+async function press(m: Mounted, what: string, find: () => Element | null): Promise<void> {
+  const el = find();
+  if (!el) throw new Error(`no ${what}`);
+  await click(el);
   await flush();
+}
+
+const pressId = (m: Mounted, id: string) => press(m, id, () => byTestId(m, id));
+
+async function reveal(m: Mounted, rating: 'rate-again' | 'rate-good'): Promise<void> {
+  await pressId(m, 'reveal-button');
+  await pressId(m, rating);
+}
+
+const undo = (m: Mounted) =>
+  press(m, 'Undo button', () => m.container.querySelector('button[title^="Undo last review"]'));
+
+async function rateAgain(m: Mounted): Promise<void> {
+  await reveal(m, 'rate-again');
 }
 
 /** Steps fake time a minute at a time, so each `useNow` tick commits. */
@@ -93,6 +105,9 @@ async function passMinutes(n: number): Promise<void> {
   for (let i = 0; i < n; i += 1) await advance(60_000);
   await flush();
 }
+
+/** One step of a scenario: let fake time pass, or act on the screen. */
+type Step = number | ((m: Mounted) => Promise<void>);
 
 describe('StudyScreen queue clock', () => {
   it('keeps the card on screen when a tick passes a learning card that fell due', async () => {
@@ -108,66 +123,31 @@ describe('StudyScreen queue clock', () => {
     expect(byTestId(m, 'reveal-button')).not.toBeNull();
   }, 30_000);
 
-  // The minute tick lands at +60 s; card A (rated Again at +40 s) falls due at +100 s, between
-  // that tick and the next action at +110 s. The action must see the real time and show A, as the
-  // clock read in every render did; a queue built at the last tick would leave A out.
-  async function rateAgainAtFortySeconds(m: Mounted, words: readonly string[]) {
-    await advance(40_000);
-    const a = shownWord(m, words);
-    await rateAgain(m);
-    expect(shownWord(m, words)).not.toBe(a);
-    return a;
-  }
-
-  it('shows a learning card that fell due since the last tick after the next rating', async () => {
-    const words = ['사과', '바나나', '포도', '딸기'];
-    const m = await mountDeck(words);
-    const a = await rateAgainAtFortySeconds(m, words);
-    await advance(70_000);
-    const reveal = byTestId(m, 'reveal-button');
-    await click(reveal);
-    await click(byTestId(m, 'rate-good'));
-    await flush();
-    expect(shownWord(m, words)).toBe(a);
-  }, 30_000);
-
-  it('shows a learning card that fell due since the last tick after an undo', async () => {
-    const words = ['사과', '바나나', '포도', '딸기'];
-    const m = await mountDeck(words);
-    const a = await rateAgainAtFortySeconds(m, words);
-    await advance(10_000);
-    await click(byTestId(m, 'reveal-button'));
-    await click(byTestId(m, 'rate-good'));
-    await flush();
-    await advance(60_000);
-    const undo = m.container.querySelector('button[title^="Undo last review"]');
-    if (!undo) throw new Error('no Undo button');
-    await click(undo);
-    await flush();
-    expect(shownWord(m, words)).toBe(a);
-  }, 30_000);
-
-  it('shows a learning card that fell due since the last tick after a redo', async () => {
-    const words = ['사과', '바나나', '포도', '딸기'];
-    const m = await mountDeck(words);
-    const a = await rateAgainAtFortySeconds(m, words);
-    await advance(10_000);
-    await click(byTestId(m, 'reveal-button'));
-    await click(byTestId(m, 'rate-good'));
-    await flush();
-    await advance(5_000);
-    const undo = m.container.querySelector('button[title^="Undo last review"]');
-    if (!undo) throw new Error('no Undo button');
-    await click(undo);
-    await flush();
-    expect(shownWord(m, words)).not.toBe(a);
-    await advance(55_000);
-    const redo = byTestId(m, 'study-redo');
-    if (!redo) throw new Error('no Redo button');
-    await click(redo);
-    await flush();
-    expect(shownWord(m, words)).toBe(a);
-  }, 30_000);
+  // Card A, rated Again at +40 s, falls due at +100 s: after the +60 s tick and before the last
+  // action at +110 s. That action must see the real time and show A, as the clock read in every
+  // render did; a queue built at the last tick would leave A out.
+  const rateGood: Step = (m) => reveal(m, 'rate-good');
+  const redo: Step = (m) => pressId(m, 'study-redo');
+  it.each<[string, Step[]]>([
+    ['the next rating', [70_000, rateGood]],
+    ['an undo', [10_000, rateGood, 60_000, undo]],
+    ['a redo', [10_000, rateGood, 5_000, undo, 55_000, redo]],
+  ])(
+    'shows a learning card that fell due since the last tick after %s',
+    async (_, steps) => {
+      const words = ['사과', '바나나', '포도', '딸기'];
+      const m = await mountDeck(words);
+      await advance(40_000);
+      const a = shownWord(m, words);
+      await rateAgain(m);
+      for (const step of steps) {
+        expect(shownWord(m, words)).not.toBe(a);
+        await (typeof step === 'number' ? advance(step) : step(m));
+      }
+      expect(shownWord(m, words)).toBe(a);
+    },
+    30_000,
+  );
 
   it('wakes a caught-up screen when its learning card falls due', async () => {
     const m = await mountDeck(['사과']);
