@@ -1012,12 +1012,17 @@ Open items, grouped by area. The batch ran one round.
 ## Left over from wave 3 (#193)
 
 - [ ] `ICloudDocumentsPlugin.readFileChunk` (Swift) has never been compiled: #193 was written on Windows. The first Xcode build or iOS CI run should confirm it. Both native chunk reads (`readFileChunk` on iOS, `icloud_read_chunk` on macOS) also need an on-device sync run, alongside the iCloud pre-download check under Sync (#140, #141).
-- [ ] #159 remainder: the sync codec still builds the whole decompressed JSON of a segment or snapshot before `JSON.parse`. Only the compressed bytes stream.
-- [ ] Chunked native reads reopen the file for every chunk. That is safe only because the engine streams just write-once segments and snapshots. If a head or the manifest ever goes through `readStream`, give the native APIs a handle (open, read, close) instead.
-- [ ] `pullDrivePackage` never clears `columnMapUnsaved`, and `preparePull` skips the unchanged-content-tag shortcut while it is set, so a `.flashpkg` row carrying the flag would re-download and re-import on every refresh. No UI path sets it on a package row today. Fix: delete the flag in `pullDrivePackage`, or set it only for table rows. Low priority (found in #196).
+- [x] #159 remainder: the sync codec still builds the whole decompressed JSON of a segment or snapshot before `JSON.parse`. Only the compressed bytes stream. Done in #202 and #203: segments parse line by line and snapshots through an incremental parser while they decompress; peak memory on a synthetic 250k-card snapshot fell from 497 to 325 MiB, parsing about 2x slower than native.
+- [x] Chunked native reads reopen the file for every chunk. That is safe only because the engine streams just write-once segments and snapshots. If a head or the manifest ever goes through `readStream`, give the native APIs a handle (open, read, close) instead. Done in #201: `openSyncChunkStream` refuses every path except write-once segments and snapshots, so a head or the manifest can't be read torn.
+- [x] `pullDrivePackage` never clears `columnMapUnsaved`, and `preparePull` skips the unchanged-content-tag shortcut while it is set, so a `.flashpkg` row carrying the flag would re-download and re-import on every refresh. No UI path sets it on a package row today. Fix: delete the flag in `pullDrivePackage`, or set it only for table rows. Low priority (found in #196). Done in #201: cleared after a successful package pull.
 - [ ] W6: an unsynced edit can lose to a later-clocked seed (plain last-writer-wins).
 - [x] W8: the heredoc `<<` loop in `tools/hooks/hookspath-ask.mjs` is still quadratic (40k `<<` takes 26 s). Done in #197.
-- [ ] `hookspath-ask.mjs`: `joinLines` treats a trailing `^` or backtick as a line continuation in every shell, so in Bash `echo x^` with `git -c alias.x=y status` on the next line is joined into one line, and the hook passes it. Join on `^` and a backtick only where the shell is cmd or PowerShell, or check each line both joined and as written. Found in #197; the same before it.
+- [x] `hookspath-ask.mjs`: `joinLines` treats a trailing `^` or backtick as a line continuation in every shell, so in Bash `echo x^` with `git -c alias.x=y status` on the next line is joined into one line, and the hook passes it. Join on `^` and a backtick only where the shell is cmd or PowerShell, or check each line both joined and as written. Found in #197; the same before it. Done in #201: the hook checks the command as written and joined, and asks if either matches.
+
+## Left over from wave 5 (#201–#203)
+
+- [ ] `hookspath-ask.mjs` in the four other repos (Diagnoser, blockchain-technology-course, terminal-dusk, YODC) still trails flashcards' 306e5d1 (#201, line continuations read both ways). Port it the way #197 was synced.
+- [ ] The incremental snapshot parser (#202, #203) has only run on V8 (Node). Check memory and speed, and the long-number path, on a real device with JavaScriptCore (iOS Safari or the Capacitor iOS shell) and on a real 20k-card collection, alongside the existing on-device sync checks.
 
 ## System review 2026-11-28 (#4, owner: "I approve 2-5")
 
