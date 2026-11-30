@@ -18,6 +18,7 @@ public class ICloudDocumentsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "isAvailable", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "listFiles", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readFileChunk", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "writeFile", returnType: CAPPluginReturnPromise),
     ]
 
@@ -36,6 +37,8 @@ public class ICloudDocumentsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private static let downloadTimeout: TimeInterval = 60
     private static let queryTimeout: TimeInterval = 20
+    /// The most one `readFileChunk` returns (the JS side asks for 256 KiB).
+    private static let maxChunkBytes = 8 * 1024 * 1024
 
     // MARK: - Plugin methods
 
@@ -71,6 +74,34 @@ public class ICloudDocumentsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func readFile(_ call: CAPPluginCall) {
+        readCoordinated(call) { url in try Data(contentsOf: url) }
+    }
+
+    /// Up to `length` bytes from `offset` (fewer at the end of the file), for a streamed read.
+    /// Downloads and size-checks the file like `readFile`.
+    @objc func readFileChunk(_ call: CAPPluginCall) {
+        let offset = call.getInt("offset") ?? -1
+        let length = call.getInt("length") ?? 0
+        guard offset >= 0, length > 0, length <= Self.maxChunkBytes else {
+            return call.reject("offset and length are out of range", "UNKNOWN")
+        }
+        readCoordinated(call) { url in
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            try handle.seek(toOffset: UInt64(offset))
+            var data = Data()
+            while data.count < length,
+                let more = try handle.read(upToCount: length - data.count), !more.isEmpty
+            {
+                data.append(more)
+            }
+            return data
+        }
+    }
+
+    /// Resolves, size-checks and downloads the file at `path`, then hands it to `read` under file
+    /// coordination and resolves with the bytes as base64.
+    private func readCoordinated(_ call: CAPPluginCall, read: @escaping (URL) throws -> Data) {
         guard let path = call.getString("path") else {
             return call.reject("path is required", "UNKNOWN")
         }
@@ -107,7 +138,7 @@ public class ICloudDocumentsPlugin: CAPPlugin, CAPBridgedPlugin {
                     tooLargeSize = size
                     return
                 }
-                result = Result { try Data(contentsOf: readURL) }
+                result = Result { try read(readURL) }
             }
             if let coordinationError {
                 return self.reject(call, coordinationError, path: path)

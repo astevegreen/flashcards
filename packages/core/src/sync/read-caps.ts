@@ -117,3 +117,40 @@ export function assertSyncReadSize(label: string, path: string, size: number): v
   const { kind, maxBytes } = syncReadCap(path);
   if (size > maxBytes) throw new SyncReadTooLargeError(label, path, kind, maxBytes, size);
 }
+
+/** One piece of a sync file: up to `length` bytes from `offset`. Fewer than `length` means it ended. */
+export type SyncChunkReader = (offset: number, length: number) => Promise<Uint8Array>;
+
+/** How much a chunked native read asks for at a time (`openSyncChunkStream`). */
+export const SYNC_READ_CHUNK_BYTES = 256 * 1024;
+
+/**
+ * A `SyncTransport.readStream` over a native API that reads a file by offset and length (the
+ * iCloud plugins, the Tauri folder bridge). The first chunk is read before this resolves, so a
+ * missing or oversized file fails here, as the web transports' `readStream` does. Every later chunk
+ * counts towards the file's read cap: a file that grows past it fails the iteration.
+ *
+ * Each chunk is a separate native read, so this is only for files that are never rewritten in
+ * place: the engine streams segments and snapshots, which are written once.
+ */
+export async function openSyncChunkStream(
+  label: string,
+  path: string,
+  readChunk: SyncChunkReader,
+  chunkBytes = SYNC_READ_CHUNK_BYTES,
+): Promise<AsyncIterable<Uint8Array>> {
+  const first = await readChunk(0, chunkBytes);
+  assertSyncReadSize(label, path, first.byteLength);
+  return (async function* chunks(): AsyncGenerator<Uint8Array> {
+    let chunk = first;
+    let offset = first.byteLength;
+    for (;;) {
+      if (chunk.byteLength > 0) yield chunk;
+      if (chunk.byteLength < chunkBytes) return;
+      // A file is read in order, one chunk at a time.
+      chunk = await readChunk(offset, chunkBytes); // NOSONAR (S9382)
+      offset += chunk.byteLength;
+      assertSyncReadSize(label, path, offset);
+    }
+  })();
+}

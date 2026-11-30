@@ -1,6 +1,7 @@
 import {
   assertSyncReadSize,
   hasTraversalSegment,
+  openSyncChunkStream,
   syncReadCap,
   SyncReadTooLargeError,
 } from '@flash/core';
@@ -27,6 +28,17 @@ export interface TauriFsBridge {
    * `size` on the error.
    */
   readFileBytes(absPath: string, maxBytes?: number): Promise<Uint8Array>;
+  /**
+   * Up to `length` bytes from `offset`; fewer than `length` means the file ended. Over `maxBytes`
+   * it rejects like `readFileBytes`. Without it, `TauriFolderSyncTransport.readStream` reads the
+   * whole file in one call.
+   */
+  readFileChunk?(
+    absPath: string,
+    offset: number,
+    length: number,
+    maxBytes?: number,
+  ): Promise<Uint8Array>;
   writeFileBytes(absPath: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void>;
   moveFile(fromPath: string, toPath: string): Promise<void>;
   /** True when `absPath` exists. Without it, `Inbox/imported/` is listed to find a free name. */
@@ -43,6 +55,15 @@ function joinSafeRelative(root: string, rel: string): string {
   }
   const cleanRoot = root.replace(/[/\\]+$/, '');
   return `${cleanRoot}/${norm}`;
+}
+
+/** A bridge `TOO_LARGE` rejection as `SyncReadTooLargeError` (with the size); else unchanged. */
+function toFolderReadError(path: string, err: unknown): unknown {
+  const e = err as { code?: unknown; size?: unknown } | null;
+  if (e?.code !== 'TOO_LARGE') return err;
+  const { kind, maxBytes } = syncReadCap(path);
+  const size = typeof e.size === 'number' ? e.size : undefined;
+  return new SyncReadTooLargeError('Desktop folder', path, kind, maxBytes, size);
 }
 
 function classifyKind(name: string): ScannedLocalFileDescriptor['kind'] | null {
@@ -298,21 +319,33 @@ export class TauriFolderSyncTransport implements SyncTransport {
   }
 
   async read(path: string): Promise<Uint8Array> {
-    const { kind, maxBytes } = syncReadCap(path);
-    let bytes: Uint8Array;
-    try {
-      bytes = await this.bridge.readFileBytes(joinSafeRelative(this.rootPath, path), maxBytes);
-    } catch (err) {
-      const e = err as { code?: unknown; size?: unknown } | null;
-      if (e?.code === 'TOO_LARGE') {
-        const size = typeof e.size === 'number' ? e.size : undefined;
-        throw new SyncReadTooLargeError('Desktop folder', path, kind, maxBytes, size);
-      }
-      throw err;
-    }
+    const { maxBytes } = syncReadCap(path);
+    const bytes = await this.bridge
+      .readFileBytes(joinSafeRelative(this.rootPath, path), maxBytes)
+      .catch((err: unknown) => {
+        throw toFolderReadError(path, err);
+      });
     // A bridge that ignores `maxBytes`, or a file that grew after its size check.
     assertSyncReadSize('Desktop folder', path, bytes.byteLength);
     return bytes;
+  }
+
+  /** The file in chunks from the bridge's `readFileChunk`, under the same cap as {@link read}. */
+  async readStream(path: string): Promise<AsyncIterable<Uint8Array>> {
+    const readFileChunk = this.bridge.readFileChunk?.bind(this.bridge);
+    if (!readFileChunk) {
+      const bytes = await this.read(path);
+      return (async function* whole() {
+        if (bytes.byteLength > 0) yield bytes;
+      })();
+    }
+    const absPath = joinSafeRelative(this.rootPath, path);
+    const { maxBytes } = syncReadCap(path);
+    return openSyncChunkStream('Desktop folder', path, (offset, length) =>
+      readFileChunk(absPath, offset, length, maxBytes).catch((err: unknown) => {
+        throw toFolderReadError(path, err);
+      }),
+    );
   }
 
   async write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void> {
