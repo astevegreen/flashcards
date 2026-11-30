@@ -490,4 +490,46 @@ describe('linked Google Drive files (§3.1, drive.file)', () => {
     expect(source.version).toBe('2.0.0');
     expect(words()).toEqual(['물']);
   });
+
+  it('a cancelled manual refresh keeps the row; a background hold still records an error', async () => {
+    const { drive, ctx, state } = setup();
+    const PKG = 'application/octet-stream';
+    const v1: Array<[string, string]> = [
+      ['물', 'water'],
+      ['불', 'fire'],
+    ];
+    drive.put('pkg-1', 'pack.flashpkg', PKG, buildFlashpkg('1.0.0', v1));
+    const { source } = await linkGoogleDriveFile(
+      { id: 'pkg-1', name: 'pack.flashpkg', mimeType: PKG },
+      ctx,
+    );
+    drive.put('pkg-1', 'pack.flashpkg', PKG, buildFlashpkg('2.0.0', [['물', 'water']]));
+    const cancelling = { ...ctx, confirmArchive: vi.fn(async () => false) };
+    const saved = async () =>
+      (await loadSourcesRegistry(ctx.platform, state)).googleDriveFiles?.[0];
+    const NOT_UPDATED = /^Not updated: you cancelled the update of "Drive Pack"/;
+
+    // A row's Refresh: `cancelled`, not an error, and the row keeps its last status.
+    const row = await refreshGoogleDriveFileRow(source.id, cancelling);
+    expect(row?.outcome).toMatchObject({ kind: 'cancelled', cancelled: true });
+    expect(row?.outcome.message).toMatch(NOT_UPDATED);
+    expect(await saved()).toMatchObject({ lastStatus: 'synced', version: '1.0.0' });
+    expect((await saved())?.lastError).toBeUndefined();
+
+    // Refresh all: listed under `cancelled`, not `errors`.
+    const all = await refreshAllSources(cancelling, { force: true });
+    expect(all.errors).toEqual([]);
+    expect(all.cancelled).toEqual([expect.stringMatching(NOT_UPDATED)]);
+    expect(await saved()).toMatchObject({ lastStatus: 'synced', version: '1.0.0' });
+    expect((await saved())?.lastError).toBeUndefined();
+
+    // A background run (no one to ask) is held as before: an error on the row and in the summary.
+    const background = await refreshAllSources(ctx, { force: true });
+    expect(background.cancelled).toEqual([]);
+    expect(background.errors).toEqual([
+      expect.stringMatching(/^Drive Pack: Not updated: this version/),
+    ]);
+    expect(await saved()).toMatchObject({ lastStatus: 'error' });
+    expect((await saved())?.lastError).toMatch(/^Not updated: this version of "Drive Pack"/);
+  });
 });

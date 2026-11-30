@@ -107,6 +107,14 @@ export class ArchiveHoldError extends Error {
   }
 }
 
+/**
+ * True when the user said Cancel on the archive preview. A manual refresh then leaves the row's
+ * last status alone and says "Not updated" in the status line; a background hold is still an error.
+ */
+export function isArchiveCancel(err: unknown): err is ArchiveHoldError {
+  return err instanceof ArchiveHoldError && err.cancelled;
+}
+
 /** `archiveHoldReason` for callers that stop by throwing (Drive files, subscriptions). */
 export async function throwIfArchiveHeld(
   ctx: SourceRunContext,
@@ -150,6 +158,11 @@ export interface SourceRefreshSummary {
    * device can't read). Not errors: nothing failed, but the user should know.
    */
   skipped: string[];
+  /**
+   * Updates the user cancelled on the archive preview, as their "Not updated: ..." lines. Not
+   * errors: the rows keep their last status.
+   */
+  cancelled: string[];
 }
 
 /**
