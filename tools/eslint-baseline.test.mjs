@@ -14,7 +14,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** packages/ui/src file and the react-hooks rules off in it, as of 25 Nov 2026 (review T3). */
 const PINNED = new Map([
   ['screens/BrowseScreen.tsx', ['incompatible-library']],
-  ['screens/StudyScreen.tsx', ['purity']],
   ['state/AppContext.tsx', ['refs']],
 ]);
 

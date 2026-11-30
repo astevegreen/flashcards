@@ -11,9 +11,6 @@ import tseslint from 'typescript-eslint';
 // tools/eslint-baseline.test.mjs pins every entry, so it can only shrink.
 export const REACT_COMPILER_BASELINE = {
   'screens/BrowseScreen.tsx': ['incompatible-library'],
-  // Builds the due queue and the study day from Date.now() in every render; a ticking `now` would
-  // change when a just-due card appears after a rating or sync (follow-up).
-  'screens/StudyScreen.tsx': ['purity'],
   // The collection lives in refs read during render (stateRef/metaRef, re-read on stateVersion);
   // clearing it means moving the collection into React state, a rewrite of the provider (follow-up).
   'state/AppContext.tsx': ['refs'],
