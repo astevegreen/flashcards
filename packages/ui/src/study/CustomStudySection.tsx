@@ -15,6 +15,7 @@ import {
   createReviewAheadSession,
   type SessionDeps,
 } from './studySessions.ts';
+import { eventTimeMs, useNow } from '../state/useNow.ts';
 
 const BTN =
   'shrink-0 rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface-2)] disabled:opacity-40';
@@ -55,9 +56,8 @@ export function CustomStudySection({
   const [aheadDays, setAheadDays] = useState(3);
   const [extraNew, setExtraNew] = useState(10);
 
+  const { nowMs, tzOffsetMinutes } = useNow();
   const counts = useMemo(() => {
-    const nowMs = Date.now();
-    const tzOffsetMinutes = -new Date(nowMs).getTimezoneOffset();
     return {
       ahead: buildReviewAheadQueue(state, {
         days: aheadDays,
@@ -69,10 +69,10 @@ export function CustomStudySection({
         .length,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, stateVersion, aheadDays, filter]);
+  }, [state, stateVersion, aheadDays, filter, nowMs, tzOffsetMinutes]);
 
   const raiseNewLimit = () => {
-    const nowMs = Date.now();
+    const nowMs = eventTimeMs();
     deps.emitEvents([
       deps.getEventFactory().create(
         'NewCardLimitRaised',

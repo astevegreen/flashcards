@@ -12,6 +12,7 @@ import {
 } from '@flash/core';
 import { RichText } from '../components/RichText.tsx';
 import { useApp } from '../state/AppContext.tsx';
+import { useNow } from '../state/useNow.ts';
 
 const STATE_LABEL: Record<'new' | 'learning' | 'review', string> = {
   new: 'New',
@@ -79,8 +80,8 @@ export function NoteDetailPane({ note, onEdit }: Readonly<NoteDetailPaneProps>) 
       kind: 'text',
       lang: deck?.language ?? 'en',
     }));
-  const nowMs = Date.now();
-  const ctx = { nowMs, tzOffsetMinutes: -new Date(nowMs).getTimezoneOffset() };
+  const ctx = useNow();
+  const { nowMs } = ctx;
   // compareHlc is the shared code-unit string comparator (deterministic, locale-free).
   const cards = [...(state.cardIdsByNote.get(note.id) ?? [])]
     .sort(compareHlc)

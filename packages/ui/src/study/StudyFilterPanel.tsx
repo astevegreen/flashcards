@@ -18,6 +18,7 @@ import { CustomStudySection } from './CustomStudySection.tsx';
 import { useBrowseFilter, type ActiveStudyFilter } from './filterStore.ts';
 import { createPracticeSession } from './studySessions.ts';
 import { SaveStudySetForm, saveStudySet, StudySetsSection } from './StudySetsSection.tsx';
+import { useNow } from '../state/useNow.ts';
 
 const SMALL_BTN =
   'rounded-lg border border-[var(--border)] px-2 py-0.5 text-xs font-medium hover:bg-[var(--surface-2)]';
@@ -98,9 +99,8 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: StudyFilterPanelP
     return list;
   }, [baseFilter, browseFilter.states]);
 
+  const { nowMs, tzOffsetMinutes } = useNow();
   const counts = useMemo(() => {
-    const nowMs = Date.now();
-    const tzOffsetMinutes = -new Date(nowMs).getTimezoneOffset();
     const out = new Map<string, { matching: number; dueNow: number }>();
     for (const opt of options) {
       const matching = filterCards(state, opt.filter, {
@@ -114,7 +114,7 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: StudyFilterPanelP
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, stateVersion, options]);
+  }, [state, stateVersion, options, nowMs, tzOffsetMinutes]);
 
   const deckName =
     deckIds.length === 0
