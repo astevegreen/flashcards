@@ -59,6 +59,7 @@ import {
 import {
   archiveHoldReason,
   archivePreviewRequest,
+  isArchiveCancel,
   throwIfArchiveHeld,
   carriesSource,
   isOnline,
@@ -71,6 +72,7 @@ import {
 } from './sourcesRegistry.ts';
 
 export {
+  isArchiveCancel,
   LINKED_SOURCES_KV_KEY,
   loadSourcesRegistry,
   saveSourcesRegistry,
@@ -495,6 +497,7 @@ export async function linkPickedGoogleFiles(
       pendingReconciliations: [],
       errors,
       skipped: [],
+      cancelled: [],
     };
   });
 }
@@ -924,6 +927,7 @@ export async function linkAndScanLocalFolder(
         pendingReconciliations: scanRes.pendingReconciliations,
         errors: scanRes.error ? [scanRes.error] : [],
         skipped: [],
+        cancelled: [],
       },
     };
   });
@@ -1647,6 +1651,7 @@ export async function refreshAllSources(
     const pendingReconciliations: PendingXlsxReconciliation[] = [];
     const errors: string[] = [];
     const skipped: string[] = [];
+    const cancelled: string[] = [];
 
     // 1. Local Folders (works fully offline!)
     for (const folder of registry.localFolders) {
@@ -1702,6 +1707,7 @@ export async function refreshAllSources(
           pendingReconciliations.push(...gd.pendingReconciliations);
           errors.push(...gd.errors);
           skipped.push(...gd.skipped);
+          cancelled.push(...gd.cancelled);
         }
       } else {
         // Each Sheet, Doc and Drive file row says it was not refreshed and why.
@@ -1726,6 +1732,7 @@ export async function refreshAllSources(
       pendingReconciliations.push(...od.pendingReconciliations);
       errors.push(...od.errors);
       skipped.push(...od.skipped);
+      cancelled.push(...od.cancelled);
     }
 
     // 3b. Linked Dropbox App Folder files (online; skipped until Dropbox is connected)
@@ -1742,6 +1749,7 @@ export async function refreshAllSources(
       pendingReconciliations.push(...dbx.pendingReconciliations);
       errors.push(...dbx.errors);
       skipped.push(...dbx.skipped);
+      cancelled.push(...dbx.cancelled);
     }
 
     // 4. Family Library Catalogs & Subscribed .flashpkg URLs (online)
@@ -1800,6 +1808,11 @@ export async function refreshAllSources(
             importedPages += res.pagesTouched;
             warningsCount += (sub.warnings ?? []).length;
           } catch (err) {
+            if (isArchiveCancel(err)) {
+              // The user's choice, not a failure: the subscription keeps its last status.
+              cancelled.push(err.message);
+              continue;
+            }
             const msg = err instanceof Error ? err.message : String(err);
             sub.lastStatus = 'error';
             sub.lastError = msg;
@@ -1820,6 +1833,7 @@ export async function refreshAllSources(
       pendingReconciliations,
       errors,
       skipped,
+      cancelled,
     };
   });
 }

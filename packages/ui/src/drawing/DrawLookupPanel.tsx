@@ -39,7 +39,8 @@ export function DrawLookupPanel({
   const [recognizerPlatform, setRecognizerPlatform] = useState(platform);
   if (recognizerPlatform !== platform) {
     setRecognizerPlatform(platform);
-    if (!platform.getHandwritingRecognizer) setRecognizerReady(false);
+    // A platform with a recognizer is unknown until its own check answers.
+    setRecognizerReady(platform.getHandwritingRecognizer ? null : false);
   }
   const [recognizerLabel, setRecognizerLabel] = useState('Web Stroke Matcher');
   const [busy, setBusy] = useState(false);

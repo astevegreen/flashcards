@@ -19,6 +19,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import { CategoryPicker } from '../study/CategoryPicker.tsx';
+import { useNow } from '../state/useNow.ts';
 
 /**
  * Phase 11 Stats screen. Lazily loaded (never part of the initial study-screen bundle, §8).
@@ -37,12 +38,6 @@ const MATURITY_SEGMENTS = [
 ] as const;
 
 const HEATMAP_LEVEL_OPACITY = [0, 0.3, 0.5, 0.75, 1] as const;
-
-/** The device clock and its local time-zone offset, as the core stats contexts take them. */
-function readLocalClock(): { nowMs: number; tzOffsetMinutes: number } {
-  const nowMs = Date.now();
-  return { nowMs, tzOffsetMinutes: -new Date(nowMs).getTimezoneOffset() };
-}
 
 function formatDuration(ms: number): string {
   if (ms <= 0) return '0 min';
@@ -392,10 +387,11 @@ function HardestCards({
   stateVersion: number;
   filter: CardFilter;
 }>) {
+  const clock = useNow();
   const cards = useMemo(() => {
-    return computeHardestCards(state, filter, readLocalClock(), HARDEST_CARDS_DEFAULT_LIMIT);
+    return computeHardestCards(state, filter, clock, HARDEST_CARDS_DEFAULT_LIMIT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, stateVersion, filter]);
+  }, [state, stateVersion, filter, clock]);
   if (cards.length === 0) {
     return (
       <p className="text-xs text-[var(--muted)]" data-testid="stats-hardest-empty">
@@ -453,10 +449,11 @@ export function StatsScreen() {
     [selectedDeckId, categoryFilter],
   );
 
+  const clock = useNow();
   const stats = useMemo(() => {
-    return computeFilteredCollectionStats(state, cardFilter, readLocalClock());
+    return computeFilteredCollectionStats(state, cardFilter, clock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, stateVersion, cardFilter]);
+  }, [state, stateVersion, cardFilter, clock]);
 
   const today = stats.reviewsPerDay.days[stats.reviewsPerDay.days.length - 1];
   const tomorrow = stats.forecast.days[1];

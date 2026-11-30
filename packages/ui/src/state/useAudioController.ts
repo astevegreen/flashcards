@@ -563,7 +563,12 @@ export function useAudioController({
         const cached = resolveCachedTtsHash(target.normalizedText, target.lang);
         if (cached.hash) return true;
       }
-      if (isCloudTtsConfigured(ttsConfigRef.current) && isNavigatorOnline()) {
+      // A saved cloud key speaks only on a platform that can build the provider.
+      if (
+        isCloudTtsConfigured(ttsConfigRef.current) &&
+        platform.createTtsProvider &&
+        isNavigatorOnline()
+      ) {
         return true;
       }
       if (platform.deviceSpeech?.isAvailable()) {
@@ -571,7 +576,7 @@ export function useAudioController({
       }
       return false;
     },
-    [platform.deviceSpeech, resolveCachedTtsHash, stateRef],
+    [platform.createTtsProvider, platform.deviceSpeech, resolveCachedTtsHash, stateRef],
   );
 
   return useMemo(

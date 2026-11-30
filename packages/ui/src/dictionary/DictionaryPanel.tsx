@@ -905,6 +905,14 @@ async function loadBrowseHome(
   return { summaries, hanjaPreview: page.entries };
 }
 
+/**
+ * The wall clock, read by the add-to-deck handlers. Outside the component, so the React Compiler's
+ * purity check (which flags `Date.now()` anywhere in a component body, handlers too) does not.
+ */
+function clockMs(): number {
+  return Date.now();
+}
+
 export function DictionaryPanel({
   initialQuery = '',
   initialDrawOpen = false,
@@ -917,12 +925,14 @@ export function DictionaryPanel({
 
   const [installedPacks, setInstalledPacks] = useState<InstalledPackInfo[]>([]);
   // A platform without a dictionary service has nothing to load: its packs count as loaded (none),
-  // in the same render it arrives.
+  // in the same render it arrives. A platform with one starts loading its own packs, so neither the
+  // old platform's packs nor 'no-packs' shows while they load.
   const [packsLoaded, setPacksLoaded] = useState(() => !platform.getDictionaryService);
   const [packsPlatform, setPacksPlatform] = useState(platform);
   if (packsPlatform !== platform) {
     setPacksPlatform(platform);
-    if (!platform.getDictionaryService) setPacksLoaded(true);
+    setInstalledPacks([]);
+    setPacksLoaded(!platform.getDictionaryService);
   }
   const [selectedPack, setSelectedPack] = useState<DictionaryPackId | 'all'>('all');
   const [query, setQuery] = useState(initialQuery);
@@ -1178,7 +1188,7 @@ export function DictionaryPanel({
       return;
     }
     const factory = getEventFactory();
-    const nowMs = Date.now();
+    const nowMs = clockMs();
 
     const ev = factory.create(
       'NoteUpserted',
@@ -1212,7 +1222,7 @@ export function DictionaryPanel({
     const sourceKey = `dict:${entry.id}`;
     const noteId = deriveNoteId(newDeckId, sourceKey);
     const factory = getEventFactory();
-    const nowMs = Date.now();
+    const nowMs = clockMs();
     emitEvents([
       factory.create(
         'NoteUpserted',

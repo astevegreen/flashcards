@@ -13,17 +13,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** packages/ui/src file and the react-hooks rules off in it, as of 25 Nov 2026 (review T3). */
 const PINNED = new Map([
-  ['browse/DuplicateFinderPanel.tsx', ['purity']],
-  ['browse/NoteDetailPane.tsx', ['purity']],
-  ['components/CoursesPanel.tsx', ['purity']],
-  ['dictionary/DictionaryPanel.tsx', ['purity']],
-  ['pages/PageViewer.tsx', ['purity']],
   ['screens/BrowseScreen.tsx', ['incompatible-library']],
   ['screens/StudyScreen.tsx', ['purity']],
   ['state/AppContext.tsx', ['refs']],
-  ['study/CustomStudySection.tsx', ['purity']],
-  ['study/StudyFilterPanel.tsx', ['purity']],
-  ['study/StudySetsSection.tsx', ['purity']],
 ]);
 
 test('the react-hooks baseline is exactly the pinned list: nothing added or swapped in', () => {

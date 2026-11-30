@@ -1,0 +1,60 @@
+# Keep behind pull requests moving: the ruleset "Protect main" requires an up-to-date branch, so a pull request with
+# auto-merge on stops as "behind" when another one lands first. This merges main into each such pull request
+# (never a rebase), skipping forks and any labelled `held`. The logic is tools/keep-prs-current.mjs.
+#
+# The update must come from a GitHub App: one pushed with GITHUB_TOKEN leaves CI waiting for someone to approve its
+# run. Until the app is set up, a run only lists the pull requests that are behind. Setup, once, by the owner:
+#   1. A GitHub App installed on this repository with Contents, Pull requests and Workflows set to read and write
+#      (Workflows: main may bring changed workflow files into a branch).
+#   2. Environment `branch-updater`, deployment branches limited to `main`, holding the variable
+#      BRANCH_UPDATER_CLIENT_ID (the app's client ID) and the secret BRANCH_UPDATER_PRIVATE_KEY (its private key).
+name: Keep PRs current
+
+on:
+  push:
+    branches: [main]
+  # A merge by an auto-merge that a workflow turned on (Dependabot's) starts no `push` run, so look again regularly.
+  schedule:
+    - cron: '41 */2 * * *'
+  workflow_dispatch:
+
+# One pass at a time; a newer run waits, so no pass is cancelled halfway.
+concurrency:
+  group: keep-prs-current
+  cancel-in-progress: false
+
+# GITHUB_TOKEN only reads; the app's token does the updating.
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Holds the app's key where only runs on main can read it, not a pull request's own workflows. Nothing is
+    # deployed, so no deployment is recorded.
+    environment:
+      name: branch-updater
+      deployment: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Get the branch updater's token
+        id: app
+        if: vars.BRANCH_UPDATER_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BRANCH_UPDATER_CLIENT_ID }}
+          private-key: ${{ secrets.BRANCH_UPDATER_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Merge main into behind pull requests waiting to auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_TOKEN: ${{ steps.app.outputs.token }}
+        run: node tools/keep-prs-current.mjs

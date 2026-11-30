@@ -15,7 +15,10 @@ import type {
 import { describe, expect, it, vi } from 'vitest';
 import {
   folderScanStatusMessage,
+  loadSourcesRegistry,
+  refreshAllSources,
   refreshSinglePackageSubscription,
+  saveSourcesRegistry,
   scanSingleLocalFolder,
   type ArchivePreviewRequest,
 } from '../src/sources/sourceRunner.ts';
@@ -31,12 +34,19 @@ function subscribedAtV1(confirmArchive?: (r: ArchivePreviewRequest) => Promise<b
   const factory = createEventFactory('dev-pc', 0, createHlcState('dev-pc', 1000));
   const emitted: KnownEvent[][] = [];
   let served = V1;
+  const kv = new Map<string, unknown>();
   const ctx = {
     platform: {
       getPackageFetcher: async () => ({
         fetchPackage: async () => ({ bytes: served, notModified: false }),
       }),
-      storage: { putMedia: async () => {} },
+      storage: {
+        putMedia: async () => {},
+        getKv: async (k: string) => structuredClone(kv.get(k)),
+        setKv: async (k: string, v: unknown) => {
+          kv.set(k, structuredClone(v));
+        },
+      },
     } as unknown as PlatformServices,
     getState: () => state,
     getEventFactory: () => factory,
@@ -75,6 +85,34 @@ describe('package update that archives notes (C9 preview)', () => {
     expect(s.emitted).toHaveLength(writes);
     expect(activeWords(s.state)).toEqual(before);
     expect(s.sub.version).toBe('1.0.0');
+  });
+
+  it('Refresh all: a cancelled update keeps the subscription; a background hold is an error', async () => {
+    const confirm = vi.fn(async () => false);
+    const s = subscribedAtV1(confirm);
+    await refreshSinglePackageSubscription(s.sub, s.ctx, { force: true });
+    expect(s.sub.lastStatus).toBe('synced');
+    const registry = await loadSourcesRegistry(s.ctx.platform, s.state);
+    registry.packageSubscriptions = [s.sub]; // the synced deck already lists it
+    await saveSourcesRegistry(s.ctx.platform, registry);
+    const saved = async () =>
+      (await loadSourcesRegistry(s.ctx.platform, s.state)).packageSubscriptions[0];
+    s.serve(V2);
+
+    const cancelled = await refreshAllSources(s.ctx, { force: true });
+    expect(cancelled.errors).toEqual([]);
+    expect(cancelled.cancelled).toEqual([
+      'Not updated: you cancelled the update of "Words", which would archive 2 notes.',
+    ]);
+    expect(await saved()).toMatchObject({ lastStatus: 'synced', version: '1.0.0' });
+    expect((await saved())?.lastError).toBeUndefined();
+
+    const background = { ...s.ctx };
+    delete background.confirmArchive;
+    const held = await refreshAllSources(background, { force: true });
+    expect(held.cancelled).toEqual([]);
+    expect(held.errors).toEqual([expect.stringMatching(/^Words: Not updated: this version/)]);
+    expect(await saved()).toMatchObject({ lastStatus: 'error', version: '1.0.0' });
   });
 
   it('a blank package title falls back to the subscription title', async () => {

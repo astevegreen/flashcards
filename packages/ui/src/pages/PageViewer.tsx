@@ -17,6 +17,7 @@ import { RichText } from '../components/RichText.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
 import { parsePageMarkdownToAst, type AstNode } from './markdownAst.ts';
+import { eventTimeMs } from '../state/useNow.ts';
 
 export interface PageViewerProps {
   page: Page;
@@ -208,12 +209,12 @@ function InlineCardsWidget({
   const goNext = () => {
     setIndex((prev) => (prev + 1) % notes.length);
     setRevealed(false);
-    shownAtRef.current = Date.now();
+    shownAtRef.current = eventTimeMs();
   };
 
   const handleRate = (rating: ReviewRating) => {
     if (!studyCard) return;
-    rateCard(studyCard, rating, Date.now() - shownAtRef.current);
+    rateCard(studyCard, rating, eventTimeMs() - shownAtRef.current);
     setReviewedCount((n) => n + 1);
     goNext();
   };

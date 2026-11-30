@@ -135,6 +135,7 @@ function refreshAllStatusMessage(summary: {
   importedPages: number;
   inboxImported: number;
   skipped: readonly string[];
+  cancelled: readonly string[];
 }): string {
   const parts: string[] = [];
   if (summary.importedNotes > 0) parts.push(`${summary.importedNotes} note change(s)`);
@@ -142,11 +143,15 @@ function refreshAllStatusMessage(summary: {
   if (summary.inboxImported > 0) parts.push(`${summary.inboxImported} Inbox package(s)`);
   // Sources left alone on purpose (archived deck, Excel file this device can't read).
   const skipped = summary.skipped.length > 0;
-  let done = skipped
-    ? 'The other linked sources are up to date.'
-    : 'All linked sources are up to date.';
+  // Updates the user cancelled on the archive preview; each line starts "Not updated:".
+  const cancelled = summary.cancelled.length > 0;
+  let done =
+    skipped || cancelled
+      ? 'The other linked sources are up to date.'
+      : 'All linked sources are up to date.';
   if (parts.length > 0) done = `Refreshed sources: ${parts.join(', ')}.`;
-  return skipped ? `${done} Not refreshed: ${summary.skipped.join(' | ')}` : done;
+  if (skipped) done = `${done} Not refreshed: ${summary.skipped.join(' | ')}`;
+  return cancelled ? `${done} ${summary.cancelled.join(' ')}` : done;
 }
 
 export function SourcesPanel({ onStatusMessage, onErrorMessage }: SourcesPanelProps) {
@@ -197,16 +202,9 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: SourcesPanelPr
   } | null>(null);
   const configuredStarterUrl = platform.starterCatalogUrl?.trim();
   const [starterCatalogLoading, setStarterCatalogLoading] = useState(Boolean(configuredStarterUrl));
+  // `platform` is made once at boot and never replaced (apps/web/src/main.tsx renders the app
+  // once), so the catalog loads once per mount and needs no reset for a new platform.
   const [starterCatalogError, setStarterCatalogError] = useState<string | null>(null);
-  // A new platform loads its catalog again: mark it loading in the same render.
-  const [starterCatalogPlatform, setStarterCatalogPlatform] = useState(platform);
-  if (starterCatalogPlatform !== platform) {
-    setStarterCatalogPlatform(platform);
-    if (configuredStarterUrl) {
-      setStarterCatalogLoading(true);
-      setStarterCatalogError(null);
-    }
-  }
 
   useEffect(() => {
     const starterUrl = platform.starterCatalogUrl?.trim();
@@ -547,6 +545,8 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: SourcesPanelPr
         setPendingReconciliations(summary.pendingReconciliations);
       }
       if (summary.errors.length > 0) {
+        // A cancelled update isn't an error: it stays in the status line beside the errors.
+        if (summary.cancelled.length > 0) onStatusMessage(summary.cancelled.join(' '));
         onErrorMessage(summary.errors.join(' | '));
       } else {
         onStatusMessage(refreshAllStatusMessage(summary));
@@ -623,6 +623,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: SourcesPanelPr
       } else if (outcome.kind === 'error') {
         onErrorMessage(outcome.message);
       } else {
+        // 'ok', or 'cancelled' (Cancel on the archive preview: the row was not updated).
         onStatusMessage(outcome.message);
       }
     } catch (err) {
@@ -704,14 +705,24 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: SourcesPanelPr
       setBusy(true);
       onErrorMessage(null);
       try {
-        const { loadSourcesRegistry, refreshSinglePackageSubscription, saveSourcesRegistry } =
-          await import('../sources/sourceRunner.ts');
+        const {
+          isArchiveCancel,
+          loadSourcesRegistry,
+          refreshSinglePackageSubscription,
+          saveSourcesRegistry,
+        } = await import('../sources/sourceRunner.ts');
         const nextReg = await loadSourcesRegistry(platform, state);
         const target = nextReg.packageSubscriptions.find((p) => p.id === sub.id);
         if (!target) return;
-        const res = await refreshSinglePackageSubscription(target, makeRunnerCtx(), {
-          force: true,
-        });
+        let res: Awaited<ReturnType<typeof refreshSinglePackageSubscription>>;
+        try {
+          res = await refreshSinglePackageSubscription(target, makeRunnerCtx(), { force: true });
+        } catch (err) {
+          // Cancel on the archive preview: nothing changed, so say so in the status line.
+          if (!isArchiveCancel(err)) throw err;
+          onStatusMessage(err.message);
+          return;
+        }
         await saveSourcesRegistry(platform, nextReg);
         setRegistry(nextReg);
         onStatusMessage(

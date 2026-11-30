@@ -44,6 +44,7 @@ import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { importFlashpkgBytes, type LibraryImportContext } from '../import/libraryImports.ts';
+import { useNow } from '../state/useNow.ts';
 
 const LazyPageViewer = lazyWithRetry(() => import('../pages/PageViewer.tsx'), {
   closeWith: 'onBack',
@@ -53,12 +54,6 @@ const LazyPageEditor = lazyWithRetry(() => import('../pages/PageEditor.tsx'), {
 });
 const LazyFsrsOptimizerPanel = lazyWithRetry(() => import('../fsrs/FsrsOptimizerPanel.tsx'));
 const LazyImportExportPanel = lazyWithRetry(() => import('../library/ImportExportPanel.tsx'));
-
-/** The device clock and its local time-zone offset, as `buildStudyQueue` takes them. */
-function readLocalClock(): { nowMs: number; tzOffsetMinutes: number } {
-  const nowMs = Date.now();
-  return { nowMs, tzOffsetMinutes: -new Date(nowMs).getTimezoneOffset() };
-}
 
 /** Furigana only exists in Japanese text, so only Japanese decks hide it on the front by default. */
 function isJapaneseLanguage(language: string): boolean {
@@ -912,8 +907,8 @@ export function LibraryScreen({
     [state, stateVersion],
   );
 
-  // Read on every render, as before: each render shows the due counts as of that moment.
-  const { nowMs, tzOffsetMinutes } = readLocalClock();
+  // Ticks once a minute while the page shows, so due counts stay current on an open screen.
+  const { nowMs, tzOffsetMinutes } = useNow();
   const queues = new Map(
     decks.map((d) => [d.id, buildStudyQueue(state, { deckId: d.id, nowMs, tzOffsetMinutes })]),
   );

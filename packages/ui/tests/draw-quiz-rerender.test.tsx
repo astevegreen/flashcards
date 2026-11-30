@@ -204,6 +204,23 @@ describe('DrawQuizPanel under StudyScreen re-renders', () => {
     expect(quizzes).toHaveLength(2);
   }, 30_000);
 
+  it('starts the second quiz of a word that repeats a character back to back', async () => {
+    const study = await studyDraw(['妈妈']);
+    const first = await study.quiz(1);
+    await act(async () => first.onMistake(stroke(0, 2)));
+    await act(async () => first.onComplete({ character: '妈', totalMistakes: 1 }));
+    const second = await study.quiz(2);
+    expect(must(quizzes.at(-1)).char).toBe('妈');
+    expect(byTestId(study.m, 'draw-char-pill-0')?.textContent).toBe('妈');
+    expect(byTestId(study.m, 'rating-bar')).toBeNull();
+
+    await act(async () => second.onComplete({ character: '妈', totalMistakes: 0 }));
+    await flush();
+    expect(study.status()).toBe('Complete · 1 mistake → Suggested: Good');
+    expect(byTestId(study.m, 'draw-char-pill-1')?.textContent).toBe('妈');
+    expect(quizzes).toHaveLength(2);
+  }, 30_000);
+
   it('starts a fresh quiz for the next card, and again for a card brought back by Undo', async () => {
     const study = await studyDraw(['人', '大']);
     const first = await study.quiz(1);

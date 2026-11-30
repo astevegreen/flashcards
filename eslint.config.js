@@ -10,16 +10,6 @@ import tseslint from 'typescript-eslint';
 // deleting its rule (or its line) here; never add a file or a rule to this list.
 // tools/eslint-baseline.test.mjs pins every entry, so it can only shrink.
 export const REACT_COMPILER_BASELINE = {
-  // Date.now() only in click handlers, which the purity check still flags (a false positive).
-  'browse/DuplicateFinderPanel.tsx': ['purity'],
-  // Reads the clock during render; needs a ticking `now` (follow-up).
-  'browse/NoteDetailPane.tsx': ['purity'],
-  // Reads the clock during render; needs a ticking `now` (follow-up).
-  'components/CoursesPanel.tsx': ['purity'],
-  // Date.now() only in click handlers, which the purity check still flags (a false positive).
-  'dictionary/DictionaryPanel.tsx': ['purity'],
-  // Date.now() only in click handlers, which the purity check still flags (a false positive).
-  'pages/PageViewer.tsx': ['purity'],
   'screens/BrowseScreen.tsx': ['incompatible-library'],
   // Builds the due queue and the study day from Date.now() in every render; a ticking `now` would
   // change when a just-due card appears after a rating or sync (follow-up).
@@ -27,12 +17,6 @@ export const REACT_COMPILER_BASELINE = {
   // The collection lives in refs read during render (stateRef/metaRef, re-read on stateVersion);
   // clearing it means moving the collection into React state, a rewrite of the provider (follow-up).
   'state/AppContext.tsx': ['refs'],
-  // Reads the clock during render; needs a ticking `now` (follow-up).
-  'study/CustomStudySection.tsx': ['purity'],
-  // Reads the clock during render; needs a ticking `now` (follow-up).
-  'study/StudyFilterPanel.tsx': ['purity'],
-  // Reads the clock during render; needs a ticking `now` (follow-up).
-  'study/StudySetsSection.tsx': ['purity'],
 };
 
 export default tseslint.config(
