@@ -998,7 +998,7 @@ Open items, grouped by area. The batch ran one round.
 ## Left over from wave 1 (#184)
 
 - [x] `useNow` holds `now` for up to 60 s, so a re-render from a sync or an event no longer brings it forward. A learning card due just after a sync can be missing from Library's due count for up to a minute. Consider re-reading the clock when the collection's state version changes. StatsScreen and the five panels have no tick test. Done in #191: `useNow` refreshes when the collection changes, with render tests.
-- [ ] `DictionaryPanel.tsx` has its own module-level `clockMs()`, which duplicates `eventTimeMs()` in `packages/ui/src/state/useNow.ts`: use the shared one.
+- [x] `DictionaryPanel.tsx` has its own module-level `clockMs()`, which duplicates `eventTimeMs()` in `packages/ui/src/state/useNow.ts`: use the shared one. Done in #191: DictionaryPanel uses `eventTimeMs()`.
 - [ ] `cloudFileSource.ts` ~529-537: Cancel while linking now reaches `columnMapUnsaved`, but no test covers it, since no current path carries a chosen mapping into a Cancel.
 - [ ] `keep-prs-current.yml` has never run on GitHub. The `create-github-app-token` inputs (`client-id`) and `deployment: false` are unchecked. If the `branch-updater` environment is missing, GitHub creates it on the first run with no branch limit.
 
