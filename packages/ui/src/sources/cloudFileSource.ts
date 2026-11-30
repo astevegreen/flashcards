@@ -23,7 +23,7 @@ import type {
   SourceWarning,
 } from '@flash/platform';
 import {
-  ArchiveHoldError,
+  isArchiveCancel,
   isOnline,
   loadSourcesRegistry,
   resolveNoteType,
@@ -514,9 +514,6 @@ function recordFailedLink<
   err: unknown,
   chosenColumnMap: boolean,
 ): void {
-  // The user said Cancel on the archive preview: nothing failed and nothing changed, so the row
-  // keeps its last status (Cancel isn't remembered; the next refresh or link asks again).
-  if (source.deckId && err instanceof ArchiveHoldError && err.cancelled) return;
   if (!source.deckId) {
     p.setRows(
       registry,
@@ -524,12 +521,16 @@ function recordFailedLink<
     );
     return;
   }
-  // No access: the row already says so and offers to reconnect, as a refresh would.
-  if (!(err instanceof NoAccessError)) {
+  // No access: the row already says so and offers to reconnect, as a refresh would. Cancel on the
+  // archive preview: nothing failed and nothing changed, so the row keeps its last status (Cancel
+  // isn't remembered; the next refresh or link asks again).
+  if (!(err instanceof NoAccessError) && !isArchiveCancel(err)) {
     source.lastStatus = 'error';
     source.lastError = err instanceof Error ? err.message : String(err);
   }
-  // The chosen mapping was already written to this device's copy: keep it winning.
+  // The chosen mapping was already written to this device's copy: keep it winning. Only package
+  // pulls ask before archiving (tables hold renames for reconciliation instead), so a Cancel never
+  // carries a mapping today; it takes this path anyway so a future table preview can't lose one.
   if (chosenColumnMap) source.columnMapUnsaved = true;
 }
 
@@ -608,6 +609,7 @@ export type CloudFileRefreshTally = Pick<
   | 'pendingReconciliations'
   | 'errors'
   | 'skipped'
+  | 'cancelled'
 >;
 
 /** One provider's part of `refreshAllSources`: one row's failure never stops the others. */
@@ -629,6 +631,7 @@ export async function refreshCloudFiles<
     pendingReconciliations: [],
     errors: [],
     skipped: [],
+    cancelled: [],
   };
   const refreshOpts = force !== undefined ? { force } : {};
   for (const src of sources) {
@@ -644,6 +647,11 @@ export async function refreshCloudFiles<
         tally.skipped.push(`${src.name}: ${src.lastError ?? 'not refreshed'}`);
       }
     } catch (err) {
+      if (isArchiveCancel(err)) {
+        // The user's choice, not a failure: the row keeps its last status.
+        tally.cancelled.push(err.message);
+        continue;
+      }
       const msg = err instanceof Error ? err.message : String(err);
       src.lastStatus = 'error';
       src.lastError = msg;
@@ -656,6 +664,8 @@ export async function refreshCloudFiles<
 export type CloudFileRowOutcome =
   | { kind: 'pending'; pending: PendingXlsxReconciliation; message: string }
   | { kind: 'error'; message: string }
+  /** The user said Cancel on the archive preview: the row was not updated and keeps its status. */
+  | { kind: 'cancelled'; cancelled: true; message: string }
   | { kind: 'ok'; message: string; updated: boolean };
 
 /** What a finished single refresh means for the user (shared by Refresh and reconciliation). */
@@ -716,9 +726,14 @@ function refreshMatchingRow<
       const res = await refreshCloudFile(p, target, ctx, { force: true, ...opts });
       outcome = describeRefresh(target, res);
     } catch (err) {
-      target.lastStatus = 'error';
-      target.lastError = err instanceof Error ? err.message : String(err);
-      outcome = { kind: 'error', message: target.lastError };
+      if (isArchiveCancel(err)) {
+        // The user's choice, not a failure: the row keeps its last status.
+        outcome = { kind: 'cancelled', cancelled: true, message: err.message };
+      } else {
+        target.lastStatus = 'error';
+        target.lastError = err instanceof Error ? err.message : String(err);
+        outcome = { kind: 'error', message: target.lastError };
+      }
     }
     await saveSourcesRegistry(ctx.platform, registry);
     return { registry, outcome };
