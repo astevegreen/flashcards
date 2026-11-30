@@ -1,6 +1,8 @@
 import {
   devicesPrefix,
   manifestPath,
+  parseDeviceHeadPath,
+  parseSnapshotPath,
   snapshotsPrefix,
   SYNC_CODEC_LIMITS,
   SYNC_MEDIA_LIMITS,
@@ -124,14 +126,31 @@ export type SyncChunkReader = (offset: number, length: number) => Promise<Uint8A
 /** How much a chunked native read asks for at a time (`openSyncChunkStream`). */
 export const SYNC_READ_CHUNK_BYTES = 256 * 1024;
 
+const SEGMENT_FILE_RE = /\/seg-\d{6,}\.jsonl\.gz$/;
+
+/**
+ * True for the sync files that are written once and never rewritten in place: a device segment
+ * (`devices/<id>/seg-NNNNNN.jsonl.gz`) or a snapshot (`snapshots/<id>-<seq>.json.gz`). The
+ * manifest, heads, media and any other path are false.
+ */
+function isWriteOnceSyncPath(path: string): boolean {
+  if (parseSnapshotPath(path)) return true;
+  const segment = SEGMENT_FILE_RE.exec(path);
+  // A segment sits beside its device's head, so the head's parser checks the device folder.
+  return (
+    segment !== null && parseDeviceHeadPath(`${path.slice(0, segment.index)}/head.json`) !== null
+  );
+}
+
 /**
  * A `SyncTransport.readStream` over a native API that reads a file by offset and length (the
  * iCloud plugins, the Tauri folder bridge). The first chunk is read before this resolves, so a
  * missing or oversized file fails here, as the web transports' `readStream` does. Every later chunk
  * counts towards the file's read cap: a file that grows past it fails the iteration.
  *
- * Each chunk is a separate native read, so this is only for files that are never rewritten in
- * place: the engine streams segments and snapshots, which are written once.
+ * Each chunk is a separate native read that reopens the file, so a file rewritten between two
+ * chunks would come back torn. This refuses, before any read, every path but a write-once segment
+ * or snapshot (the only files the engine streams); read a head or the manifest whole.
  */
 export async function openSyncChunkStream(
   label: string,
@@ -139,6 +158,11 @@ export async function openSyncChunkStream(
   readChunk: SyncChunkReader,
   chunkBytes = SYNC_READ_CHUNK_BYTES,
 ): Promise<AsyncIterable<Uint8Array>> {
+  if (!isWriteOnceSyncPath(path)) {
+    throw new Error(
+      `${label} streams only write-once sync segments and snapshots in chunks; read "${path}" whole.`,
+    );
+  }
   const first = await readChunk(0, chunkBytes);
   assertSyncReadSize(label, path, first.byteLength);
   return (async function* chunks(): AsyncGenerator<Uint8Array> {

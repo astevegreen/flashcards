@@ -114,6 +114,29 @@ describe('ICloudDriveSyncTransport.readStream', () => {
     expect(chunks).toEqual([]);
   });
 
+  it.each([
+    'sync/v1/manifest.json',
+    'sync/v1/devices/dev-a/head.json',
+    'media/ab/abc.png',
+    'sync/v1/devices/a/b/seg-000001.jsonl.gz',
+    'sync/v1/snapshots/nested/dev-a-1.json.gz',
+  ])('refuses to stream %s in chunks, before calling the plugin', async (path) => {
+    const { plugin, chunks } = chunkPlugin(new Map([[path, new Uint8Array([1])]]));
+    await expect(new ICloudDriveSyncTransport(plugin).readStream(path)).rejects.toThrow(
+      'write-once',
+    );
+    expect(chunks).toEqual([]);
+  });
+
+  it('streams a snapshot in chunks', async () => {
+    const path = 'sync/v1/snapshots/dev-a-12.json.gz';
+    const { plugin, chunks } = chunkPlugin(new Map([[path, new Uint8Array([5, 6])]]));
+    expect([
+      ...(await concat(await new ICloudDriveSyncTransport(plugin).readStream(path))),
+    ]).toEqual([5, 6]);
+    expect(chunks).toHaveLength(1);
+  });
+
   it('reads the whole file once from a plugin without readFileChunk', async () => {
     const reads: Array<{ path: string; maxBytes?: number }> = [];
     const plugin: ICloudDocumentPlugin = {
