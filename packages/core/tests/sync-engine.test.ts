@@ -7,7 +7,11 @@ import {
   createEventFactory,
   getTotalAppliedEventCount,
 } from '../src/events/replay.ts';
-import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
+import {
+  deserializeCollectionState,
+  serializeCollectionState,
+  type SerializedCollectionState,
+} from '../src/events/snapshot.ts';
 import { SERIALIZED_STATE_FORMAT_VERSION } from '../src/events/snapshot-format.ts';
 import type { FlashEvent, UnknownEvent } from '../src/events/types.ts';
 import { createHlcState } from '../src/hlc.ts';
@@ -74,6 +78,42 @@ class RecordingMemoryTransport implements SyncStoreTransport {
     }
     this.files.set(path, { data: new Uint8Array(data), updatedAt: this.tick++ });
   }
+}
+
+/**
+ * dev-a pushes `events` with `state` as its snapshot of them; a fresh dev-b must skip the snapshot
+ * and replay the segments instead.
+ */
+async function expectBootstrapReplaysSegments(
+  events: readonly FlashEvent[],
+  state: SerializedCollectionState,
+  t0: number,
+): Promise<void> {
+  const transport = new RecordingMemoryTransport();
+  const n = events.length;
+  await runSync({
+    transport,
+    deviceId: 'dev-a',
+    cursor: createInitialSyncCursor(),
+    localOwnSeq: n,
+    currentTotalEvents: n,
+    snapshotThreshold: n,
+    nowMs: () => t0 + 100,
+    getLocalEventsAfterSeq: async (afterSeq) => events.filter((e) => e.seq > afterSeq),
+    buildSnapshotState: async () => ({ state, totalEvents: n, watermarks: { 'dev-a': n } }),
+  });
+
+  const syncB = await runSync({
+    transport,
+    deviceId: 'dev-b',
+    cursor: createInitialSyncCursor(),
+    localOwnSeq: 0,
+    canBootstrapFromSnapshot: true,
+    nowMs: () => t0 + 400,
+    getLocalEventsAfterSeq: async () => [],
+  });
+  expect(syncB.hydratedSnapshot).toBeUndefined();
+  expect(syncB.pulledEvents.map((e) => e.seq)).toEqual(events.map((e) => e.seq));
 }
 
 describe('SyncEngine & Codec unit tests (§4.2 & §13)', () => {
@@ -299,7 +339,6 @@ describe('SyncEngine & Codec unit tests (§4.2 & §13)', () => {
   });
 
   it('replays segments instead of a snapshot whose state format is newer than this build (D13)', async () => {
-    const transport = new RecordingMemoryTransport();
     const t0 = Date.UTC(2026, 10, 25, 9, 0, 0);
     const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', t0));
     const events: FlashEvent[] = [
@@ -318,37 +357,10 @@ describe('SyncEngine & Codec unit tests (§4.2 & §13)', () => {
     const stateA = applyEvents(createEmptyState(), events);
     const future = serializeCollectionState(stateA, { 'dev-a': 1 });
     future.formatVersion = SERIALIZED_STATE_FORMAT_VERSION + 1;
-    await runSync({
-      transport,
-      deviceId: 'dev-a',
-      cursor: createInitialSyncCursor(),
-      localOwnSeq: 1,
-      currentTotalEvents: 1,
-      snapshotThreshold: 1,
-      nowMs: () => t0 + 100,
-      getLocalEventsAfterSeq: async (afterSeq) => events.filter((e) => e.seq > afterSeq),
-      buildSnapshotState: async () => ({
-        state: future,
-        totalEvents: 1,
-        watermarks: { 'dev-a': 1 },
-      }),
-    });
-
-    const syncB = await runSync({
-      transport,
-      deviceId: 'dev-b',
-      cursor: createInitialSyncCursor(),
-      localOwnSeq: 0,
-      canBootstrapFromSnapshot: true,
-      nowMs: () => t0 + 400,
-      getLocalEventsAfterSeq: async () => [],
-    });
-    expect(syncB.hydratedSnapshot).toBeUndefined();
-    expect(syncB.pulledEvents.map((e) => e.seq)).toEqual([1]);
+    await expectBootstrapReplaysSegments(events, future, t0);
   });
 
   it('replays segments instead of a snapshot from a build before media removal', async () => {
-    const transport = new RecordingMemoryTransport();
     const t0 = Date.UTC(2026, 4, 1, 9, 0, 0);
     const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', t0));
     const hash = 'e'.repeat(64);
@@ -373,33 +385,10 @@ describe('SyncEngine & Codec unit tests (§4.2 & §13)', () => {
     old.fieldHlcs = Object.fromEntries(
       Object.entries(old.fieldHlcs).filter(([k]) => k !== `media:${hash}:added`),
     );
-    await runSync({
-      transport,
-      deviceId: 'dev-a',
-      cursor: createInitialSyncCursor(),
-      localOwnSeq: 2,
-      currentTotalEvents: 2,
-      snapshotThreshold: 2,
-      nowMs: () => t0 + 100,
-      getLocalEventsAfterSeq: async (afterSeq) => events.filter((e) => e.seq > afterSeq),
-      buildSnapshotState: async () => ({ state: old, totalEvents: 2, watermarks: { 'dev-a': 2 } }),
-    });
-
-    const syncB = await runSync({
-      transport,
-      deviceId: 'dev-b',
-      cursor: createInitialSyncCursor(),
-      localOwnSeq: 0,
-      canBootstrapFromSnapshot: true,
-      nowMs: () => t0 + 400,
-      getLocalEventsAfterSeq: async () => [],
-    });
-    expect(syncB.hydratedSnapshot).toBeUndefined();
-    expect(syncB.pulledEvents.map((e) => e.seq)).toEqual([1, 2]);
+    await expectBootstrapReplaysSegments(events, old, t0);
   });
 
   it('replays segments instead of a format 2 snapshot with deck settings registers (#146)', async () => {
-    const transport = new RecordingMemoryTransport();
     const t0 = Date.UTC(2026, 10, 29, 9, 0, 0);
     const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', t0));
     const events: FlashEvent[] = [
@@ -425,29 +414,7 @@ describe('SyncEngine & Codec unit tests (§4.2 & §13)', () => {
       Object.entries(old.fieldHlcs).filter(([k]) => k !== 'deck:d1:created:new_card_order'),
     );
     old.fieldHlcs['deck:d1:settings:new_card_order'] = created ?? '';
-    await runSync({
-      transport,
-      deviceId: 'dev-a',
-      cursor: createInitialSyncCursor(),
-      localOwnSeq: 1,
-      currentTotalEvents: 1,
-      snapshotThreshold: 1,
-      nowMs: () => t0 + 100,
-      getLocalEventsAfterSeq: async (afterSeq) => events.filter((e) => e.seq > afterSeq),
-      buildSnapshotState: async () => ({ state: old, totalEvents: 1, watermarks: { 'dev-a': 1 } }),
-    });
-
-    const syncB = await runSync({
-      transport,
-      deviceId: 'dev-b',
-      cursor: createInitialSyncCursor(),
-      localOwnSeq: 0,
-      canBootstrapFromSnapshot: true,
-      nowMs: () => t0 + 400,
-      getLocalEventsAfterSeq: async () => [],
-    });
-    expect(syncB.hydratedSnapshot).toBeUndefined();
-    expect(syncB.pulledEvents.map((e) => e.seq)).toEqual([1]);
+    await expectBootstrapReplaysSegments(events, old, t0);
   });
 
   it('enforces format_version and min_app_version read-only gate with 0 writes while preserving unknown events/fields', async () => {
