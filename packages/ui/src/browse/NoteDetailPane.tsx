@@ -69,7 +69,7 @@ export interface NoteDetailPaneProps {
  * Text goes through `RichText` (ruby / pinyin markup only), never raw HTML.
  */
 export function NoteDetailPane({ note, onEdit }: Readonly<NoteDetailPaneProps>) {
-  const { state } = useApp();
+  const { state, stateVersion } = useApp();
   const deck = state.decks.get(note.deck_id);
   const noteType = deckNoteType(state, deck);
   const fields: NoteTypeField[] =
@@ -80,7 +80,7 @@ export function NoteDetailPane({ note, onEdit }: Readonly<NoteDetailPaneProps>) 
       kind: 'text',
       lang: deck?.language ?? 'en',
     }));
-  const ctx = useNow();
+  const ctx = useNow({ refreshOn: stateVersion });
   const { nowMs } = ctx;
   // compareHlc is the shared code-unit string comparator (deterministic, locale-free).
   const cards = [...(state.cardIdsByNote.get(note.id) ?? [])]

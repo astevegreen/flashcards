@@ -58,7 +58,11 @@ export default function TypedAnswerPanel({
     inputRef.current?.focus();
   }, [cardId, isJa]);
 
-  // Re-evaluate live if user flips ja_kana_equivalent / zh_ignore_tones toggle after revealing
+  // Re-evaluate live if user flips ja_kana_equivalent / zh_ignore_tones toggle after revealing.
+  // `value` and `result` here are still this render's (the reset above only queued ''/null), so a
+  // new card and a preference flip in one render would re-grade the old answer over the reset.
+  // That can't happen today: StudyScreen keys the answer view on the card (its LazyErrorBoundary
+  // `key={showingKey}`), so a new card remounts this panel rather than reaching this block.
   const [matchedWith, setMatchedWith] = useState({ jaKanaEquivalent, zhIgnoreTones });
   if (
     matchedWith.jaKanaEquivalent !== jaKanaEquivalent ||
