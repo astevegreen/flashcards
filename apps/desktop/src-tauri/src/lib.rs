@@ -50,6 +50,7 @@ pub fn run() {
             icloud::icloud_available,
             icloud::icloud_list_files,
             icloud::icloud_read_file,
+            icloud::icloud_read_chunk,
             icloud::icloud_write_file,
             sql_batch::sql_execute_batch,
         ])

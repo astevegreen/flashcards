@@ -404,6 +404,12 @@ interface ICloudDocumentsNative {
     prefix: string;
   }): Promise<{ files: Array<{ path: string; size: number; updatedAt?: number }> }>;
   readFile(opts: { path: string; maxBytes?: number }): Promise<{ data: string }>;
+  readFileChunk(opts: {
+    path: string;
+    offset: number;
+    length: number;
+    maxBytes?: number;
+  }): Promise<{ data: string }>;
   writeFile(opts: { path: string; data: string; ifAbsent?: boolean }): Promise<void>;
 }
 
@@ -416,6 +422,17 @@ export function createICloudDocumentPlugin(): ICloudDocumentPlugin {
     readFile: async ({ path, maxBytes }) =>
       base64ToBytes(
         (await native.readFile({ path, ...(maxBytes !== undefined ? { maxBytes } : {}) })).data,
+      ),
+    readFileChunk: async ({ path, offset, length, maxBytes }) =>
+      base64ToBytes(
+        (
+          await native.readFileChunk({
+            path,
+            offset,
+            length,
+            ...(maxBytes !== undefined ? { maxBytes } : {}),
+          })
+        ).data,
       ),
     writeFile: async ({ path, data, ifAbsent }) => {
       await native.writeFile({

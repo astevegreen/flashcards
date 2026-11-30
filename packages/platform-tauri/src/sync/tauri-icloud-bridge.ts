@@ -35,7 +35,7 @@ function toBytes(value: unknown): Uint8Array {
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   // Older IPC paths fall back to a JSON number array.
   if (Array.isArray(value)) return Uint8Array.from(value as number[]);
-  throw new TypeError('icloud_read_file returned no bytes.');
+  throw new TypeError('The iCloud read returned no bytes.');
 }
 
 export function createTauriICloudDocumentPlugin(invoke: TauriInvoke): ICloudDocumentPlugin {
@@ -53,6 +53,15 @@ export function createTauriICloudDocumentPlugin(invoke: TauriInvoke): ICloudDocu
       toBytes(
         await call<unknown>('icloud_read_file', {
           path,
+          ...(maxBytes !== undefined ? { maxBytes } : {}),
+        }),
+      ),
+    readFileChunk: async ({ path, offset, length, maxBytes }) =>
+      toBytes(
+        await call<unknown>('icloud_read_chunk', {
+          path,
+          offset,
+          length,
           ...(maxBytes !== undefined ? { maxBytes } : {}),
         }),
       ),

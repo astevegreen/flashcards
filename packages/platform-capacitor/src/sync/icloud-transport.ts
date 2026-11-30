@@ -1,6 +1,7 @@
 import {
   assertSyncReadSize,
   hasTraversalSegment,
+  openSyncChunkStream,
   syncReadCap,
   SyncReadTooLargeError,
   SyncTransportError,
@@ -22,6 +23,17 @@ export interface ICloudDocumentPlugin {
   }): Promise<Array<{ path: string; size: number; updatedAt?: number }>>;
   /** Over `maxBytes`, should fail with code `TOO_LARGE` without reading the file. */
   readFile(opts: { path: string; maxBytes?: number }): Promise<Uint8Array>;
+  /**
+   * Up to `length` bytes from `offset`; fewer than `length` means the file ended. Downloads the
+   * file first if needed and, like `readFile`, fails with code `TOO_LARGE` over `maxBytes`
+   * without reading. Without it, `readStream` reads the whole file in one call.
+   */
+  readFileChunk?(opts: {
+    path: string;
+    offset: number;
+    length: number;
+    maxBytes?: number;
+  }): Promise<Uint8Array>;
   /** With `ifAbsent`, must fail with code `ALREADY_EXISTS` when the file is already there. */
   writeFile(opts: { path: string; data: Uint8Array; ifAbsent?: boolean }): Promise<void>;
 }
@@ -43,6 +55,19 @@ function toSyncError(err: unknown): unknown {
     return new SyncTransportError(code as SyncTransportErrorCode, message);
   }
   return err;
+}
+
+/** {@link toSyncError} for a read, with the plugin's `TOO_LARGE` as `SyncReadTooLargeError`. */
+function toReadError(path: string, err: unknown): unknown {
+  if ((err as { code?: unknown } | null)?.code === 'TOO_LARGE') {
+    const { kind, maxBytes } = syncReadCap(path);
+    return new SyncReadTooLargeError('iCloud Drive', path, kind, maxBytes);
+  }
+  return toSyncError(err);
+}
+
+async function* singleChunk(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
+  if (bytes.byteLength > 0) yield bytes;
 }
 
 function validateRelativeSyncPath(path: string): string {
@@ -79,16 +104,26 @@ export class ICloudDriveSyncTransport implements SyncTransport {
 
   async read(path: string): Promise<Uint8Array> {
     const clean = validateRelativeSyncPath(path);
-    const { kind, maxBytes } = syncReadCap(clean);
+    const { maxBytes } = syncReadCap(clean);
     const bytes = await this.plugin.readFile({ path: clean, maxBytes }).catch((err: unknown) => {
-      if ((err as { code?: unknown } | null)?.code === 'TOO_LARGE') {
-        throw new SyncReadTooLargeError('iCloud Drive', clean, kind, maxBytes);
-      }
-      throw toSyncError(err);
+      throw toReadError(clean, err);
     });
     // An older native plugin ignores `maxBytes`; still keep an oversized file from the engine.
     assertSyncReadSize('iCloud Drive', clean, bytes.byteLength);
     return bytes;
+  }
+
+  /** The file in chunks from `readFileChunk`, under the same cap as {@link read}. */
+  async readStream(path: string): Promise<AsyncIterable<Uint8Array>> {
+    const clean = validateRelativeSyncPath(path);
+    const readFileChunk = this.plugin.readFileChunk?.bind(this.plugin);
+    if (!readFileChunk) return singleChunk(await this.read(clean));
+    const { maxBytes } = syncReadCap(clean);
+    return openSyncChunkStream('iCloud Drive', clean, (offset, length) =>
+      readFileChunk({ path: clean, offset, length, maxBytes }).catch((err: unknown) => {
+        throw toReadError(clean, err);
+      }),
+    );
   }
 
   async write(path: string, data: Uint8Array, opts?: { ifAbsent?: boolean }): Promise<void> {
