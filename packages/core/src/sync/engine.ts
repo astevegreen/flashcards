@@ -1,6 +1,6 @@
 import {
   SERIALIZED_STATE_FORMAT_VERSION,
-  snapshotLacksMediaRecords,
+  snapshotNeedsLogReplay,
 } from '../events/snapshot-format.ts';
 import type { SerializedCollectionState } from '../events/snapshot.ts';
 import type { FlashEvent, KnownEvent } from '../events/types.ts';
@@ -479,8 +479,9 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
           (typeof snap.state.formatVersion !== 'number' ||
             snap.state.formatVersion <= SERIALIZED_STATE_FORMAT_VERSION) &&
           snap.collection_id === manifest.collection_id &&
-          // From a build before media removal: replaying the segments agrees with other devices.
-          !snapshotLacksMediaRecords(snap.state)
+          // From a build before media removal or #146: replaying the segments agrees with other
+          // devices.
+          !snapshotNeedsLogReplay(snap.state)
         ) {
           hydratedSnapshot = snap;
           for (const [dev, seq] of Object.entries(snap.watermarks)) {
