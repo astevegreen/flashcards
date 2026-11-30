@@ -6,6 +6,10 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
+### Decisions needed (wave 1, #184)
+
+- [ ] **Token for `keep-prs-current.yml`.** The workflow only lists behind PRs until it has a token that can update their branches (the default `GITHUB_TOKEN` would not start CI on the update). Recommend a new GitHub App used only for this, installed on `flashcards` only, with Contents, Pull requests and Workflows read/write. Add a `branch-updater` environment limited to `main`, the variable `BRANCH_UPDATER_CLIENT_ID` and the secret `BRANCH_UPDATER_PRIVATE_KEY`. Alternatives: reuse `greenbean-agent` (its key then sits in this repo), or keep pressing Update branch by hand.
+
 ### Decisions needed (overnight 2026-11-28)
 
 - [ ] **Pages-viewer warnings (#147).** `speakText` warnings from the Pages viewer no longer reach the Study banner, and Pages has no warning display of its own. Recommend leaving it until Pages gets its own warning display.
@@ -813,7 +817,7 @@ Open items, grouped by PR. Dependabot and CI come last.
 
 ### #108
 
-- [ ] 11 files are left in `REACT_COMPILER_BASELINE` (`eslint.config.js`), from about 36 at #108; #129, #156, #158 and #162 cleared the rest. Left by kind: `purity`, 9 files: five read the clock during render and need a ticking `now` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection), three are false positives (`Date.now()` only in click handlers: DuplicateFinderPanel, DictionaryPanel, PageViewer), and StudyScreen builds the due queue from `Date.now()` in every render (a ticking `now` would change when a just-due card appears, so it needs care). `incompatible-library`, 1: BrowseScreen (TanStack `useVirtualizer`). `refs`, 1: AppContext (the collection lives in refs read during render; needs a provider rewrite).
+- [x] `REACT_COMPILER_BASELINE` (`eslint.config.js`) is down to three files: StudyScreen `purity`, BrowseScreen `incompatible-library`, AppContext `refs`. Done in #184.
 - [x] Hardening: `noteEditDiff.ts:32` and `ColumnMapping.tsx:287,291` still use raw `x.fields[key]` lookups on edit snapshots and import-preview rows (not Notes), with the same prototype-key exposure. Done in #112.
 - [x] `packages/core/src/tags/duplicates.ts:105` reads `note.fields[field]` raw. `findDuplicateGroups` throws a TypeError when a note type's key field is `constructor` and the note lacks it. Route it through `noteField`, with a test. Done in #112.
 - [x] The Draw prototype-key test has no assertion of its own; it relies on a crash or a React log. Done in #112.
@@ -969,15 +973,15 @@ Open items, grouped by area. The batch ran one round.
 ## Left over from the overnight run 2026-11-28 (#146–#162)
 
 - [ ] #146: a snapshot written before #146 still hydrates with the old rule, so a lower-HLC concurrent `DeckSettingsChanged` can lose after hydration from such a snapshot (candidate for a snapshot format upgrade).
-- [ ] #149: `SourcesPanel.tsx:201-208` render-time platform reset is dead in the app and now untested: delete it or test it.
-- [ ] #149: `cloudFileSource.ts:519` Cancel returns before `columnMapUnsaved` (matters only if table formats reach the archive preview).
+- [x] #149: `SourcesPanel.tsx:201-208` render-time platform reset is dead in the app and now untested: delete it or test it. Done in #184: deleted.
+- [x] #149: `cloudFileSource.ts:519` Cancel returns before `columnMapUnsaved` (matters only if table formats reach the archive preview). Done in #184: Cancel now takes the failure path; untested, as tables can't reach the preview.
 - [ ] #152: seeding on a device with prior events stamps with the device clock, which can still hide one field's upgrade (needs a seed marker); two devices seeding different older releases (1.0.0 vs 1.1.0) can keep the 1.0.0 gloss on an untouched field.
-- [ ] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it).
-- [ ] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build.
+- [x] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it). Done in #184: `canPlayAnyAudio` now checks `createTtsProvider`.
+- [x] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build. Done in #184: the shared `useNow` hook is in LibraryScreen, StatsScreen and the five panels; StudyScreen is left.
 - [ ] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill.
 - [ ] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap.
 - [x] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test. Done in #175: compared by value (the bug predates #158), with render tests in `packages/ui/tests/draw-quiz-rerender.test.tsx`.
-- [ ] #158: DictionaryPanel platform switch none to service briefly shows 'no-packs'; service to none keeps stale `installedPacks`; render-time reset paths (platform without service/recognizer; installed packs to empty) lack tests.
+- [x] #158: DictionaryPanel platform switch none to service briefly shows 'no-packs'; service to none keeps stale `installedPacks`; render-time reset paths (platform without service/recognizer; installed packs to empty) lack tests. Done in #184: the DictionaryPanel platform switch no longer shows 'no-packs' or keeps stale `installedPacks`.
 - [ ] #159: stream the Capacitor iCloud, Tauri folder and Tauri iCloud reads (needs chunked Swift/Rust APIs); decompressed JSON is still built whole before `JSON.parse`.
 - [ ] #159: `engine.ts:770` crash-recovery segment re-read through `readStream` has no streaming-transport test.
 - [ ] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite).
@@ -985,14 +989,21 @@ Open items, grouped by area. The batch ran one round.
 
 ## Left over from #175 (draw quiz reset, 2026-11-28)
 
-- [ ] A graded draw word that repeats a character in a row (妈妈) never starts the second quiz: the writer effect in `DrawQuizPanel.tsx` depends on `[activeChar, strokeData, cardId]`, none of which change when only `charIndex` advances (likely fix: add `charIndex`, with a test). Reproduced in a render test; older than #175.
-- [ ] Cancel on the archive preview during a manual refresh (Refresh all, or a row’s Refresh) marks the row failed: `refreshCloudFiles` and `refreshMatchingRow` (`cloudFileSource.ts`) and the package-subscription loop of `refreshAllSources` (`sourceRunner.ts`) record any `ArchiveHoldError` as an error, while a cancelled link keeps the row’s last status (`recordFailedLink`). Recommend the same for a cancelled refresh (`cancelled: true`), saying it was not updated in the status line instead of the error line; a background hold stays as it is. Found by the agy batch audit behind #175.
+- [x] A graded draw word that repeats a character in a row (妈妈) never starts the second quiz: the writer effect in `DrawQuizPanel.tsx` depends on `[activeChar, strokeData, cardId]`, none of which change when only `charIndex` advances (likely fix: add `charIndex`, with a test). Reproduced in a render test; older than #175. Done in #184: the writer effect now depends on `charIndex`, with a render test for 妈妈.
+- [x] Cancel on the archive preview during a manual refresh (Refresh all, or a row’s Refresh) marks the row failed: `refreshCloudFiles` and `refreshMatchingRow` (`cloudFileSource.ts`) and the package-subscription loop of `refreshAllSources` (`sourceRunner.ts`) record any `ArchiveHoldError` as an error, while a cancelled link keeps the row’s last status (`recordFailedLink`). Recommend the same for a cancelled refresh (`cancelled: true`), saying it was not updated in the status line instead of the error line; a background hold stays as it is. Found by the agy batch audit behind #175. Done in #184: a cancelled refresh keeps the row's last status (`cancelled: true`) and the status line says it was not updated; a background hold is unchanged.
+
+## Left over from wave 1 (#184)
+
+- [ ] `useNow` holds `now` for up to 60 s, so a re-render from a sync or an event no longer brings it forward. A learning card due just after a sync can be missing from Library's due count for up to a minute. Consider re-reading the clock when the collection's state version changes. StatsScreen and the five panels have no tick test.
+- [ ] `DictionaryPanel.tsx` has its own module-level `clockMs()`, which duplicates `eventTimeMs()` in `packages/ui/src/state/useNow.ts`: use the shared one.
+- [ ] `cloudFileSource.ts` ~529-537: Cancel while linking now reaches `columnMapUnsaved`, but no test covers it, since no current path carries a chosen mapping into a Cancel.
+- [ ] `keep-prs-current.yml` has never run on GitHub. The `create-github-app-token` inputs (`client-id`) and `deployment: false` are unchecked. If the `branch-updater` environment is missing, GitHub creates it on the first run with no branch limit.
 
 ## System review 2026-11-28 (#4, owner: "I approve 2-5")
 
 - [x] **Owner: require branches to be up to date before merging.** Done 29 Nov: ruleset "Protect main" (27762415) has `strict_required_status_checks_policy: true`. Check: `gh api repos/astevegreen/flashcards/rules/branches/main --jq '.[]|select(.type=="required_status_checks").parameters.strict_required_status_checks_policy'` prints `true`. The one-liner first given here broke in Windows PowerShell 5.1, which mangles the `"` inside a `--jq` argument; run such commands from pwsh 7 or Git Bash, or write the JSON to a file and pass `--input <file>`.
 - [x] **Then drop CI on the push to main.** Done in the Stop-gate PR: `ci.yml` runs on pull requests, a weekly `schedule:` on main (starter-deck drift, runner images) and `workflow_dispatch`, with one concurrency group per branch. Caches a PR can read are saved on main, now only weekly: after a lockfile or starter-source pin change, PRs miss them (and download the starter sources live) until that run, so start CI on main by hand then (`gh workflow run ci.yml --ref main`).
-- [ ] **Keep behind PRs moving now that merges need an up-to-date branch.** With strict checks, a PR whose auto-merge is on stops as "behind" whenever another PR lands first, and nothing merges `origin/main` into it: not this repo's agents once their session ends, and Dependabot rebases only on a conflict. Options: a small workflow on the push to main that calls `gh pr update-branch` (merge, not rebase) for each open PR with auto-merge on, CI then runs on the update; or `@dependabot rebase` for Dependabot PRs (the owner posts it: Dependabot ignores the App's comments). Recommendation: the workflow, limited to PRs with auto-merge on and not labelled `held`.
+- [x] **Keep behind PRs moving now that merges need an up-to-date branch.** With strict checks, a PR whose auto-merge is on stops as "behind" whenever another PR lands first, and nothing merges `origin/main` into it: not this repo's agents once their session ends, and Dependabot rebases only on a conflict. Options: a small workflow on the push to main that calls `gh pr update-branch` (merge, not rebase) for each open PR with auto-merge on, CI then runs on the update; or `@dependabot rebase` for Dependabot PRs (the owner posts it: Dependabot ignores the App's comments). Recommendation: the workflow, limited to PRs with auto-merge on and not labelled `held`. Built in #184: `.github/workflows/keep-prs-current.yml` and `tools/keep-prs-current.mjs`, which only list behind PRs until a GitHub App token is set up (see "Decisions needed (wave 1, #184)").
 
 ## Needs the owner (hands-on)
 
