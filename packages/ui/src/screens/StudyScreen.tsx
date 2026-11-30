@@ -388,9 +388,18 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
   const queueDeckId = resolveStudyQueueDeckId(studyFilter, activeDeckId);
   // Study options chip: this session's card order (`undefined` = Settings defaults).
   const sessionOrder = useSessionStudyOrder(activeDeckId);
-  const queueResult = useMemo(
-    () =>
-      buildScreenQueue(state, studyFilter, queueDeckId, queueNowMs, tzOffsetMinutes, sessionOrder),
+  const { queueResult, queueBuiltAtMs } = useMemo(
+    () => ({
+      queueResult: buildScreenQueue(
+        state,
+        studyFilter,
+        queueDeckId,
+        queueNowMs,
+        tzOffsetMinutes,
+        sessionOrder,
+      ),
+      queueBuiltAtMs: queueNowMs,
+    }),
     // `queueNowMs` is left out on purpose: a tick alone must not rebuild the queue (see above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, stateVersion, queueDeckId, studyFilter, sessionOrder, queueStampMs],
@@ -407,9 +416,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
 
   // A queue left open across a study-day rollover never refreshed (C5). Check at each local hour
   // and when the app comes back to the foreground; rebuild only when some deck's study day has
-  // changed, so a revealed card isn't swapped out for nothing.
+  // changed, so a revealed card isn't swapped out for nothing. Compared with the time the queue was
+  // built for, which can be up to a tick old (or older while the page was hidden), not the clock now.
   useEffect(() => {
-    const builtFor = studyDayKey(state, eventTimeMs());
+    const builtFor = studyDayKey(state, queueBuiltAtMs);
     let timer = 0;
     const check = () => {
       if (studyDayKey(state, eventTimeMs()) !== builtFor) stampQueue();
@@ -428,7 +438,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps)
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [state, stateVersion, queueStampMs, stampQueue]);
+  }, [state, stateVersion, queueBuiltAtMs, stampQueue]);
 
   const currentCard = queueResult.queue[0];
   const {
