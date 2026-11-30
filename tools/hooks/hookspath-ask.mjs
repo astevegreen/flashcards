@@ -61,7 +61,7 @@ const DOT_G = /\.g[^\s\\/]*/gi;
 const GLOB = /[?*[]/;
 // A redirect into a word that holds a glob. It reads no further than the next `>`, which starts a match of its own.
 const GLOB_REDIRECT = />\s*[^\s>?*[]*[?*[]/;
-const wholeWord = (list) => new RegExp(`\\b(?:${list.join('|')})\\b`, 'i');
+const wholeWord = (list) => new RegExp(String.raw`\b(?:${list.join('|')})\b`, 'i');
 // Commands that write to a path they are given, so a glob after one may be its target. The other writers ask only on a
 // line that names a git place.
 const COPIERS =
@@ -93,7 +93,7 @@ const READ_OPTIONS =
     ' ',
   );
 const READ = new RegExp(
-  `^git(?:\\s+-C\\s+[^\\s-]\\S*)*\\s+config(?:\\s+(?:${READ_OPTIONS.join('|')}))*\\s+core\\.hooksPath$`,
+  String.raw`^git(?:\s+-C\s+[^\s-]\S*)*\s+config(?:\s+(?:${READ_OPTIONS.join('|')}))*\s+core\.hooksPath$`,
 );
 // Redirects whose target can't hide a command: 2>&1, 2>/dev/null, 2>$null, > out.txt.
 const SAFE_REDIRECT = /\s\d*>>?\s*(?:&\d+|\$null|[\w./\\:~-]+)(?=$|[\s;|&])/gi;
