@@ -1021,7 +1021,7 @@ Open items, grouped by area. The batch ran one round.
 
 ## Left over from wave 5 (#201–#203)
 
-- [ ] `hookspath-ask.mjs` in the four other repos (Diagnoser, blockchain-technology-course, terminal-dusk, YODC) still trails flashcards' 306e5d1 (#201, line continuations read both ways). Port it the way #197 was synced.
+- [x] `hookspath-ask.mjs` in the four other repos (Diagnoser, blockchain-technology-course, terminal-dusk, YODC) still trails flashcards' 306e5d1 (#201, line continuations read both ways). Port it the way #197 was synced. Done: diagnoser#27, blockchain-technology-course#90, terminal-dusk#796 and Ye-Olde-Dungeon-Crawler#138, all merged.
 - [ ] The incremental snapshot parser (#202, #203) has only run on V8 (Node). Check memory and speed, and the long-number path, on a real device with JavaScriptCore (iOS Safari or the Capacitor iOS shell) and on a real 20k-card collection, alongside the existing on-device sync checks.
 
 ## System review 2026-11-28 (#4, owner: "I approve 2-5")
