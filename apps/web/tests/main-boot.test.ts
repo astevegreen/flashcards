@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { createHlcState } from '@flash/core';
-import type { DeviceMeta } from '@flash/platform';
+import { createHlcState, type CollectionState, type FlashEvent } from '@flash/core';
+import { snapshotNeedsLogReplay } from '@flash/core/snapshot';
+import type { DeviceMeta, LocalSnapshotRecord } from '@flash/platform';
 import { createElement, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WriterSetup } from '../src/writer-lock.ts';
+import { deviceLog, logWithLaterChange, snapshotOf } from './helpers/cold-start-fixtures.ts';
 
 /**
  * `main.tsx` hands `holdWriter` a `booted` promise. A take-over request from another tab is
@@ -13,6 +15,7 @@ import type { WriterSetup } from '../src/writer-lock.ts';
  */
 
 interface AppProps {
+  initialState?: CollectionState;
   exposeWhenSaved?: (whenSaved: () => Promise<void>) => void;
 }
 
@@ -163,5 +166,79 @@ describe('main.tsx resolves `booted` however boot ends', () => {
       process.removeAllListeners('unhandledRejection');
       for (const l of others) process.on('unhandledRejection', l);
     }
+  });
+});
+
+/** The new-cards-a-day settings of the handed decks that were changed from the default (20). */
+function changedNewCardsPerDay(state: CollectionState | undefined): number[] {
+  const all = [...(state?.decks.values() ?? [])].map((d) => d.settings.new_cards_per_day);
+  return all.filter((n) => n !== 20);
+}
+
+describe('boot() hydrates from a local snapshot as planColdStart decides', () => {
+  /** Boots with `record` as the stored snapshot and `log` as the stored log. */
+  async function bootWithSnapshot(record: LocalSnapshotRecord, log: FlashEvent[]) {
+    const getAllEvents = vi.fn(async () => log);
+    const setLocalSnapshot = vi.fn(async (_record: LocalSnapshotRecord) => undefined);
+    let handed: CollectionState | undefined;
+    control.storage = storage({
+      getLocalSnapshot: async () => record,
+      getAllEvents,
+      getEventsAfterLocalSeq: async () => ({ events: [], maxLocalSeq: record.localSeq + 7 }),
+      getMaxLocalSeq: async () => 42,
+      setLocalSnapshot,
+    });
+    control.App = (props) => {
+      handed = props.initialState;
+      return null;
+    };
+    await startMain();
+    await vi.waitFor(() => expect(handed).toBeDefined());
+    return { getAllEvents, setLocalSnapshot, state: handed };
+  }
+
+  it('a current snapshot is hydrated as it is: the log is not read and nothing is saved', async () => {
+    const log = deviceLog();
+    const { getAllEvents, setLocalSnapshot, state } = await bootWithSnapshot(
+      snapshotOf(log),
+      logWithLaterChange(log),
+    );
+    // The log holds a later change; only the snapshot's own state (5) can reach the app.
+    expect(changedNewCardsPerDay(state)).toEqual([5]);
+    expect(getAllEvents).not.toHaveBeenCalled();
+    expect(setLocalSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('an old-format snapshot with a complete log is replaced by that log, and saved again', async () => {
+    const log = deviceLog();
+    const record = snapshotOf(log, 2);
+    expect(snapshotNeedsLogReplay(record.snapshot)).toBe(true);
+    const { getAllEvents, setLocalSnapshot, state } = await bootWithSnapshot(
+      record,
+      logWithLaterChange(log),
+    );
+    // The replay carries the later change (9) that the old snapshot lacks.
+    expect(changedNewCardsPerDay(state)).toEqual([9]);
+    expect(getAllEvents).toHaveBeenCalledTimes(1);
+    expect(setLocalSnapshot).toHaveBeenCalledTimes(1);
+    const saved = setLocalSnapshot.mock.calls.at(0)?.at(0) as LocalSnapshotRecord;
+    expect(snapshotNeedsLogReplay(saved.snapshot)).toBe(false);
+    expect(saved.localSeq).toBe(42);
+  });
+
+  it('an old-format snapshot whose log has a gap is kept, and saved again in the current format', async () => {
+    const log = deviceLog();
+    const record = snapshotOf(log, 2);
+    const { getAllEvents, setLocalSnapshot, state } = await bootWithSnapshot(
+      record,
+      logWithLaterChange(log).slice(1),
+    );
+    // Hydrated from the snapshot (5), not from the partial log (which holds the later 9).
+    expect(changedNewCardsPerDay(state)).toEqual([5]);
+    expect(getAllEvents).toHaveBeenCalledTimes(1);
+    expect(setLocalSnapshot).toHaveBeenCalledTimes(1);
+    const saved = setLocalSnapshot.mock.calls.at(0)?.at(0) as LocalSnapshotRecord;
+    expect(snapshotNeedsLogReplay(saved.snapshot)).toBe(false);
+    expect(saved.localSeq).toBe(record.localSeq + 7);
   });
 });
