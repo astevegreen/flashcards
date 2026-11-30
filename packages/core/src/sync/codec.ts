@@ -2,6 +2,7 @@ import { Gunzip, gzipSync } from 'fflate';
 import type { FlashEvent } from '../events/types.ts';
 import { encodeUtf8 } from '../ids.ts';
 import { decodeUtf8 } from '../utf8-decode.ts';
+import { createJsonStreamParser } from './json-stream.ts';
 import {
   APP_SYNC_VERSION,
   SYNC_FORMAT_VERSION,
@@ -177,31 +178,55 @@ function concatChunks(chunks: readonly Uint8Array[], totalLength: number): Uint8
 const GUNZIP_SLICE_BYTES = 4096;
 
 /**
- * The one capped gunzip both decoders share: the whole-buffer {@link safeGunzip} and the streamed
- * {@link safeGunzipStream} push the same bytes through it, so they return the same output and
- * refuse the same files. Only the error text for an over-cap compressed size differs, since a
- * stream doesn't know its total.
+ * Takes decompressed bytes as they come out of the gunzip, so a decoder can parse a file without
+ * holding all of it (#159). `end` runs once the gzip has ended cleanly. Both throw
+ * `SyncCodecError`.
+ */
+interface ByteSink<T> {
+  push(chunk: Uint8Array): void;
+  end(): T;
+}
+
+/** The sink that keeps every byte: {@link safeGunzip}'s output. */
+function collectBytes(): ByteSink<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  return {
+    push(chunk) {
+      chunks.push(chunk);
+      total += chunk.byteLength;
+    },
+    end: () => concatChunks(chunks, total),
+  };
+}
+
+/**
+ * The one capped gunzip every decoder shares: the whole-buffer and the streamed decoders push the
+ * same bytes through it into the same sink, so they return the same output and refuse the same
+ * files. Only the error text for an over-cap compressed size differs, since a stream doesn't know
+ * its total.
  */
 class CappedGunzip {
-  private readonly chunks: Uint8Array[] = [];
   private totalUncompressed = 0;
   private streamError: SyncCodecError | null = null;
   private readonly gunzip: Gunzip;
   private readonly maxUncompressed: number;
 
-  constructor(maxUncompressed: number) {
+  constructor(maxUncompressed: number, sink: ByteSink<unknown>) {
     this.maxUncompressed = maxUncompressed;
     this.gunzip = new Gunzip((chunk) => {
-      if (this.streamError) return;
-      if (chunk.byteLength > 0) {
-        this.totalUncompressed += chunk.byteLength;
-        if (this.totalUncompressed > this.maxUncompressed) {
-          this.streamError = new SyncCodecError(
-            `Decompressed sync payload exceeds limit (${this.maxUncompressed} bytes).`,
-          );
-          return;
-        }
-        this.chunks.push(chunk);
+      if (this.streamError || chunk.byteLength === 0) return;
+      this.totalUncompressed += chunk.byteLength;
+      if (this.totalUncompressed > this.maxUncompressed) {
+        this.streamError = new SyncCodecError(
+          `Decompressed sync payload exceeds limit (${this.maxUncompressed} bytes).`,
+        );
+        return;
+      }
+      try {
+        sink.push(chunk);
+      } catch (err) {
+        this.streamError = err instanceof SyncCodecError ? err : new SyncCodecError(errorText(err));
       }
     });
   }
@@ -217,15 +242,13 @@ class CappedGunzip {
     } catch (err) {
       if (this.streamError) throw this.streamError;
       if (err instanceof SyncCodecError) throw err;
-      throw new SyncCodecError(
-        `Failed to decompress gzip sync payload: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      throw new SyncCodecError(`Failed to decompress gzip sync payload: ${errorText(err)}`);
     }
   }
+}
 
-  result(): Uint8Array {
-    return concatChunks(this.chunks, this.totalUncompressed);
-  }
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 function gunzipCaps(limits?: Partial<typeof SYNC_CODEC_LIMITS>): {
@@ -246,6 +269,15 @@ export function safeGunzip(
   compressed: Uint8Array,
   limits?: Partial<typeof SYNC_CODEC_LIMITS>,
 ): Uint8Array {
+  return gunzipInto(compressed, collectBytes(), limits);
+}
+
+/** {@link safeGunzip} into `sink`: what `sink.end()` returns once the gzip ended cleanly. */
+function gunzipInto<T>(
+  compressed: Uint8Array,
+  sink: ByteSink<T>,
+  limits?: Partial<typeof SYNC_CODEC_LIMITS>,
+): T {
   const { maxCompressed, maxUncompressed } = gunzipCaps(limits);
 
   if (compressed.byteLength === 0) {
@@ -257,9 +289,8 @@ export function safeGunzip(
     );
   }
 
-  const gunzip = new CappedGunzip(maxUncompressed);
-  gunzip.push(compressed, true);
-  return gunzip.result();
+  new CappedGunzip(maxUncompressed, sink).push(compressed, true);
+  return sink.end();
 }
 
 /**
@@ -280,8 +311,18 @@ export async function safeGunzipStream(
   limits?: Partial<typeof SYNC_CODEC_LIMITS>,
   onCompressedBytes?: (bytes: number) => void,
 ): Promise<Uint8Array> {
+  return gunzipStreamInto(stream, collectBytes(), limits, onCompressedBytes);
+}
+
+/** {@link safeGunzipStream} into `sink`, as {@link gunzipInto} is to {@link safeGunzip}. */
+async function gunzipStreamInto<T>(
+  stream: SyncByteStream,
+  sink: ByteSink<T>,
+  limits?: Partial<typeof SYNC_CODEC_LIMITS>,
+  onCompressedBytes?: (bytes: number) => void,
+): Promise<T> {
   const { maxCompressed, maxUncompressed } = gunzipCaps(limits);
-  const gunzip = new CappedGunzip(maxUncompressed);
+  const gunzip = new CappedGunzip(maxUncompressed, sink);
   let compressedBytes = 0;
   // One chunk is held back so the last bytes are pushed with `final`, exactly as `safeGunzip`.
   let held: Uint8Array | null = null;
@@ -299,7 +340,7 @@ export async function safeGunzipStream(
   if (!held) throw new SyncCodecError('Empty gzip payload.');
   gunzip.push(held, true);
   onCompressedBytes?.(compressedBytes);
-  return gunzip.result();
+  return sink.end();
 }
 
 const HLC_FORMAT = /^[\da-f]{12}-[\da-f]{4}-./;
@@ -315,7 +356,7 @@ export function decodeEventsSegment(
   compressed: Uint8Array,
   limits?: Partial<typeof SYNC_CODEC_LIMITS>,
 ): FlashEvent[] {
-  return parseEventsSegment(safeGunzip(compressed, limits));
+  return gunzipInto(compressed, eventsSegmentSink(), limits);
 }
 
 /**
@@ -326,47 +367,77 @@ export async function decodeEventsSegmentStream(
   stream: SyncByteStream,
   limits?: Partial<typeof SYNC_CODEC_LIMITS>,
 ): Promise<FlashEvent[]> {
-  return parseEventsSegment(await safeGunzipStream(stream, limits));
+  return gunzipStreamInto(stream, eventsSegmentSink(), limits);
 }
 
-function parseEventsSegment(rawBytes: Uint8Array): FlashEvent[] {
-  const text = decodeUtf8(rawBytes);
-  const lines = text.split(/\r?\n/);
+/**
+ * Parses a JSONL segment a line at a time as it decompresses, so only the current line is held
+ * as bytes and text. Lines split at the `\n` byte, which never occurs inside a UTF-8 sequence, so
+ * each line decodes as it would within the whole file.
+ */
+function eventsSegmentSink(): ByteSink<FlashEvent[]> {
   const events: FlashEvent[] = [];
+  let pending: Uint8Array[] = [];
+  let pendingBytes = 0;
+  let lineNumber = 0;
+  const line = (tail: Uint8Array) => {
+    lineNumber += 1;
+    const bytes =
+      pending.length === 0
+        ? tail
+        : concatChunks([...pending, tail], pendingBytes + tail.byteLength);
+    pending = [];
+    pendingBytes = 0;
+    const event = parseEventLine(decodeUtf8(bytes).trim(), lineNumber);
+    if (event) events.push(event);
+  };
+  return {
+    push(chunk) {
+      let start = 0;
+      for (let nl = chunk.indexOf(0x0a); nl >= 0; nl = chunk.indexOf(0x0a, start)) {
+        line(chunk.subarray(start, nl));
+        start = nl + 1;
+      }
+      if (start < chunk.byteLength) {
+        pending.push(chunk.subarray(start));
+        pendingBytes += chunk.byteLength - start;
+      }
+    },
+    end() {
+      line(new Uint8Array(0));
+      return events;
+    },
+  };
+}
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]?.trim();
-    if (!line) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch (err) {
-      throw new SyncCodecError(
-        `Invalid JSON on segment line ${i + 1}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new SyncCodecError(`Invalid event object on segment line ${i + 1}.`);
-    }
-    const obj = parsed as Record<string, unknown>;
-    if (
-      typeof obj['id'] !== 'string' ||
-      typeof obj['device'] !== 'string' ||
-      typeof obj['seq'] !== 'number' ||
-      !Number.isFinite(obj['seq']) ||
-      typeof obj['hlc'] !== 'string' ||
-      // The format `formatHlc` writes: an odd one would break `receiveHlc` or win every LWW.
-      !HLC_FORMAT.test(obj['hlc']) ||
-      typeof obj['type'] !== 'string' ||
-      typeof obj['v'] !== 'number'
-    ) {
-      throw new SyncCodecError(`Malformed event envelope on segment line ${i + 1}.`);
-    }
-    // Preserve entire object verbatim including any unknown future fields
-    events.push(parsed as FlashEvent);
+/** The event on one trimmed segment line, or `null` for a blank one. */
+function parseEventLine(line: string, lineNumber: number): FlashEvent | null {
+  if (!line) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch (err) {
+    throw new SyncCodecError(`Invalid JSON on segment line ${lineNumber}: ${errorText(err)}`);
   }
-
-  return events;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new SyncCodecError(`Invalid event object on segment line ${lineNumber}.`);
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (
+    typeof obj['id'] !== 'string' ||
+    typeof obj['device'] !== 'string' ||
+    typeof obj['seq'] !== 'number' ||
+    !Number.isFinite(obj['seq']) ||
+    typeof obj['hlc'] !== 'string' ||
+    // The format `formatHlc` writes: an odd one would break `receiveHlc` or win every LWW.
+    !HLC_FORMAT.test(obj['hlc']) ||
+    typeof obj['type'] !== 'string' ||
+    typeof obj['v'] !== 'number'
+  ) {
+    throw new SyncCodecError(`Malformed event envelope on segment line ${lineNumber}.`);
+  }
+  // Preserve entire object verbatim including any unknown future fields
+  return parsed as FlashEvent;
 }
 
 export function encodeManifest(manifest: SyncManifest): Uint8Array {
@@ -501,7 +572,7 @@ export function decodeSyncSnapshot(
   compressed: Uint8Array,
   limits?: Partial<typeof SYNC_SNAPSHOT_LIMITS>,
 ): SyncSnapshot {
-  return parseSyncSnapshot(safeGunzip(compressed, snapshotGunzipLimits(limits)));
+  return gunzipInto(compressed, syncSnapshotSink(), snapshotGunzipLimits(limits));
 }
 
 /**
@@ -514,8 +585,11 @@ export async function decodeSyncSnapshotStream(
   limits?: Partial<typeof SYNC_SNAPSHOT_LIMITS>,
   onCompressedBytes?: (bytes: number) => void,
 ): Promise<SyncSnapshot> {
-  return parseSyncSnapshot(
-    await safeGunzipStream(stream, snapshotGunzipLimits(limits), onCompressedBytes),
+  return gunzipStreamInto(
+    stream,
+    syncSnapshotSink(),
+    snapshotGunzipLimits(limits),
+    onCompressedBytes,
   );
 }
 
@@ -528,15 +602,27 @@ function snapshotGunzipLimits(
   };
 }
 
-function parseSyncSnapshot(rawBytes: Uint8Array): SyncSnapshot {
-  let parsed: unknown;
+/**
+ * Parses a snapshot as it decompresses ({@link createJsonStreamParser}): peak memory is the parsed
+ * snapshot plus one gunzip chunk, not also the decompressed JSON as bytes and as a string (#159).
+ */
+function syncSnapshotSink(): ByteSink<SyncSnapshot> {
+  const parser = createJsonStreamParser();
+  return {
+    push: (chunk) => snapshotJson(() => parser.push(chunk)),
+    end: () => validateSyncSnapshot(snapshotJson(() => parser.end())),
+  };
+}
+
+function snapshotJson<T>(run: () => T): T {
   try {
-    parsed = JSON.parse(decodeUtf8(rawBytes));
+    return run();
   } catch (err) {
-    throw new SyncCodecError(
-      `Invalid sync snapshot JSON: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new SyncCodecError(`Invalid sync snapshot JSON: ${errorText(err)}`);
   }
+}
+
+function validateSyncSnapshot(parsed: unknown): SyncSnapshot {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new SyncCodecError('Invalid sync snapshot object.');
   }
