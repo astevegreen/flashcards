@@ -109,7 +109,7 @@ async function openPreview(m: Mounted): Promise<HTMLDialogElement> {
 
 describe('archive-count preview in the Sources panel (C9)', () => {
   it('Cancel closes the step and writes nothing', async () => {
-    const { m, onError } = await mountSubscribed();
+    const { m, onError, onStatus } = await mountSubscribed();
     const before = activeWords(m);
     expect(before).toEqual(['k1', 'k2', 'k3']);
 
@@ -118,7 +118,9 @@ describe('archive-count preview in the Sources panel (C9)', () => {
 
     expect(document.querySelector('[data-testid="archive-preview-dialog"]')).toBeNull();
     expect(activeWords(m)).toEqual(before);
-    expect(onError).toHaveBeenLastCalledWith(expect.stringMatching(/cancelled/));
+    // Not a failure: the status line says it was not updated, the error line stays clear.
+    expect(onStatus).toHaveBeenLastCalledWith(expect.stringMatching(/^Not updated: you cancelled/));
+    expect(onError.mock.calls.filter(([msg]) => msg !== null)).toEqual([]);
   });
 
   it('Continue applies the update and archives the counted notes', async () => {
@@ -133,14 +135,14 @@ describe('archive-count preview in the Sources panel (C9)', () => {
   });
 
   it('closing the panel mid-question cancels and writes nothing', async () => {
-    const { m, onError, storage } = await mountSubscribed();
+    const { m, onStatus, storage } = await mountSubscribed();
     await openPreview(m);
     const appendedBefore = storage.appended.length;
     await m.unmount();
     mounted = undefined;
     await flush(8);
     // The waiting refresh settled (so the sources lock is free) without writing.
-    expect(onError).toHaveBeenLastCalledWith(expect.stringMatching(/cancelled/));
+    expect(onStatus).toHaveBeenLastCalledWith(expect.stringMatching(/cancelled/));
     expect(storage.appended).toHaveLength(appendedBefore);
   });
 });
