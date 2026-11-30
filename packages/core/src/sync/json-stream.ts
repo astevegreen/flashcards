@@ -80,9 +80,22 @@ function hexValue(b: number): number {
   return lower >= 0x61 && lower <= 0x66 ? lower - 0x61 + 10 : -1;
 }
 
-/** Text of ASCII-only bytes, short enough for one `fromCharCode` call. */
+/** Bytes per `String.fromCharCode` call: well under any engine's argument limit (~65k in JSC). */
+const LATIN1_SLICE = 4096;
+
+/**
+ * Text of ASCII-only bytes of any length (a string or a number run), turned into text a slice at
+ * a time so a long run can't pass the engine's argument limit and throw a `RangeError`.
+ */
 function latin1(bytes: Uint8Array): string {
-  return String.fromCharCode.apply(null, bytes as unknown as number[]);
+  if (bytes.byteLength <= LATIN1_SLICE) {
+    return String.fromCharCode.apply(null, bytes as unknown as number[]);
+  }
+  const parts: string[] = [];
+  for (let at = 0; at < bytes.byteLength; at += LATIN1_SLICE) {
+    parts.push(latin1(bytes.subarray(at, at + LATIN1_SLICE)));
+  }
+  return parts.join('');
 }
 
 const CACHE_SLOTS = 4096; // A power of two.
@@ -122,7 +135,7 @@ class StringCache {
 /** `decodeUtf8(span)`, with a shortcut for ASCII. */
 function textOf(span: Uint8Array): string {
   for (const b of span) if (b >= 0x80) return decodeUtf8(span);
-  return span.byteLength <= 4096 ? latin1(span) : decodeUtf8(span);
+  return latin1(span);
 }
 
 type Container = Record<string, unknown> | unknown[];

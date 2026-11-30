@@ -209,3 +209,33 @@ describe('createJsonStreamParser gives what JSON.parse(decodeUtf8(bytes)) gives'
     expect(() => parser.push(encodeUtf8('1,x'))).toThrow(/byte 21/);
   });
 });
+
+describe('runs past the engine argument limit (~65k in JavaScriptCore, ~125k in V8)', () => {
+  const RUN = 200_000;
+  /** One chunk, chunks splitting the run, and 4096-byte slice boundaries off by one. */
+  const cutsFor = (length: number) => [[], [1, 70_000, 140_001], [4095, 4096, 4097, length - 1]];
+
+  it.each([
+    ['a long integer', `[${'9'.repeat(RUN)}]`],
+    ['a long fraction and exponent', `{"n":-0.${'1'.repeat(RUN)}e-${'0'.repeat(RUN)}5}`],
+    ['a long ASCII string', `["${'x'.repeat(RUN)}"]`],
+  ])('parses %s as JSON.parse does', (_label, text) => {
+    const bytes = encodeUtf8(text);
+    const expected = reference(bytes);
+    expect('ok' in expected).toBe(true);
+    for (const cuts of cutsFor(bytes.byteLength)) expectSame(streamed(bytes, cuts), expected);
+  });
+
+  it.each([
+    ['leading zeros', `[0${'0'.repeat(RUN)}1]`],
+    ['two decimal points', `[1.${'2'.repeat(RUN)}.3]`],
+    ['a dangling exponent', `[${'7'.repeat(RUN)}e]`],
+    ['signs and digits mixed', `[${'1-+'.repeat(RUN / 3)}]`],
+  ])('refuses a long run with %s as JSON.parse does', (_label, text) => {
+    const bytes = encodeUtf8(text);
+    expect(reference(bytes)).toEqual({ err: true });
+    for (const cuts of cutsFor(bytes.byteLength)) {
+      expect(() => parseInPieces(bytes, cuts)).toThrow(SyntaxError);
+    }
+  });
+});
