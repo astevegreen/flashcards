@@ -72,6 +72,8 @@ let wall = STARTER_SEED_EPOCH_MS;
 /** A device's event factory; every device shares one advancing clock, so HLCs order like time. */
 const device = (id: string) => createEventFactory(id, 0, createHlcState(id, STARTER_SEED_EPOCH_MS));
 const tick = () => (wall += 60_000);
+/** The wall-time prefix of an HLC stamped at the seed epoch (12 hex digits, see `formatHlc`). */
+const EPOCH_WALL = `${STARTER_SEED_EPOCH_MS.toString(16).padStart(12, '0')}-`;
 
 async function deck(slug: string) {
   const info = findStarterDeck(slug);
@@ -864,7 +866,7 @@ describe('seed markers order a seed by release, not by the device clock', () => 
       from_hlc: must(seed[0], 'first').hlc,
     });
     // Stamped at the device clock, not the epoch: the case the marker exists for.
-    expect(must(seed[0], 'first').hlc.startsWith(STARTER_SEED_EPOCH_MS.toString(16))).toBe(false);
+    expect(must(seed[0], 'first').hlc.startsWith(EPOCH_WALL)).toBe(false);
     // Today's seed records the catalog release.
     const { info, content } = await deck(slug);
     const now = buildStarterDeckEvents(fresh('dev-b'), info, content);
@@ -1012,6 +1014,52 @@ describe('seed markers order a seed by release, not by the device clock', () => 
     expect(starterDecksDueForUpgrade(merged).map((d) => d.slug)).toEqual([slug]);
     await launch(merged);
     expect(noteFields(merged, slug)[KEY]?.['notes']).toBe(oldNotes);
+  });
+
+  /**
+   * A seed of a release newer than every upgrade (a future 1.3.0 that rewords one gloss again),
+   * written by today's `buildStarterDeckEvents` with its marker.
+   */
+  const FUTURE_GLOSS = 'a 1.3.0 gloss no upgrade knows';
+  async function futureSeed(factory: EventFactory): Promise<KnownEvent[]> {
+    const { info, content } = await deck(slug);
+    const notes = content.notes.map((n) =>
+      n.key === REWORDED ? { ...n, fields: { ...n.fields, meaning: FUTURE_GLOSS } } : n,
+    );
+    return buildStarterDeckEvents(factory, { ...info, version: '1.3.0' }, { slug, notes });
+  }
+
+  it('a fresh 1.3.0 seed (at the epoch) shows an older 1.2.0 upgrade until a recheck', async () => {
+    // Pinned known gap (module doc of `events/starter-upgrades.ts`): a register stamped at the
+    // seed epoch lets every upgrade show before the marker is read, so the marker's newer
+    // release does not hide the older upgrade. Change this test only with that doc.
+    const a = fresh('dev-a');
+    const seedA = await markedSeed(a, slug, '1.0.0');
+    const upA = await upgradeSeeing(a, seedA);
+    const seedB = await futureSeed(fresh('dev-b'));
+    expect(must(seedB[0], 'first').hlc.startsWith(EPOCH_WALL)).toBe(true);
+    expect(seedB.at(-1)?.payload).toMatchObject({ package_version: '1.3.0' });
+    const expected = await target();
+    for (const order of everyOrder([seedA, seedB, upA])) {
+      const fields = noteFields(replayInTurn(...order), slug);
+      expect(fields[REWORDED]?.['meaning']).toBe(expected[REWORDED]?.['meaning']);
+      expect(fields[REWORDED]?.['meaning']).not.toBe(FUTURE_GLOSS);
+    }
+    const hydrated = deserializeCollectionState(
+      serializeCollectionState(replay(seedA, seedB, upA)),
+    );
+    expect(noteFields(hydrated, slug)[REWORDED]?.['meaning']).toBe(expected[REWORDED]?.['meaning']);
+  });
+
+  it('the same 1.3.0 seed on a device past the epoch keeps its newer gloss', async () => {
+    // The contrast: off the epoch, the marker decides, and its release is newer than the upgrade.
+    const a = fresh('dev-a');
+    const seedA = await markedSeed(a, slug, '1.0.0');
+    const upA = await upgradeSeeing(a, seedA);
+    const seedB = await futureSeed(used('dev-b', 70));
+    for (const order of everyOrder([seedA, seedB, upA])) {
+      expect(noteFields(replayInTurn(...order), slug)[REWORDED]?.['meaning']).toBe(FUTURE_GLOSS);
+    }
   });
 
   it('property: release order wins for untouched fields, and every later edit wins', async () => {
