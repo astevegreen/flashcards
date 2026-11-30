@@ -204,15 +204,16 @@ test('opening, readying and auto-merging a pull request run without asking', () 
 test('settings and the hooks they wire ask before an edit, and every wired script exists', () => {
   assert.ok(permissions.ask.includes('Edit(/.claude/settings.json)'));
   assert.ok(permissions.ask.includes('Edit(/tools/hooks/**)'));
-  // The merge gate's own code and CI: an agent loosening them would otherwise meet only the audit they drive.
+  // The merge gate's own code: an agent loosening it would otherwise meet only the audit it drives. Workflows don't
+  // ask (owner, 29 Nov 2026): they ship only through a pull request, whose rail audit asks whether they loosen a check.
   for (const rule of [
     'Edit(/tools/gemini/**)',
     'Edit(/tools/gemini-audit.mjs)',
     'Edit(/tools/sonar-gate.mjs)',
-    'Edit(/.github/workflows/**)',
     'Edit(/scripts/install-git-hooks.mjs)',
   ])
     assert.ok(permissions.ask.includes(rule), rule);
+  assert.ok(!permissions.ask.includes('Edit(/.github/workflows/**)'));
   const wired = [...JSON.stringify(hooks).matchAll(/CLAUDE_PROJECT_DIR\}\/([^"]+)/g)];
   assert.ok(wired.length > 0);
   for (const [, script] of wired) {
@@ -222,6 +223,29 @@ test('settings and the hooks they wire ask before an edit, and every wired scrip
     );
     assert.ok(existsSync(path.join(ROOT, script)), `${script} does not exist`);
   }
+});
+
+// Owner, 29 Nov 2026: listing secret names and gh's sign-in status change nothing; setting or deleting a secret,
+// signing in or out, and printing a token still ask.
+test('gh secret and gh auth ask only when they change something or print a token', () => {
+  for (const cmd of [
+    'gh secret list -R astevegreen/flashcards',
+    'gh secret list --app dependabot',
+    'gh auth status',
+  ])
+    assert.notEqual(verdict('Bash', cmd), 'ask', cmd);
+  for (const cmd of [
+    'gh secret set X --body y',
+    'gh secret delete X',
+    'gh secret remove X',
+    'gh auth login',
+    'gh auth logout --hostname github.com',
+    'gh auth refresh -s workflow',
+    'gh auth token',
+    'gh auth switch --user x',
+    'gh auth setup-git',
+  ])
+    assert.equal(verdict('Bash', cmd), 'ask', cmd);
 });
 
 test('every Bash and PowerShell call passes the worktree guard first', () => {
