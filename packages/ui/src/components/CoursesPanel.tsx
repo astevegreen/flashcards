@@ -452,7 +452,7 @@ export function CoursesPanel({ onOpenPage, onStudyDeck, onExportCourse }: Course
   const { upsertCourse } = useLibraryActions();
   const [editorMode, setEditorMode] = useState<CourseEditorMode>(null);
 
-  const { nowMs, tzOffsetMinutes } = useNow();
+  const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
 
   const pages = useMemo(
     () =>

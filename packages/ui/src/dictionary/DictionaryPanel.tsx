@@ -52,6 +52,7 @@ import {
   SENSE_SOURCE_CLASS,
   SENSE_SOURCE_LABEL,
 } from './sense-source.ts';
+import { eventTimeMs } from '../state/useNow.ts';
 
 export interface DictionaryPanelProps {
   initialQuery?: string;
@@ -905,14 +906,6 @@ async function loadBrowseHome(
   return { summaries, hanjaPreview: page.entries };
 }
 
-/**
- * The wall clock, read by the add-to-deck handlers. Outside the component, so the React Compiler's
- * purity check (which flags `Date.now()` anywhere in a component body, handlers too) does not.
- */
-function clockMs(): number {
-  return Date.now();
-}
-
 export function DictionaryPanel({
   initialQuery = '',
   initialDrawOpen = false,
@@ -1188,7 +1181,7 @@ export function DictionaryPanel({
       return;
     }
     const factory = getEventFactory();
-    const nowMs = clockMs();
+    const nowMs = eventTimeMs();
 
     const ev = factory.create(
       'NoteUpserted',
@@ -1222,7 +1215,7 @@ export function DictionaryPanel({
     const sourceKey = `dict:${entry.id}`;
     const noteId = deriveNoteId(newDeckId, sourceKey);
     const factory = getEventFactory();
-    const nowMs = clockMs();
+    const nowMs = eventTimeMs();
     emitEvents([
       factory.create(
         'NoteUpserted',

@@ -58,7 +58,7 @@ afterEach(async () => {
 async function mountProbe(intervalMs?: number): Promise<LocalClock[]> {
   const seen: LocalClock[] = [];
   function Probe() {
-    seen.push(useNow(intervalMs));
+    seen.push(useNow(intervalMs === undefined ? {} : { intervalMs }));
     return null;
   }
   container = document.createElement('div');
