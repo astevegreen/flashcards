@@ -981,14 +981,14 @@ Open items, grouped by area. The batch ran one round.
 - [x] #152: seeding on a device with prior events stamps with the device clock, which can still hide one field's upgrade (needs a seed marker); two devices seeding different older releases (1.0.0 vs 1.1.0) can keep the 1.0.0 gloss on an untouched field. Done in #189 (d058a4d): the starter seed marker orders seeds by release.
 - [x] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it). Done in #184: `canPlayAnyAudio` now checks `createTtsProvider`.
 - [x] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build. Done in #184: the shared `useNow` hook is in LibraryScreen, StatsScreen and the five panels; StudyScreen is left.
-- [ ] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill.
+- [x] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill. Done in 347237d (#191): tests for both.
 - [ ] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap.
 - [x] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test. Done in #175: compared by value (the bug predates #158), with render tests in `packages/ui/tests/draw-quiz-rerender.test.tsx`.
 - [x] #158: DictionaryPanel platform switch none to service briefly shows 'no-packs'; service to none keeps stale `installedPacks`; render-time reset paths (platform without service/recognizer; installed packs to empty) lack tests. Done in #184: the DictionaryPanel platform switch no longer shows 'no-packs' or keeps stale `installedPacks`.
 - [x] #159: stream the Capacitor iCloud, Tauri folder and Tauri iCloud reads (needs chunked Swift/Rust APIs); decompressed JSON is still built whole before `JSON.parse`. Done in #193: all three have `readStream` over chunked native reads (`readFileChunk` in Swift, `icloud_read_chunk` in Rust, plugin-fs `open`/`seek`/`read` for the folder). The decompressed-JSON part is left over below.
 - [x] #159: `engine.ts:770` crash-recovery segment re-read through `readStream` has no streaming-transport test. Done in #191: `packages/core/tests/sync-crash-recovery-stream.test.ts`.
 - [ ] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite).
-- [ ] #162: no render test drives the rewritten Android Back wiring (`FlashcardsApp.tsx:43-60`: non-Study tab goes to Study; Study falls through); the render-time resets in `ClozeMode.tsx:104-110` and `DrawMode.tsx:53-59` have no test that fails on revert; `TypedAnswerPanel.tsx:62-77` re-grade can overwrite the reset if card and a matching preference change in one render (unreachable today because the panel remounts per card).
+- [x] #162: no render test drives the rewritten Android Back wiring (`FlashcardsApp.tsx:43-60`: non-Study tab goes to Study; Study falls through); the render-time resets in `ClozeMode.tsx:104-110` and `DrawMode.tsx:53-59` have no test that fails on revert; `TypedAnswerPanel.tsx:62-77` re-grade can overwrite the reset if card and a matching preference change in one render (unreachable today because the panel remounts per card). Done in #184 (Android Back) and #196 (the first-commit card resets and the answer view remount): render tests.
 
 ## Left over from #175 (draw quiz reset, 2026-11-28)
 
@@ -999,21 +999,22 @@ Open items, grouped by area. The batch ran one round.
 
 - [x] `useNow` holds `now` for up to 60 s, so a re-render from a sync or an event no longer brings it forward. A learning card due just after a sync can be missing from Library's due count for up to a minute. Consider re-reading the clock when the collection's state version changes. StatsScreen and the five panels have no tick test. Done in #191: `useNow` refreshes when the collection changes, with render tests.
 - [x] `DictionaryPanel.tsx` has its own module-level `clockMs()`, which duplicates `eventTimeMs()` in `packages/ui/src/state/useNow.ts`: use the shared one. Done in #191: DictionaryPanel uses `eventTimeMs()`.
-- [ ] `cloudFileSource.ts` ~529-537: Cancel while linking now reaches `columnMapUnsaved`, but no test covers it, since no current path carries a chosen mapping into a Cancel.
+- [x] `cloudFileSource.ts` ~529-537: Cancel while linking now reaches `columnMapUnsaved`, but no test covers it, since no current path carries a chosen mapping into a Cancel. Done in #196: `cloud-link-cancel-mapping.test.ts` covers Cancel on a relink carrying a column map.
 - [ ] `keep-prs-current.yml` has never run on GitHub. The `create-github-app-token` inputs (`client-id`) and `deployment: false` are unchecked. If the `branch-updater` environment is missing, GitHub creates it on the first run with no branch limit.
 
 ## Left over from wave 2 (#189, #191)
 
-- [ ] W5: the cold-start replay path in `apps/web/src/main.tsx` (`snapshotNeedsLogReplay`) has no test of its own.
+- [x] W5: the cold-start replay path in `apps/web/src/main.tsx` (`snapshotNeedsLogReplay`) has no test of its own. Done in #196 and #198: `planColdStart` (`apps/web/src/cold-start-replay.ts`) has unit tests, and #198 adds boot-level tests for current, old-format and gapped snapshots.
 - [ ] W5: format 2 snapshots written after #146 also trigger one full log replay per device on first load (cost, not a bug).
-- [ ] W6: pin a test for a fresh newer-release seed against an older upgrade (SEED_WALL before the marker).
-- [ ] W6: restore the "Known gap" sentence in `packages/core/src/events/starter-upgrades.ts`.
+- [x] W6: pin a test for a fresh newer-release seed against an older upgrade (SEED_WALL before the marker). Done in #196: pinned by a test in `starter-upgrade.test.ts`, which also fixes the "stamped at the device clock" assertion.
+- [x] W6: restore the "Known gap" sentence in `packages/core/src/events/starter-upgrades.ts`. Done in #196.
 
 ## Left over from wave 3 (#193)
 
 - [ ] `ICloudDocumentsPlugin.readFileChunk` (Swift) has never been compiled: #193 was written on Windows. The first Xcode build or iOS CI run should confirm it. Both native chunk reads (`readFileChunk` on iOS, `icloud_read_chunk` on macOS) also need an on-device sync run, alongside the iCloud pre-download check under Sync (#140, #141).
 - [ ] #159 remainder: the sync codec still builds the whole decompressed JSON of a segment or snapshot before `JSON.parse`. Only the compressed bytes stream.
 - [ ] Chunked native reads reopen the file for every chunk. That is safe only because the engine streams just write-once segments and snapshots. If a head or the manifest ever goes through `readStream`, give the native APIs a handle (open, read, close) instead.
+- [ ] `pullDrivePackage` never clears `columnMapUnsaved`, and `preparePull` skips the unchanged-content-tag shortcut while it is set, so a `.flashpkg` row carrying the flag would re-download and re-import on every refresh. No UI path sets it on a package row today. Fix: delete the flag in `pullDrivePackage`, or set it only for table rows. Low priority (found in #196).
 - [ ] W6: an unsynced edit can lose to a later-clocked seed (plain last-writer-wins).
 - [x] W8: the heredoc `<<` loop in `tools/hooks/hookspath-ask.mjs` is still quadratic (40k `<<` takes 26 s). Done in #197.
 - [ ] `hookspath-ask.mjs`: `joinLines` treats a trailing `^` or backtick as a line continuation in every shell, so in Bash `echo x^` with `git -c alias.x=y status` on the next line is joined into one line, and the hook passes it. Join on `^` and a backtick only where the shell is cmd or PowerShell, or check each line both joined and as written. Found in #197; the same before it.
