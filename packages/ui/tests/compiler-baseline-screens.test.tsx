@@ -7,6 +7,7 @@ import {
   BUILTIN_NOTE_TYPE_IDS,
   createEventFactory,
   createHlcState,
+  type DeckSettings,
   type FlashEvent,
 } from '@flash/core';
 import { act, createElement } from 'react';
@@ -55,18 +56,35 @@ async function click(el: Element | null): Promise<void> {
   });
 }
 
+/** Mounts LibraryScreen on the one deck and opens its Options. */
+async function mountDeckOptions(): Promise<Mounted> {
+  mounted = await mountWithApp(createElement(LibraryScreen, { onStudyDeck: () => undefined }), {
+    initialEvents: oneDeck(),
+  });
+  const m = mounted;
+  const row = await vi.waitFor(async () => {
+    await flush(1);
+    return must(m.container.querySelector(`[data-testid="deck-row-${DECK_ID}"]`), 'deck row');
+  });
+  const options = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Options');
+  await click(must(options, 'the Options button'));
+  return m;
+}
+
+/** Another device changes the deck's settings. */
+async function changeSettingsElsewhere(m: Mounted, settings: Partial<DeckSettings>): Promise<void> {
+  await act(async () => {
+    const f = m.app().getEventFactory();
+    m.app().emitEvents([
+      f.create('DeckSettingsChanged', { deck_id: DECK_ID, settings }, Date.now()),
+    ]);
+  });
+  await flush();
+}
+
 describe('LibraryScreen deck-limit drafts follow the deck settings', () => {
   it('refills only the draft whose limit changed, and keeps the others as typed', async () => {
-    mounted = await mountWithApp(createElement(LibraryScreen, { onStudyDeck: () => undefined }), {
-      initialEvents: oneDeck(),
-    });
-    const m = mounted;
-    const row = await vi.waitFor(async () => {
-      await flush(1);
-      return must(m.container.querySelector(`[data-testid="deck-row-${DECK_ID}"]`), 'deck row');
-    });
-    const options = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Options');
-    await click(must(options, 'the Options button'));
+    const m = await mountDeckOptions();
 
     const deck = must(m.app().state.decks.get(DECK_ID), 'the deck');
     const newPerDay = () => inputLabelled(m, 'New cards / day');
@@ -79,32 +97,13 @@ describe('LibraryScreen deck-limit drafts follow the deck settings', () => {
 
     // Another device changes the new-card limit: that draft follows, the typed one stays.
     const next = deck.settings.new_cards_per_day + 7;
-    await act(async () => {
-      const f = m.app().getEventFactory();
-      m.app().emitEvents([
-        f.create(
-          'DeckSettingsChanged',
-          { deck_id: DECK_ID, settings: { new_cards_per_day: next } },
-          Date.now(),
-        ),
-      ]);
-    });
-    await flush();
+    await changeSettingsElsewhere(m, { new_cards_per_day: next });
     expect(newPerDay().value).toBe(String(next));
     expect(maxRev().value).toBe('');
   });
 
   it('refills the target-retention draft when the retention changes elsewhere (#156)', async () => {
-    mounted = await mountWithApp(createElement(LibraryScreen, { onStudyDeck: () => undefined }), {
-      initialEvents: oneDeck(),
-    });
-    const m = mounted;
-    const row = await vi.waitFor(async () => {
-      await flush(1);
-      return must(m.container.querySelector(`[data-testid="deck-row-${DECK_ID}"]`), 'deck row');
-    });
-    const options = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Options');
-    await click(must(options, 'the Options button'));
+    const m = await mountDeckOptions();
     const retention = () =>
       must(
         m.container.querySelector<HTMLInputElement>('input[aria-label="Target retention"]'),
@@ -117,17 +116,7 @@ describe('LibraryScreen deck-limit drafts follow the deck settings', () => {
     await typeInto(newPerDay(), '');
 
     const next = before > 0.84 && before < 0.86 ? 0.8 : 0.85;
-    await act(async () => {
-      const f = m.app().getEventFactory();
-      m.app().emitEvents([
-        f.create(
-          'DeckSettingsChanged',
-          { deck_id: DECK_ID, settings: { target_retention: next } },
-          Date.now(),
-        ),
-      ]);
-    });
-    await flush();
+    await changeSettingsElsewhere(m, { target_retention: next });
     expect(retention().value).toBe(String(next));
     expect(newPerDay().value).toBe('');
   });
