@@ -55,6 +55,7 @@ Run from repository root using `pnpm`:
 These rules bind every agent here, Claude Code and Antigravity alike. Several agents often work in this repository at once, each in its own worktree.
 
 - **One branch per change, from `origin/main`.** Work in your own worktree, never in another agent's (Claude Code and Antigravity make one per agent; by hand, `git worktree add ../Korean-<slug> -b <type>/<slug> origin/main`). Name branches `<type>/<slug>`, type one of `feat` `fix` `refactor` `test` `docs` `chore`. Land it as a pull request into `main`; `main` takes no direct pushes. Commit messages follow the Conventional Commits style already in `git log`.
+- **After a merge, leave your worktree and branch;** the daily cleanup removes merged ones.
 - **Set work aside with a WIP commit.** The stash list is shared by every worktree, so `git stash` can hand your work to another agent or theirs to you.
 - **Update from main by merging** `origin/main` into your branch. A rebase needs a force-push, and force-pushes are the owner's.
 - **Behind auto-merge PRs are updated automatically:** `.github/workflows/keep-prs-current.yml` merges `main` into each open one that is not `held` and not from a fork, so pull before you push to such a branch again. Until the owner sets up the GitHub App named at the top of that file, it only lists them.
