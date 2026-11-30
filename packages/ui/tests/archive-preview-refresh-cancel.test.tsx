@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // Relative path: the real Drive client (no workspace export), driven by a fake Drive API.
 import { WebGoogleSourcesClient } from '../../platform-web/src/sources/google-sheets-docs.ts';
 import { SourcesPanel } from '../src/components/SourcesPanel.tsx';
+import type * as LaunchCheck from '../src/sources/launchSourceCheck.ts';
 import { loadSourcesRegistry } from '../src/sources/sourcesRegistry.ts';
 import {
   createMemoryStorage,
@@ -20,6 +21,25 @@ import {
 import { activeWords, packageBytes } from './helpers/package-versions.ts';
 
 const FILE = { id: 'pkg-1', name: 'words.flashpkg', mimeType: 'application/octet-stream' };
+
+/**
+ * The app's launch source check is a background run with no one to ask, so it rightly records a
+ * held update as an error. Left to its 50 ms timer and lazy import, a slow run (coverage on CI)
+ * could start after v2 is served and overwrite the row these tests check. The real check still
+ * runs; the tests wait for it to finish before linking.
+ */
+const launchChecks = vi.hoisted(() => [] as Promise<void>[]);
+vi.mock('../src/sources/launchSourceCheck.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof LaunchCheck>();
+  return {
+    ...real,
+    runLaunchSourceCheck: (ctx: Parameters<typeof real.runLaunchSourceCheck>[0]) => {
+      const run = real.runLaunchSourceCheck(ctx);
+      launchChecks.push(run);
+      return run;
+    },
+  };
+});
 
 let mounted: Mounted | undefined;
 afterEach(async () => {
@@ -106,6 +126,9 @@ async function mountLinkedAtV1() {
   );
   await flush(6);
   const m = mounted;
+  // Let the launch check finish (nothing is linked yet, so it changes nothing).
+  await waitFor(() => (launchChecks.length > 0 ? true : null), 'the launch source check');
+  await Promise.all(launchChecks.splice(0));
 
   const linkBtn = await waitFor(
     () =>
