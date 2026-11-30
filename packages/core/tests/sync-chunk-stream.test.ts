@@ -87,9 +87,10 @@ describe('openSyncChunkStream', () => {
   });
 
   it('refuses a first chunk already past the cap', async () => {
-    const big = SYNC_READ_CAPS.head + 1;
+    const big = SYNC_READ_CAPS.snapshot + 1;
+    const snapshot = 'sync/v1/snapshots/dev-a-3.json.gz';
     await expect(
-      openSyncChunkStream('Test', 'sync/v1/manifest.json', async () => new Uint8Array(big), big),
+      openSyncChunkStream('Test', snapshot, async () => new Uint8Array(big), big),
     ).rejects.toBeInstanceOf(SyncReadTooLargeError);
   });
 });

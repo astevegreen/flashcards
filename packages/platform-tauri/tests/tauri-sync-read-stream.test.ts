@@ -82,6 +82,20 @@ describe('TauriFolderSyncTransport.readStream', () => {
     expect(chunks).toEqual([]);
   });
 
+  it.each(['sync/v1/manifest.json', 'sync/v1/devices/dev-a/head.json'])(
+    'refuses to stream %s in chunks, before calling the bridge',
+    async (path) => {
+      const { bridge, chunks } = memoryBridge(
+        new Map([[`/root/${path}`, new Uint8Array(1)]]),
+        true,
+      );
+      await expect(new TauriFolderSyncTransport('/root', bridge).readStream(path)).rejects.toThrow(
+        'write-once',
+      );
+      expect(chunks).toEqual([]);
+    },
+  );
+
   it('reads the whole file once from a bridge without readFileChunk', async () => {
     const { bridge, wholeReads } = memoryBridge(
       new Map([[`/root/${SEGMENT}`, new Uint8Array([1, 2])]]),
@@ -197,5 +211,18 @@ describe('Tauri iCloud readStream', () => {
     }) as TauriInvoke;
     const transport = new ICloudDriveSyncTransport(createTauriICloudDocumentPlugin(invoke));
     await expect(transport.readStream(SEGMENT)).rejects.toBeInstanceOf(SyncReadTooLargeError);
+  });
+
+  it('refuses to stream a head through icloud_read_chunk', async () => {
+    const calls: string[] = [];
+    const invoke = (async (cmd: string) => {
+      calls.push(cmd);
+      return new ArrayBuffer(0);
+    }) as TauriInvoke;
+    const transport = new ICloudDriveSyncTransport(createTauriICloudDocumentPlugin(invoke));
+    await expect(transport.readStream('sync/v1/devices/dev-a/head.json')).rejects.toThrow(
+      'write-once',
+    );
+    expect(calls).toEqual([]);
   });
 });
