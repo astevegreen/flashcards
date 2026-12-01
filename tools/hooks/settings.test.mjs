@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { verdict as hookVerdict } from './hookspath-ask.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const read = (file) => readFileSync(path.join(ROOT, file), 'utf8');
@@ -24,13 +25,13 @@ const { env, permissions, hooks } = settings();
 // A rule like `Bash(git push * main)` matches a command when the pattern, with `*` as any run of
 // characters, covers the whole command. Close enough to Claude Code's prefix/wildcard matching to
 // catch a rule that no longer covers the command it was written for.
-// As the permissions docs ("Wildcard patterns") say, a trailing ` *` that is the rule's only wildcard also matches
-// the bare command: `Bash(git config core.hooksPath *)` asks on the plain read `git config core.hooksPath`.
+// As the permissions docs ("Wildcard patterns") say, a trailing ` *` also matches the bare command, and other
+// wildcards don't stop that: `Bash(git *config *core.hooksPath *)` asked on `git config --get core.hooksPath`.
 function matches(rule, tool, command) {
   const m = new RegExp(`^${tool}\\((.*)\\)$`).exec(rule);
   if (!m) return false;
   const re = m[1].split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&'));
-  if (re.length === 2 && m[1].endsWith(' *') && command === m[1].slice(0, -2)) return true;
+  if (m[1].endsWith(' *') && matches(`${tool}(${m[1].slice(0, -2)})`, tool, command)) return true;
   return new RegExp(`^${re.join('.*')}$`).test(command);
 }
 const verdict = (tool, command) => {
@@ -92,9 +93,16 @@ test('changing the remote or the repository is denied', () => {
     assert.equal(verdict('Bash', cmd), 'deny', cmd);
 });
 
-test('skipping git hooks on a push, or switching them off, asks the owner, in Bash and PowerShell', () => {
-  const offs = inBothShells([
-    'git push --no-verify origin feat/x',
+// Owner, 30 Nov 2026: tools/hooks/hookspath-ask.mjs refuses pointing core.hooksPath elsewhere, in every spelling, so no
+// ask rule names the key (each one also prompted on the plain read). Pushing past the hooks still asks.
+test('skipping git hooks on a push asks the owner, and switching them off is refused, in Bash and PowerShell', () => {
+  for (const [v, label] of inBothShells(['git push --no-verify origin feat/x']))
+    assert.equal(v, 'ask', label);
+  assert.deepEqual(
+    permissions.ask.filter((r) => /core\.hookspath/i.test(r)),
+    [],
+  );
+  for (const cmd of [
     'git config core.hooksPath /dev/null',
     'git config --unset core.hooksPath',
     'git -c core.hooksPath=/dev/null push origin feat/x',
@@ -106,13 +114,12 @@ test('skipping git hooks on a push, or switching them off, asks the owner, in Ba
     'git -C ../K config core.hooksPath /dev/null',
     'git -C ../K config --unset core.hooksPath',
     'git -C ../K -c core.hooksPath=/dev/null commit -m x',
-    // Forms the old `git *core.hooksPath*` caught and the narrowed asks missed (course #74's rail audit).
     'git -ccore.hooksPath=/dev/null commit -m x',
     'git --config-env=core.hooksPath=HP commit -m x',
     'git --git-dir=.git config core.hooksPath /dev/null',
     'git --git-dir=.git config --unset core.hooksPath',
-  ]);
-  for (const [v, label] of offs) assert.equal(v, 'ask', label);
+  ])
+    assert.equal(hookVerdict(cmd), 'deny', cmd);
 });
 
 // Owner, 28 Nov 2026: a local WIP commit may skip the pre-commit hook, because .githooks/pre-push and CI still
@@ -201,9 +208,24 @@ test('opening, readying and auto-merging a pull request run without asking', () 
   assert.equal(verdict('Bash', 'gh pr merge 70 --squash'), 'none', 'a merge without --auto');
 });
 
-test('settings and the hooks they wire ask before an edit, and every wired script exists', () => {
-  assert.ok(permissions.ask.includes('Edit(/.claude/settings.json)'));
-  assert.ok(permissions.ask.includes('Edit(/tools/hooks/**)'));
+// Owner, 30 Nov 2026: of the hook scripts, only the guards that decide a tool call ask, with what they import. The ones
+// that only report (env-check, quick-check, handoff-nudge) and the tests go through the rail audit like the rest.
+const GUARDS = [
+  'tools/hooks/worktree-guard.mjs',
+  'tools/hooks/shared.mjs',
+  'tools/hooks/hookspath-ask.mjs',
+];
+test('settings and the guard hooks ask before an edit, and every wired script exists', () => {
+  for (const rule of [
+    'Edit(/.claude/settings.json)',
+    'Edit(/.claude/settings.local.json)',
+    ...GUARDS.map((g) => `Edit(/${g})`),
+  ])
+    assert.ok(permissions.ask.includes(rule), rule);
+  assert.ok(
+    !permissions.ask.includes('Edit(/tools/hooks/**)'),
+    'every hook script and test asks again',
+  );
   // The merge gate's own code: an agent loosening it would otherwise meet only the audit it drives. Workflows don't
   // ask (owner, 29 Nov 2026): they ship only through a pull request, whose rail audit asks whether they loosen a check.
   for (const rule of [
@@ -214,15 +236,17 @@ test('settings and the hooks they wire ask before an edit, and every wired scrip
   ])
     assert.ok(permissions.ask.includes(rule), rule);
   assert.ok(!permissions.ask.includes('Edit(/.github/workflows/**)'));
+  for (const [, script] of JSON.stringify(hooks.PreToolUse).matchAll(
+    /CLAUDE_PROJECT_DIR\}\/([^"]+)/g,
+  ))
+    assert.ok(
+      GUARDS.includes(script),
+      `${script} decides tool calls but doesn't ask before an edit`,
+    );
   const wired = [...JSON.stringify(hooks).matchAll(/CLAUDE_PROJECT_DIR\}\/([^"]+)/g)];
   assert.ok(wired.length > 0);
-  for (const [, script] of wired) {
-    assert.ok(
-      script.startsWith('tools/hooks/'),
-      `${script} is not covered by Edit(/tools/hooks/**)`,
-    );
+  for (const [, script] of wired)
     assert.ok(existsSync(path.join(ROOT, script)), `${script} does not exist`);
-  }
 });
 
 // Owner, 29 Nov 2026: listing secret names and gh's sign-in status change nothing; setting or deleting a secret,

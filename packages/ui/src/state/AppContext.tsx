@@ -35,6 +35,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -53,7 +54,8 @@ import { createPersistQueue, type PersistQueue } from './persistQueue.ts';
 import { snapshotWriteAllowed } from './rebuildSignal.ts';
 import { useAudioController, type AudioController } from './useAudioController.ts';
 import { isLeechBackfillReady } from './leechBackfillGate.ts';
-import { buildWatermarks, createSyncShell, initialSyncUiState } from './syncShell.ts';
+import { createLiveCollection } from './liveCollection.ts';
+import { initialSyncUiState } from './syncShell.ts';
 import {
   createSyncStateStore,
   SyncStateContext,
@@ -278,20 +280,23 @@ export function AppProvider({
   exposeWhenSaved,
   children,
 }: AppProviderProps) {
-  // Both refs are set on the first render and only ever replaced (reset, hydrate), never cleared.
-  const [bootState] = useState(
-    () => initialState ?? applyEvents(createEmptyState(), initialEvents),
+  // The live collection for callbacks (liveCollection.ts); a render reads only the React state
+  // below. Appends mutate the collection in place, so `collectionState` keeps its identity and
+  // `stateVersion` tells consumers it changed; a reset or hydrate replaces both boxes and states.
+  const [liveCollection] = useState(() =>
+    createLiveCollection(
+      initialState ?? applyEvents(createEmptyState(), initialEvents),
+      initialMeta,
+      initialSyncCursor,
+    ),
   );
-  const stateRef = useRef<CollectionState>(bootState);
-  const collectionState = stateRef.current;
-
-  const [bootFactory] = useState(() =>
-    createEventFactory(initialMeta.deviceId, initialMeta.seq, initialMeta.hlc),
+  const { stateRef, metaRef, factoryRef, lastLocalSnapshotCountRef } = liveCollection;
+  const syncController = liveCollection.syncShell;
+  const [collectionState, setCollectionState] = useState<CollectionState>(
+    () => liveCollection.stateRef.current,
   );
-  const factoryRef = useRef<EventFactory>(bootFactory);
 
   const [stateVersion, setStateVersion] = useState(0);
-  const metaRef = useRef<DeviceMeta>(initialMeta);
   const [meta, setMeta] = useState<DeviceMeta>(initialMeta);
   const [entitlement, setEntitlement] = useState<EntitlementState>(DEFAULT_PERSONAL_ENTITLEMENT);
   const entitlementRef = useRef<EntitlementState>(DEFAULT_PERSONAL_ENTITLEMENT);
@@ -302,9 +307,6 @@ export function AppProvider({
   const [persistQueue] = useState<PersistQueue>(() =>
     createPersistQueue(() => setPersistFailed(true)),
   );
-  // Events applied when the last local snapshot was taken, by a local edit or by a sync (one
-  // counter for both, so neither writes a snapshot the other just wrote).
-  const lastLocalSnapshotCountRef = useRef<number>(getTotalAppliedEventCount(collectionState));
   // A Check database rebuild saved after this start keeps its snapshot (see rebuildSignal.ts).
   const [startedAtMs] = useState(() => Date.now());
 
@@ -389,24 +391,31 @@ export function AppProvider({
     },
   );
 
-  const handleRemoteStateMutated = useCallback((nextMeta?: DeviceMeta) => {
-    if (nextMeta) {
-      metaRef.current = nextMeta;
-      setMeta(nextMeta);
-    }
-    setStateVersion((v) => v + 1);
-    void mediaReAddsRef.current?.flush();
-  }, []);
+  const handleRemoteStateMutated = useCallback(
+    (nextMeta?: DeviceMeta) => {
+      if (nextMeta) {
+        metaRef.current = nextMeta;
+        setMeta(nextMeta);
+      }
+      setStateVersion((v) => v + 1);
+      void mediaReAddsRef.current?.flush();
+    },
+    [metaRef],
+  );
 
-  const handleReplaceState = useCallback((nextState: CollectionState, nextMeta: DeviceMeta) => {
-    stateRef.current = nextState;
-    metaRef.current = nextMeta;
-    lastLocalSnapshotCountRef.current = getTotalAppliedEventCount(nextState);
-    setMeta(nextMeta);
-    setUndoStack([]);
-    setRedoStack([]);
-    setStateVersion((v) => v + 1);
-  }, []);
+  const handleReplaceState = useCallback(
+    (nextState: CollectionState, nextMeta: DeviceMeta) => {
+      stateRef.current = nextState;
+      metaRef.current = nextMeta;
+      lastLocalSnapshotCountRef.current = getTotalAppliedEventCount(nextState);
+      setCollectionState(nextState);
+      setMeta(nextMeta);
+      setUndoStack([]);
+      setRedoStack([]);
+      setStateVersion((v) => v + 1);
+    },
+    [lastLocalSnapshotCountRef, metaRef, stateRef],
+  );
 
   // The sync controller loads after first paint (SyncRuntime); the shell queues for it (P1).
   // Held in a store, not in this component's state: a sync tick re-renders its readers only (P3).
@@ -421,12 +430,6 @@ export function AppProvider({
       ),
     ),
   );
-  const [syncController] = useState(() =>
-    createSyncShell(() =>
-      buildWatermarks(metaRef.current.deviceId, metaRef.current.seq, initialSyncCursor),
-    ),
-  );
-
   const emitEvents = useCallback(
     (emitted: readonly KnownEvent[]) => {
       if (emitted.length === 0) return;
@@ -490,7 +493,16 @@ export function AppProvider({
         }
       });
     },
-    [enqueuePersist, platform.storage, startedAtMs, syncController],
+    [
+      enqueuePersist,
+      factoryRef,
+      lastLocalSnapshotCountRef,
+      metaRef,
+      platform.storage,
+      startedAtMs,
+      stateRef,
+      syncController,
+    ],
   );
 
   const retryPersist = useCallback(() => {
@@ -509,10 +521,18 @@ export function AppProvider({
         return enqueuePersist(() => saveLocalSnapshot(platform.storage, startedAtMs, snapshot));
       })
       .catch(() => undefined);
-  }, [enqueuePersist, persistQueue, platform.storage, startedAtMs, syncController]);
+  }, [
+    enqueuePersist,
+    metaRef,
+    persistQueue,
+    platform.storage,
+    startedAtMs,
+    stateRef,
+    syncController,
+  ]);
 
-  const getEventFactory = useCallback(() => factoryRef.current, []);
-  const getState = useCallback(() => stateRef.current, []);
+  const getEventFactory = useCallback(() => factoryRef.current, [factoryRef]);
+  const getState = useCallback(() => stateRef.current, [stateRef]);
   const [launchedAtMs] = useState(() => Date.now());
   // Stable, so a sync tick (or any provider render) doesn't hand consumers a new one (P3).
   const clearUndoStack = useCallback(() => {
@@ -520,8 +540,11 @@ export function AppProvider({
     setRedoStack([]);
   }, []);
 
+  // Callbacks queued before a commit read the emitEvents of the last committed render.
   const emitEventsRef = useRef(emitEvents);
-  emitEventsRef.current = emitEvents;
+  useLayoutEffect(() => {
+    emitEventsRef.current = emitEvents;
+  }, [emitEvents]);
   // After `emitEventsRef`: SyncRuntime also hosts the launch-time starter-deck upgrade.
   const syncRuntime = (
     <LazySyncRuntime
@@ -626,7 +649,7 @@ export function AppProvider({
       setRedoStack([]);
       emitEvents(events);
     },
-    [emitEvents],
+    [emitEvents, factoryRef, stateRef],
   );
 
   const undoLastReview = useCallback((): boolean => {
@@ -653,7 +676,7 @@ export function AppProvider({
     setRedoStack((prev) => [...prev.slice(-49), last]);
     emitEvents(events);
     return true;
-  }, [activeDeckId, emitEvents, undoStack]);
+  }, [activeDeckId, emitEvents, factoryRef, stateRef, undoStack]);
 
   // Redo records the undone review again under a new id, with its original time and answer, so
   // replay gives the card the schedule it had before the Undo. Refused (and dropped) once the card
@@ -681,7 +704,7 @@ export function AppProvider({
     setUndoStack((prev) => [...prev.slice(-49), { ...last, reviewId: review.review_id, review }]);
     emitEvents(events);
     return true;
-  }, [activeDeckId, emitEvents, redoStack]);
+  }, [activeDeckId, emitEvents, factoryRef, redoStack, stateRef]);
 
   const updateNote = useCallback(
     (note: Note, fields: Record<string, string>, tags?: string[]) => {
@@ -702,7 +725,7 @@ export function AppProvider({
       );
       emitEvents([ev]);
     },
-    [emitEvents],
+    [emitEvents, factoryRef, stateRef],
   );
 
   const setNoteArchived = useCallback(
@@ -714,7 +737,7 @@ export function AppProvider({
         : factory.create('NoteRestored', { note_id: noteId }, nowMs);
       emitEvents([ev]);
     },
-    [emitEvents],
+    [emitEvents, factoryRef],
   );
 
   const markNoteReviewed = useCallback(
@@ -733,7 +756,7 @@ export function AppProvider({
       );
       emitEvents([ev]);
     },
-    [emitEvents],
+    [emitEvents, factoryRef],
   );
 
   const addMedia = useCallback(
@@ -779,7 +802,7 @@ export function AppProvider({
         setStateVersion((v) => v + 1);
       }
     },
-    [emitEvents, platform.storage],
+    [emitEvents, factoryRef, platform.storage, stateRef],
   );
 
   const audio = useAudioController({
@@ -828,7 +851,7 @@ export function AppProvider({
       }
       emitEvents(events);
     },
-    [emitEvents],
+    [emitEvents, factoryRef, stateRef],
   );
 
   const updatePreferences = useCallback(
@@ -837,7 +860,7 @@ export function AppProvider({
       const ev = factory.create('PreferencesChanged', { preferences: patch }, Date.now());
       emitEvents([ev]);
     },
-    [emitEvents],
+    [emitEvents, factoryRef],
   );
 
   const loadSampleDecks = useCallback(() => {
@@ -851,7 +874,7 @@ export function AppProvider({
         // Offline before the chunk was cached: nothing is added; the button can be pressed again.
         console.warn('Could not load the sample decks', error);
       });
-  }, [emitEvents]);
+  }, [emitEvents, factoryRef]);
 
   const markBackupCompleted = useCallback(async () => {
     const nextMeta: DeviceMeta = {
@@ -863,7 +886,7 @@ export function AppProvider({
     await enqueuePersist(async () => {
       await platform.storage.setDeviceMeta(nextMeta);
     });
-  }, [enqueuePersist, platform.storage]);
+  }, [enqueuePersist, metaRef, platform.storage]);
 
   const dismissBackupBanner = useCallback(async () => {
     const nextMeta: DeviceMeta = {
@@ -875,7 +898,7 @@ export function AppProvider({
     await enqueuePersist(async () => {
       await platform.storage.setDeviceMeta(nextMeta);
     });
-  }, [enqueuePersist, platform.storage]);
+  }, [enqueuePersist, metaRef, platform.storage]);
 
   const resetLocalData = useCallback(async () => {
     const nextDeviceId = platform.hasDeviceSlug
@@ -903,11 +926,13 @@ export function AppProvider({
     persistQueue.discardFailed();
     setPersistFailed(false);
     metaRef.current = freshMeta;
-    stateRef.current = createEmptyState();
+    const freshState = createEmptyState();
+    stateRef.current = freshState;
     factoryRef.current = createEventFactory(freshMeta.deviceId, 0, freshMeta.hlc);
     lastLocalSnapshotCountRef.current = 0;
     syncController.resetSyncState();
     audio.resetLocalState();
+    setCollectionState(freshState);
     setMeta(freshMeta);
     setUndoStack([]);
     setRedoStack([]);
@@ -918,7 +943,18 @@ export function AppProvider({
       await platform.storage.setDeviceMeta(freshMeta);
     });
     await refreshEntitlement();
-  }, [audio, enqueuePersist, persistQueue, platform, refreshEntitlement, syncController]);
+  }, [
+    audio,
+    enqueuePersist,
+    factoryRef,
+    lastLocalSnapshotCountRef,
+    metaRef,
+    persistQueue,
+    platform,
+    refreshEntitlement,
+    stateRef,
+    syncController,
+  ]);
 
   // Once this device syncs with the link's provider, the link has done its job. Only a provider
   // change re-renders the provider here, not every sync tick (P3).
@@ -936,7 +972,7 @@ export function AppProvider({
   const value: AppContextValue = {
     platform,
     addDeviceLink,
-    state: stateRef.current,
+    state: collectionState,
     getState,
     stateVersion,
     ready: true,
@@ -985,8 +1021,9 @@ export function AppProvider({
         {children}
         <Suspense fallback={null}>{syncRuntime}</Suspense>
         {/* A child, so its effects run before this provider's (before #104 they ran after). The
-            order doesn't matter: they read only the sync store and refs set during render, none of
-            this provider's effects feed them, and a backfill write they queue at mount is still
+            order doesn't matter: they read only the sync store and the live boxes, which this
+            provider's passive effects never feed (its layout effect sets `emitEventsRef` before
+            any passive effect runs), and a backfill write they queue at mount is still
             covered by `whenSaved`, which reads the persist queue when called. */}
         <LaunchSyncEffects
           launchedAtMs={launchedAtMs}
