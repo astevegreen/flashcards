@@ -31,6 +31,11 @@ import {
 import { applySuspensionRegister, isCardSuspendedIn } from './suspension.ts';
 import {
   applyStarterNoteUpgrades,
+  fieldRegisterHoldsSeed,
+  isAtStarterSeedEpoch,
+  isStarterSeedWrite,
+  noteFieldRegisterKey,
+  noteFieldSeedRegisterKey,
   STARTER_DECK_SEEDED,
   starterUpgradedNoteIds,
   starterUpgradeNoteId,
@@ -1055,6 +1060,35 @@ function updateUpsertedNoteHeader(
   }
 }
 
+/**
+ * One `NoteUpserted` field write; true when it becomes the field's value. The register holds the
+ * newest edit, else the newest starter seed (`./starter-upgrades.ts`): an edit replaces a seed
+ * and a seed never replaces an edit, whatever their HLCs; within each kind the later one wins.
+ */
+function applyNoteFieldWrite(
+  ctx: ApplyEventContext,
+  noteId: string,
+  field: string,
+  seed: boolean,
+): boolean {
+  const { state, hlc, collector } = ctx;
+  const key = noteFieldRegisterKey(noteId, field);
+  const existing = state.fieldHlcs.get(key);
+  // Read what the register holds before this write moves the seed register.
+  const holdsSeed =
+    existing !== undefined && fieldRegisterHoldsSeed(state, noteId, field, existing);
+  if (seed && !isAtStarterSeedEpoch(hlc)) {
+    shouldApplyLww(state, noteFieldSeedRegisterKey(noteId, field), hlc, collector);
+  }
+  if (existing === undefined || seed === holdsSeed) {
+    return shouldApplyLww(state, key, hlc, collector);
+  }
+  if (seed) return false;
+  state.fieldHlcs.set(key, hlc);
+  collector?.fieldHlcKeys.add(key);
+  return true;
+}
+
 function applyNoteUpserted(ctx: ApplyEventContext, p: EventPayloadMap['NoteUpserted']): void {
   const { state, hlc, collector, dirtyNotes } = ctx;
   let note = state.notes.get(p.note_id);
@@ -1064,9 +1098,10 @@ function applyNoteUpserted(ctx: ApplyEventContext, p: EventPayloadMap['NoteUpser
     updateUpsertedNoteHeader(ctx, note, p);
   }
 
-  // Per-field LWW for note fields
+  // Per-field registers: LWW, except that an edit always beats a starter seed.
+  const seed = isStarterSeedWrite(p, hlc);
   for (const [fieldKey, fieldValue] of Object.entries(p.fields)) {
-    if (shouldApplyLww(state, `note:${p.note_id}:field:${fieldKey}`, hlc, collector)) {
+    if (applyNoteFieldWrite(ctx, p.note_id, fieldKey, seed)) {
       note.fields[fieldKey] = fieldValue;
     }
   }

@@ -11,16 +11,18 @@ import type { UnknownEvent } from './types.ts';
  * The upgrade replaces text an older starter release generated. It writes, per field, the new
  * value and `base_hlc`: the HLC of the field register (`note:<id>:field:<name>`) it saw holding
  * the old text. It never writes that register. The field shows the upgrade's value while the
- * register is no newer than `base_hlc`, that is while no `NoteUpserted` the upgrading device had
- * not seen has written the field. So:
+ * register holds `base_hlc` (or, for a seed, anything older), that is while no `NoteUpserted` the
+ * upgrading device had not seen has written the field. So:
  *
  * - an edit the upgrading device had not seen (made offline on another device, with any HLC)
- *   is newer than `base_hlc` (HLCs grow along causality), and wins in every delivery order;
+ *   wins in every delivery order: it is newer than `base_hlc` (HLCs grow along causality), or
+ *   older than a seed's `base_hlc` and so hidden from that device behind a seed it beats (below);
  * - an edit made after the upgrade synced is newer too, and wins;
  * - the seed's own write, even when it arrives after the upgrade, is not, so the upgrade shows;
  * - a seed is never an edit, even when it is newer than `base_hlc`:
  *   - a register stamped at `STARTER_SEED_EPOCH_MS` (any build's seed on a device with no
  *     earlier events: two devices that seed a deck before syncing differ only by node id);
+ *   - a register holding a `starter_seed` write, ordered against the upgrade like any seed;
  *   - a register a seed marker (`StarterDeckSeeded`) covers, whatever the device clock was,
  *     when the marker's release is older than the upgrade's. A seed of the upgrade's release or
  *     newer wins as LWW, as before: its text is at least as new.
@@ -31,12 +33,23 @@ import type { UnknownEvent } from './types.ts';
  * newer release than an upgrade (a future release) can show the older upgrade's text until a
  * device at the newer release checks the deck again (`starters/upgrade.ts`).
  *
- * Known gap: the field registers themselves are plain last-writer-wins, and a seed is ordered
- * against an edit by HLC alone (the marker orders a seed only against upgrades). So an edit not
- * yet synced can lose to another device's seed of the same deck stamped at a later clock (a
- * device with earlier events seeds at its own clock, not the epoch): that field shows the seed's
- * text, and the edit stays in the log. Whether a seed should ever beat an edit is the owner's
- * call (`docs/follow-ups.md`); the order is left as it is until then.
+ * A user's edit always wins over a starter seed, whatever the clocks (the owner's call, 30 Nov
+ * 2026). The field register (`note:<id>:field:<name>`) holds the newest edit when there is one,
+ * else the newest seed: a seed write is a `NoteUpserted` marked `starter_seed`, or one stamped at
+ * `STARTER_SEED_EPOCH_MS` (any HLC past the epoch is newer, so those already lost to every
+ * edit). `note:<id>:seedfield:<name>` is an LWW register of the newest marked seed write off the
+ * epoch, so the field register holds a seed exactly when it equals that register (or is at the
+ * epoch). Both are plain registers over the set of writes, so any delivery order, duplicate,
+ * snapshot or worker patch gives the same answer. Snapshots carry the seed register from format 4
+ * (`snapshot-format.ts`); an older one with an off-epoch field register is replayed from the log
+ * once. So an edit not yet synced wins over another device's later seed (a device with earlier
+ * events seeds at its own clock, not the epoch). Only the field registers follow this order; a seed's tags and
+ * the note's deck stay plain LWW.
+ *
+ * Seeds written before `starter_seed` (and off the epoch) still read as edits for this order:
+ * their marker cannot stand in, as it may arrive after an edit has already been ordered against
+ * the seed, and the result would then depend on the delivery order. An older build orders the
+ * marked writes by HLC alone, as before.
  *
  * When several upgrades apply to a field, the one with the greatest `(release, hlc, id)` shows.
  * Every input is an event in the log and the register is LWW, so any delivery order, duplicate
@@ -72,6 +85,34 @@ const HLC_NODE_OFFSET = 18;
 /** The register a `NoteUpserted` writes for one note field (see `applyNoteUpserted`). */
 export function noteFieldRegisterKey(noteId: string, field: string): string {
   return `note:${noteId}:field:${field}`;
+}
+
+/** The register of the newest `starter_seed` write of one note field off the epoch. */
+export function noteFieldSeedRegisterKey(noteId: string, field: string): string {
+  return `note:${noteId}:seedfield:${field}`;
+}
+
+/** Whether a `NoteUpserted` stamped `hlc` writes its fields as a starter seed (module doc). */
+export function isStarterSeedWrite(payload: { starter_seed?: unknown }, hlc: string): boolean {
+  return payload.starter_seed === true || hlc.startsWith(SEED_WALL);
+}
+
+/** Whether a write stamped `hlc` is at the seed epoch (its seed register is not needed). */
+export function isAtStarterSeedEpoch(hlc: string): boolean {
+  return hlc.startsWith(SEED_WALL);
+}
+
+/** Whether `register`, the field register of `noteId`'s `field`, holds a seed write. */
+export function fieldRegisterHoldsSeed(
+  state: CollectionState,
+  noteId: string,
+  field: string,
+  register: string,
+): boolean {
+  return (
+    register.startsWith(SEED_WALL) ||
+    state.fieldHlcs.get(noteFieldSeedRegisterKey(noteId, field)) === register
+  );
 }
 
 interface FieldUpgrade {
@@ -182,26 +223,42 @@ function markedSeedRelease(index: UpgradeIndex, register: string): string | unde
   return release;
 }
 
-/** Whether `upgrade` shows over the field register `register` (see the module doc). */
+/**
+ * Whether `upgrade` shows over the field register `register` (see the module doc); `seed` is
+ * whether the register holds a `starter_seed` write.
+ */
 function upgradeApplies(
   index: UpgradeIndex,
   register: string | undefined,
+  seed: boolean,
   upgrade: FieldUpgrade,
 ): boolean {
-  if (register === undefined || compareHlc(register, upgrade.base) <= 0) return true;
-  if (register.startsWith(SEED_WALL)) return true;
-  const seeded = markedSeedRelease(index, register);
-  return seeded !== undefined && comparePackageVersions(seeded, upgrade.release) < 0;
+  if (register === undefined) return true;
+  const cmp = compareHlc(register, upgrade.base);
+  if (cmp === 0 || register.startsWith(SEED_WALL)) return true;
+  const marked = markedSeedRelease(index, register);
+  // An edit shows unless the upgrade saw it. One older than `base_hlc` was hidden from the
+  // upgrading device behind a seed it beats (with plain LWW registers it could not be older).
+  if (!seed && marked === undefined) return false;
+  if (cmp < 0) return true;
+  return marked !== undefined && comparePackageVersions(marked, upgrade.release) < 0;
 }
 
 /**
- * Whether the field register `register` holds a starter seed's write (stamped at the seed epoch,
- * or covered by a seed marker) rather than an edit. A seed from a build without markers on a
- * device with earlier events reads as an edit.
+ * Whether the field register of `noteId`'s `field` holds a starter seed's write (marked
+ * `starter_seed`, stamped at the seed epoch, or covered by a seed marker) rather than an edit. A
+ * seed from a build without markers on a device with earlier events reads as an edit.
  */
-export function isStarterSeedRegister(state: CollectionState, register: string): boolean {
+export function isStarterSeedRegister(
+  state: CollectionState,
+  noteId: string,
+  field: string,
+): boolean {
+  const register = state.fieldHlcs.get(noteFieldRegisterKey(noteId, field));
+  if (register === undefined) return false;
   return (
-    register.startsWith(SEED_WALL) || markedSeedRelease(upgradeIndex(state), register) !== undefined
+    fieldRegisterHoldsSeed(state, noteId, field, register) ||
+    markedSeedRelease(upgradeIndex(state), register) !== undefined
   );
 }
 
@@ -225,9 +282,10 @@ export function applyStarterNoteUpgrades(state: CollectionState, note: Note): bo
   let changed = false;
   for (const [field, upgrades] of byField) {
     const register = state.fieldHlcs.get(noteFieldRegisterKey(note.id, field));
+    const seed = register !== undefined && fieldRegisterHoldsSeed(state, note.id, field, register);
     let winner: FieldUpgrade | undefined;
     for (const upgrade of upgrades) {
-      if (!upgradeApplies(index, register, upgrade)) continue;
+      if (!upgradeApplies(index, register, seed, upgrade)) continue;
       if (winner === undefined || isLater(upgrade, winner)) winner = upgrade;
     }
     if (winner !== undefined && note.fields[field] !== winner.value) {
