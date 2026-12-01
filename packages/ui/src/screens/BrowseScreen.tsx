@@ -16,14 +16,15 @@ import {
   deckNoteType,
   noteField,
 } from '@flash/core';
-import { useVirtualizer } from '@tanstack/react-virtual';
-import { Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useFixedRowWindow } from '../browse/useFixedRowWindow.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { NoteEditDialog } from '../components/NoteEditDialog.tsx';
 import { RichText } from '../components/RichText.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { primaryDrawLang } from '../drawing/useDrawScripts.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
+import { useNow } from '../state/useNow.ts';
 import { CategoryPicker } from '../study/CategoryPicker.tsx';
 import { setBrowseFilter } from '../study/filterStore.ts';
 
@@ -71,6 +72,11 @@ const LazyNoteDetailPane = lazyWithRetry(() =>
 /** Selected split-view row: highlighted only once the detail pane is beside the list. */
 const SELECTED_BROWSE_ROW_CLASS = '@3xl:bg-[var(--accent-soft)]';
 
+/** Every Browse row is this tall (px); the list renders only the rows in view (§8). */
+const BROWSE_ROW_HEIGHT = 74;
+/** Rows rendered above and below the viewport, so a fast scroll shows no blank band. */
+const BROWSE_ROW_OVERSCAN = 8;
+
 export interface BrowseScreenProps {
   onOpenSettings?: () => void;
   /** Deck id passed when navigating here via "View words" on a deck row. */
@@ -103,12 +109,19 @@ export function BrowseScreen({
   const [query, setQuery] = useState('');
   const [deckFilter, setDeckFilter] = useState(initialDeckId ?? '');
 
-  useEffect(() => {
+  // A "View words" navigation (new deck id or nonce) re-applies its deck filter, adjusted during
+  // render rather than from an effect, so the list never renders a frame with the old filter.
+  const [deckNavigation, setDeckNavigation] = useState({ initialDeckId, initialDeckNonce });
+  if (
+    deckNavigation.initialDeckId !== initialDeckId ||
+    deckNavigation.initialDeckNonce !== initialDeckNonce
+  ) {
+    setDeckNavigation({ initialDeckId, initialDeckNonce });
     if (initialDeckId !== undefined) {
       setDeckFilter(initialDeckId);
       setBrowseMode('notes');
     }
-  }, [initialDeckId, initialDeckNonce]);
+  }
   const [categoryFilter, setCategoryFilter] = useState<CategoryCriterion | undefined>(undefined);
   const [stateFilter, setStateFilter] = useState<CardStateKind | ''>('');
   const [needsReviewOnly, setNeedsReviewOnly] = useState(false);
@@ -120,7 +133,8 @@ export function BrowseScreen({
   const [showDuplicates, setShowDuplicates] = useState(false);
   // Bulk edit selection (Phase 9). Only notes in the visible list count; see `selectedVisible`.
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
-  const parentRef = useRef<HTMLDivElement | null>(null);
+  // The list's scroll container, from a callback ref: the row window reads its offset and height.
+  const [listElement, setListElement] = useState<HTMLDivElement | null>(null);
   // Tablet / desktop list + detail split view (Phase 13): the detail pane shows this note.
   const [detailNoteId, setDetailNoteId] = useState<string | null>(null);
 
@@ -194,13 +208,14 @@ export function BrowseScreen({
   // Typing stays responsive on a large collection: the list filters on the deferred query, which
   // React lets lag behind a fast typist (P9).
   const deferredQuery = useDeferredValue(query);
+  // The clock "Due today" filters on, read outside render (React Compiler purity rule).
+  const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
   const filteredNotes = useMemo(() => {
-    const nowMs = Date.now();
     // "Due today" leaves suspended cards out, like Study (Phase 9).
     const matchingNoteIds = filterBrowseNoteIds(
       state,
       cardFilter,
-      { nowMs, tzOffsetMinutes: -new Date(nowMs).getTimezoneOffset() },
+      { nowMs, tzOffsetMinutes },
       { archived: showArchivedOnly },
     );
     const list: Note[] = [];
@@ -214,7 +229,16 @@ export function BrowseScreen({
     list.sort((a, b) => a.created_order - b.created_order || (a.id < b.id ? -1 : 1));
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, stateVersion, deferredQuery, cardFilter, needsReviewOnly, showArchivedOnly]);
+  }, [
+    state,
+    stateVersion,
+    nowMs,
+    tzOffsetMinutes,
+    deferredQuery,
+    cardFilter,
+    needsReviewOnly,
+    showArchivedOnly,
+  ]);
 
   /** Suspends / unsuspends every card of a note (one `CardSuspended` event per changed card). */
   const setNoteCardsSuspended = (noteId: string, suspended: boolean) => {
@@ -256,12 +280,12 @@ export function BrowseScreen({
 
   const detailNote = filteredNotes.find((n) => n.id === detailNoteId) ?? filteredNotes[0];
 
-  const rowVirtualizer = useVirtualizer({
-    count: filteredNotes.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => 74,
-    overscan: 8,
-  });
+  const rowWindow = useFixedRowWindow(
+    listElement,
+    filteredNotes.length,
+    BROWSE_ROW_HEIGHT,
+    BROWSE_ROW_OVERSCAN,
+  );
 
   return (
     <section className="@container flex flex-1 flex-col gap-4">
@@ -549,7 +573,7 @@ export function BrowseScreen({
 
           {/* Virtualized scroll container (§8); 3/5 of the width in the split view */}
           <div
-            ref={parentRef}
+            ref={setListElement}
             data-testid="browse-list"
             className="h-[calc(100dvh-13rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] @3xl:w-[calc(60%-0.375rem)]"
           >
@@ -560,14 +584,13 @@ export function BrowseScreen({
             ) : (
               <div
                 style={{
-                  height: `${rowVirtualizer.getTotalSize()}px`,
+                  height: `${rowWindow.totalHeight}px`,
                   width: '100%',
                   position: 'relative',
                 }}
               >
-                {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                  const note = filteredNotes[virtualRow.index];
-                  if (!note) return null;
+                {filteredNotes.slice(rowWindow.start, rowWindow.end).map((note, offset) => {
+                  const rowTop = (rowWindow.start + offset) * BROWSE_ROW_HEIGHT;
                   const deck = state.decks.get(note.deck_id);
                   const nt = deckNoteType(state, deck);
                   const primaryKey = nt?.fields[0]?.key ?? Object.keys(note.fields)[0] ?? '';
@@ -604,8 +627,8 @@ export function BrowseScreen({
                         top: 0,
                         left: 0,
                         width: '100%',
-                        height: `${virtualRow.size}px`,
-                        transform: `translateY(${virtualRow.start}px)`,
+                        height: `${BROWSE_ROW_HEIGHT}px`,
+                        transform: `translateY(${rowTop}px)`,
                       }}
                       data-selected={detailNote?.id === note.id ? 'true' : undefined}
                       className={`flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 ${
