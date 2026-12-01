@@ -83,7 +83,8 @@ async function deck(slug: string) {
 
 /**
  * What a device seeded at onboarding when the app shipped `version` of the starter decks. Those
- * builds wrote no seed marker; `markedSeed` is the same seed as a build with markers writes it.
+ * builds wrote no seed marker and no `starter_seed`; `markedSeed` is the same seed as today's
+ * build writes it.
  */
 async function legacySeed(
   factory: EventFactory,
@@ -91,7 +92,15 @@ async function legacySeed(
   version: LegacyStarterVersion,
 ): Promise<KnownEvent[]> {
   const events = await markedSeed(factory, slug, version);
-  return events.filter((e) => e.type !== 'StarterDeckSeeded');
+  return events.filter((e) => e.type !== 'StarterDeckSeeded').map(withoutSeedFlag);
+}
+
+/** `ev` as a build before `starter_seed` wrote it. */
+function withoutSeedFlag(ev: KnownEvent): KnownEvent {
+  if (ev.type !== 'NoteUpserted' || ev.payload.starter_seed === undefined) return ev;
+  const payload = { ...ev.payload };
+  delete payload.starter_seed;
+  return { ...ev, payload };
 }
 
 /** `version` of a starter deck, seeded by today's `buildStarterDeckEvents` (with its marker). */
