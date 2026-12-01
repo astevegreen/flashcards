@@ -208,14 +208,19 @@ export function BrowseScreen({
   // Typing stays responsive on a large collection: the list filters on the deferred query, which
   // React lets lag behind a fast typist (P9).
   const deferredQuery = useDeferredValue(query);
-  // The clock "Due today" filters on, read outside render (React Compiler purity rule).
-  const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
+  // The clock "Due today" filters on, read outside render (React Compiler purity rule). Only that
+  // filter reads it (Browse sets no performance criteria), so every other filter gets a fixed 0
+  // and the list is not filtered again on each clock tick or on the clock's catch-up render.
+  const clock = useNow({ refreshOn: stateVersion });
+  const filtersOnClock = stateFilter === 'due';
+  const filterNowMs = filtersOnClock ? clock.nowMs : 0;
+  const filterTzOffsetMinutes = filtersOnClock ? clock.tzOffsetMinutes : 0;
   const filteredNotes = useMemo(() => {
     // "Due today" leaves suspended cards out, like Study (Phase 9).
     const matchingNoteIds = filterBrowseNoteIds(
       state,
       cardFilter,
-      { nowMs, tzOffsetMinutes },
+      { nowMs: filterNowMs, tzOffsetMinutes: filterTzOffsetMinutes },
       { archived: showArchivedOnly },
     );
     const list: Note[] = [];
@@ -232,8 +237,8 @@ export function BrowseScreen({
   }, [
     state,
     stateVersion,
-    nowMs,
-    tzOffsetMinutes,
+    filterNowMs,
+    filterTzOffsetMinutes,
     deferredQuery,
     cardFilter,
     needsReviewOnly,

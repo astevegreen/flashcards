@@ -126,13 +126,25 @@ describe('useFixedRowWindow', () => {
     };
   }
 
+  // A 30 px viewport on 10 px rows touches 4 rows at a part-row offset; the window keeps one row
+  // of slack at the bottom for that, plus the 2 rows of overscan on each side.
   it('measures the container once it mounts and follows its scroll', async () => {
     const { box, list } = await mountList(100, 30);
-    expect(seen).toEqual({ start: 0, end: 5, totalHeight: 1000 });
+    expect(seen).toEqual({ start: 0, end: 6, totalHeight: 1000 });
 
     box.scrollTop = 500;
     await act(async () => list.dispatchEvent(new Event('scroll')));
-    expect(seen).toEqual({ start: 48, end: 55, totalHeight: 1000 });
+    expect(seen).toEqual({ start: 48, end: 56, totalHeight: 1000 });
+  });
+
+  it('keeps the full overscan below the last row a part-row offset touches', async () => {
+    const { box, list } = await mountList(100, 30);
+    // 505..535 px shows the lower half of row 50 through the upper half of row 53.
+    box.scrollTop = 505;
+    await act(async () => list.dispatchEvent(new Event('scroll')));
+    const lastTouched = 53;
+    expect(seen?.end).toBe(lastTouched + 2 + 1);
+    expect(seen?.start).toBe(50 - 2);
   });
 
   it('re-renders nothing for a scroll that stays within the same row', async () => {
@@ -151,7 +163,7 @@ describe('useFixedRowWindow', () => {
     await act(async () => {
       for (const fire of resizeCallbacks) fire();
     });
-    expect(seen).toEqual({ start: 0, end: 10, totalHeight: 1000 });
+    expect(seen).toEqual({ start: 0, end: 11, totalHeight: 1000 });
   });
 
   it('clamps to the last rows when the list shrinks under the scroll offset', async () => {
@@ -159,7 +171,7 @@ describe('useFixedRowWindow', () => {
     box.scrollTop = 900;
     await act(async () => list.dispatchEvent(new Event('scroll')));
     await rerender(10);
-    expect(seen).toEqual({ start: 5, end: 10, totalHeight: 100 });
+    expect(seen).toEqual({ start: 4, end: 10, totalHeight: 100 });
   });
 
   it('stops listening once unmounted', async () => {
@@ -188,24 +200,24 @@ describe('the Browse list', () => {
           ?.textContent ?? '',
       )?.[1],
     );
-    expect(total).toBeGreaterThan(9);
+    expect(total).toBeGreaterThan(10);
 
-    // One 74 px row in view: that row plus 8 overscan rows below it.
+    // A 74 px viewport touches up to 2 rows: those plus 8 overscan rows below them.
     const box = fakeLayout(list, 74);
     await act(async () => {
       for (const fire of resizeCallbacks) fire();
     });
-    expect(rows()).toHaveLength(9);
+    expect(rows()).toHaveLength(10);
     expect(rows()[0]?.style.transform).toBe('translateY(0px)');
     expect(rows()[0]?.style.height).toBe('74px');
     expect(list.firstElementChild?.getAttribute('style')).toContain(`height: ${total * 74}px`);
 
-    // Scrolled to the last row: it and the 8 rows above it, each at its own offset.
+    // Scrolled to the end: the last rows and the 8 above them, each at its own offset.
     box.scrollTop = (total - 1) * 74;
     await act(async () => list.dispatchEvent(new Event('scroll')));
     const tops = rows().map((row) => row.style.transform);
-    expect(tops).toHaveLength(9);
+    expect(tops).toHaveLength(10);
     expect(tops.at(-1)).toBe(`translateY(${(total - 1) * 74}px)`);
-    expect(tops[0]).toBe(`translateY(${(total - 9) * 74}px)`);
+    expect(tops[0]).toBe(`translateY(${(total - 10) * 74}px)`);
   });
 });

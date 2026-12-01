@@ -40,7 +40,8 @@ const noop = () => undefined;
  * reads the container's scroll offset and height through `useSyncExternalStore`, so it holds no refs
  * and calls no setState: the React Compiler can memoize the screen that uses it, which it cannot do
  * with TanStack Virtual's `useVirtualizer`. The snapshot is the first visible row and the number of
- * rows that fit, so scrolling within a row (or by less than a row) re-renders nothing.
+ * rows the viewport can touch from it, so scrolling within a row re-renders nothing, and a part-row
+ * offset still gets every touched row plus the full overscan below.
  *
  * Pass the element from a callback ref (`ref={setElement}` on a `useState` element).
  */
@@ -67,7 +68,11 @@ export function useFixedRowWindow(
   const getSnapshot = useCallback(() => {
     if (!element || rowHeight <= 0) return '0:0';
     const firstRow = Math.floor(Math.max(0, element.scrollTop) / rowHeight);
-    const rowsInView = Math.ceil(Math.max(0, element.clientHeight) / rowHeight);
+    // One row more than the height spans: the offset is floored to a whole row, so a part-row
+    // scroll touches one more row at the bottom than the height alone covers. A container not
+    // laid out yet (0 px) keeps 0, so it renders only the overscan rows.
+    const height = Math.max(0, element.clientHeight);
+    const rowsInView = height > 0 ? Math.ceil(height / rowHeight) + 1 : 0;
     return `${firstRow}:${rowsInView}`;
   }, [element, rowHeight]);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => '0:0');
