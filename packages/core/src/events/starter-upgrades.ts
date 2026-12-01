@@ -40,9 +40,10 @@ import type { UnknownEvent } from './types.ts';
  * edit). `note:<id>:seedfield:<name>` is an LWW register of the newest marked seed write off the
  * epoch, so the field register holds a seed exactly when it equals that register (or is at the
  * epoch). Both are plain registers over the set of writes, so any delivery order, duplicate,
- * snapshot or worker patch gives the same answer, and the snapshot format is unchanged. So an
- * edit not yet synced wins over another device's later seed (a device with earlier events seeds
- * at its own clock, not the epoch). Only the field registers follow this order; a seed's tags and
+ * snapshot or worker patch gives the same answer. Snapshots carry the seed register from format 4
+ * (`snapshot-format.ts`); an older one with an off-epoch field register is replayed from the log
+ * once. So an edit not yet synced wins over another device's later seed (a device with earlier
+ * events seeds at its own clock, not the epoch). Only the field registers follow this order; a seed's tags and
  * the note's deck stay plain LWW.
  *
  * Seeds written before `starter_seed` (and off the epoch) still read as edits for this order:
