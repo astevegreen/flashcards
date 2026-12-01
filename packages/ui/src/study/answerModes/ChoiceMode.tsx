@@ -1,28 +1,29 @@
 import { generateChoiceOptions } from '@flash/core/choice';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RichText } from '../../components/RichText.tsx';
-import type { Layout, Note } from '@flash/core';
+import { compareCodeUnits, type Layout, type Note } from '@flash/core';
 import { RevealedAnswer } from './AnswerShell.tsx';
 import { FrontFields } from './FrontFields.tsx';
 import type { AnswerModePlugin, AnswerModeRenderProps } from './types.ts';
 
 /**
  * When a Choice card rebuilds its options (§11 nit): a new card or study day, an edit of this
- * card's own fields, or a change to the layout's answer field, first reveal step or ruby display.
- * Everything else is left out on purpose: other notes (a sync mid-question), and this note's tags,
- * even though tags pick same-tag distractors, so a tag-only edit keeps the old options until the
- * next card.
+ * card's own fields or tags (tags pick the same-tag distractors first), or a change to the
+ * layout's answer field, first reveal step or ruby display. Tags count as a set, so reordering
+ * them changes nothing. Other notes are left out on purpose: a sync mid-question must not
+ * reshuffle the distractors.
  */
 export function choiceQuestionKey(
   cardId: string,
   studyDayIndex: number,
-  note: Pick<Note, 'fields'>,
+  note: Pick<Note, 'fields' | 'tags'>,
   layout: Pick<Layout, 'answer_field' | 'reveal_steps' | 'ruby_display'>,
 ): string {
   return JSON.stringify([
     cardId,
     studyDayIndex,
     note.fields,
+    [...new Set(note.tags)].sort(compareCodeUnits),
     layout.answer_field ?? null,
     layout.reveal_steps[0] ?? [],
     layout.ruby_display ?? null,
@@ -49,7 +50,14 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
   }
 
   // Not on every state change: a sync that lands mid-question would reshuffle the distractors.
-  const questionKey = choiceQuestionKey(card.id, studyDayIndex, note, layout);
+  // Once answered, the options stay as tapped until the next card, so a late edit can't drop
+  // the chosen option's highlight and feedback.
+  const liveKey = choiceQuestionKey(card.id, studyDayIndex, note, layout);
+  const [shown, setShown] = useState({ cardId: card.id, key: liveKey });
+  if (shown.key !== liveKey && (shown.cardId !== card.id || !isRevealed)) {
+    setShown({ cardId: card.id, key: liveKey });
+  }
+  const questionKey = shown.cardId === card.id ? shown.key : liveKey;
   const question = useMemo(
     () => generateChoiceOptions(state, card, studyDayIndex),
     // eslint-disable-next-line react-hooks/exhaustive-deps
