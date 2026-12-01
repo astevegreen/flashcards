@@ -28,10 +28,10 @@ export default defineConfig({
       include: ['packages/*/src/**', 'apps/*/src/**', 'tools/*/src/**'],
       reporter: ['text-summary', 'json-summary'],
       reportsDirectory: 'coverage',
-      // About one point under the numbers measured on 2026-11-26 (64.4 / 55.7 / 55.4 / 65.5): open
-      // branches and Node or V8 versions shift coverage a little. To adjust, run `pnpm coverage`
-      // on main and set each to its measured number rounded down, minus 1.
-      thresholds: { statements: 63, branches: 54, functions: 54, lines: 64 },
+      // About one point under the numbers measured on main on 2026-12-01 (76.78 / 67.32 / 70.63 /
+      // 78.40): open branches and Node or V8 versions shift coverage a little. To adjust, run
+      // `pnpm coverage` on main and set each to its measured number rounded down, minus 1.
+      thresholds: { statements: 75, branches: 66, functions: 69, lines: 77 },
     },
   },
 });
