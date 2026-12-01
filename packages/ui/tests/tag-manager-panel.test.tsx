@@ -50,6 +50,17 @@ function notesTagged(m: Mounted, tag: string): number {
   return n;
 }
 
+/** Flushes until `read` finds something, failing after 10 s (the clock is never faked here). */
+async function waitFor<T>(read: () => T | null | undefined, what: string): Promise<T> {
+  const deadline = performance.now() + 10_000;
+  for (;;) {
+    const value = read();
+    if (value !== null && value !== undefined) return value;
+    if (performance.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await flush(1);
+  }
+}
+
 async function submit(m: Mounted, id: string): Promise<void> {
   await click(byTestId(m, id));
   await flush();
@@ -209,18 +220,17 @@ describe('TagManagerPanel', () => {
   it('shows the guide until it is dismissed, and remembers that on this device', async () => {
     localStorage.removeItem(TAGS_GUIDE_DISMISSED_KEY);
     const m = await mount();
-    await flush();
     const toggle = must(byTestId(m, 'tag-manager-guide'));
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(byTestId(m, 'tags-guide')).not.toBeNull();
+    // The guide is a lazy chunk: its first import can outlast a fixed number of flushes under load.
+    await waitFor(() => byTestId(m, 'tags-guide'), 'the tags guide');
     await click(byTestId(m, 'tags-guide-dismiss'));
     expect(byTestId(m, 'tags-guide')).toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(localStorage.getItem(TAGS_GUIDE_DISMISSED_KEY)).toBe('1');
     // The header button reopens it for this visit.
     await click(toggle);
-    await flush();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(byTestId(m, 'tags-guide')).not.toBeNull();
+    await waitFor(() => byTestId(m, 'tags-guide'), 'the reopened tags guide');
   });
 });
