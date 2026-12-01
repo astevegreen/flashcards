@@ -31,7 +31,10 @@ const MEANINGS: Record<string, string> = {
   n8: 'cherry',
 };
 
-function build(meanings: Record<string, string>): CollectionState {
+function build(
+  meanings: Record<string, string>,
+  tagsOf: (key: string) => string[] = () => ['fruit'],
+): CollectionState {
   const f = createEventFactory('dev-a', 0, createHlcState('dev-a', T0));
   const events: FlashEvent[] = [
     f.create(
@@ -53,7 +56,7 @@ function build(meanings: Record<string, string>): CollectionState {
           deck_id: DECK,
           source_key: key,
           fields: { word: `w-${key}`, meaning },
-          tags: ['fruit'],
+          tags: tagsOf(key),
           created_order: i,
         },
         T0 + i + 1,
@@ -63,8 +66,11 @@ function build(meanings: Record<string, string>): CollectionState {
   return replayAllEvents(events);
 }
 
-function propsFor(state: CollectionState): AnswerModeRenderProps {
-  const card = state.cards.get(deriveCardId(deriveNoteId(DECK, 'n1'), LAYOUT, 0));
+function propsFor(
+  state: CollectionState,
+  { noteKey = 'n1', isRevealed = false }: { noteKey?: string; isRevealed?: boolean } = {},
+): AnswerModeRenderProps {
+  const card = state.cards.get(deriveCardId(deriveNoteId(DECK, noteKey), LAYOUT, 0));
   const note = card && state.notes.get(card.note_id);
   const deck = state.decks.get(DECK);
   const layout = state.layouts.get(LAYOUT);
@@ -79,8 +85,8 @@ function propsFor(state: CollectionState): AnswerModeRenderProps {
     fieldMetaByKey: new Map(),
     populatedRevealSteps: layout.reveal_steps,
     revealStep: 0,
-    isRevealed: false,
-    isFullyRevealed: false,
+    isRevealed,
+    isFullyRevealed: isRevealed,
     hideFrontRuby: false,
     pinyinToneColors: false,
     studyDayIndex: 20_500,
@@ -129,5 +135,55 @@ describe('the open Choice question (§11)', () => {
     show(propsFor(build({ ...edited, n1: 'a green apple' })));
     expect(options().join('|')).toContain('a green apple');
     expect(options()).not.toEqual(before);
+  });
+
+  // n1-n4 share `fruit` and n5-n8 share `red`, so n1's tags alone decide which three
+  // distractors it gets: the same-tag notes come first.
+  const FRUIT = new Set(['banana', 'grape', 'strawberry']);
+  const RED = new Set(['melon', 'peach', 'plum', 'cherry']);
+  const tagged =
+    (n1Tags: string[]) =>
+    (key: string): string[] => {
+      if (key === 'n1') return n1Tags;
+      return ['n2', 'n3', 'n4'].includes(key) ? ['fruit'] : ['red'];
+    };
+  const distractors = (): string[] => options().filter((o) => !o.includes('apple'));
+
+  it('rebuilds its options on a tag-only edit of its own note', () => {
+    show(propsFor(build(MEANINGS, tagged(['fruit']))));
+    expect(distractors()).toHaveLength(3);
+    expect(distractors().every((d) => [...FRUIT].some((f) => d.includes(f)))).toBe(true);
+
+    // Reordering or repeating a tag is no change to the set, so the question stays put.
+    const before = options();
+    show(propsFor(build(MEANINGS, tagged(['fruit', 'fruit']))));
+    expect(options()).toEqual(before);
+
+    show(propsFor(build(MEANINGS, tagged(['red']))));
+    expect(distractors()).toHaveLength(3);
+    expect(distractors().every((d) => [...RED].some((r) => d.includes(r)))).toBe(true);
+  });
+
+  it('keeps the answered options through an edit, and rebuilds for the next card', () => {
+    show(propsFor(build(MEANINGS, tagged(['fruit'])), { isRevealed: true }));
+    const answered = options();
+
+    // A tag or field edit after the answer leaves the tapped options as they were.
+    show(propsFor(build(MEANINGS, tagged(['red'])), { isRevealed: true }));
+    expect(options()).toEqual(answered);
+    show(
+      propsFor(build({ ...MEANINGS, n1: 'a green apple' }, tagged(['red'])), { isRevealed: true }),
+    );
+    expect(options()).toEqual(answered);
+
+    // Back to unanswered (an undo), the edits show.
+    show(propsFor(build({ ...MEANINGS, n1: 'a green apple' }, tagged(['red']))));
+    expect(options().join('|')).toContain('a green apple');
+    expect(distractors().every((d) => [...RED].some((r) => d.includes(r)))).toBe(true);
+
+    // A new card always gets its own options, even if it arrives still marked revealed.
+    show(propsFor(build(MEANINGS, tagged(['fruit'])), { noteKey: 'n5', isRevealed: true }));
+    expect(options().join('|')).toContain('melon');
+    expect(options()).toHaveLength(4);
   });
 });
