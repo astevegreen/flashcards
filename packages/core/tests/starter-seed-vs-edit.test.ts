@@ -10,7 +10,13 @@ import {
   type KnownEvent,
 } from '../src/index.ts';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
-import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
+import {
+  deserializeCollectionState,
+  SERIALIZED_STATE_FORMAT_VERSION,
+  serializeCollectionState,
+  snapshotLacksStarterSeedRecords,
+  snapshotNeedsLogReplay,
+} from '../src/events/snapshot.ts';
 import { compareHlc } from '../src/hlc.ts';
 import { deriveNoteId } from '../src/ids.ts';
 import {
@@ -198,6 +204,33 @@ describe('an unsynced edit beats another device’s later seed', () => {
     const hydratedB = deserializeCollectionState(serializeCollectionState(replay(seedA, [edit])));
     applyEvents(hydratedB, seedB);
     expect(converged(hydratedB)).toEqual(converged(full));
+  });
+
+  it('a format 3 snapshot from an older build that let the seed win is replayed from the log', async () => {
+    const { seedA, edit, seedB } = await race();
+    const full = replay(seedA, [edit], seedB);
+    // The older build applied B's marked seed by HLC alone: the seed holds the field register,
+    // and there is no seed register. It wrote format 3.
+    const old = serializeCollectionState(replay(seedA, [edit], unflagged(seedB)));
+    old.formatVersion = 3;
+    expect(old.fieldHlcs[`note:${NOTE_ID}:field:meaning`]).toBe(
+      seedB.find((e) => e.type === 'NoteUpserted' && e.payload.note_id === NOTE_ID)?.hlc,
+    );
+    expect(Object.keys(old.fieldHlcs).some((k) => k.includes(':seedfield:'))).toBe(false);
+    // Hydrated alone it can't tell the seed from an edit, so the edit stays hidden there.
+    expect(fieldsOf(deserializeCollectionState(old))['meaning']).not.toBe('my meaning');
+    // So a device with the log replays it (cold start and sync), which matches a full replay.
+    expect(snapshotLacksStarterSeedRecords(old)).toBe(true);
+    expect(snapshotNeedsLogReplay(old)).toBe(true);
+    const replayed = replay(seedA, [edit], seedB);
+    expect(converged(replayed)).toEqual(converged(full));
+    expect(fieldsOf(replayed)['meaning']).toBe('my meaning');
+    // Saved again, it is a current snapshot that needs no replay.
+    const resaved = serializeCollectionState(replayed);
+    expect(resaved.formatVersion).toBe(SERIALIZED_STATE_FORMAT_VERSION);
+    expect(snapshotNeedsLogReplay(resaved)).toBe(false);
+    // An older snapshot without note field registers needs no replay for this.
+    expect(snapshotLacksStarterSeedRecords({ ...old, fieldHlcs: {} })).toBe(false);
   });
 
   it('reaches the main thread through a worker patch', async () => {

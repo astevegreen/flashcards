@@ -34,6 +34,26 @@ describe('planColdStart (cold-start hydration in main.tsx)', () => {
     expect(plan).toEqual({ snapshot: record, replayedLog: undefined, resave: true });
   });
 
+  it('a version 3 snapshot with a note field written after the seed epoch is replayed', async () => {
+    const factory = createEventFactory(DEVICE, 0, createHlcState(DEVICE, 0));
+    const seed = buildSampleDeckEvents(factory, SAMPLE_SEED_EPOCH_MS);
+    const note = seed.find((e) => e.type === 'NoteUpserted');
+    if (note?.type !== 'NoteUpserted') throw new Error('no sample note');
+    // Before format 4 such a register may hold a starter seed an older build let beat an edit.
+    const edit = factory.create(
+      'NoteUpserted',
+      { ...note.payload, fields: { [Object.keys(note.payload.fields)[0] ?? 'front']: 'mine' } },
+      SAMPLE_SEED_EPOCH_MS + 60_000,
+    );
+    const log = [...seed, edit];
+    const getAllEvents = vi.fn(async () => log);
+    const plan = await planColdStart(snapshotOf(log, 3), getAllEvents);
+    expect(plan.snapshot).toBeUndefined();
+    expect(plan.replayedLog).toBe(log);
+    // The same snapshot in the current format is hydrated as it is.
+    expect((await planColdStart(snapshotOf(log), getAllEvents)).resave).toBe(false);
+  });
+
   it('a version 2 snapshot with no deck settings register needs no replay', async () => {
     const factory = createEventFactory(DEVICE, 0, createHlcState(DEVICE, 0));
     const log = buildSampleDeckEvents(factory, SAMPLE_SEED_EPOCH_MS);
