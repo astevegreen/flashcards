@@ -29,17 +29,18 @@ describe('dueCountsText (§10)', () => {
 });
 
 describe('choiceQuestionKey (§11)', () => {
-  const note = { fields: { word: '사과', meaning: 'apple' } };
+  const note = { fields: { word: '사과', meaning: 'apple' }, tags: ['b', 'a'] };
   const layout = { answer_field: 'meaning', reveal_steps: [['meaning']] };
 
-  it('reads only the card, the day, the note fields and the layout parts that shape the options', () => {
+  it('reads only the card, the day, the note fields and tags and the layout parts that shape the options', () => {
     const base = choiceQuestionKey('c1', 10, note, layout);
-    // Everything else on the note and layout (id, tags, timestamps, later reveal steps, labels)
-    // is outside the key, so an edit there can never reshuffle the open question.
+    // Everything else on the note and layout (id, timestamps, later reveal steps, labels) is
+    // outside the key, so an edit there can never reshuffle the open question. Tags count as a
+    // set: reordering or repeating one changes nothing.
     const richNote = {
       ...note,
       id: 'n1',
-      tags: ['a', 'b'],
+      tags: ['a', 'b', 'a'],
       updated_at: 99,
       speech_override: 'x',
     };
@@ -55,13 +56,23 @@ describe('choiceQuestionKey (§11)', () => {
     expect(choiceQuestionKey.length).toBe(4);
   });
 
-  it('changes with the card, the study day, an edit of its note, or its layout', () => {
+  it('changes with the card, the study day, an edit of its note or its tags, or its layout', () => {
     const base = choiceQuestionKey('c1', 10, note, layout);
     expect(choiceQuestionKey('c2', 10, note, layout)).not.toBe(base);
     expect(choiceQuestionKey('c1', 11, note, layout)).not.toBe(base);
     expect(
-      choiceQuestionKey('c1', 10, { fields: { ...note.fields, meaning: 'an apple' } }, layout),
+      choiceQuestionKey(
+        'c1',
+        10,
+        { ...note, fields: { ...note.fields, meaning: 'an apple' } },
+        layout,
+      ),
     ).not.toBe(base);
+    // Tags pick the same-tag distractors first, so a tag-only edit is part of the question.
+    expect(choiceQuestionKey('c1', 10, { ...note, tags: ['a'] }, layout)).not.toBe(base);
+    expect(choiceQuestionKey('c1', 10, { ...note, tags: [...note.tags, 'c'] }, layout)).not.toBe(
+      base,
+    );
     expect(choiceQuestionKey('c1', 10, note, { ...layout, answer_field: 'word' })).not.toBe(base);
   });
 });
