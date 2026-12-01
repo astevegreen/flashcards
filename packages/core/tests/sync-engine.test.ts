@@ -417,6 +417,42 @@ describe('SyncEngine & Codec unit tests (§4.2 & §13)', () => {
     await expectBootstrapReplaysSegments(events, old, t0);
   });
 
+  it('replays segments instead of a format 3 snapshot with a note field written off the seed epoch', async () => {
+    const t0 = Date.UTC(2026, 10, 30, 9, 0, 0);
+    const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', t0));
+    const events: FlashEvent[] = [
+      factory.create(
+        'DeckCreated',
+        {
+          deck_id: 'd1',
+          name: 'Snap Deck',
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+          created_at: t0,
+        },
+        t0,
+      ),
+      factory.create(
+        'NoteUpserted',
+        {
+          note_id: deriveNoteId('d1', 'k1'),
+          deck_id: 'd1',
+          source_key: 'k1',
+          fields: { word: '학교', meaning: 'school' },
+        },
+        t0 + 1,
+      ),
+    ];
+    // What a build before format 4 wrote: its field register may hold a starter seed's write that
+    // beat an earlier edit by HLC alone, and there is no seed register to tell.
+    const old = serializeCollectionState(applyEvents(createEmptyState(), events), { 'dev-a': 2 });
+    old.formatVersion = 3;
+    expect(
+      Object.keys(old.fieldHlcs).some((k) => k.startsWith('note:') && k.includes(':field:')),
+    ).toBe(true);
+    await expectBootstrapReplaysSegments(events, old, t0);
+  });
+
   it('enforces format_version and min_app_version read-only gate with 0 writes while preserving unknown events/fields', async () => {
     const transport = new RecordingMemoryTransport();
     const t0 = Date.UTC(2026, 4, 1, 9, 0, 0);

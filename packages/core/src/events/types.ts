@@ -86,6 +86,13 @@ export interface NoteUpsertedPayload {
    * them as before). Written by the starter-deck upgrade.
    */
   fields_only?: true;
+  /**
+   * Written by a starter-deck seed (`buildStarterDeckEvents`), not the user. For each field, any
+   * write without it wins over every seed write, whatever their HLCs; seeds order among
+   * themselves by HLC (`events/starter-upgrades.ts`). Absent on older seeds; older builds ignore
+   * it and order by HLC alone.
+   */
+  starter_seed?: true;
 }
 
 export interface NoteArchivedPayload {
