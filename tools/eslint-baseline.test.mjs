@@ -1,7 +1,5 @@
-// REACT_COMPILER_BASELINE in eslint.config.js turns React Compiler checks off file by file for code
-// that predates them. It may only shrink: it must equal PINNED below, entry for entry, so adding a
-// file or a rule, or swapping one file for another, fails. Fixing a file means deleting its rule
-// (or its line) both there and here, in the same change. Never add to either list.
+// REACT_COMPILER_BASELINE in eslint.config.js turned React Compiler checks off file by file for code
+// that predated them. It could only shrink, and it is now empty: adding any file or rule fails.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -11,23 +9,14 @@ import { REACT_COMPILER_BASELINE } from '../eslint.config.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** packages/ui/src file and the react-hooks rules off in it, as of 25 Nov 2026 (review T3). */
-const PINNED = new Map([['screens/BrowseScreen.tsx', ['incompatible-library']]]);
-
-test('the react-hooks baseline is exactly the pinned list: nothing added or swapped in', () => {
-  for (const [file, rules] of Object.entries(REACT_COMPILER_BASELINE)) {
-    const allowed = PINNED.get(file);
-    assert.ok(allowed, `${file} is not in the pinned baseline: fix the file instead`);
-    for (const rule of rules) {
-      assert.ok(allowed.includes(rule), `${file}: ${rule} is not pinned: fix the file instead`);
-    }
-  }
-  for (const [file, rules] of PINNED) {
-    const listed = REACT_COMPILER_BASELINE[file] ?? [];
-    for (const rule of rules) {
-      assert.ok(listed.includes(rule), `${file}: ${rule} was fixed: delete it from PINNED too`);
-    }
-  }
+// The last entries (state/AppContext.tsx refs, screens/BrowseScreen.tsx incompatible-library) were
+// fixed on 1 Dec 2026, so the baseline is empty and must stay empty.
+test('the react-hooks baseline is empty: nothing may be added to it', () => {
+  assert.deepEqual(
+    Object.keys(REACT_COMPILER_BASELINE),
+    [],
+    'REACT_COMPILER_BASELINE must stay empty: fix the file instead of baselining it',
+  );
 });
 
 test('every baselined file still exists, so a renamed file is not silently exempt', () => {
