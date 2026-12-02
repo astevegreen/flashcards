@@ -6,15 +6,9 @@ import tseslint from 'typescript-eslint';
 
 // The React Compiler checks in react-hooks' recommended set already fired in these packages/ui/src
 // files when the full set was turned on (review finding T3, 25 Nov 2026). Each listed rule is off
-// in that file only; new files and every other rule are checked in full. Fixing a file means
-// deleting its rule (or its line) here; never add a file or a rule to this list.
-// tools/eslint-baseline.test.mjs pins every entry, so it can only shrink.
-export const REACT_COMPILER_BASELINE = {
-  'screens/BrowseScreen.tsx': ['incompatible-library'],
-  // The collection lives in refs read during render (stateRef/metaRef, re-read on stateVersion);
-  // clearing it means moving the collection into React state, a rewrite of the provider (follow-up).
-  'state/AppContext.tsx': ['refs'],
-};
+// in that file only; new files and every other rule are checked in full. Every file was fixed by
+// 1 Dec 2026, so the list is empty; tools/eslint-baseline.test.mjs keeps it empty. Never add to it.
+export const REACT_COMPILER_BASELINE = {};
 
 export default tseslint.config(
   {
