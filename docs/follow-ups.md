@@ -20,7 +20,7 @@ Questions waiting for the owner, each with a recommendation and its PR.
 
 ### Decisions needed (section 4 follow-ups, #205)
 
-- [ ] **Should a starter seed ever beat your edit (W6)?** Today a starter deck's text and your edits to it are plain last-writer-wins by clock. So an edit not yet synced can lose to another device seeding the same starter deck at a later clock: that field then shows the starter text again (your edit stays in the history, it isn't deleted). Recommend: a user edit always wins over a starter seed, whatever the clock (seeds rank below every edit; upgrades keep their own order). The alternative is to leave it, since it needs two devices seeding the same deck while an edit is unsynced. `packages/core/src/events/starter-upgrades.ts` ("Known gap").
+- [x] **Should a starter seed ever beat your edit (W6)?** Owner, 30 Nov: "4. Yes" (a user edit always wins). Built in #208. Before #208, a starter deck's text and your edits to it are plain last-writer-wins by clock. So an edit not yet synced can lose to another device seeding the same starter deck at a later clock: that field then shows the starter text again (your edit stays in the history, it isn't deleted). Recommend: a user edit always wins over a starter seed, whatever the clock (seeds rank below every edit; upgrades keep their own order). The alternative is to leave it, since it needs two devices seeding the same deck while an edit is unsynced. `packages/core/src/events/starter-upgrades.ts` ("Known gap").
 
 ### Decisions needed (wave 6, #208, #209)
 
