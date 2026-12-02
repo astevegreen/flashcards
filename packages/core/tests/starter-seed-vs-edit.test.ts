@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
+  compareCodeUnits,
   createEmptyState,
   createEventFactory,
   createHlcState,
@@ -337,7 +338,7 @@ describe('a tag change or a deck move beats another device’s later seed', () =
     results.push(replay(seedA, [edit], [add], seedB));
     const first = must(results[0], 'first');
     for (const merged of results) {
-      expect([...note(merged).tags].sort()).toEqual(['leech', 'mine']);
+      expect([...note(merged).tags].sort(compareCodeUnits)).toEqual(['leech', 'mine']);
       expect(converged(merged)).toEqual(converged(first));
     }
   });
