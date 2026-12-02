@@ -20,7 +20,13 @@ Questions waiting for the owner, each with a recommendation and its PR.
 
 ### Decisions needed (section 4 follow-ups, #205)
 
-- [ ] **Should a starter seed ever beat your edit (W6)?** Today a starter deck's text and your edits to it are plain last-writer-wins by clock. So an edit not yet synced can lose to another device seeding the same starter deck at a later clock: that field then shows the starter text again (your edit stays in the history, it isn't deleted). Recommend: a user edit always wins over a starter seed, whatever the clock (seeds rank below every edit; upgrades keep their own order). The alternative is to leave it, since it needs two devices seeding the same deck while an edit is unsynced. `packages/core/src/events/starter-upgrades.ts` ("Known gap").
+- [x] **Should a starter seed ever beat your edit (W6)?** Owner, 30 Nov: "4. Yes" (a user edit always wins). Built in #208. Before #208, a starter deck's text and your edits to it are plain last-writer-wins by clock. So an edit not yet synced can lose to another device seeding the same starter deck at a later clock: that field then shows the starter text again (your edit stays in the history, it isn't deleted). Recommend: a user edit always wins over a starter seed, whatever the clock (seeds rank below every edit; upgrades keep their own order). The alternative is to leave it, since it needs two devices seeding the same deck while an edit is unsynced. `packages/core/src/events/starter-upgrades.ts` ("Known gap").
+
+### Decisions needed (wave 6, #208, #209)
+
+- [ ] **Should the edit-beats-seed rule also cover tag changes and deck moves, not only field edits? (#208).** The rule built in #208 ranks every seed below a field edit, but a tag change or a deck move still follows plain last-writer-wins against a seed. Recommend yes, so one rule covers every user change.
+- [ ] **Accept the gap where a legacy unflagged, off-epoch seed beats a newer flagged seed? (#208).** A starter seed written before the seed flag existed still wins over a newer seed that carries the flag. Recommend accept: it affects only very old installs, and fixing it needs a migration.
+- [ ] **Should choice-mode options stay pinned after you answer, until the next card or an undo, even if the card's tags change meanwhile? (#209).** Recommend keep, so the options don't shuffle under your finger after you answer.
 
 ### Open, batch 2026-11-27 (#137, #138, #144)
 
@@ -146,7 +152,7 @@ Only Chromium Playwright with faked endpoints has covered these.
 - [x] The OneDrive session KV key is defined once (`ONEDRIVE_NATIVE_SESSION_KV_KEY` in `packages/platform-web/src/auth/microsoft-native-session-key.ts`, exported from `@flash/platform-web/native-support`), and `secure-store.ts` imports it.
 - [x] SQLite free pages are scrubbed: the phone database opens with `PRAGMA secure_delete = ON`, and the launch that first runs the secure-store migration sweep also runs `VACUUM` once (`prepareSecureStorageAtLaunch`). Not run on a device yet.
 - [x] `packs/_headers` was dead in both places `scripts/build-packs.mjs` wrote it (the app's `public/packs` and the CDN's `dist-static/packs`), because Cloudflare Pages applies only the root `_headers`. The packs CDN gets its CORS headers from the root `_headers` that `publish-packs.yml` writes, and the app loads its own packs from the same origin. The file and its generator are removed.
-- [ ] The byte-identical starter-deck rebuild is checked only where the upstream cache exists. Run `node scripts/build-starter-decks.mjs --check` before changing the generated decks.
+- [x] The byte-identical starter-deck rebuild is checked only where the upstream cache exists. Run `node scripts/build-starter-decks.mjs --check` before changing the generated decks. Done: CI's `starter-decks` job (`.github/workflows/ci.yml`) already runs the check.
 
 ### Perf batch notes (PR #69, P2-P7 of the 2026-11-25 review)
 
@@ -986,12 +992,12 @@ Open items, grouped by area. The batch ran one round.
 - [x] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it). Done in #184: `canPlayAnyAudio` now checks `createTtsProvider`.
 - [x] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build. Done in #184: the shared `useNow` hook is in LibraryScreen, StatsScreen and the five panels; StudyScreen is left. StudyScreen done in #205: its queue rebuilds only when its inputs change or a timer or rate/undo/redo stamps it, never on a bare tick, so a card falling due never replaces the one being answered; render tests pin both.
 - [x] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill. Done in 347237d (#191): tests for both.
-- [ ] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap.
+- [x] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap. Done in #213: an in-house fixed-row window replaces TanStack Virtual. Initial JS went from 158.47 to 158.22 KB and the Browse chunk from 14.99 to 5.79 KB. The baseline entry comes out in #211 (open, pending the rail audit).
 - [x] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test. Done in #175: compared by value (the bug predates #158), with render tests in `packages/ui/tests/draw-quiz-rerender.test.tsx`.
 - [x] #158: DictionaryPanel platform switch none to service briefly shows 'no-packs'; service to none keeps stale `installedPacks`; render-time reset paths (platform without service/recognizer; installed packs to empty) lack tests. Done in #184: the DictionaryPanel platform switch no longer shows 'no-packs' or keeps stale `installedPacks`.
 - [x] #159: stream the Capacitor iCloud, Tauri folder and Tauri iCloud reads (needs chunked Swift/Rust APIs); decompressed JSON is still built whole before `JSON.parse`. Done in #193: all three have `readStream` over chunked native reads (`readFileChunk` in Swift, `icloud_read_chunk` in Rust, plugin-fs `open`/`seek`/`read` for the folder). The decompressed-JSON part is left over below.
 - [x] #159: `engine.ts:770` crash-recovery segment re-read through `readStream` has no streaming-transport test. Done in #191: `packages/core/tests/sync-crash-recovery-stream.test.ts`.
-- [ ] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite).
+- [x] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite). Code done in #206. The baseline entry comes out in #211 (open, pending the rail audit).
 - [x] #162: no render test drives the rewritten Android Back wiring (`FlashcardsApp.tsx:43-60`: non-Study tab goes to Study; Study falls through); the render-time resets in `ClozeMode.tsx:104-110` and `DrawMode.tsx:53-59` have no test that fails on revert; `TypedAnswerPanel.tsx:62-77` re-grade can overwrite the reset if card and a matching preference change in one render (unreachable today because the panel remounts per card). Done in #184 (Android Back) and #196 (the first-commit card resets and the answer view remount): render tests.
 
 ## Left over from #175 (draw quiz reset, 2026-11-28)
@@ -1019,7 +1025,7 @@ Open items, grouped by area. The batch ran one round.
 - [x] #159 remainder: the sync codec still builds the whole decompressed JSON of a segment or snapshot before `JSON.parse`. Only the compressed bytes stream. Done in #202 and #203: segments parse line by line and snapshots through an incremental parser while they decompress; peak memory on a synthetic 250k-card snapshot fell from 497 to 325 MiB, parsing about 2x slower than native.
 - [x] Chunked native reads reopen the file for every chunk. That is safe only because the engine streams just write-once segments and snapshots. If a head or the manifest ever goes through `readStream`, give the native APIs a handle (open, read, close) instead. Done in #201: `openSyncChunkStream` refuses every path except write-once segments and snapshots, so a head or the manifest can't be read torn.
 - [x] `pullDrivePackage` never clears `columnMapUnsaved`, and `preparePull` skips the unchanged-content-tag shortcut while it is set, so a `.flashpkg` row carrying the flag would re-download and re-import on every refresh. No UI path sets it on a package row today. Fix: delete the flag in `pullDrivePackage`, or set it only for table rows. Low priority (found in #196). Done in #201: cleared after a successful package pull.
-- [ ] W6: an unsynced edit can lose to a later-clocked seed (plain last-writer-wins). Waiting on the owner: see "Decisions needed (section 4 follow-ups, #205)".
+- [x] W6: an unsynced edit can lose to a later-clocked seed (plain last-writer-wins). Done in #208: an unsynced user edit always beats a starter seed. Open questions are under "Decisions needed (wave 6, #208, #209)".
 - [x] W8: the heredoc `<<` loop in `tools/hooks/hookspath-ask.mjs` is still quadratic (40k `<<` takes 26 s). Done in #197.
 - [x] `hookspath-ask.mjs`: `joinLines` treats a trailing `^` or backtick as a line continuation in every shell, so in Bash `echo x^` with `git -c alias.x=y status` on the next line is joined into one line, and the hook passes it. Join on `^` and a backtick only where the shell is cmd or PowerShell, or check each line both joined and as written. Found in #197; the same before it. Done in #201: the hook checks the command as written and joined, and asks if either matches.
 
@@ -1027,6 +1033,26 @@ Open items, grouped by area. The batch ran one round.
 
 - [x] `hookspath-ask.mjs` in the four other repos (Diagnoser, blockchain-technology-course, terminal-dusk, YODC) still trails flashcards' 306e5d1 (#201, line continuations read both ways). Port it the way #197 was synced. Done: diagnoser#27, blockchain-technology-course#90, terminal-dusk#796 and Ye-Olde-Dungeon-Crawler#138, all merged.
 - [ ] The incremental snapshot parser (#202, #203) has only run on V8 (Node). Check memory and speed, and the long-number path, on a real device with JavaScriptCore (iOS Safari or the Capacitor iOS shell) and on a real 20k-card collection, alongside the existing on-device sync checks.
+
+## Left over from wave 6 (#206–#214)
+
+Done in wave 6:
+
+- [x] An edit that changed only a card's tags kept its stale choice options. Done in #209: the options refresh when the card's tags change.
+- [x] Raise the coverage thresholds now that tests cover more. Tests done in #214: coverage is now about 77.96 / 68.30 / 71.91 / 79.63. The threshold raise to 75/66/69/77 is in #212 (open, pending the rail audit).
+
+Backlog:
+
+- [ ] W6 known limit: a legacy starter seed written before the seed flag existed (off-epoch, unflagged) still beats a newer flagged seed. Accepted unless the owner says otherwise: see "Decisions needed (wave 6, #208, #209)" (#208).
+- [ ] Browse: no unit test covers the deck-filter reset during render while Browse is mounted. No UI path reaches it today (#213).
+- [ ] Flaky test: `apps/web/tests/writer-handoff.test.ts` > takeOver > "keeps waiting while the writer says it is still handing over" (50 ms rounds) failed once under parallel load during a pre-push `pnpm verify`. It passes alone.
+- [ ] CI flake: the Native builds iOS `xcodebuild` step failed once on #213 and passed on a re-run. Only JS changed.
+- [ ] Native chunk reads open, read and close the file for every chunk in `platform-capacitor` and `platform-tauri`; give them a handle (open, read, close). Not started in wave 6. Lower priority, since #201 already blocks reads of non-write-once paths.
+- [ ] CodeQL for Kotlin and Swift: needs a workflow change, which is a rail and the owner's call. Filed, not done.
+- [ ] Sonar sweep and an `eslint-suppressions.json` shrink: started in wave 6, not finished. Each suppression removal must be its own tightening PR. The WIP is on local branch `refactor/sonar-sweep-w6`, commit 2e5d745. It is unpushed and unverified, and cut from an older main. It holds single-return and loop-counter fixes in core, nested ternaries removed in the export code, an async wrapper in `persistQueue`, and `Readonly` props on about 40 components. Before pushing: merge `origin/main`, run `pnpm verify`, and check the `Readonly` change causes no type errors. Two Sonar suggestions would change behaviour, so they were skipped on purpose and should stay skipped: `checksum.ts` (`| 0` to `Math.trunc`) and `delivery-orders.ts` (`s || 1` to a default parameter).
+- [ ] Security: two new high advisories fail CI's Security / audit job on every PR (seen on #212, 1 Dec). `ws` GHSA-37g9-w4hg-h9qr, patched in >=8.23.0, arrives through vitest > happy-dom > ws on 15 paths, so it is dev-only. `tar` GHSA-25mm-r35j-6hgm, patched in >=8.0.0 (a major), arrives through apps/mobile > @capacitor/cli > tar, which is dev tooling. Fix with a lockfile bump or a pnpm override, as #210 did for cross-spawn. The `tar` major needs a check that @capacitor/cli accepts it.
+- [ ] Playwright QA sweep across the viewport matrix (320 to 1920 px): not done in wave 6 (stopped by the usage limit).
+- [ ] Pending rail audits: #211 and #212 are tightenings held with auto-merge off until the rail audit runs (the Gemini quota was out until 3 Dec). Run `node tools/gemini-audit.mjs pr <n>` on each, then merge.
 
 ## System review 2026-11-28 (#4, owner: "I approve 2-5")
 
