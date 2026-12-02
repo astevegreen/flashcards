@@ -1084,3 +1084,7 @@ Only Chromium Playwright with faked endpoints has covered these (moved from "Not
 - [ ] Native shells and real sign-ins after #104 (Capacitor and Tauri were not run; neither were real Google, OneDrive or Dropbox sign-ins).
 - [ ] A lock stolen in a real browser while `yieldWriter` runs (#107).
 - [ ] A take-over arriving during boot in a real browser (#107).
+
+### Dependency exemptions to remove
+
+- [ ] Remove `tar@8.0.5` from `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` once it is past the release-age wait (published 2026-12-02 00:05 UTC; the owner accepted the exemption on #218 to clear GHSA-25mm-r35j-6hgm). Also drop the `@capacitor/cli>tar` and `miniflare>ws` overrides when those packages move to patched versions of their own, and run `cap add` once by hand on tar 8 (CI only runs `cap sync`).
