@@ -24,9 +24,10 @@ Questions waiting for the owner, each with a recommendation and its PR.
 
 ### Decisions needed (wave 6, #208, #209)
 
-- [ ] **Should the edit-beats-seed rule also cover tag changes and deck moves, not only field edits? (#208).** The rule built in #208 ranks every seed below a field edit, but a tag change or a deck move still follows plain last-writer-wins against a seed. Recommend yes, so one rule covers every user change.
-- [ ] **Accept the gap where a legacy unflagged, off-epoch seed beats a newer flagged seed? (#208).** A starter seed written before the seed flag existed still wins over a newer seed that carries the flag. Recommend accept: it affects only very old installs, and fixing it needs a migration.
-- [ ] **Should choice-mode options stay pinned after you answer, until the next card or an undo, even if the card's tags change meanwhile? (#209).** Recommend keep, so the options don't shuffle under your finger after you answer.
+- [x] **Should the edit-beats-seed rule also cover tag changes and deck moves, not only field edits? (#208).** Decided 1 Dec: yes. Owner, 1 Dec: "I approve all the recommendations from the decisions for owner." Built in the next PR: tags and a note's deck get seed registers (`note:<id>:seedtags`, `note:<id>:seeddeck`) like fields, so a user's tag change or deck move beats any starter seed whatever the clocks; snapshot format 5, and a version 1–4 snapshot holding an off-epoch tags or deck register is replayed from the log once. Deck-level fields (a deck's own settings) are still plain last-writer-wins.
+- [x] **Accept the gap where a legacy unflagged, off-epoch seed beats a newer flagged seed? (#208).** Decided 1 Dec: accepted, no code change. Owner, 1 Dec: "I approve all the recommendations from the decisions for owner." It affects only very old installs, and fixing it needs a migration.
+- [x] **Should choice-mode options stay pinned after you answer, until the next card or an undo, even if the card's tags change meanwhile? (#209).** Decided 1 Dec: keep, no code change. Owner, 1 Dec: "I approve all the recommendations from the decisions for owner."
+- [x] **Fix the `ws`/`tar` advisories first (wave 6, F1)?** Decided 1 Dec: yes, first. Owner, 1 Dec: "I approve all the recommendations from the decisions for owner." Done in #218.
 
 ### Open, batch 2026-11-27 (#137, #138, #144)
 
@@ -1043,7 +1044,7 @@ Done in wave 6:
 
 Backlog:
 
-- [ ] W6 known limit: a legacy starter seed written before the seed flag existed (off-epoch, unflagged) still beats a newer flagged seed. Accepted unless the owner says otherwise: see "Decisions needed (wave 6, #208, #209)" (#208).
+- [x] W6 known limit: a legacy starter seed written before the seed flag existed (off-epoch, unflagged) still beats a newer flagged seed. Accepted unless the owner says otherwise: see "Decisions needed (wave 6, #208, #209)" (#208).
 - [ ] Browse: no unit test covers the deck-filter reset during render while Browse is mounted. No UI path reaches it today (#213).
 - [ ] Flaky test: `apps/web/tests/writer-handoff.test.ts` > takeOver > "keeps waiting while the writer says it is still handing over" (50 ms rounds) failed once under parallel load during a pre-push `pnpm verify`. It passes alone.
 - [ ] CI flake: the Native builds iOS `xcodebuild` step failed once on #213 and passed on a re-run. Only JS changed.

@@ -243,6 +243,112 @@ describe('an unsynced edit beats another device’s later seed', () => {
   });
 });
 
+describe('a tag change or a deck move beats another device’s later seed', () => {
+  const MOVED = 'deck-mine';
+
+  /** A seeds; the user re-tags or moves the note on A; B, with earlier events, seeds later. */
+  async function race(change: { tags?: string[]; deck_id?: string }) {
+    const a = fresh('dev-a');
+    const seedA = await seed(a);
+    const edit = a.create(
+      'NoteUpserted',
+      {
+        note_id: NOTE_ID,
+        deck_id: change.deck_id ?? starterDeckId(slug),
+        source_key: KEY,
+        fields: {},
+        ...(change.tags ? { tags: change.tags } : {}),
+      },
+      minute(5),
+    );
+    const seedB = await seed(used('dev-b', 60));
+    const seedBNote = must(
+      seedB.find((e) => e.type === 'NoteUpserted' && e.payload.note_id === NOTE_ID),
+      'seed B note',
+    );
+    expect(compareHlc(edit.hlc, seedBNote.hlc)).toBeLessThan(0);
+    return { seedA, edit, seedB, seedBNote };
+  }
+
+  const note = (state: CollectionState) => must(state.notes.get(NOTE_ID), 'note');
+
+  it('a tag change wins in every delivery order, other notes keep the seed’s tags', async () => {
+    const { seedA, edit, seedB } = await race({ tags: ['mine'] });
+    const results = [
+      ...everyOrder([seedA, [edit], seedB]).map((o) => replayInTurn(...o)),
+      replay(seedA, [edit], seedB),
+    ];
+    const seededOther = must(
+      replay(seedA).notes.get(deriveNoteId(starterDeckId(slug), OTHER)),
+      'o',
+    );
+    for (const merged of results) {
+      expect(note(merged).tags).toEqual(['mine']);
+      expect(must(merged.notes.get(seededOther.id), 'other').tags).toEqual(seededOther.tags);
+      expect(converged(merged)).toEqual(converged(must(results[0], 'first')));
+    }
+  });
+
+  it('a deck move wins in every delivery order and the deck index follows', async () => {
+    const { seedA, edit, seedB } = await race({ deck_id: MOVED });
+    const results = [
+      ...everyOrder([seedA, [edit], seedB]).map((o) => replayInTurn(...o)),
+      replay(seedA, [edit], seedB),
+    ];
+    for (const merged of results) {
+      expect(note(merged).deck_id).toBe(MOVED);
+      expect(merged.noteIdsByDeck.get(MOVED)?.has(NOTE_ID)).toBe(true);
+      expect(merged.noteIdsByDeck.get(starterDeckId(slug))?.has(NOTE_ID) ?? false).toBe(false);
+      expect(converged(merged)).toEqual(converged(must(results[0], 'first')));
+    }
+  });
+
+  it('records the seed in seed registers and hydrates and patches like a full replay', async () => {
+    const { seedA, edit, seedB, seedBNote } = await race({ tags: ['mine'], deck_id: MOVED });
+    const full = replay(seedA, [edit], seedB);
+    expect(full.fieldHlcs.get(`note:${NOTE_ID}:tags`)).toBe(edit.hlc);
+    expect(full.fieldHlcs.get(`note:${NOTE_ID}:seedtags`)).toBe(seedBNote.hlc);
+    expect(full.fieldHlcs.get(`note:${NOTE_ID}:deck_id`)).toBe(edit.hlc);
+    expect(full.fieldHlcs.get(`note:${NOTE_ID}:seeddeck`)).toBe(seedBNote.hlc);
+    const hydrated = deserializeCollectionState(serializeCollectionState(replay(seedA, seedB)));
+    applyEvents(hydrated, [edit]);
+    expect(converged(hydrated)).toEqual(converged(full));
+    const hydratedB = deserializeCollectionState(serializeCollectionState(replay(seedA, [edit])));
+    applyEvents(hydratedB, seedB);
+    expect(converged(hydratedB)).toEqual(converged(full));
+    const worker = replay(seedA, [edit]);
+    const main = replay(seedA, [edit]);
+    mergeStatePatch(main, computeStatePatch(worker, seedB));
+    expect(note(main).tags).toEqual(['mine']);
+    expect(note(main).deck_id).toBe(MOVED);
+    expect(serializeCollectionState(main)).toEqual(serializeCollectionState(worker));
+  });
+
+  it('seeds still order by HLC among themselves, and an older build’s seed as before', async () => {
+    const { seedA, seedB, seedBNote } = await race({ tags: ['x'] });
+    const merged = replay(seedA, seedB);
+    expect(merged.fieldHlcs.get(`note:${NOTE_ID}:tags`)).toBe(seedBNote.hlc);
+    const legacy = replay(seedA, unflagged(seedB));
+    expect(converged(legacy).fieldHlcs[`note:${NOTE_ID}:tags`]).toBe(seedBNote.hlc);
+  });
+
+  it('a format 4 snapshot with a tags or deck register off the epoch is replayed from the log', async () => {
+    const { seedA, edit, seedB } = await race({ tags: ['mine'] });
+    const old = serializeCollectionState(replay(seedA, [edit], seedB));
+    old.formatVersion = 4;
+    expect(snapshotLacksStarterSeedRecords(old)).toBe(true);
+    expect(snapshotNeedsLogReplay(old)).toBe(true);
+    // Field registers alone are covered in version 4; so is a snapshot with no off-epoch ones.
+    const fieldsOnly = Object.fromEntries(
+      Object.entries(old.fieldHlcs).filter(([k]) => k.includes(':field:')),
+    );
+    expect(snapshotLacksStarterSeedRecords({ ...old, fieldHlcs: fieldsOnly })).toBe(false);
+    const resaved = serializeCollectionState(replay(seedA, [edit], seedB));
+    expect(resaved.formatVersion).toBe(SERIALIZED_STATE_FORMAT_VERSION);
+    expect(snapshotNeedsLogReplay(resaved)).toBe(false);
+  });
+});
+
 describe('seed and edit on one device', () => {
   it('seed, then edit: the edit shows', async () => {
     const a = used('dev-a', 10);

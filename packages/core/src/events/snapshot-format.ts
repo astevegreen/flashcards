@@ -19,8 +19,12 @@ import { isAtStarterSeedEpoch } from './starter-upgrades.ts';
  * build before that ordered such a seed by HLC alone and wrote no seed register, so in a version
  * 3 snapshot the seed reads as an edit (see {@link snapshotLacksStarterSeedRecords}). The shape
  * is unchanged: only the meaning is.
+ *
+ * 5: the same for a note's tags and deck: a `note:<id>:tags` or `note:<id>:deck_id` register that
+ * holds a `starter_seed` write off the epoch has a matching `note:<id>:seedtags` or
+ * `note:<id>:seeddeck` register. A version 4 snapshot has none, so a seed reads as an edit there.
  */
-export const SERIALIZED_STATE_FORMAT_VERSION = 4;
+export const SERIALIZED_STATE_FORMAT_VERSION = 5;
 
 /**
  * True when `serialized` is from a build before media removal and holds media without an add
@@ -51,18 +55,24 @@ export function snapshotLacksDeckSettingsRecords(serialized: SerializedCollectio
 }
 
 /**
- * True when `serialized` is a version 1 to 3 snapshot that holds a note field register stamped
- * after the seed epoch. That register may hold a starter seed's write that an older build let
+ * True when `serialized` is a version 1 to 4 snapshot that holds a note field (version 1 to 3),
+ * tags or deck register stamped after the seed epoch. That register may hold a starter seed's write that an older build let
  * beat an earlier edit, and the snapshot can't say which (it has no seed register), so a device
  * that has the full event log (or the cloud segments) should replay those instead. A register at
  * the epoch reads as a seed in every format (fresh sample and starter decks need no replay).
  * Hydration still works: such a register reads as an edit, as it did on the build that wrote it.
  */
 export function snapshotLacksStarterSeedRecords(serialized: SerializedCollectionState): boolean {
-  if (serialized.formatVersion >= 4) return false;
+  if (serialized.formatVersion >= 5) return false;
+  // A version 4 snapshot has seed registers for fields, but not for tags and deck.
+  const fieldsCovered = serialized.formatVersion >= 4;
   return Object.entries(serialized.fieldHlcs).some(
     ([key, hlc]) =>
-      key.startsWith('note:') && key.includes(':field:') && !isAtStarterSeedEpoch(hlc),
+      key.startsWith('note:') &&
+      (key.endsWith(':tags') ||
+        key.endsWith(':deck_id') ||
+        (!fieldsCovered && key.includes(':field:'))) &&
+      !isAtStarterSeedEpoch(hlc),
   );
 }
 

@@ -92,6 +92,16 @@ export function noteFieldSeedRegisterKey(noteId: string, field: string): string 
   return `note:${noteId}:seedfield:${field}`;
 }
 
+/** The register of the newest `starter_seed` write of a note's tags off the epoch. */
+export function noteTagsSeedRegisterKey(noteId: string): string {
+  return `note:${noteId}:seedtags`;
+}
+
+/** The register of the newest `starter_seed` write of a note's deck off the epoch. */
+export function noteDeckSeedRegisterKey(noteId: string): string {
+  return `note:${noteId}:seeddeck`;
+}
+
 /** Whether a `NoteUpserted` stamped `hlc` writes its fields as a starter seed (module doc). */
 export function isStarterSeedWrite(payload: { starter_seed?: unknown }, hlc: string): boolean {
   return payload.starter_seed === true || hlc.startsWith(SEED_WALL);
@@ -109,10 +119,16 @@ export function fieldRegisterHoldsSeed(
   field: string,
   register: string,
 ): boolean {
-  return (
-    register.startsWith(SEED_WALL) ||
-    state.fieldHlcs.get(noteFieldSeedRegisterKey(noteId, field)) === register
-  );
+  return registerHoldsSeed(state, noteFieldSeedRegisterKey(noteId, field), register);
+}
+
+/** Whether `register` is at the seed epoch or equals the seed register `seedKey`. */
+export function registerHoldsSeed(
+  state: CollectionState,
+  seedKey: string,
+  register: string,
+): boolean {
+  return register.startsWith(SEED_WALL) || state.fieldHlcs.get(seedKey) === register;
 }
 
 interface FieldUpgrade {
