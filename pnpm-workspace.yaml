@@ -14,6 +14,7 @@ minimumReleaseAgeExclude:
   - '@cloudflare/workers-utils@0.56.0'
   - miniflare@5.20261119.0-beta
   - wrangler@4.166.0
+  - tar@8.0.5
 packageExtensions:
   # Upstream imports tslib from its ESM build but does not declare it.
   '@capgo/capacitor-social-login':
@@ -23,3 +24,10 @@ overrides:
   # Dependabot alerts 1 and 2: workbox-build (via vite-plugin-pwa) pins glob 11, whose glob and
   # minimatch 10 have advisories. glob 14.0.2+ keeps the `globSync` API workbox-build calls.
   'workbox-build>glob': ^14.0.2
+  # GHSA-25mm-r35j-6hgm: @capacitor/cli (dev-only, `cap sync`) asks for tar ^7.5.3, whose 7.5.22+
+  # has the UnpackSync advisory; the fix is only in tar 8. The CLI uses tar's `extract` and `x`
+  # (which tar 8 still exports through its CommonJS entry); drop this once @capacitor/cli moves on.
+  '@capacitor/cli>tar': ^8.0.5
+  # GHSA-37g9-w4hg-h9qr: miniflare (via wrangler, dev tooling for the token helper) pins ws 8.21.0
+  # exactly; 8.23.0 is the patched release. Drop this once miniflare moves on.
+  'miniflare>ws': ^8.23.1
