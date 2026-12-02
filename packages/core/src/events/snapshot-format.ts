@@ -1,4 +1,5 @@
 import type { SerializedCollectionState } from './snapshot.ts';
+import { isAtStarterSeedEpoch } from './starter-upgrades.ts';
 
 /**
  * Version of `SerializedCollectionState`, kept apart from `snapshot.ts` so the sync engine can
@@ -12,8 +13,14 @@ import type { SerializedCollectionState } from './snapshot.ts';
  * `DeckCreated`'s settings sit in `deck:<id>:created:<key>` (#146). A build before #146 put both
  * in the settings register, so a version 2 snapshot can't say which event set it (see
  * {@link snapshotLacksDeckSettingsRecords}). The shape is unchanged: only the meaning is.
+ *
+ * 4: a note field register that holds a `starter_seed` write off the seed epoch has a matching
+ * `note:<id>:seedfield:<name>` register, so an edit still beats it (`starter-upgrades.ts`). A
+ * build before that ordered such a seed by HLC alone and wrote no seed register, so in a version
+ * 3 snapshot the seed reads as an edit (see {@link snapshotLacksStarterSeedRecords}). The shape
+ * is unchanged: only the meaning is.
  */
-export const SERIALIZED_STATE_FORMAT_VERSION = 3;
+export const SERIALIZED_STATE_FORMAT_VERSION = 4;
 
 /**
  * True when `serialized` is from a build before media removal and holds media without an add
@@ -43,7 +50,27 @@ export function snapshotLacksDeckSettingsRecords(serialized: SerializedCollectio
   );
 }
 
+/**
+ * True when `serialized` is a version 1 to 3 snapshot that holds a note field register stamped
+ * after the seed epoch. That register may hold a starter seed's write that an older build let
+ * beat an earlier edit, and the snapshot can't say which (it has no seed register), so a device
+ * that has the full event log (or the cloud segments) should replay those instead. A register at
+ * the epoch reads as a seed in every format (fresh sample and starter decks need no replay).
+ * Hydration still works: such a register reads as an edit, as it did on the build that wrote it.
+ */
+export function snapshotLacksStarterSeedRecords(serialized: SerializedCollectionState): boolean {
+  if (serialized.formatVersion >= 4) return false;
+  return Object.entries(serialized.fieldHlcs).some(
+    ([key, hlc]) =>
+      key.startsWith('note:') && key.includes(':field:') && !isAtStarterSeedEpoch(hlc),
+  );
+}
+
 /** True when a device with the full event log should replay it rather than hydrate `serialized`. */
 export function snapshotNeedsLogReplay(serialized: SerializedCollectionState): boolean {
-  return snapshotLacksMediaRecords(serialized) || snapshotLacksDeckSettingsRecords(serialized);
+  return (
+    snapshotLacksMediaRecords(serialized) ||
+    snapshotLacksDeckSettingsRecords(serialized) ||
+    snapshotLacksStarterSeedRecords(serialized)
+  );
 }

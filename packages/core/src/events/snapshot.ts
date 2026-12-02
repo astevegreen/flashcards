@@ -37,6 +37,7 @@ export {
   SERIALIZED_STATE_FORMAT_VERSION,
   snapshotLacksDeckSettingsRecords,
   snapshotLacksMediaRecords,
+  snapshotLacksStarterSeedRecords,
   snapshotNeedsLogReplay,
 } from './snapshot-format.ts';
 
