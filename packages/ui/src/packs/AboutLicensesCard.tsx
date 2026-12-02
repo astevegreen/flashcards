@@ -12,7 +12,7 @@ export interface AboutLicensesCardProps {
  * Uses non-exclusive adjacent `<details>` elements with plain text inside `<summary>`
  * (no headings inside `<summary>`, following modern-web-guidance `accordion` accessibility rules).
  */
-export function AboutLicensesCard({ installedPacks = [] }: AboutLicensesCardProps) {
+export function AboutLicensesCard({ installedPacks = [] }: Readonly<AboutLicensesCardProps>) {
   const installedIds = new Set(installedPacks.map((p) => p.id));
 
   return (

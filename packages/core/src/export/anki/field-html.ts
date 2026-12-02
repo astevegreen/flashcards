@@ -218,7 +218,8 @@ export function ankiFieldNames(noteType: NoteType): string[] {
       .trim();
     if (!base) base = `Field ${i + 1}`;
     let name = base;
-    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+    let n = 2;
+    while (used.has(name.toLowerCase())) name = `${base} ${n++}`;
     used.add(name.toLowerCase());
     return name;
   });

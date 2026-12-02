@@ -31,7 +31,7 @@ export function CardFieldValue({
   fallbackLang,
   hideRuby,
   pinyinToneColors,
-}: CardFieldValueProps) {
+}: Readonly<CardFieldValueProps>) {
   const { state } = useApp();
   if (!value) return null;
   const mediaHash = parseMediaHashUri(value);

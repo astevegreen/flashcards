@@ -52,7 +52,7 @@ export function CustomStudySection({
   filter,
   onStart,
   onDone,
-}: CustomStudySectionProps) {
+}: Readonly<CustomStudySectionProps>) {
   const [aheadDays, setAheadDays] = useState(3);
   const [extraNew, setExtraNew] = useState(10);
 

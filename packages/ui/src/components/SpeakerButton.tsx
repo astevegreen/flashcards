@@ -26,7 +26,7 @@ export function SpeakerButton({
   label = 'Play audio',
   size = 'md',
   testIdPrefix = 'study-audio',
-}: SpeakerButtonProps) {
+}: Readonly<SpeakerButtonProps>) {
   const [slowBadgeVisible, setSlowBadgeVisible] = useState(false);
   const timerRef = useRef<number | null>(null);
   const badgeTimerRef = useRef<number | null>(null);

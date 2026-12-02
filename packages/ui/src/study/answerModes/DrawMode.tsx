@@ -33,7 +33,7 @@ function drawAnswerFieldKey({
   );
 }
 
-function DrawModeView(props: AnswerModeRenderProps) {
+function DrawModeView(props: Readonly<AnswerModeRenderProps>) {
   const { state, card, note, deck, layout, fieldMetaByKey, isRevealed, onEvaluateAndReveal } =
     props;
   const answerFieldKey = drawAnswerFieldKey(props);

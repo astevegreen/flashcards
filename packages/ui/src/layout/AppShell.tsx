@@ -66,7 +66,7 @@ const NAV_ITEMS: readonly { id: NavTab; label: string; icon: string }[] = [
 
 const PULL_REFRESH_THRESHOLD_PX = 64;
 
-export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
+export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShellProps>) {
   const { platform, persistFailed, retryPersist, syncNow } = useApp();
   const syncState = useSyncState();
   useState(initCardTextSize);

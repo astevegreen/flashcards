@@ -99,7 +99,7 @@ export function RatingBar({
   intervals,
   onRevealNext,
   onRate,
-}: RatingBarProps) {
+}: Readonly<RatingBarProps>) {
   const barRef = useRef<HTMLDivElement | null>(null);
   // When a keyboard action inside the bar (Enter / Space on a button, or a 1–4 key while a
   // button has focus) flips or rates, the focused button unmounts. Remember when that happened.

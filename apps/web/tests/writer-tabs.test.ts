@@ -92,9 +92,11 @@ const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * fake timers, so with `setInterval` faked a passing check can't come from the writer's timer.
  */
 async function untilReal(check: () => boolean): Promise<void> {
-  for (let waited = 0; !check(); waited += 10) {
+  let waited = 0;
+  while (!check()) {
     if (waited >= 3000) throw new Error('condition not met within 3 s');
     await tick(10);
+    waited += 10;
   }
 }
 

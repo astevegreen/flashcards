@@ -33,7 +33,7 @@ export function missingMediaRetryDelay(
  * Resolves `media:<sha256>` from IndexedDB into a ref-cleaned `ObjectURL` that works 100% offline.
  * Blocks unsafe schemes (`javascript:`, `data:`, `http:`) and never triggers external network requests.
  */
-export function MediaImage({ src, alt = '', className = '' }: MediaImageProps) {
+export function MediaImage({ src, alt = '', className = '' }: Readonly<MediaImageProps>) {
   const { platform, stateVersion } = useApp();
   // The object URL for the last hash read, and the last hash found missing: what shows is derived
   // from them and the current `src` during render, so a new `src` never waits on an effect.

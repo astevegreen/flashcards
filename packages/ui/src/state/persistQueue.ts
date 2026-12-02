@@ -20,8 +20,10 @@ export function createPersistQueue(onFailed?: (err: unknown) => void): PersistQu
   let failed: Array<() => Promise<void>> = [];
 
   function enqueue(task: () => Promise<void>): Promise<void> {
-    // The executor runs task() at once, and a synchronous throw becomes a rejection.
-    const invoke = (): Promise<void> => new Promise<void>((resolve) => resolve(task()));
+    // An async function runs task() at once, and a synchronous throw becomes a rejection.
+    const invoke = async (): Promise<void> => {
+      await task();
+    };
     const started = pending === 0 ? invoke() : chain.then(invoke, invoke);
     pending += 1;
     const next = started

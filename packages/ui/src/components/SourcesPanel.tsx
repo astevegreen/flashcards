@@ -98,7 +98,7 @@ function isSafeExternalGoogleUrl(uri?: string): boolean {
   );
 }
 
-function WarningsDisclosure({ warnings }: { warnings?: SourceWarning[] | undefined }) {
+function WarningsDisclosure({ warnings }: Readonly<{ warnings?: SourceWarning[] | undefined }>) {
   const [open, setOpen] = useState(false);
   if (!warnings || warnings.length === 0) return null;
   return (
@@ -154,7 +154,7 @@ function refreshAllStatusMessage(summary: {
   return cancelled ? `${done} ${summary.cancelled.join(' ')}` : done;
 }
 
-export function SourcesPanel({ onStatusMessage, onErrorMessage }: SourcesPanelProps) {
+export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<SourcesPanelProps>) {
   const { platform, state, stateVersion, entitlement, emitEvents, getEventFactory } = useApp();
 
   const activeDeckCount = useMemo(

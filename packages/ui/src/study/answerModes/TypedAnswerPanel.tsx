@@ -30,7 +30,7 @@ export default function TypedAnswerPanel({
   isRevealed,
   placeholder = 'Type your answer…',
   onEvaluateAndReveal,
-}: TypedAnswerPanelProps) {
+}: Readonly<TypedAnswerPanelProps>) {
   const { state, updatePreferences } = useApp();
   const isJa = lang.toLowerCase() === 'ja' || lang.toLowerCase().startsWith('ja-');
   const isZh = lang.toLowerCase() === 'zh' || lang.toLowerCase().startsWith('zh-');

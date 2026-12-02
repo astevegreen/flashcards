@@ -387,7 +387,8 @@ function buildModel(
     : used.map((l, ord) => {
         const t = standardTemplate(ctx, l, ord);
         let name = t.name.trim() || `Card ${ord + 1}`;
-        for (let n = 2; usedNames.has(name.toLowerCase()); n++) name = `${t.name} ${n}`;
+        let n = 2;
+        while (usedNames.has(name.toLowerCase())) name = `${t.name} ${n++}`;
         usedNames.add(name.toLowerCase());
         return { ...t, name };
       });

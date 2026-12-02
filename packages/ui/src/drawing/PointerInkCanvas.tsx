@@ -18,7 +18,7 @@ export interface PointerInkCanvasProps {
  * Reusable SVG grid guide overlay (米字格 / 田字格 / off) used behind both
  * PointerInkCanvas (Draw-to-Lookup) and Hanzi Writer (Graded Draw Quiz).
  */
-export function CharacterGridSvg({ mode }: { mode: GridGuideMode }) {
+export function CharacterGridSvg({ mode }: Readonly<{ mode: GridGuideMode }>) {
   if (mode === 'none') return null;
   return (
     <svg
@@ -88,7 +88,7 @@ export function PointerInkCanvas({
   onReveal,
   revealLabel = 'Reveal',
   testIdPrefix = 'ink-canvas',
-}: PointerInkCanvasProps) {
+}: Readonly<PointerInkCanvasProps>) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const activeStrokeRef = useRef<InkPoint[] | null>(null);

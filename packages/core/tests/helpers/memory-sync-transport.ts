@@ -1,3 +1,4 @@
+import { compareCodeUnits } from '../../src/compare.ts';
 import {
   SyncTransportError,
   type SyncFileInfo,
@@ -17,7 +18,7 @@ export class MemorySyncTransport implements SyncStoreTransport {
         out.push({ path, size: entry.data.byteLength, updatedAt: entry.updatedAt });
       }
     }
-    return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    return out.sort((a, b) => compareCodeUnits(a.path, b.path));
   }
 
   async read(path: string): Promise<Uint8Array> {

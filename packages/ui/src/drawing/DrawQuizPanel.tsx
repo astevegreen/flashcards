@@ -27,7 +27,7 @@ export default function DrawQuizPanel({
   script,
   isRevealed,
   onEvaluateAndReveal,
-}: DrawQuizPanelProps) {
+}: Readonly<DrawQuizPanelProps>) {
   const { platform } = useApp();
 
   const [charIndex, setCharIndex] = useState(0);

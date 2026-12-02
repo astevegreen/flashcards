@@ -279,7 +279,7 @@ export function AppProvider({
   initialOAuthError,
   exposeWhenSaved,
   children,
-}: AppProviderProps) {
+}: Readonly<AppProviderProps>) {
   // The live collection for callbacks (liveCollection.ts); a render reads only the React state
   // below. Appends mutate the collection in place, so `collectionState` keeps its identity and
   // `stateVersion` tells consumers it changed; a reset or hydrate replaces both boxes and states.

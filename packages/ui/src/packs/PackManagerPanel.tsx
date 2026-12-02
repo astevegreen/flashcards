@@ -46,7 +46,7 @@ export interface PackManagerPanelProps {
  * Downloadable offline dictionary & stroke pack manager (§6.3, §6.4, ADR 0001 Spike 0.6).
  * Strictly lazy-loaded inside SettingsScreen so initial study-screen JS pays 0 KB.
  */
-export function PackManagerPanel({ onInstalledPacksChanged }: PackManagerPanelProps) {
+export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManagerPanelProps>) {
   const { platform } = useApp();
 
   const [catalog, setCatalog] = useState<PackCatalog | null>(null);

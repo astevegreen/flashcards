@@ -28,7 +28,7 @@ export function FrontFields({
   pinyinToneColors,
   fit,
   className = 'flex w-full max-w-2xl flex-col items-center gap-3 pt-4',
-}: FrontFieldsProps) {
+}: Readonly<FrontFieldsProps>) {
   return (
     <div className={className}>
       {layout.front_fields.map((fieldKey, idx) => {

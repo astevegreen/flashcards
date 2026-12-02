@@ -69,7 +69,7 @@ function DeckOptionsPanel({
   onArchiveDeck,
   onAddLayout,
   onUpdateLayout,
-}: {
+}: Readonly<{
   deck: Deck;
   noteType: NoteType | undefined;
   onUpdateSettings: (
@@ -80,7 +80,7 @@ function DeckOptionsPanel({
   onArchiveDeck: (deck: Deck) => void;
   onAddLayout: (layout: Layout, deckId: string) => void;
   onUpdateLayout: (layout: Layout) => void;
-}) {
+}>) {
   const { platform, state, stateVersion } = useApp();
   const { rescheduleDeck } = useLibraryActions();
   const organize = useDeckOrganization();

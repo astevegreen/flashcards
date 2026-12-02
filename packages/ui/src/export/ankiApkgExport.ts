@@ -13,9 +13,15 @@ function notesText(n: number): string {
 }
 
 function missingText(missing: number): string {
-  return missing > 0
-    ? ` ${missing} media file${missing === 1 ? ' is' : 's are'} not on this device and ${missing === 1 ? 'was' : 'were'} left out.`
-    : '';
+  if (missing <= 0) return '';
+  if (missing === 1) return ' 1 media file is not on this device and was left out.';
+  return ` ${missing} media files are not on this device and were left out.`;
+}
+
+function reviewsText(count: number): string {
+  if (count <= 0) return '';
+  const reviews = count === 1 ? '1 review' : `${count} reviews`;
+  return ` ${reviews} and the cards' intervals came along.`;
 }
 
 function fromAnkiText(count: number): string {
@@ -59,10 +65,7 @@ export async function exportAnkiApkg(
     plan.fileName,
     (emit) => writeApkg(collection, plan, readMedia, emit, { modifiedMs: nowMs }),
   );
-  const reviews =
-    plan.reviewCount > 0
-      ? ` ${plan.reviewCount} review${plan.reviewCount === 1 ? '' : 's'} and the cards' intervals came along.`
-      : '';
+  const reviews = reviewsText(plan.reviewCount);
   const files = result.mediaCount > 0 ? ` and ${result.mediaCount} media file(s)` : '';
   const warnings = plan.warnings.length > 0 ? ` ${plan.warnings.join(' ')}` : '';
   return `Exported ${notesText(plan.noteCount)}${files} to ${result.fileName}. Open it with Anki to import it.${reviews}${missingText(result.missingMediaCount)}${fromAnkiText(plan.fromAnkiNoteCount)}${warnings}`;

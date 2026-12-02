@@ -18,9 +18,9 @@ function mediaReader(platform: PlatformServices) {
 }
 
 function missingText(missing: number): string {
-  return missing > 0
-    ? ` ${missing} media file${missing === 1 ? ' is' : 's are'} not on this device and ${missing === 1 ? 'was' : 'were'} left out.`
-    : '';
+  if (missing <= 0) return '';
+  if (missing === 1) return ' 1 media file is not on this device and was left out.';
+  return ` ${missing} media files are not on this device and were left out.`;
 }
 
 /**

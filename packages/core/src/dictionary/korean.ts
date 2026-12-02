@@ -842,9 +842,8 @@ export function romanizationToHangul(input: string, maxResults = 24): Romanizati
     for (const a of combos) {
       for (const b of parsed) next.push({ hangul: a.hangul + b.hangul, cost: a.cost + b.cost });
     }
-    combos = next
-      .sort((a, b) => a.cost - b.cost || compareCodeUnits(a.hangul, b.hangul))
-      .slice(0, MAX_ROM_PARSES);
+    next.sort((a, b) => a.cost - b.cost || compareCodeUnits(a.hangul, b.hangul));
+    combos = next.slice(0, MAX_ROM_PARSES);
   }
   const best = new Map<string, number>();
   for (const c of combos) {

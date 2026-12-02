@@ -4,7 +4,7 @@ import { CardFieldValue } from './CardFieldValue.tsx';
 import type { AnswerModePlugin, AnswerModeRenderProps } from './types.ts';
 import { cardTextFitClass } from '../fitText.ts';
 
-function FlipModeView(props: AnswerModeRenderProps) {
+function FlipModeView(props: Readonly<AnswerModeRenderProps>) {
   const {
     note,
     deck,

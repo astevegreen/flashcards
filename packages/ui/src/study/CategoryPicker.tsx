@@ -39,7 +39,7 @@ export function CategoryPicker({
   virtualCategories = [],
   testIdPrefix = 'category',
   defaultOpen = false,
-}: CategoryPickerProps) {
+}: Readonly<CategoryPickerProps>) {
   const [open, setOpen] = useState(defaultOpen);
   // Remember the chosen mode even while no tag is selected (an empty criterion is `undefined`).
   const [pendingMode, setPendingMode] = useState<CategoryMatchMode>(value?.mode ?? 'any');

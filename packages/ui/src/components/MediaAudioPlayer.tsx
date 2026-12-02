@@ -15,7 +15,7 @@ export function MediaAudioPlayer({
   src,
   label = 'Audio clip',
   className = '',
-}: MediaAudioPlayerProps) {
+}: Readonly<MediaAudioPlayerProps>) {
   const { state, audio } = useApp();
   const trimmed = src.trim();
   if (!trimmed) return null;

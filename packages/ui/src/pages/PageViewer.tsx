@@ -52,12 +52,12 @@ function ExampleDirectiveBox({
   pageLang,
   renderChildren,
   pinyinToneColors,
-}: {
+}: Readonly<{
   node: AstNode;
   pageLang: string;
   renderChildren: (nodes: readonly AstNode[], keyPrefix: string) => ReactNode;
   pinyinToneColors: boolean;
-}) {
+}>) {
   const [showTranslation, setShowTranslation] = useState(false);
   const children = node.children ?? [];
   const sepIndex = children.findIndex((c) => c.type === 'thematicBreak');
@@ -116,13 +116,13 @@ function InlineCardsWidget({
   tagFilter,
   onStudyDeck,
   previewMode = false,
-}: {
+}: Readonly<{
   deckRef: string;
   tagFilter?: string;
   onStudyDeck?: ((deckId: string) => void) | undefined;
   /** Editor preview: flip-through only, never records reviews. */
   previewMode?: boolean;
-}) {
+}>) {
   const { state, stateVersion, rateCard } = useApp();
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -319,11 +319,11 @@ function SayDirectiveButton({
   textToSpeak,
   sayLang,
   pinyinToneColors,
-}: {
+}: Readonly<{
   textToSpeak: string;
   sayLang: string;
   pinyinToneColors: boolean;
-}) {
+}>) {
   const { audio } = useApp();
   const timerRef = useRef<number | null>(null);
   const pressOriginRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
@@ -411,7 +411,7 @@ export function PageViewer({
   onEdit,
   onStudyDeck,
   previewMode = false,
-}: PageViewerProps) {
+}: Readonly<PageViewerProps>) {
   const { state } = useApp();
   const { markPageRead } = useLibraryActions();
   const scrollRef = useRef<HTMLDivElement | null>(null);

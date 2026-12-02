@@ -147,7 +147,7 @@ export function FlashcardsApp({
   initialSyncCursor,
   initialOAuthError,
   exposeWhenSaved,
-}: FlashcardsAppProps) {
+}: Readonly<FlashcardsAppProps>) {
   return (
     <AppProvider
       platform={platform}

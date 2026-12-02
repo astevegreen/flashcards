@@ -52,7 +52,7 @@ const inputClass =
  * Browse bulk edit bar (Phase 9), lazily loaded once something is selected. Every action is
  * planned in core (`planBulkNoteAction`) and appended as ONE batch of events.
  */
-export function BulkEditBar({ noteIds, showingArchived, onClear }: BulkEditBarProps) {
+export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<BulkEditBarProps>) {
   const { state, stateVersion, emitEvents, getEventFactory, platform } = useApp();
   const [addText, setAddText] = useState('');
   const [removeTag, setRemoveTag] = useState('');

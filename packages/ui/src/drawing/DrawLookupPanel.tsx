@@ -28,7 +28,7 @@ export function DrawLookupPanel({
   onReveal,
   revealLabel,
   testIdPrefix = 'draw-lookup',
-}: DrawLookupPanelProps) {
+}: Readonly<DrawLookupPanelProps>) {
   const { platform } = useApp();
   const [strokes, setStrokes] = useState<InkStroke[]>([]);
   const [candidates, setCandidates] = useState<HandwritingCandidate[]>([]);

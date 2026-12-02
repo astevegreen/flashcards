@@ -31,7 +31,7 @@ export function RevealedAnswer({
   isRevealed,
   isFullyRevealed,
   children,
-}: RevealedAnswerProps) {
+}: Readonly<RevealedAnswerProps>) {
   const rubyDisplay = useContext(RubyDisplayContext);
   if (!isRevealed) return null;
   const { tags } = note;
