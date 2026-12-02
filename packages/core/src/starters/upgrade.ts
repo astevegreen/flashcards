@@ -273,7 +273,12 @@ function planStarterNoteUpgrade(
     const base = state.fieldHlcs.get(noteFieldRegisterKey(note.id, field));
     if (value === undefined || next === undefined || base === undefined) continue;
     // A recheck changes only a seed's old text, never an edit back to it.
-    if (mode === 'recheck' && !(values.has(value) && isStarterSeedRegister(state, base))) continue;
+    if (
+      mode === 'recheck' &&
+      !(values.has(value) && isStarterSeedRegister(state, note.id, field))
+    ) {
+      continue;
+    }
     if (values.has(value) || value === next) {
       fields[field] = { value: next, base_hlc: base };
     }

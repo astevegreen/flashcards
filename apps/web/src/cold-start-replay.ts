@@ -15,8 +15,9 @@ export interface ColdStartPlan {
 
 /**
  * Decides whether cold start hydrates `snapshot` or replays the log. A snapshot from a build
- * before media removal lacks the media add registers, and one from before #146 can't tell a
- * deck's create settings from its changes. When the log holds every event such a snapshot covers,
+ * before media removal lacks the media add registers, one from before #146 can't tell a deck's
+ * create settings from its changes, and one from before format 4 can't tell a starter seed's
+ * field write from an edit. When the log holds every event such a snapshot covers,
  * the log is replayed instead, so this device agrees with the others. When it doesn't, the
  * snapshot is kept and marked for a resave in the current format, so later launches don't read
  * the whole log again before first paint. A current snapshot never reads the log here.

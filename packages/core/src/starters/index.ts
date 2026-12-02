@@ -54,7 +54,8 @@ export async function loadStarterDeck(slug: string): Promise<StarterDeckContent>
  * Seed events for one starter deck: `DeckCreated` (a native deck that records where it came
  * from), `DeckDescriptionChanged` with the catalog description, and one `NoteUpserted` per note, with ids derived from the slug and each note's source key.
  * A `StarterDeckSeeded` marker ends them, so replay orders these field writes against upgrades by
- * release rather than by the device clock (`events/starter-upgrades.ts`). Emit them in this order
+ * release rather than by the device clock, and each note is marked `starter_seed`, so any edit of
+ * a field wins over the seed's text (`events/starter-upgrades.ts`). Emit them in this order
  * and with nothing from the same factory in between: the marker covers the HLCs since the first.
  */
 export function buildStarterDeckEvents(
@@ -108,6 +109,8 @@ export function buildStarterDeckEvents(
           tags: note.tags,
           provenance: { source: 'import', reviewed: true },
           created_order: i,
+          // A user's edit of a field wins over this text, whatever the clocks.
+          starter_seed: true,
         },
         nowMs,
       ),

@@ -17,7 +17,6 @@
   "dependencies": {
     "@flash/core": "workspace:*",
     "@flash/platform": "workspace:*",
-    "@tanstack/react-virtual": "^3.14.26",
     "hanzi-writer": "3.7.3",
     "mdast-util-directive": "^3.2.1",
     "mdast-util-from-markdown": "^2.1.0",

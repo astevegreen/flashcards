@@ -141,15 +141,15 @@ describe('hydrating a snapshot from before #146 (deck create settings)', () => {
     expect(snapshotNeedsLogReplay(old)).toBe(true);
     expect(observe(hydrateThenApply(old, [changedB]))).toEqual(observe(full));
 
-    // The same registers read as format 3 (a change, not a create) keep the bug #146 fixed.
+    // The same registers read as the current format (a change, not a create) keep the bug #146 fixed.
     const misread = { ...old, formatVersion: SERIALIZED_STATE_FORMAT_VERSION };
     expect(hydrateThenApply(misread, [changedB]).decks.get(DECK)?.settings.new_card_order).toBe(
       'source',
     );
 
-    // Saved again, it is a format 3 snapshot that needs no log replay.
+    // Saved again, it is a current-format snapshot that needs no log replay.
     const resaved = serializeCollectionState(deserializeCollectionState(old));
-    expect(resaved.formatVersion).toBe(3);
+    expect(resaved.formatVersion).toBe(SERIALIZED_STATE_FORMAT_VERSION);
     expect(snapshotNeedsLogReplay(resaved)).toBe(false);
     expect(resaved.fieldHlcs[`deck:${DECK}:created:new_card_order`]).toBe(createdA.hlc);
     expect(resaved.fieldHlcs[`deck:${DECK}:settings:new_card_order`]).toBeUndefined();
@@ -198,7 +198,7 @@ describe('hydrating a snapshot from before #146 (deck create settings)', () => {
     );
   });
 
-  it('a format 3 snapshot round-trips unchanged and needs no log replay', () => {
+  it('a current-format snapshot round-trips unchanged and needs no log replay', () => {
     const [a, b] = factories();
     if (!a || !b) throw new Error('no factory');
     const events = [
@@ -207,7 +207,7 @@ describe('hydrating a snapshot from before #146 (deck create settings)', () => {
       b.create('DeckCreated', createPayload({ new_cards_per_day: 40 }), T0 + 2_000),
     ];
     const snap = serializeCollectionState(replayAllEvents(events));
-    expect(snap.formatVersion).toBe(3);
+    expect(snap.formatVersion).toBe(SERIALIZED_STATE_FORMAT_VERSION);
     expect(snapshotNeedsLogReplay(snap)).toBe(false);
     const json = JSON.parse(JSON.stringify(snap)) as SerializedCollectionState;
     const again = serializeCollectionState(deserializeCollectionState(json));
@@ -269,9 +269,9 @@ describe('hydrating a snapshot from before #146 (deck create settings)', () => {
             exactRuns++;
             const hydrated = hydrateThenApply(old, tail);
             expect(observe(hydrated)).toEqual(full);
-            // Re-saved and hydrated again, a format 3 snapshot gives the same state.
+            // Re-saved and hydrated again, a current-format snapshot gives the same state.
             const resaved = serializeCollectionState(hydrated);
-            expect(resaved.formatVersion).toBe(3);
+            expect(resaved.formatVersion).toBe(SERIALIZED_STATE_FORMAT_VERSION);
             expect(observe(deserializeCollectionState(resaved))).toEqual(full);
           }
         },
