@@ -324,6 +324,24 @@ describe('a tag change or a deck move beats another device’s later seed', () =
     expect(serializeCollectionState(main)).toEqual(serializeCollectionState(worker));
   });
 
+  it('an automatic tag add between the edit and the later seed converges in every order', async () => {
+    const { seedA, edit, seedB } = await race({ tags: ['mine'] });
+    const adder = used('dev-c', 30);
+    const add = adder.create(
+      'NoteTagsAdded',
+      { note_id: NOTE_ID, tags: ['leech'], reason: 'leech' },
+      minute(30),
+    );
+    expect(compareHlc(edit.hlc, add.hlc)).toBeLessThan(0);
+    const results = everyOrder([seedA, [edit], [add], seedB]).map((o) => replayInTurn(...o));
+    results.push(replay(seedA, [edit], [add], seedB));
+    const first = must(results[0], 'first');
+    for (const merged of results) {
+      expect([...note(merged).tags].sort()).toEqual(['leech', 'mine']);
+      expect(converged(merged)).toEqual(converged(first));
+    }
+  });
+
   it('seeds still order by HLC among themselves, and an older build’s seed as before', async () => {
     const { seedA, seedB, seedBNote } = await race({ tags: ['x'] });
     const merged = replay(seedA, seedB);

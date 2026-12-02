@@ -54,6 +54,9 @@ export function snapshotLacksDeckSettingsRecords(serialized: SerializedCollectio
   );
 }
 
+/** A note's tags or deck register (`note:<id>:tags`, `note:<id>:deck_id`), not a field or tag add. */
+const HEADER_REGISTER = /^note:[^:]+:(?:tags|deck_id)$/;
+
 /**
  * True when `serialized` is a version 1 to 4 snapshot that holds a note field (version 1 to 3),
  * tags or deck register stamped after the seed epoch. That register may hold a starter seed's write that an older build let
@@ -69,9 +72,7 @@ export function snapshotLacksStarterSeedRecords(serialized: SerializedCollection
   return Object.entries(serialized.fieldHlcs).some(
     ([key, hlc]) =>
       key.startsWith('note:') &&
-      (key.endsWith(':tags') ||
-        key.endsWith(':deck_id') ||
-        (!fieldsCovered && key.includes(':field:'))) &&
+      (HEADER_REGISTER.test(key) || (!fieldsCovered && key.includes(':field:'))) &&
       !isAtStarterSeedEpoch(hlc),
   );
 }
