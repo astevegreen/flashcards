@@ -31,11 +31,13 @@ import {
 import { applySuspensionRegister, isCardSuspendedIn } from './suspension.ts';
 import {
   applyStarterNoteUpgrades,
-  fieldRegisterHoldsSeed,
   isAtStarterSeedEpoch,
   isStarterSeedWrite,
+  noteDeckSeedRegisterKey,
   noteFieldRegisterKey,
   noteFieldSeedRegisterKey,
+  noteTagsSeedRegisterKey,
+  registerHoldsSeed,
   STARTER_DECK_SEEDED,
   starterUpgradedNoteIds,
   starterUpgradeNoteId,
@@ -1005,7 +1007,11 @@ function applyDeckFsrsParamsChanged(
   markDeckCardsDirty(state, p.deck_id, dirtyCards);
 }
 
-function createUpsertedNote(ctx: ApplyEventContext, p: EventPayloadMap['NoteUpserted']): Note {
+function createUpsertedNote(
+  ctx: ApplyEventContext,
+  p: EventPayloadMap['NoteUpserted'],
+  seed: boolean,
+): Note {
   const { state, hlc, collector } = ctx;
   const note: Note = {
     id: p.note_id,
@@ -1021,7 +1027,7 @@ function createUpsertedNote(ctx: ApplyEventContext, p: EventPayloadMap['NoteUpse
   addToMapSet(state.noteIdsByDeck, note.deck_id, note.id);
   // A fields-only edit that arrives first leaves the header registers to the note's own upsert.
   if (!p.fields_only) {
-    shouldApplyLww(state, `note:${p.note_id}:deck_id`, hlc, collector);
+    applyEditBeatsSeed(ctx, `note:${p.note_id}:deck_id`, noteDeckSeedRegisterKey(p.note_id), seed);
     shouldApplyLww(state, `note:${p.note_id}:source_key`, hlc, collector);
   }
   if (p.provenance) shouldApplyLww(state, `note:${p.note_id}:provenance`, hlc, collector);
@@ -1035,10 +1041,17 @@ function updateUpsertedNoteHeader(
   ctx: ApplyEventContext,
   note: Note,
   p: EventPayloadMap['NoteUpserted'],
+  seed: boolean,
 ): void {
   const { state, hlc, collector, dirtyDecks } = ctx;
   if (p.fields_only) return;
-  if (shouldApplyLww(state, `note:${p.note_id}:deck_id`, hlc, collector)) {
+  const deckWins = applyEditBeatsSeed(
+    ctx,
+    `note:${p.note_id}:deck_id`,
+    noteDeckSeedRegisterKey(p.note_id),
+    seed,
+  );
+  if (deckWins) {
     if (note.deck_id !== p.deck_id) {
       removeFromMapSet(state.noteIdsByDeck, note.deck_id, note.id);
       dirtyDecks.add(note.deck_id);
@@ -1061,24 +1074,23 @@ function updateUpsertedNoteHeader(
 }
 
 /**
- * One `NoteUpserted` field write; true when it becomes the field's value. The register holds the
- * newest edit, else the newest starter seed (`./starter-upgrades.ts`): an edit replaces a seed
- * and a seed never replaces an edit, whatever their HLCs; within each kind the later one wins.
+ * One `NoteUpserted` write of a register (a field, the tags or the deck); true when it becomes the
+ * register's value. The register holds the newest edit, else the newest starter seed
+ * (`./starter-upgrades.ts`): an edit replaces a seed and a seed never replaces an edit, whatever
+ * their HLCs; within each kind the later one wins. `seedKey` is the matching seed register.
  */
-function applyNoteFieldWrite(
+function applyEditBeatsSeed(
   ctx: ApplyEventContext,
-  noteId: string,
-  field: string,
+  key: string,
+  seedKey: string,
   seed: boolean,
 ): boolean {
   const { state, hlc, collector } = ctx;
-  const key = noteFieldRegisterKey(noteId, field);
   const existing = state.fieldHlcs.get(key);
   // Read what the register holds before this write moves the seed register.
-  const holdsSeed =
-    existing !== undefined && fieldRegisterHoldsSeed(state, noteId, field, existing);
+  const holdsSeed = existing !== undefined && registerHoldsSeed(state, seedKey, existing);
   if (seed && !isAtStarterSeedEpoch(hlc)) {
-    shouldApplyLww(state, noteFieldSeedRegisterKey(noteId, field), hlc, collector);
+    shouldApplyLww(state, seedKey, hlc, collector);
   }
   if (existing === undefined || seed === holdsSeed) {
     return shouldApplyLww(state, key, hlc, collector);
@@ -1091,24 +1103,34 @@ function applyNoteFieldWrite(
 
 function applyNoteUpserted(ctx: ApplyEventContext, p: EventPayloadMap['NoteUpserted']): void {
   const { state, hlc, collector, dirtyNotes } = ctx;
+  // Registers (fields, tags, deck): LWW, except that an edit always beats a starter seed.
+  const seed = isStarterSeedWrite(p, hlc);
   let note = state.notes.get(p.note_id);
   if (!note) {
-    note = createUpsertedNote(ctx, p);
+    note = createUpsertedNote(ctx, p, seed);
   } else {
-    updateUpsertedNoteHeader(ctx, note, p);
+    updateUpsertedNoteHeader(ctx, note, p, seed);
   }
 
-  // Per-field registers: LWW, except that an edit always beats a starter seed.
-  const seed = isStarterSeedWrite(p, hlc);
   for (const [fieldKey, fieldValue] of Object.entries(p.fields)) {
-    if (applyNoteFieldWrite(ctx, p.note_id, fieldKey, seed)) {
+    if (
+      applyEditBeatsSeed(
+        ctx,
+        noteFieldRegisterKey(p.note_id, fieldKey),
+        noteFieldSeedRegisterKey(p.note_id, fieldKey),
+        seed,
+      )
+    ) {
       note.fields[fieldKey] = fieldValue;
     }
   }
   // A starter upgrade shows over the register only while no unseen edit wrote the field.
   applyStarterNoteUpgrades(state, note);
 
-  if (p.tags !== undefined && shouldApplyLww(state, `note:${p.note_id}:tags`, hlc, collector)) {
+  if (
+    p.tags !== undefined &&
+    applyEditBeatsSeed(ctx, `note:${p.note_id}:tags`, noteTagsSeedRegisterKey(p.note_id), seed)
+  ) {
     note.tags = [...p.tags];
   }
   // Set-union `NoteTagsAdded` adds newer than the tags register stay (see ./tag-adds.ts).
