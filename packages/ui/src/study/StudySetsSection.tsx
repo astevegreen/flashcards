@@ -47,7 +47,7 @@ export function SaveStudySetForm({
   defaultMode = 'schedule',
   onSave,
   onCancel,
-}: SaveStudySetFormProps) {
+}: Readonly<SaveStudySetFormProps>) {
   const [name, setName] = useState(defaultName);
   const [mode, setMode] = useState<StudySetMode>(defaultMode);
   const valid = name.trim().length > 0;
@@ -117,7 +117,7 @@ export function StudySetsSection({
   deps,
   deckId,
   onStudy,
-}: StudySetsSectionProps) {
+}: Readonly<StudySetsSectionProps>) {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 

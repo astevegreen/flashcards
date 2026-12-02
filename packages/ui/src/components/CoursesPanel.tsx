@@ -46,7 +46,7 @@ function CourseEditorForm({
   archivedDeckNames,
   onSave,
   onCancel,
-}: CourseEditorFormProps) {
+}: Readonly<CourseEditorFormProps>) {
   const formId = useId();
   const titleInputRef = useRef<HTMLInputElement>(null);
 
@@ -447,7 +447,11 @@ function CourseEditorForm({
   );
 }
 
-export function CoursesPanel({ onOpenPage, onStudyDeck, onExportCourse }: CoursesPanelProps) {
+export function CoursesPanel({
+  onOpenPage,
+  onStudyDeck,
+  onExportCourse,
+}: Readonly<CoursesPanelProps>) {
   const { state, stateVersion } = useApp();
   const { upsertCourse } = useLibraryActions();
   const [editorMode, setEditorMode] = useState<CourseEditorMode>(null);

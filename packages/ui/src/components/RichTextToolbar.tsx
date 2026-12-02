@@ -17,7 +17,7 @@ export interface RichTextToolbarProps {
  * Bold / italic / colour buttons for the focused text field. Buttons keep the field's focus and
  * selection (`onMouseDown` prevents the default), and write markup into the plain field string.
  */
-export function RichTextToolbar({ fieldKey, onApply }: RichTextToolbarProps) {
+export function RichTextToolbar({ fieldKey, onApply }: Readonly<RichTextToolbarProps>) {
   const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault();
   const btn =
     'inline-flex h-7 min-w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-1.5 text-xs hover:opacity-90';

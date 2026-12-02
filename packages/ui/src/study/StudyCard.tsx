@@ -96,7 +96,7 @@ export function StudyCard({
   onPointerUp,
   onPointerCancel,
   children,
-}: StudyCardProps) {
+}: Readonly<StudyCardProps>) {
   const internalScrollRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = scrollRef ?? internalScrollRef;

@@ -82,7 +82,8 @@ const LEGACY_CREDITS: Readonly<
     `Word list: NIKL 한국어 학습용 어휘 목록 (2003), KOGL Type 1. English: ${note.meaningSource} (CC0)${edited ? ', edited by this app' : ''}.`,
   'starter-zh-common': (note, { edited }) => {
     const also = note.fields['notes'] ?? '';
-    return `${also === '' ? '' : `${also} `}Source: Unicode Unihan 17.0.0 (kHanyuPinlu, kMandarin, kDefinition), Unicode License v3${edited ? '; meaning edited by this app' : ''}.`;
+    const prefix = also === '' ? '' : `${also} `;
+    return `${prefix}Source: Unicode Unihan 17.0.0 (kHanyuPinlu, kMandarin, kDefinition), Unicode License v3${edited ? '; meaning edited by this app' : ''}.`;
   },
 };
 

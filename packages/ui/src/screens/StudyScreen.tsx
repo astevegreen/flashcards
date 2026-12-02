@@ -235,14 +235,14 @@ function CaughtUpPanel({
   canStudyAll,
   onStudyAll,
   onOpenLibrary,
-}: {
+}: Readonly<{
   message: string;
   learningPending: boolean;
   hasFilter: boolean;
   canStudyAll: boolean;
   onStudyAll: () => void;
   onOpenLibrary: () => void;
-}) {
+}>) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
       <h2 className="text-xl font-bold">
@@ -291,7 +291,7 @@ async function startOnboardingDeck(
   await decks.startOnboardingDeck(slug, app);
 }
 
-export function StudyScreen({ onOpenLibrary, onOpenSettings }: StudyScreenProps) {
+export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScreenProps>) {
   const {
     platform,
     state,

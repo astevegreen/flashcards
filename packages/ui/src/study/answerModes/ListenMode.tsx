@@ -7,7 +7,7 @@ import { RevealedAnswer } from './AnswerShell.tsx';
 import { CardFieldValue } from './CardFieldValue.tsx';
 import type { AnswerModePlugin, AnswerModeRenderProps } from './types.ts';
 
-function ListenModeView(props: AnswerModeRenderProps) {
+function ListenModeView(props: Readonly<AnswerModeRenderProps>) {
   const { note, deck, layout, noteType, fieldMetaByKey, pinyinToneColors, onSpeak } = props;
   const rubyDisplay = useContext(RubyDisplayContext);
   const { audio } = useApp();

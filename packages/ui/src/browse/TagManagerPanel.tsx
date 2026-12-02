@@ -51,7 +51,7 @@ const buttonClass =
  * delete is planned by `planTagOperation` in core and appended as ONE batch of tag-only
  * `NoteUpserted` events. Tags render as plain text (§13).
  */
-export function TagManagerPanel({ onClose }: TagManagerPanelProps) {
+export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
   const { state, stateVersion, emitEvents, getEventFactory } = useApp();
   const summary = useMemo(
     () => summarizeTags(state),

@@ -399,7 +399,7 @@ function HanjaLinks({
 }
 
 /** The reading line's text: KRDict pronunciation, tone-coloured pinyin, or plain readings. */
-function EntryReadingText({ entry, lang, pinyinToneColors }: EntryLangProps) {
+function EntryReadingText({ entry, lang, pinyinToneColors }: Readonly<EntryLangProps>) {
   if (isKoreanWordPack(entry.packId)) {
     return (
       <span
@@ -425,7 +425,7 @@ function EntryReadingText({ entry, lang, pinyinToneColors }: EntryLangProps) {
 }
 
 /** 음훈 for Hanja entries, otherwise the readings (if any). */
-function EntryReading(props: EntryLangProps) {
+function EntryReading(props: Readonly<EntryLangProps>) {
   const { entry } = props;
   if (entry.eumhun && entry.eumhun.length > 0) {
     return (
@@ -559,11 +559,11 @@ function SenseItem({
   sense,
   index,
   onLookup,
-}: {
+}: Readonly<{
   sense: DictionarySense;
   index: number;
   onLookup: (text: string) => void;
-}) {
+}>) {
   return (
     <li className="text-sm">
       <div className="flex flex-wrap items-baseline gap-1.5">
@@ -602,10 +602,10 @@ function SenseItem({
 function EntrySenses({
   entry,
   onLookup,
-}: {
+}: Readonly<{
   entry: DictionaryEntry;
   onLookup: (text: string) => void;
-}) {
+}>) {
   if (!entry.senses || entry.senses.length === 0) {
     return <p className="mt-1 text-sm text-[var(--fg)]">{entry.meanings.join('; ')}</p>;
   }
@@ -621,10 +621,10 @@ function EntrySenses({
 function EntryMetaRow({
   entry,
   alreadyInSelectedDeck,
-}: {
+}: Readonly<{
   entry: DictionaryEntry;
   alreadyInSelectedDeck: boolean;
-}) {
+}>) {
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted)]">
       <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 font-semibold">
@@ -910,7 +910,7 @@ export function DictionaryPanel({
   initialQuery = '',
   initialDrawOpen = false,
   onOpenSettings,
-}: DictionaryPanelProps) {
+}: Readonly<DictionaryPanelProps>) {
   const { platform, state, stateVersion, entitlement, emitEvents, getEventFactory } = useApp();
   const { createDeck } = useLibraryActions();
   const canSpeak = useCanSpeak(ENTRY_LANGS);
@@ -1558,7 +1558,7 @@ function entrySummary(entry: DictionaryEntry): string {
 }
 
 /** The detail pane's reading line (no test ids: the list row keeps those, so each exists once). */
-function DetailReading({ entry, lang, pinyinToneColors }: EntryLangProps) {
+function DetailReading({ entry, lang, pinyinToneColors }: Readonly<EntryLangProps>) {
   if (entry.eumhun && entry.eumhun.length > 0) {
     return (
       <span lang="ko" className="text-lg font-semibold text-[var(--accent)]">
@@ -1589,7 +1589,7 @@ function DetailReading({ entry, lang, pinyinToneColors }: EntryLangProps) {
   );
 }
 
-function DetailMeta({ entry }: { entry: DictionaryEntry }) {
+function DetailMeta({ entry }: Readonly<{ entry: DictionaryEntry }>) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">
       <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 font-semibold">
@@ -1613,11 +1613,11 @@ function DetailSense({
   sense,
   index,
   onLookup,
-}: {
+}: Readonly<{
   sense: DictionarySense;
   index: number;
   onLookup: (text: string) => void;
-}) {
+}>) {
   return (
     <li className="text-base">
       <div className="flex flex-wrap items-baseline gap-1.5">
@@ -1661,11 +1661,11 @@ function DictionaryEntryDetail({
   entry,
   pinyinToneColors,
   onLookup,
-}: {
+}: Readonly<{
   entry: DictionaryEntry;
   pinyinToneColors: boolean;
   onLookup: (text: string) => void;
-}) {
+}>) {
   const lang = PACK_LANG[entry.packId];
   return (
     <section

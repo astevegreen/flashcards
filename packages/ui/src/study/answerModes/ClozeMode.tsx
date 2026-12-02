@@ -31,7 +31,7 @@ function ClozeText({
   lang,
   hideRuby,
   pinyinToneColors,
-}: ClozeTextProps) {
+}: Readonly<ClozeTextProps>) {
   // Bold/italic/colour spans first, so `{b:{{c1::word}}}` keeps its blank; cloze answers render
   // through RichText again, so `{{c1::{b:word}}}` reveals in bold.
   const leaf = (value: string, keyPrefix: string): ReactNode[] =>
@@ -89,7 +89,7 @@ function ClozeText({
   return <span lang={lang}>{renderRichNodes(parseRichText(text), leaf, '')}</span>;
 }
 
-function ClozeModeView(props: AnswerModeRenderProps) {
+function ClozeModeView(props: Readonly<AnswerModeRenderProps>) {
   const {
     card,
     note,

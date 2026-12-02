@@ -249,7 +249,8 @@ export function buildStrokeRibbonPath(points: readonly [number, number][], halfW
     right.push([Math.round(curr[0] - nx), Math.round(curr[1] - ny)]);
   }
 
-  const ring = [...left, ...right.reverse()];
+  right.reverse();
+  const ring = [...left, ...right];
   const first = ring[0];
   if (!first) return '';
   return `M ${first[0]} ${first[1]} ${ring

@@ -18,19 +18,26 @@ function scriptOf(cp: number): keyof ScriptCounts | undefined {
   return undefined;
 }
 
+/** The first {@link SAMPLE_LIMIT} characters of `texts`, one code point at a time. */
+function* sampleChars(texts: Iterable<string>): Generator<string> {
+  let seen = 0;
+  for (const text of texts) {
+    for (const ch of text) {
+      yield ch;
+      if (++seen >= SAMPLE_LIMIT) return;
+    }
+  }
+}
+
 /**
  * Counts kana, Hangul, Han and basic Latin letters in the first {@link SAMPLE_LIMIT} characters
  * of `texts`. Other characters (digits, punctuation, spaces) count towards the limit only.
  */
 export function countScripts(texts: Iterable<string>): ScriptCounts {
   const counts: ScriptCounts = { kana: 0, hangul: 0, han: 0, latin: 0 };
-  let seen = 0;
-  for (const text of texts) {
-    for (const ch of text) {
-      const script = scriptOf(ch.codePointAt(0) ?? 0);
-      if (script) counts[script]++;
-      if (++seen >= SAMPLE_LIMIT) return counts;
-    }
+  for (const ch of sampleChars(texts)) {
+    const script = scriptOf(ch.codePointAt(0) ?? 0);
+    if (script) counts[script]++;
   }
   return counts;
 }

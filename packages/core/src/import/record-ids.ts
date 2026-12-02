@@ -11,7 +11,8 @@ export function uniqueRecordIds(notes: readonly Note[]): string[] {
   return notes.map((note) => {
     let id = note.source_key || note.id;
     if (used.has(id)) id = note.id;
-    for (let n = 2; used.has(id); n++) id = `${note.id}~${n}`;
+    let n = 2;
+    while (used.has(id)) id = `${note.id}~${n++}`;
     used.add(id);
     return id;
   });

@@ -7,7 +7,7 @@ import type { AnswerModePlugin, AnswerModeRenderProps } from './types.ts';
 
 const LazyTypedAnswerPanel = lazyWithRetry(() => import('./TypedAnswerPanel.tsx'));
 
-function TypedModeView(props: AnswerModeRenderProps) {
+function TypedModeView(props: Readonly<AnswerModeRenderProps>) {
   const { card, note, deck, layout, noteType, fieldMetaByKey, isRevealed, onEvaluateAndReveal } =
     props;
   const step0 = layout.reveal_steps[0] ?? [];

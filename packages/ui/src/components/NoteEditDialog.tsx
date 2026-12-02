@@ -73,7 +73,7 @@ export function NoteEditDialog({
   deckSource,
   onSave,
   onClose,
-}: NoteEditDialogProps) {
+}: Readonly<NoteEditDialogProps>) {
   const { platform, addMedia, setNoteArchived } = useApp();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();

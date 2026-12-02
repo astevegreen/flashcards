@@ -19,7 +19,7 @@ interface PageEditorProps {
 /**
  * Strictly lazy-loaded Markdown Lesson Page editor with live sanitized preview (§2.3, §13).
  */
-function PageEditor({ initialPage, onSave, onCancel }: PageEditorProps) {
+function PageEditor({ initialPage, onSave, onCancel }: Readonly<PageEditorProps>) {
   const [title, setTitle] = useState(initialPage?.title ?? '');
   const [slug, setSlug] = useState(initialPage?.slug ?? '');
   const [lang, setLang] = useState(initialPage?.lang ?? 'ja');

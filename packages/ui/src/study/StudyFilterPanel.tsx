@@ -45,7 +45,7 @@ interface FilterOption {
  * every match without touching FSRS. Any filter can be saved as a synced Study Set, and the
  * Custom study section adds review ahead and extra new cards today.
  */
-export function StudyFilterPanel({ deckId, onStart, onClose }: StudyFilterPanelProps) {
+export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFilterPanelProps>) {
   const { state, stateVersion, getEventFactory, emitEvents } = useApp();
   const [savingOptionId, setSavingOptionId] = useState<string | null>(null);
   const deps = { state, getEventFactory, emitEvents };

@@ -28,7 +28,7 @@ export interface StudyAnnouncerProps extends StudyAnnouncementState {
  * changes and the screen reader speaks it again. The due-count sentence is not here: the study
  * screen renders it eagerly, so readers have it before this lazy chunk arrives.
  */
-export function StudyAnnouncer({ cardId, ...state }: StudyAnnouncerProps) {
+export function StudyAnnouncer({ cardId, ...state }: Readonly<StudyAnnouncerProps>) {
   const [seen, setSeen] = useState({ cardId, serial: 0 });
   if (seen.cardId !== cardId) setSeen({ cardId, serial: seen.serial + 1 });
   const text = studyAnnouncementText(state) + (seen.serial % 2 === 1 ? '\u00a0' : '');

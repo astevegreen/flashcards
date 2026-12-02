@@ -24,11 +24,6 @@
       "count": 1
     }
   },
-  "apps/web/tests/writer-tabs.test.ts": {
-    "sonarjs/misplaced-loop-counter": {
-      "count": 1
-    }
-  },
   "packages/content-schema/src/backup-state.ts": {
     "sonarjs/deprecation": {
       "count": 6
@@ -67,16 +62,8 @@
       "count": 1
     }
   },
-  "packages/core/src/dictionary/korean.ts": {
-    "sonarjs/no-misleading-array-reverse": {
-      "count": 1
-    }
-  },
   "packages/core/src/drawing/kanjivg.ts": {
     "sonarjs/cognitive-complexity": {
-      "count": 1
-    },
-    "sonarjs/no-misleading-array-reverse": {
       "count": 1
     },
     "sonarjs/prefer-regexp-exec": {
@@ -130,15 +117,7 @@
     "sonarjs/concise-regex": {
       "count": 4
     },
-    "sonarjs/misplaced-loop-counter": {
-      "count": 1
-    },
     "sonarjs/super-linear-regex": {
-      "count": 1
-    }
-  },
-  "packages/core/src/export/anki/field-html.ts": {
-    "sonarjs/misplaced-loop-counter": {
       "count": 1
     }
   },
@@ -174,16 +153,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 3
-    }
-  },
-  "packages/core/src/import/record-ids.ts": {
-    "sonarjs/misplaced-loop-counter": {
-      "count": 1
-    }
-  },
-  "packages/core/src/languages/guess-script.ts": {
-    "sonarjs/no-invariant-returns": {
-      "count": 1
     }
   },
   "packages/core/src/license/index.ts": {
@@ -246,11 +215,6 @@
       "count": 3
     },
     "sonarjs/no-alphabetical-sort": {
-      "count": 1
-    }
-  },
-  "packages/core/src/starters/upgrade.ts": {
-    "sonarjs/no-nested-template-literals": {
       "count": 1
     }
   },
@@ -436,11 +400,6 @@
       "count": 2
     },
     "sonarjs/no-misleading-array-reverse": {
-      "count": 1
-    }
-  },
-  "packages/core/tests/helpers/memory-sync-transport.ts": {
-    "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
@@ -800,11 +759,6 @@
       "count": 1
     }
   },
-  "packages/ui/src/FlashcardsApp.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
   "packages/ui/src/backups/AutoBackupRuntime.tsx": {
     "sonarjs/no-nested-functions": {
       "count": 2
@@ -821,9 +775,6 @@
     },
     "sonarjs/no-nested-template-literals": {
       "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/browse/FindReplacePanel.tsx": {
@@ -836,9 +787,6 @@
       "count": 3
     },
     "sonarjs/no-nested-conditional": {
-      "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
       "count": 1
     }
   },
@@ -853,19 +801,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 2
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 2
-    }
-  },
-  "packages/ui/src/components/MediaAudioPlayer.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/components/MediaImage.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/components/NoteEditDialog.tsx": {
@@ -877,14 +812,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 2
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/components/RichTextToolbar.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/components/SourcesPanel.tsx": {
@@ -899,14 +826,6 @@
     },
     "sonarjs/no-nested-template-literals": {
       "count": 2
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 2
-    }
-  },
-  "packages/ui/src/components/SpeakerButton.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/dictionary/DictionaryHome.tsx": {
@@ -921,18 +840,12 @@
     "sonarjs/deprecation": {
       "count": 2
     },
-    "sonarjs/prefer-read-only-props": {
-      "count": 10
-    },
     "sonarjs/super-linear-regex": {
       "count": 1
     }
   },
   "packages/ui/src/drawing/DrawLookupPanel.tsx": {
     "sonarjs/no-nested-conditional": {
-      "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
       "count": 1
     }
   },
@@ -942,25 +855,9 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 4
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/drawing/PointerInkCanvas.tsx": {
-    "sonarjs/no-nested-conditional": {
-      "count": 2
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 2
-    }
-  },
-  "packages/ui/src/export/ankiApkgExport.ts": {
-    "sonarjs/no-nested-conditional": {
-      "count": 3
-    }
-  },
-  "packages/ui/src/export/ankiExport.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 2
     }
@@ -972,9 +869,6 @@
   },
   "packages/ui/src/layout/AppShell.tsx": {
     "sonarjs/no-nested-conditional": {
-      "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
       "count": 1
     }
   },
@@ -993,20 +887,12 @@
       "count": 1
     }
   },
-  "packages/ui/src/packs/AboutLicensesCard.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
   "packages/ui/src/packs/PackManagerPanel.tsx": {
     "sonarjs/deprecation": {
       "count": 2
     },
     "sonarjs/no-nested-conditional": {
       "count": 2
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/packs/UnlockAndSunsetCard.tsx": {
@@ -1021,9 +907,6 @@
     "sonarjs/deprecation": {
       "count": 2
     },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    },
     "sonarjs/super-linear-regex": {
       "count": 1
     }
@@ -1034,9 +917,6 @@
     },
     "sonarjs/function-return-type": {
       "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 4
     }
   },
   "packages/ui/src/pages/markdownAst.ts": {
@@ -1067,19 +947,11 @@
     },
     "sonarjs/no-nested-template-literals": {
       "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/screens/SettingsScreen.tsx": {
     "sonarjs/void-use": {
       "count": 1
-    }
-  },
-  "packages/ui/src/screens/StatsScreen.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 7
     }
   },
   "packages/ui/src/screens/StudyScreen.tsx": {
@@ -1088,9 +960,6 @@
     },
     "sonarjs/deprecation": {
       "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 2
     }
   },
   "packages/ui/src/sources/sourceRunner.ts": {
@@ -1105,9 +974,6 @@
   },
   "packages/ui/src/state/AppContext.tsx": {
     "sonarjs/different-types-comparison": {
-      "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
       "count": 1
     }
   },
@@ -1125,11 +991,6 @@
   "packages/ui/src/state/collectionChoice.ts": {
     "sonarjs/void-use": {
       "count": 2
-    }
-  },
-  "packages/ui/src/state/persistQueue.ts": {
-    "sonarjs/prefer-promise-shorthand": {
-      "count": 1
     }
   },
   "packages/ui/src/state/syncRunner.ts": {
@@ -1156,54 +1017,13 @@
       "count": 1
     }
   },
-  "packages/ui/src/study/CategoryPicker.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/CustomStudySection.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
   "packages/ui/src/study/RatingBar.tsx": {
     "sonarjs/no-nested-conditional": {
       "count": 3
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/StudyAnnouncer.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/StudyCard.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/StudyFilterPanel.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/StudySetsSection.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 2
     }
   },
   "packages/ui/src/study/answerModes/AnswerShell.tsx": {
     "sonarjs/no-nested-conditional": {
-      "count": 1
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/answerModes/CardFieldValue.tsx": {
-    "sonarjs/prefer-read-only-props": {
       "count": 1
     }
   },
@@ -1215,11 +1035,6 @@
       "count": 1
     }
   },
-  "packages/ui/src/study/answerModes/ClozeMode.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 2
-    }
-  },
   "packages/ui/src/study/answerModes/DrawMode.tsx": {
     "sonarjs/cognitive-complexity": {
       "count": 1
@@ -1229,24 +1044,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 3
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/answerModes/FlipMode.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/answerModes/FrontFields.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/answerModes/ListenMode.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/study/answerModes/TypedAnswerPanel.tsx": {
@@ -1258,14 +1055,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 2
-    },
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/study/answerModes/TypedMode.tsx": {
-    "sonarjs/prefer-read-only-props": {
-      "count": 1
     }
   },
   "packages/ui/src/study/fitText.ts": {

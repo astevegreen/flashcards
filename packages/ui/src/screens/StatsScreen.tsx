@@ -80,13 +80,13 @@ function BarChart({
   testId,
   startLabel,
   endLabel,
-}: {
+}: Readonly<{
   data: readonly BarDatum[];
   label: string;
   testId: string;
   startLabel: string;
   endLabel: string;
-}) {
+}>) {
   const width = 300;
   const height = 96;
   const max = Math.max(1, ...data.map((d) => d.value));
@@ -149,11 +149,11 @@ function DataTable({
   caption,
   headers,
   rows,
-}: {
+}: Readonly<{
   caption: string;
   headers: readonly string[];
   rows: ReadonlyArray<readonly (string | number)[]>;
-}) {
+}>) {
   return (
     <details className="text-xs">
       <summary className="cursor-pointer text-[var(--muted)] hover:text-[var(--fg)]">
@@ -192,11 +192,11 @@ function Card({
   title,
   children,
   testId,
-}: {
+}: Readonly<{
   title: string;
   children: ReactNode;
   testId?: string;
-}) {
+}>) {
   return (
     <section
       aria-label={title}
@@ -209,7 +209,11 @@ function Card({
   );
 }
 
-function Tile({ label, value, testId }: { label: string; value: string; testId: string }) {
+function Tile({
+  label,
+  value,
+  testId,
+}: Readonly<{ label: string; value: string; testId: string }>) {
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
       <dt className="text-[11px] font-medium text-[var(--muted)]">{label}</dt>
@@ -225,12 +229,12 @@ function RetentionRow({
   bucket,
   target,
   testId,
-}: {
+}: Readonly<{
   label: string;
   bucket: RetentionBucket;
   target: number | null;
   testId: string;
-}) {
+}>) {
   const pct = bucket.rate === null ? 0 : bucket.rate * 100;
   const targetPct = target === null ? null : target * 100;
   return (
@@ -260,7 +264,7 @@ function RetentionRow({
   );
 }
 
-function Heatmap({ days, maxCount }: { days: readonly HeatmapDay[]; maxCount: number }) {
+function Heatmap({ days, maxCount }: Readonly<{ days: readonly HeatmapDay[]; maxCount: number }>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // On narrow screens the year scrolls horizontally; start at today (the right edge).
   useEffect(() => {
@@ -329,7 +333,7 @@ function Heatmap({ days, maxCount }: { days: readonly HeatmapDay[]; maxCount: nu
   );
 }
 
-function Maturity({ stats }: { stats: CollectionStats }) {
+function Maturity({ stats }: Readonly<{ stats: CollectionStats }>) {
   const m = stats.maturity;
   return (
     <div className="flex flex-col gap-3">
