@@ -160,12 +160,14 @@ export default function TypedAnswerPanel({
               }}
               onChange={(e) => handleChange(e.target.value)}
               onKeyDown={handleKeyDown}
-              className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-base text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
+              // min-w-0: an input's default width (about 20 characters) would push Check out
+              // of the card on a 320 px phone.
+              className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-base text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
             />
             <button
               type="submit"
               data-testid="typed-answer-submit"
-              className="rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+              className="shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
             >
               Check
             </button>

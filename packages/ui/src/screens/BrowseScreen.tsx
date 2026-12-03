@@ -354,7 +354,9 @@ export function BrowseScreen({
         </div>
 
         {browseMode === 'notes' && (
-          <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-none">
+          // flex-initial, not flex-none: from 640 px the toolbar may still shrink to the row and
+          // wrap its controls, or it overflows the page sideways (768 px tablet, 844 px landscape).
+          <div className="flex max-w-full flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial">
             <input
               type="search"
               enterKeyHint="search"

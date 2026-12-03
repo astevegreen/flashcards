@@ -1,0 +1,137 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Layout bugs found by the viewport QA sweep (320 to 1920 px, wave 6 follow-up):
+ * - Words (Browse) toolbar from 640 px up: the filters must wrap inside the row, not push the page
+ *   sideways (768 px tablet portrait overflowed by 253 px, 844 px landscape phone by 17 px).
+ * - Typed answer on a 320 px phone: the Check button must stay inside the card.
+ * - Deck Options "Layouts: optional cards" on a 320 px phone: layout names must show in full.
+ */
+
+async function openWords(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Words' }).filter({ visible: true }).first().click();
+  await expect(page.getByTestId('browse-state-filter')).toBeVisible();
+}
+
+async function openKoreanOptions(page: Page) {
+  await page.getByRole('button', { name: 'Decks' }).filter({ visible: true }).first().click();
+  const row = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
+  await row.getByRole('button', { name: 'Options' }).click();
+  return row;
+}
+
+const TOOLBAR_SIZES = [
+  { width: 390, height: 844 },
+  { width: 640, height: 900 },
+  { width: 768, height: 1024 },
+  { width: 844, height: 390 },
+  { width: 1024, height: 768 },
+] as const;
+
+for (const viewport of TOOLBAR_SIZES) {
+  test.describe(`Words toolbar at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('wraps inside the page: no sideways scroll, every filter on screen', async ({ page }) => {
+      await page.goto(`/?device=browsebar${viewport.width}`);
+      await expect(page.getByTestId('study-card')).toBeVisible();
+      await openWords(page);
+
+      const overflow = await page.evaluate(
+        () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
+      );
+      expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(1);
+
+      for (const control of [
+        page.getByLabel('Search notes by text or tag'),
+        page.getByLabel('Filter by deck'),
+        page.getByTestId('browse-state-filter'),
+        page.getByTestId('needs-review-filter'),
+      ]) {
+        const box = await control.boundingBox();
+        expect(box).toBeTruthy();
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width + 1);
+      }
+
+      // The controls never sit on top of the title and mode switcher.
+      const header = await page.getByRole('tablist', { name: 'Words mode' }).boundingBox();
+      const search = await page.getByLabel('Search notes by text or tag').boundingBox();
+      const deck = await page.getByLabel('Filter by deck').boundingBox();
+      expect(header && search && deck).toBeTruthy();
+      for (const box of [search, deck]) {
+        if (!header || !box) continue;
+        const overlapX =
+          Math.min(header.x + header.width, box.x + box.width) - Math.max(header.x, box.x);
+        const overlapY =
+          Math.min(header.y + header.height, box.y + box.height) - Math.max(header.y, box.y);
+        expect(overlapX > 1 && overlapY > 1, 'filter overlaps the Words header').toBe(false);
+      }
+    });
+  });
+}
+
+test.describe('320 px phone', () => {
+  test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
+
+  test('typed answer: the Check button stays inside the card', async ({ page }) => {
+    await page.goto('/?device=typed320');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    const row = await openKoreanOptions(page);
+    const form = row.locator('[data-testid^="add-layout-form-"]');
+    await form.getByLabel('Answer mode').selectOption('typed');
+    await form.getByLabel('Layout label').fill('Typed320');
+    await form.getByLabel('Prompt field').selectOption('word');
+    await form.getByLabel('Answer field').selectOption('meaning');
+    await form.locator('[data-testid^="add-layout-submit-"]').click();
+    await row.getByRole('button', { name: 'Recognition' }).click();
+    await row.getByRole('button', { name: 'Study' }).click();
+
+    const card = page.getByTestId('study-card');
+    await expect(card).toHaveAttribute('data-answer-mode', 'typed');
+    const check = page.getByTestId('typed-answer-submit');
+    await expect(check).toBeVisible();
+    const cardBox = await card.boundingBox();
+    const checkBox = await check.boundingBox();
+    expect(cardBox && checkBox).toBeTruthy();
+    if (cardBox && checkBox) {
+      expect(checkBox.x + checkBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    }
+    // The whole label shows, not a clipped "Chec".
+    expect(await check.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
+  test('Dictionary: a result’s definitions use the card’s full width', async ({ page }) => {
+    await page.goto('/?device=dict320');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click();
+    await page.getByTestId('pack-install-btn-dict-krdict').click();
+    await expect(page.getByTestId('pack-installed-badge-dict-krdict')).toBeVisible({
+      timeout: 10_000,
+    });
+    await openWords(page);
+    await page.getByTestId('browse-tab-dictionary').click();
+    await page.getByTestId('dictionary-search-input').fill('ㅎㄱ');
+    const entry = page.getByTestId('dictionary-results').getByTestId('dict-entry-한국').first();
+    await expect(entry).toBeVisible({ timeout: 5_000 });
+
+    const entryBox = await entry.boundingBox();
+    const bodyBox = await entry.getByTestId('dict-entry-body-한국').boundingBox();
+    expect(entryBox && bodyBox).toBeTruthy();
+    // Beside the "+ Add to Deck" button the senses got about half the card.
+    if (entryBox && bodyBox) expect(bodyBox.width).toBeGreaterThan(entryBox.width * 0.8);
+  });
+
+  test('Deck Options: optional-card rows show each layout name in full', async ({ page }) => {
+    await page.goto('/?device=optional320');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    const row = await openKoreanOptions(page);
+    const names = row.locator('[data-testid^="layout-required-field-name-"]');
+    await expect(names.first()).toBeVisible();
+    await expect(names).toHaveText(['Recognition (flip)', 'Production (flip)']);
+    for (const name of await names.all()) {
+      expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      // Wide enough to read: the one-line row squeezed it to a single letter and an ellipsis.
+      expect((await name.boundingBox())?.width ?? 0).toBeGreaterThan(60);
+    }
+  });
+});
