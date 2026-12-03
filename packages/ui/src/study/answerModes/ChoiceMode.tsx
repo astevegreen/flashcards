@@ -116,7 +116,9 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
       {question.options.length >= 2 ? (
         <div
           data-testid="choice-options"
-          className="grid w-full max-w-xl grid-cols-1 gap-2.5 sm:grid-cols-2"
+          // Short screens (<= 700 px tall, small phones): the 2x2 grid wide screens use, with
+          // compact rows, so all four options fit above Show Answer (owner decision, QA sweep).
+          className="grid w-full max-w-xl grid-cols-1 gap-2.5 sm:grid-cols-2 [@media(max-height:700px)]:grid-cols-2 [@media(max-height:700px)]:gap-1.5"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >
@@ -144,9 +146,9 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
                 data-correct={opt.isCorrect ? 'true' : 'false'}
                 disabled={isRevealed}
                 onClick={() => handleSelectOption(opt.id, opt.isCorrect)}
-                className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-colors ${stateClasses}`}
+                className={`flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-colors [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:rounded-xl [@media(max-height:700px)]:px-2 [@media(max-height:700px)]:py-1.5 [@media(max-height:700px)]:text-[13px] ${stateClasses}`}
               >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 text-xs font-bold tabular-nums">
+                <span className="flex h-6 w-6 shrink-0 [@media(max-height:700px)]:h-5 [@media(max-height:700px)]:w-5 [@media(max-height:700px)]:text-[10px] items-center justify-center rounded-full border border-current/30 text-xs font-bold tabular-nums">
                   {idx + 1}
                 </span>
                 <span className="min-w-0 flex-1 break-words">

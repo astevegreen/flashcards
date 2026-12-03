@@ -73,21 +73,52 @@ for (const viewport of TOOLBAR_SIZES) {
 test.describe('320 px phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
 
-  test('typed answer: the Check button stays inside the card', async ({ page }) => {
-    await page.goto('/?device=typed320');
+  /** Adds a word -> meaning layout in `mode` to the Korean deck and studies it alone. */
+  async function studyKoreanIn(page: Page, mode: 'typed' | 'choice'): Promise<void> {
+    await page.goto(`/?device=${mode}320`);
     await expect(page.getByTestId('study-card')).toBeVisible();
     const row = await openKoreanOptions(page);
     const form = row.locator('[data-testid^="add-layout-form-"]');
-    await form.getByLabel('Answer mode').selectOption('typed');
-    await form.getByLabel('Layout label').fill('Typed320');
+    await form.getByLabel('Answer mode').selectOption(mode);
+    await form.getByLabel('Layout label').fill(`${mode}320`);
     await form.getByLabel('Prompt field').selectOption('word');
     await form.getByLabel('Answer field').selectOption('meaning');
     await form.locator('[data-testid^="add-layout-submit-"]').click();
     await row.getByRole('button', { name: 'Recognition' }).click();
     await row.getByRole('button', { name: 'Study' }).click();
+    await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', mode);
+  }
+
+  test('choice: all four options show above Show Answer without scrolling', async ({ page }) => {
+    await studyKoreanIn(page, 'choice');
+    const body = page.getByTestId('study-card-body');
+    await expect(page.getByTestId('choice-option-4')).toBeVisible();
+    const bodyBox = await body.boundingBox();
+    expect(bodyBox).toBeTruthy();
+    for (let i = 1; i <= 4; i++) {
+      const box = await page.getByTestId(`choice-option-${i}`).boundingBox();
+      expect(box, `option ${i}`).toBeTruthy();
+      if (!box || !bodyBox) continue;
+      // Inside the card body's visible area (the first-run swipe tip is still on screen).
+      expect(box.y + box.height, `option ${i} bottom`).toBeLessThanOrEqual(
+        bodyBox.y + bodyBox.height + 1,
+      );
+      // Compact rows keep the 44 px touch target.
+      expect(box.height, `option ${i} height`).toBeGreaterThanOrEqual(44);
+    }
+    // Words wrap whole: no option text overflows its button.
+    for (let i = 1; i <= 4; i++) {
+      const fits = await page
+        .getByTestId(`choice-option-${i}`)
+        .evaluate((el) => el.scrollWidth <= el.clientWidth);
+      expect(fits, `option ${i} text fits`).toBe(true);
+    }
+  });
+
+  test('typed answer: the Check button stays inside the card', async ({ page }) => {
+    await studyKoreanIn(page, 'typed');
 
     const card = page.getByTestId('study-card');
-    await expect(card).toHaveAttribute('data-answer-mode', 'typed');
     const check = page.getByTestId('typed-answer-submit');
     await expect(check).toBeVisible();
     const cardBox = await card.boundingBox();
