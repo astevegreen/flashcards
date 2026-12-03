@@ -19,9 +19,9 @@
  *   - KRDict 한국어기초사전 (NIKL), English edition — MANUAL step, see below            CC BY-SA 2.0 KR
  *
  * KRDict manual step: krdict.korean.go.kr offers the full dictionary only through its
- * "사전 전체 내려받기" popup (and its Open API needs a registered key), so this script never
- * downloads it. Download the XML export yourself (English edition or the full multilingual one;
- * only English equivalents are kept), then put the .zip or .xml files in
+ * "사전 전체 내려받기" popup (footer of the Korean site; its Open API needs a registered key), so
+ * this script never downloads it. Click "XML 전체 내려받기" there (one multilingual zip, 63 MB in
+ * 2026-11; only English equivalents are kept), then put the .zip or .xml files in
  * .cache/upstream-open-data/krdict/. This script unzips them in place and records provenance;
  * uild-packs.mjs --full then builds dict-krdict. Pass --krdict-version <label> (e.g. the
  * export date) to stamp the pack version.

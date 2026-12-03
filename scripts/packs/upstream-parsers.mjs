@@ -385,8 +385,19 @@ const KRDICT_EXAMPLE_TYPE = { 구: 'phrase', 문장: 'sentence', 대화: 'dialog
 /** Keep packs small: KRDict lists many examples per sense; the first few carry the usage. */
 export const KRDICT_MAX_EXAMPLES_PER_SENSE = 3;
 
-const FEAT_RE = /<feat\b([^>]*?)\/?>/g;
+/** Quoted values may hold a raw `>`: the real export writes `val="자연 > 지형"`. */
+const FEAT_RE = /<feat\b((?:[^">]|"[^"]*")*)>/g;
 const ATTR_RE = /\b(att|val)\s*=\s*"([^"]*)"/g;
+/** Editorial cross-reference tags that leak into a few values (`<word_no>601450</word_no>`). */
+const KRDICT_LEAKED_TAG_RE = /<(word_no|hanja)>[^<]*<\/\1>/g;
+
+/** A `val`: the real export escapes some text twice (`&amp;quot;`), so it is decoded twice. */
+function krdictValue(raw) {
+  return decodeXmlText(decodeXmlText(raw))
+    .replace(KRDICT_LEAKED_TAG_RE, '')
+    .normalize('NFC')
+    .trim();
+}
 
 /** All `<feat att="…" val="…"/>` pairs inside `xml` (attribute order agnostic), in document order. */
 function feats(xml) {
@@ -396,9 +407,9 @@ function feats(xml) {
     let val;
     for (const a of m[1].matchAll(ATTR_RE)) {
       if (a[1] === 'att') att = decodeXmlText(a[2]);
-      else val = decodeXmlText(a[2]);
+      else val = krdictValue(a[2]);
     }
-    if (att !== undefined && val !== undefined) out.push([att, val.normalize('NFC').trim()]);
+    if (att !== undefined && val !== undefined) out.push([att, val]);
   }
   return out;
 }
@@ -484,14 +495,14 @@ function parseKrdictExamples(senseBlock) {
   return examples;
 }
 
-const KRDICT_RELATION_TYPE = { 유의어: 'synonym', 반의어: 'antonym' };
+const KRDICT_RELATION_TYPE = { 유의어: 'synonym', 반대말: 'antonym', 반의어: 'antonym' };
 /** Keep packs small: a few links per sense are enough to browse from. */
 export const KRDICT_MAX_RELATIONS_PER_SENSE = 12;
 
 /**
- * Synonym (유의어), antonym (반의어) and other related-word (참고어, 상위어, 하위어 …) links of one
- * sense (`SenseRelation/{type,lemma|writtenForm}`). The link target's attribute name is not
- * verified against a real export yet (docs/follow-ups.md), so `lemma` and `writtenForm` are both read.
+ * Synonym (유의어), antonym (반대말) and other related-word (참고어, 준말, 큰말 …) links of one sense
+ * (`SenseRelation/{type,lemma}`). The 2026-11-19 export names the target `lemma` and antonyms
+ * `반대말`; `writtenForm` and `반의어` are still read in case another export uses them.
  */
 function parseKrdictRelations(senseBlock) {
   const relations = [];
@@ -546,10 +557,11 @@ function krdictEntryMeta(own) {
 /**
  * KRDict's two category systems, as `<feat>` names. 주제 및 상황 범주 (situations such as
  * `음식 주문하기`) is kept as written; 의미 범주 (`식생활 > 음식`) keeps its top level only.
- * The exact attribute names of the "사전 전체 내려받기" export are not verified against a real
- * download yet, so both the English-style and the Korean labels are accepted (docs/follow-ups.md).
+ * The 2026-11-19 "사전 전체 내려받기" export uses `semanticCategory` and, misspelled upstream,
+ * `subjectCategiory`. The corrected spelling and the Korean labels are accepted too.
  */
 export const KRDICT_SUBJECT_CATEGORY_ATTS = [
+  'subjectCategiory',
   'subjectCategory',
   'subject_category',
   '주제 및 상황 범주',
@@ -865,7 +877,8 @@ export function parseKaikkiKoJsonl(jsonlText) {
       const relations = [];
       const pushRels = (list, type) => {
         for (const r of asArray(list)) {
-          const w = typeof r?.word === 'string' ? r.word.normalize('NFC').trim() : '';
+          // `학생(學生)` links to the headword `학생`.
+          const w = nfcText(r?.word).replace(/\(\p{Script=Han}+\)$/u, '');
           if (w && w !== headword) relations.push({ type, word: w });
         }
       };
