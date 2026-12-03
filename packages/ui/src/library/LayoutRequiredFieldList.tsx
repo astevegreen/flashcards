@@ -38,8 +38,13 @@ export function LayoutRequiredFieldList({
         const problem = requiredFieldProblem(l, noteType);
         return (
           <div key={l.id} className="flex flex-col gap-0.5">
-            <label className="flex items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 truncate text-[var(--muted)]">
+            {/* Wraps, not truncates: the select is as wide as its longest option, and on a
+                320 px phone a one-line row cut the layout name to one letter. */}
+            <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+              <span
+                data-testid={`layout-required-field-name-${l.id}`}
+                className="text-[var(--muted)]"
+              >
                 {l.name} ({l.answer_mode})
               </span>
               <select
@@ -51,7 +56,7 @@ export function LayoutRequiredFieldList({
                   const { required_field: _previous, ...rest } = l;
                   onUpdateLayout(next === '' ? rest : { ...rest, required_field: next });
                 }}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
+                className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
               >
                 <option value="">For every note</option>
                 {problem !== undefined && l.required_field !== undefined && (
