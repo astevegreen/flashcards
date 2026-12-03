@@ -1058,15 +1058,18 @@ Backlog:
 
 ## Left over from the QA sweep (2 Dec)
 
-- [ ] Study, choice mode on a 320x640 phone: the fourth option sits under the card's lower edge. It is reachable by scrolling inside the card and by the 4 key, but it is not visible. Owner decision: see "Decisions needed (QA sweep)".
+- [x] Study, choice mode on a 320x640 phone: the fourth option sits under the card's lower edge. It is reachable by scrolling inside the card and by the 4 key, but it is not visible. Done (decision 1 below): on screens up to 700 px tall the options use the 2x2 grid that wide screens use, with compact rows that keep the 44 px touch target. All four now fit at 320x640 and 360x640, and at 320x568 once the first-run swipe tip is dismissed (with the tip showing, two rows show and the card scrolls).
+- [ ] Choice mode, short phones: a meaning much longer than the sample deck's wraps to 3 or more lines in the 2x2 grid, and the fourth option can drop below the card edge again. The card still scrolls and the 4 key still works. Clamp option text to 2 lines on short screens, or fall back to one column when an option is long. On a desktop window under 700 px tall the compact rows also apply; that is acceptable, or add `max-sm:` to keep them to phones.
 - [ ] Dictionary split view (about 1024 px): in the narrow list column, a three-syllable headword such as 한국어 breaks mid-word ("한국" / "어") beside the Details and Add buttons. Cosmetic; `word-break: keep-all` on the headline plus letting the buttons wrap below would fix it.
 - [ ] Study, listen mode at 320 px: the "Slow 0.75×" button sits on the card's bottom border with no padding. Cosmetic.
 - [ ] Words at 320 px: the deck and state filters sit right-aligned with empty space on their left. Cosmetic.
 
-## Decisions needed (QA sweep)
+## Decisions (QA sweep)
 
-1. **Choice mode on small phones: show all four options without scrolling?** Recommend yes: at heights under about 700 px, use tighter option rows (smaller padding, one line each) so all four fit above Show Answer. The alternative is to keep it as it is: the card scrolls, and the 1 to 4 keys work.
-2. **Flip study shows three rating buttons (Again, Good, Easy) by default, with no Hard.** This is the current setting (Settings, Rating buttons mode, with 4 and 2 available). Recommend keeping it; listed only because the sweep's reviewer asked.
+Decided 3 Dec. Owner in chat: "Approve all recommendations".
+
+1. **Choice mode on small phones: show all four options without scrolling?** Yes. Tighter one-column rows alone could not fit four 44 px options into the 204 px card body at 320x640, so short screens (up to 700 px tall) use the 2x2 grid that screens 640 px and wider already use, with compact rows and slightly smaller option text.
+2. **Flip study shows three rating buttons (Again, Good, Easy) by default, with no Hard.** Kept as it is. Settings, Rating buttons mode still offers 4 and 2.
 
 ## System review 2026-11-28 (#4, owner: "I approve 2-5")
 

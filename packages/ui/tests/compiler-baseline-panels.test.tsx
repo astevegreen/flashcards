@@ -406,8 +406,13 @@ describe('GoogleDriveFileLinkPanel steps', () => {
       (b) => b.textContent === 'Skip',
     );
     await click(skip ?? null);
-    // The csv is read from Drive; this test platform has no Google, so the read fails.
-    expect(q(mounted, '[role="status"]')?.textContent).toContain('words.csv');
+    // The csv is read from Drive; this test platform has no Google, so the read fails. Under a
+    // busy full run that failure can land inside the click's flush, so the "Reading" line may
+    // already have given way to the error: either way the panel left the package for the csv.
+    expect(byTestId(mounted, 'gdrive-package-link-btn')).toBeNull();
+    const reading = q(mounted, '[role="status"]');
+    if (reading) expect(reading.textContent).toContain('words.csv');
+    else expect(q(mounted, '[role="alert"]')).not.toBeNull();
     await waitFor(() => q(must(mounted), '[role="alert"]') !== null, 'the Drive read to fail');
     await click(byTestId(mounted, 'gdrive-file-skip-btn'));
     await waitFor(() => onClose.mock.calls.length > 0, 'the panel to close');
