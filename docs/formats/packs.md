@@ -65,8 +65,8 @@ until they're opened in the detail pane or added to a deck. Loaded shards stay o
 Offline, a missing shard just leaves stubs. Settings > Packs has **Download all for offline**.
 
 Trade-offs: the index repeats the search fields of every entry, so it is the biggest single
-download. On the starter sample it is about 60% of the full pack. The real KRDict has more
-examples per sense, so the share should be smaller, but that hasn't been measured. The build
+download. On the starter sample it is about 60% of the full pack. The real KRDict (export of
+2026-11-19) is 7.95 MiB gzipped, so it ships unsharded and no real index has been measured. The build
 fails if the index itself goes over the file limit. An English query whose top results span
 several initial consonants downloads up to 3 shards (≤ 6 MiB) on first use. "Load every shard"
 was rejected for English and browse, because that is the whole pack.

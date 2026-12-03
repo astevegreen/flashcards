@@ -40,9 +40,10 @@ describe.skipIf(!HAS_FULL_BUILD)('full open-data packs (build-packs --full) smok
     };
   }
 
-  it('catalog lists all six real packs, none a starter fixture, each within 25 MiB', () => {
-    // KRDict is a manual download, so it is checked separately when present.
-    const ids = catalog?.packs.map((p) => p.id).filter((id) => id !== 'dict-krdict');
+  it('catalog lists all six automatic packs, none a starter fixture, each within 25 MiB', () => {
+    // The Korean packs are manual downloads, so each may be absent.
+    const manual = new Set(['dict-krdict', 'dict-urimalsam', 'dict-kaikki-ko']);
+    const ids = catalog?.packs.map((p) => p.id).filter((id) => !manual.has(id));
     expect(ids?.sort()).toEqual([
       'dict-cc-cedict',
       'dict-hanja-unihan',
@@ -119,6 +120,8 @@ describe.skipIf(!HAS_FULL_BUILD)('full open-data packs (build-packs --full) smok
         direction: 'from-english',
       });
       expect(english.map((e) => e.headword)).toContain('학교');
+      const [school] = await dict.search('학교', { packIds: ['dict-krdict'] });
+      expect(school?.topics?.length).toBeGreaterThan(0);
       expect((await dict.search('ㅎㄱ', { packIds: ['dict-krdict'] })).length).toBeGreaterThan(0);
     },
     300_000,

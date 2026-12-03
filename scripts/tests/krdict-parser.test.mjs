@@ -265,6 +265,25 @@ describe('KRDict topic categories', () => {
     expect(entry.topics).toEqual(['자연']);
   });
 
+  it('reads the real export’s raw `>` and its misspelled subjectCategiory', () => {
+    const [entry] = parseKrdictXml(
+      xml(
+        '<feat att="semanticCategory" val="자연 > 지형" /><feat att="subjectCategiory" val="날씨 말하기" />',
+      ),
+    );
+    expect(entry.topics).toEqual(['자연', '날씨 말하기']);
+    expect(entry.pos).toEqual(['verb']);
+  });
+
+  it('decodes twice-escaped text, drops leaked editorial tags and maps 반대말 to antonym', () => {
+    const [entry] = parseKrdictXml(
+      xml(`<feat att="definition" val="→ &lt;word_no&gt;12&lt;/word_no&gt;&lt;hanja&gt;3_1&lt;/hanja&gt;&amp;apos;보기&amp;apos;" />
+        <SenseRelation><feat att="type" val="반대말" /><feat att="id" val="7" /><feat att="lemma" val="굶다" /></SenseRelation>`),
+    );
+    expect(entry.senses[0].definitionNative).toBe("→ '보기'");
+    expect(entry.senses[0].relations).toEqual([{ type: 'antonym', word: '굶다' }]);
+  });
+
   it('keeps a topic whose name contains a comma whole', () => {
     const [entry] = parseKrdictXml(xml('<feat att="subjectCategory" val="감정, 기분 표현하기"/>'));
     expect(entry.topics).toEqual(['감정, 기분 표현하기']);
