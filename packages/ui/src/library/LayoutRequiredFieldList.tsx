@@ -43,7 +43,7 @@ export function LayoutRequiredFieldList({
             <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
               <span
                 data-testid={`layout-required-field-name-${l.id}`}
-                className="text-[var(--muted)]"
+                className="min-w-0 break-words text-[var(--muted)]"
               >
                 {l.name} ({l.answer_mode})
               </span>

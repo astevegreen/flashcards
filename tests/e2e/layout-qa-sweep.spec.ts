@@ -84,7 +84,6 @@ test.describe('320 px phone', () => {
     await form.getByLabel('Answer field').selectOption('meaning');
     await form.locator('[data-testid^="add-layout-submit-"]').click();
     await row.getByRole('button', { name: 'Recognition' }).click();
-    await row.getByRole('button', { name: 'Typed320' }).click();
     await row.getByRole('button', { name: 'Study' }).click();
 
     const card = page.getByTestId('study-card');
