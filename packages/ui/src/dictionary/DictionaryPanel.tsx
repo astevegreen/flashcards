@@ -844,14 +844,6 @@ function DictionaryResultRow({
             speakable={speakable}
             onLookup={onLookup}
           />
-          <div className="@lg:hidden">
-            <EntrySenses entry={entry} onLookup={onLookup} />
-          </div>
-          {/* Split view: a one-line gloss; the full senses are in the detail pane */}
-          <p className="mt-1 hidden truncate text-sm text-[var(--fg)] @lg:block">
-            {entrySummary(entry)}
-          </p>
-          <EntryMetaRow entry={entry} alreadyInSelectedDeck={isEntryInDeck(entry, presence)} />
         </div>
 
         {/* Keyboard / D-pad way to pick the entry shown in the split-view detail pane */}
@@ -874,6 +866,17 @@ function DictionaryResultRow({
         >
           {isAdding ? 'Cancel' : '+ Add to Deck'}
         </button>
+      </div>
+
+      {/* Senses and meta take the card's full width, not the column beside the buttons: on a
+          320 px phone that column left the definitions about half the card. */}
+      <div data-testid={`dict-entry-body-${entry.headword}`} className="min-w-0">
+        <div className="@lg:hidden">
+          <EntrySenses entry={entry} onLookup={onLookup} />
+        </div>
+        {/* Split view: a one-line gloss; the full senses are in the detail pane */}
+        <p className="hidden truncate text-sm text-[var(--fg)] @lg:block">{entrySummary(entry)}</p>
+        <EntryMetaRow entry={entry} alreadyInSelectedDeck={isEntryInDeck(entry, presence)} />
       </div>
 
       {isAdding && (

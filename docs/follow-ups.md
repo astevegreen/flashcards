@@ -681,7 +681,7 @@ Left over from #72–#75 and #79–#85, which burned down the 2026-11-25 code re
 - [x] `choice-sync-stable.spec.ts` may fail on some days, because the ranking is hashed by study day. If it flakes, pin the study day. Done in #105: the study day is pinned.
 - [x] The "only other notes change" unit test for the choice key is weak. The e2e is the real proof. Done in #105: a render test, `choice-question-stable.test.tsx`.
 - [x] The spoken count sentence exists only once the lazy announcer chunk has loaded. Done in #121: the count sentence renders eagerly (`study/dueCounts.ts`) and only the live region stays lazy; #130 made its render test wait on the element.
-- [ ] Tags are left out of the choice key on purpose, so a tag-only edit keeps the old options until the next card.
+- [x] Tags are left out of the choice key on purpose, so a tag-only edit keeps the old options until the next card. Changed in #209: `choiceQuestionKey` includes the note's tags (as a sorted set), so a tag-only edit refreshes the open card's options.
 
 ### Tests and tooling (#73, #84, #85)
 
@@ -993,12 +993,12 @@ Open items, grouped by area. The batch ran one round.
 - [x] #147: `useAudioController.ts:566` `canPlayAnyAudio` ignores a missing `createTtsProvider` (no shipped platform lacks it). Done in #184: `canPlayAnyAudio` now checks `createTtsProvider`.
 - [x] #156/#158/#162: one shared ticking `now` hook to replace render-time clock reads: LibraryScreen and StatsScreen (`readLocalClock()` hides `Date.now()` from the purity lint), and the five panels kept as `purity` (NoteDetailPane, CoursesPanel, CustomStudySection, StudyFilterPanel, StudySetsSection). StudyScreen's `purity` entry needs care: a ticking `now` changes when a just-due card appears. Also needed if the React Compiler transform is ever turned on in the build. Done in #184: the shared `useNow` hook is in LibraryScreen, StatsScreen and the five panels; StudyScreen is left. StudyScreen done in #205: its queue rebuilds only when its inputs change or a timer or rate/undo/redo stamps it, never on a bare tick, so a card falling due never replaces the one being answered; render tests pin both.
 - [x] #156: tests for which tab `initialImportExport` opens and for the `target_retention` draft refill. Done in 347237d (#191): tests for both.
-- [x] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap. Done in #213: an in-house fixed-row window replaces TanStack Virtual. Initial JS went from 158.47 to 158.22 KB and the Browse chunk from 14.99 to 5.79 KB. The baseline entry comes out in #211 (open, pending the rail audit).
+- [x] #156: BrowseScreen stays `incompatible-library` (TanStack `useVirtualizer`) until a library swap. Done in #213: an in-house fixed-row window replaces TanStack Virtual. Initial JS went from 158.47 to 158.22 KB and the Browse chunk from 14.99 to 5.79 KB. The baseline entry came out in #211 (merged 2 Dec).
 - [x] #158: DrawQuizPanel resets by array reference and DrawMode builds a fresh `drawableChars` each render, so a reveal resets quiz state (compare by value or memoize); the Hanzi Writer path with stroke data has no unit test. Done in #175: compared by value (the bug predates #158), with render tests in `packages/ui/tests/draw-quiz-rerender.test.tsx`.
 - [x] #158: DictionaryPanel platform switch none to service briefly shows 'no-packs'; service to none keeps stale `installedPacks`; render-time reset paths (platform without service/recognizer; installed packs to empty) lack tests. Done in #184: the DictionaryPanel platform switch no longer shows 'no-packs' or keeps stale `installedPacks`.
 - [x] #159: stream the Capacitor iCloud, Tauri folder and Tauri iCloud reads (needs chunked Swift/Rust APIs); decompressed JSON is still built whole before `JSON.parse`. Done in #193: all three have `readStream` over chunked native reads (`readFileChunk` in Swift, `icloud_read_chunk` in Rust, plugin-fs `open`/`seek`/`read` for the folder). The decompressed-JSON part is left over below.
 - [x] #159: `engine.ts:770` crash-recovery segment re-read through `readStream` has no streaming-transport test. Done in #191: `packages/core/tests/sync-crash-recovery-stream.test.ts`.
-- [x] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite). Code done in #206. The baseline entry comes out in #211 (open, pending the rail audit).
+- [x] #162: `AppContext` stays `refs` in the baseline (collection lives in refs read during render; needs a provider rewrite). Code done in #206. The baseline entry came out in #211 (merged 2 Dec).
 - [x] #162: no render test drives the rewritten Android Back wiring (`FlashcardsApp.tsx:43-60`: non-Study tab goes to Study; Study falls through); the render-time resets in `ClozeMode.tsx:104-110` and `DrawMode.tsx:53-59` have no test that fails on revert; `TypedAnswerPanel.tsx:62-77` re-grade can overwrite the reset if card and a matching preference change in one render (unreachable today because the panel remounts per card). Done in #184 (Android Back) and #196 (the first-commit card resets and the answer view remount): render tests.
 
 ## Left over from #175 (draw quiz reset, 2026-11-28)
@@ -1040,7 +1040,7 @@ Open items, grouped by area. The batch ran one round.
 Done in wave 6:
 
 - [x] An edit that changed only a card's tags kept its stale choice options. Done in #209: the options refresh when the card's tags change.
-- [x] Raise the coverage thresholds now that tests cover more. Tests done in #214: coverage is now about 77.96 / 68.30 / 71.91 / 79.63. The threshold raise to 75/66/69/77 is in #212 (open, pending the rail audit).
+- [x] Raise the coverage thresholds now that tests cover more. Tests done in #214: coverage is now about 77.96 / 68.30 / 71.91 / 79.63. The threshold raise to 75/66/69/77 merged in #212 (2 Dec, rail audit verdict `merge`).
 
 Backlog:
 
@@ -1050,10 +1050,23 @@ Backlog:
 - [ ] CI flake: the Native builds iOS `xcodebuild` step failed once on #213 and passed on a re-run. Only JS changed.
 - [ ] Native chunk reads open, read and close the file for every chunk in `platform-capacitor` and `platform-tauri`; give them a handle (open, read, close). Not started in wave 6. Lower priority, since #201 already blocks reads of non-write-once paths.
 - [ ] CodeQL for Kotlin and Swift: needs a workflow change, which is a rail and the owner's call. Filed, not done.
-- [ ] Sonar sweep and an `eslint-suppressions.json` shrink: started in wave 6, not finished. Each suppression removal must be its own tightening PR. The WIP is on local branch `refactor/sonar-sweep-w6`, commit 2e5d745. It is unpushed and unverified, and cut from an older main. It holds single-return and loop-counter fixes in core, nested ternaries removed in the export code, an async wrapper in `persistQueue`, and `Readonly` props on about 40 components. Before pushing: merge `origin/main`, run `pnpm verify`, and check the `Readonly` change causes no type errors. Two Sonar suggestions would change behaviour, so they were skipped on purpose and should stay skipped: `checksum.ts` (`| 0` to `Math.trunc`) and `delivery-orders.ts` (`s || 1` to a default parameter).
-- [ ] Security: two new high advisories fail CI's Security / audit job on every PR (seen on #212, 1 Dec). `ws` GHSA-37g9-w4hg-h9qr, patched in >=8.23.0, arrives through vitest > happy-dom > ws on 15 paths, so it is dev-only. `tar` GHSA-25mm-r35j-6hgm, patched in >=8.0.0 (a major), arrives through apps/mobile > @capacitor/cli > tar, which is dev tooling. Fix with a lockfile bump or a pnpm override, as #210 did for cross-spawn. The `tar` major needs a check that @capacitor/cli accepts it.
-- [ ] Playwright QA sweep across the viewport matrix (320 to 1920 px): not done in wave 6 (stopped by the usage limit).
-- [ ] Pending rail audits: #211 and #212 are tightenings held with auto-merge off until the rail audit runs (the Gemini quota was out until 3 Dec). Run `node tools/gemini-audit.mjs pr <n>` on each, then merge.
+- [x] Sonar sweep and an `eslint-suppressions.json` shrink: the wave 6 WIP (2e5d745) landed in #219 (2 Dec): `Readonly` props, the loop-counter, nested-ternary, promise and template fixes, and 78 suppressions pruned (pinned count 673 to 595). The two behaviour-changing suggestions stay skipped on purpose: `checksum.ts` (`| 0` to `Math.trunc`) and `delivery-orders.ts` (`s || 1` to a default parameter).
+- [ ] What is left of the Sonar sweep, as of 2 Dec after #219: 595 suppressions in `eslint-suppressions.json`, mostly `sonarjs/cognitive-complexity` (110), `no-alphabetical-sort` (89), `deprecation` (88), `no-nested-conditional` (76), `void-use` (49), `no-nested-assignment` (35) and `super-linear-regex` (29). SonarCloud lists 738 open issues on main (118 critical, 197 major, 423 minor). Each suppression removal is its own tightening PR. For `no-alphabetical-sort`, use `compareCodeUnits`, never `localeCompare` (AGENTS.md).
+- [x] Security: the `ws` (GHSA-37g9-w4hg-h9qr) and `tar` (GHSA-25mm-r35j-6hgm) high advisories that failed CI's Security / audit job. Done in #218 (2 Dec): overrides for both, plus `terser`. The cleanup left is the `tar@8.0.5` item under "Dependency exemptions to remove".
+- [x] Playwright QA sweep across the viewport matrix (320 to 1920 px). Done 2 Dec: 16 screens (onboarding, both onboarding steps, Study in flip front/back, typed, choice, listen and cloze, Library, Deck Options, import, Words, Dictionary, Pages, Stats, Settings) at 320, 360, 390, 844x390, 768, 1024, 1280, 1440 and 1920 px, with no console errors. It fixed four layout bugs with e2e tests (`tests/e2e/layout-qa-sweep.spec.ts`): the Words toolbar overflowed sideways from 640 to 844 px, the typed-answer Check button was cut off at 320 px, the Deck Options "optional cards" names were cut to one letter at 320 px, and Dictionary definitions got half the card at 320 px. What it found but left is listed under "Left over from the QA sweep".
+- [x] Pending rail audits: #211 and #212 each got rail audit verdict `merge` and merged on 2 Dec.
+
+## Left over from the QA sweep (2 Dec)
+
+- [ ] Study, choice mode on a 320x640 phone: the fourth option sits under the card's lower edge. It is reachable by scrolling inside the card and by the 4 key, but it is not visible. Owner decision: see "Decisions needed (QA sweep)".
+- [ ] Dictionary split view (about 1024 px): in the narrow list column, a three-syllable headword such as 한국어 breaks mid-word ("한국" / "어") beside the Details and Add buttons. Cosmetic; `word-break: keep-all` on the headline plus letting the buttons wrap below would fix it.
+- [ ] Study, listen mode at 320 px: the "Slow 0.75×" button sits on the card's bottom border with no padding. Cosmetic.
+- [ ] Words at 320 px: the deck and state filters sit right-aligned with empty space on their left. Cosmetic.
+
+## Decisions needed (QA sweep)
+
+1. **Choice mode on small phones: show all four options without scrolling?** Recommend yes: at heights under about 700 px, use tighter option rows (smaller padding, one line each) so all four fit above Show Answer. The alternative is to keep it as it is: the card scrolls, and the 1 to 4 keys work.
+2. **Flip study shows three rating buttons (Again, Good, Easy) by default, with no Hard.** This is the current setting (Settings, Rating buttons mode, with 4 and 2 available). Recommend keeping it; listed only because the sweep's reviewer asked.
 
 ## System review 2026-11-28 (#4, owner: "I approve 2-5")
 
