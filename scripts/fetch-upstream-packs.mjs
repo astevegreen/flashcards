@@ -23,7 +23,7 @@
  * this script never downloads it. Click "XML 전체 내려받기" there (one multilingual zip, 63 MB in
  * 2026-11; only English equivalents are kept), then put the .zip or .xml files in
  * .cache/upstream-open-data/krdict/. This script unzips them in place and records provenance;
- * uild-packs.mjs --full then builds dict-krdict. Pass --krdict-version <label> (e.g. the
+ * build-packs.mjs --full then builds dict-krdict. Pass --krdict-version <label> (e.g. the
  * export date) to stamp the pack version.
  */
 import { createHash } from 'node:crypto';
@@ -108,8 +108,8 @@ function prepareManualKrdict(opts, sources) {
     console.warn(
       [
         '! KRDict (dict-krdict) not found — manual download required:',
-        '  1. Open https://krdict.korean.go.kr/ → "사전 전체 내려받기" (dictionary download).',
-        '     Choose the XML export of the English edition (or the multilingual export).',
+        '  1. Open https://krdict.korean.go.kr/kor/mainAction → footer "사전 전체 내려받기" →',
+        '     "XML 전체 내려받기" (one multilingual zip).',
         '  2. Save the .zip or .xml files to:',
         `     ${dir}`,
         '  3. Re-run this script (it unzips and records provenance), then build-packs.mjs --full.',

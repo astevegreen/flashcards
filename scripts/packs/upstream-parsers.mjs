@@ -878,8 +878,12 @@ export function parseKaikkiKoJsonl(jsonlText) {
       const pushRels = (list, type) => {
         for (const r of asArray(list)) {
           // `학생(學生)` links to the headword `학생`.
-          const w = nfcText(r?.word).replace(/\(\p{Script=Han}+\)$/u, '');
-          if (w && w !== headword) relations.push({ type, word: w });
+          const w = nfcText(r?.word)
+            .replace(/\(\p{Script=Han}+\)$/u, '')
+            .trimEnd();
+          if (!w || w === headword) continue;
+          if (relations.some((x) => x.type === type && x.word === w)) continue;
+          relations.push({ type, word: w });
         }
       };
       pushRels(rawSense?.synonyms, 'synonym');

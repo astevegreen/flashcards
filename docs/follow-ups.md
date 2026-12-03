@@ -206,7 +206,7 @@ These live in code ported from Terminal Dusk, so fix them when the four agy copi
 
 - Moved to "Needs the owner (hands-on)": the real export check.
 - Moved to "Needs the owner (hands-on)": the upstream download and measurement.
-- [x] **Related, synonym and antonym links (PR #18, 2026-11-23):** parsed from KRDict and shown as links. The `SenseRelation` attribute names (`lemma` / `writtenForm`) are unverified against a real export.
+- [x] **Related, synonym and antonym links (PR #18, 2026-11-23):** parsed from KRDict and shown as links. The `SenseRelation` attribute names were checked on the 2026-11-19 export (`lemma`).
 - [x] **Korean definitions (`definitionNative`) (PR #18, 2026-11-23):** now shown.
 - [x] **Japanese deinflection** (`食べた` → `食べる`) and Korean-style ranking for `ja` / `zh-Hans` (PR #18, 2026-11-23).
 - [x] **Owner decision, licences (2026-11-23):** 우리말샘 and Kaikki approved as optional separately licensed packs; kengdic stays out (see "Owner decisions (2026-11-23)"). Original: 우리말샘, 표준국어대사전 (CC BY-SA 2.0 KR) and Kaikki Wiktionary (CC BY-SA 4.0) are share-alike, and kengdic's licence is unclear. None goes in without the owner's OK. With one source, there is nothing for the merge pipeline (unify, rank, dedupe) to do yet.

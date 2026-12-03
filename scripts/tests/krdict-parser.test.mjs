@@ -277,7 +277,7 @@ describe('KRDict topic categories', () => {
 
   it('decodes twice-escaped text, drops leaked editorial tags and maps 반대말 to antonym', () => {
     const [entry] = parseKrdictXml(
-      xml(`<feat att="definition" val="→ &lt;word_no&gt;12&lt;/word_no&gt;&amp;apos;보기&amp;apos;" />
+      xml(`<feat att="definition" val="→ &lt;word_no&gt;12&lt;/word_no&gt;&lt;hanja&gt;3_1&lt;/hanja&gt;&amp;apos;보기&amp;apos;" />
         <SenseRelation><feat att="type" val="반대말" /><feat att="id" val="7" /><feat att="lemma" val="굶다" /></SenseRelation>`),
     );
     expect(entry.senses[0].definitionNative).toBe("→ '보기'");

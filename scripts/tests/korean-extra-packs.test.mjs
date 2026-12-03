@@ -140,7 +140,7 @@ describe('Urimalsaem (우리말샘) & Kaikki Korean parsers', () => {
             glosses: ['to eat; to consume'],
             examples: [{ text: '밥을 먹다.', english: 'to eat rice.' }],
             antonyms: [{ word: '굶다' }],
-            related: [{ word: '식사(食事)' }],
+            related: [{ word: '식사(食事)' }, { word: '식사 (食事)' }, { word: '식사' }],
           },
         ],
       }),
