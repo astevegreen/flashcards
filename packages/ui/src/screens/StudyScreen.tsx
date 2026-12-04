@@ -640,9 +640,14 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   ]);
 
   const capturesFront = activeModePlugin.capturesFrontInteraction;
-  // "Turn the card" (Settings): each step on its own side. Typed, choice and draw keep adding
-  // below, because their front holds the learner's own answer and its feedback.
-  const turnCard = flipStyle === 'turn' && !capturesFront;
+  // "Turn the card" (Settings): each step on its own side. Typed, choice, draw and typed cloze keep
+  // adding below, because their front holds the learner's own answer and its feedback. A cloze
+  // switched to typing on the card counts once it is answered (`evaluation`).
+  const answersOnFront =
+    capturesFront ||
+    evaluation !== null ||
+    (currentLayout?.answer_mode === 'cloze' && Boolean(currentLayout.cloze_typed));
+  const turnCard = flipStyle === 'turn' && !answersOnFront;
   const turned = isTurnedSide(turnCard, revealStep, totalRevealSteps);
   const handleRevealNext = useCallback(() => {
     if (!currentCard) return;

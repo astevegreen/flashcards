@@ -182,4 +182,49 @@ describe('planNewNote', () => {
     expect(queue.queue.map((c) => c.id)).toContain(cardIds[0]);
     expect(queue.counts.new).toBe(2);
   });
+
+  it('goes to the end of the deck’s new-card queue, after the cards already there', () => {
+    const { state, factory, tick } = setup();
+    // Two more imported notes (CSV rows carry small created_order values), so the typed card
+    // has several new cards to sort after, whatever their ids.
+    const imported = applyEvents(state, [
+      factory.create(
+        'NoteUpserted',
+        {
+          note_id: deriveNoteId('ko', 'b'),
+          deck_id: 'ko',
+          source_key: 'b',
+          fields: { word: '책', meaning: 'book' },
+          created_order: 1,
+        },
+        tick(),
+      ),
+      factory.create(
+        'NoteUpserted',
+        {
+          note_id: deriveNoteId('ko', 'c'),
+          deck_id: 'ko',
+          source_key: 'c',
+          fields: { word: '집', meaning: 'house' },
+          created_order: 2,
+        },
+        tick(),
+      ),
+    ]);
+    const nowMs = tick();
+    const plan = planNewNote(imported, {
+      deckId: 'ko',
+      fields: { word: '나무', meaning: 'tree' },
+      tags: [],
+      sourceKey: 'typed-3',
+      nowMs,
+    });
+    if (!plan.ok) throw new Error('expected a plan');
+    const next = applyEvents(imported, [factory.create('NoteUpserted', plan.payload, nowMs)]);
+    const cardOf = (key: string) => [...(next.cardIdsByNote.get(deriveNoteId('ko', key)) ?? [])];
+    const queue = buildStudyQueue(next, { deckId: 'ko', nowMs, tzOffsetMinutes: 0 });
+    const newIds = queue.queue.filter((c) => c.schedule.reps === 0).map((c) => c.id);
+    expect(queue.counts.new).toBe(4);
+    expect(newIds).toEqual([...cardOf('a'), ...cardOf('b'), ...cardOf('c'), ...cardOf('typed-3')]);
+  });
 });
