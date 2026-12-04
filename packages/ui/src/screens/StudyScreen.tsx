@@ -55,6 +55,7 @@ import {
   canVerticalSwipeFromScroll,
   classifySwipe,
   nextRevealStep,
+  readSwipeMapping,
   resolveStudyKeyAction,
   revealHint,
   SWIPE_RATING,
@@ -319,6 +320,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   // the rating buttons, so the learner can flip freely and rate when ready.
   const [answerSeen, setAnswerSeen] = useState(false);
   const [showAnswerButton] = useState(readShowAnswerButton);
+  const [swipeMapping] = useState(readSwipeMapping);
   const deferredSyncPrompt = useDeferredSyncPromptModule(platform.storage);
   const [furiganaOverride, setFuriganaOverride] = useState<boolean | null>(null);
   const [evaluation, setEvaluation] = useState<AnswerEvaluation | null>(null);
@@ -796,7 +798,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const canSwipeCard = isRevealed || !activeModePlugin.capturesFrontInteraction;
   const isExtrasOpen = isRevealed && totalRevealSteps > 1 && isFullyRevealed;
 
-  // Mobile Pointer Events swipe gestures:
+  // Mobile Pointer Events swipe gestures, as chosen in Settings › Swipe actions. Default:
   // LEFT = Good (3), DOWN = Again (1), UP = Easy (4, or Good in 2-button mode), RIGHT = Back (Undo).
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     audio.unlock();
@@ -884,7 +886,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       );
 
     const intent =
-      canSwipeCard && verticalAllowed ? classifySwipe(dx, dy, ratingMode, 72, 80) : null;
+      canSwipeCard && verticalAllowed
+        ? classifySwipe(dx, dy, ratingMode, 72, 80, swipeMapping)
+        : null;
     if (intent === 'back') {
       if (!handleUndo()) triggerBounceBack();
       return;
@@ -906,7 +910,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   };
 
   const swipeIntent =
-    swipe.active && canSwipeCard ? classifySwipe(swipe.dx, swipe.dy, ratingMode, 48, 56) : null;
+    swipe.active && canSwipeCard
+      ? classifySwipe(swipe.dx, swipe.dy, ratingMode, 48, 56, swipeMapping)
+      : null;
 
   const suggestedRating = evaluation?.suggestedRating;
   const needsAiReview = currentNote?.provenance.source === 'ai' && !currentNote.provenance.reviewed;
@@ -1140,6 +1146,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         <Suspense fallback={null}>
           <LazySwipeGuideBanner
             ratingMode={ratingMode}
+            mapping={swipeMapping}
             onDismiss={() => {
               storeSwipeGuideDismissed(true);
               setShowSwipeGuide(false);
