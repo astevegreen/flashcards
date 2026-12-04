@@ -3,6 +3,7 @@
  * GoogleSignIn), reduced to an injectable port so it can be unit-tested. `native/plugins.ts` wires
  * the real plugin.
  */
+import { compareCodeUnits } from '@flash/core';
 import type { NativeGoogleSignInPlugin } from './native-google-auth.ts';
 
 /** The subset of the plugin's Google login response this adapter reads. */
@@ -17,6 +18,20 @@ export interface GoogleSocialLoginPort {
   /** `silent` signs in again with an already authorized account and no account chooser. */
   login(options: { scopes: string[]; silent: boolean }): Promise<GoogleSocialLoginResult>;
   logout(): Promise<void>;
+}
+
+/**
+ * The plugin's Google login options. Android applies `filterByAuthorizedAccounts` and
+ * `autoSelectEnabled` only to the bottom-sheet UI; the standard UI ignores them and always shows
+ * the account chooser, so a silent sign-in must ask for `style: 'bottom'`.
+ */
+export function googleLoginOptions(scopes: string[], silent: boolean) {
+  return {
+    scopes,
+    ...(silent
+      ? { style: 'bottom' as const, filterByAuthorizedAccounts: true, autoSelectEnabled: true }
+      : {}),
+  };
 }
 
 export interface GoogleSignInOptions {
@@ -69,6 +84,23 @@ export function createGoogleSignIn(
     };
   };
 
+  // Several adapters refresh at launch at once; each silent sign-in opens its own Credential
+  // Manager request (and, when it needs UI, its own sheet), so concurrent ones for the same scopes
+  // share one.
+  let silentInFlight: { key: string; result: ReturnType<typeof login> } | undefined;
+  const silentLogin = (scopes: string[]) => {
+    const key = [...scopes].sort(compareCodeUnits).join(' ');
+    if (silentInFlight?.key === key) return silentInFlight.result;
+    const result = login(scopes, true);
+    const entry = { key, result };
+    silentInFlight = entry;
+    const clear = () => {
+      if (silentInFlight === entry) silentInFlight = undefined;
+    };
+    result.then(clear, clear);
+    return result;
+  };
+
   return {
     signIn: async ({ scopes }) => {
       lastScopes = scopes;
@@ -77,7 +109,7 @@ export function createGoogleSignIn(
     // `lastScopes` is empty after a relaunch, so the caller's scopes win when it passes any (N4).
     refreshToken: async (opts) => {
       if (opts?.scopes && opts.scopes.length > 0) lastScopes = opts.scopes;
-      return login(lastScopes, true);
+      return silentLogin(lastScopes);
     },
     signOut: () => port.logout(),
   };

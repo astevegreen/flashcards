@@ -3,7 +3,11 @@ import { createHlcState } from '../../core/src/index.ts';
 import { NativeMicrosoftAuth } from '../../platform-web/src/auth/microsoft-native-auth.ts';
 import { SECURE_KEYS_LOST_KV_KEY as UI_SECURE_KEYS_LOST_KV_KEY } from '../../ui/src/state/secureKeysNotice.ts';
 import { TTS_CONFIG_KV_KEY as UI_TTS_CONFIG_KV_KEY } from '../../ui/src/state/useAudioController.ts';
-import { createGoogleSignIn, type GoogleSocialLoginPort } from '../src/auth/google-social-login.ts';
+import {
+  createGoogleSignIn,
+  googleLoginOptions,
+  type GoogleSocialLoginPort,
+} from '../src/auth/google-social-login.ts';
 import {
   createSecureMicrosoftBridge,
   migrateMicrosoftRefreshToken,
@@ -824,6 +828,68 @@ describe('native Google sign-in clears the plugin’s Android token copy', () =>
     const plugin = createGoogleSignIn(port);
     await plugin.refreshToken({ scopes: ['drive.appdata', 'drive.file'] });
     expect(asked).toEqual([['drive.appdata', 'drive.file']]);
+  });
+
+  it('concurrent silent refreshes for the same scopes share one sign-in', async () => {
+    const { port, calls } = fakeGooglePort();
+    const login = port.login;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    port.login = async (options) => {
+      await gate;
+      return login(options);
+    };
+    const plugin = createGoogleSignIn(port);
+    const scopes = ['drive.appdata', 'drive.file'];
+    const a = plugin.refreshToken({ scopes });
+    const b = plugin.refreshToken({ scopes });
+    release();
+    const [ta, tb] = await Promise.all([a, b]);
+    expect(ta).toEqual(tb);
+    expect(calls).toEqual(['login:silent']);
+
+    // Once settled, the next refresh signs in again; scope order does not split the share.
+    const c = plugin.refreshToken({ scopes });
+    const d = plugin.refreshToken({ scopes: [...scopes].reverse() });
+    await Promise.all([c, d]);
+    expect(calls).toEqual(['login:silent', 'login:silent']);
+  });
+
+  it('a failed shared silent refresh reaches every caller and is retried next time', async () => {
+    let fail = true;
+    const { port, calls } = fakeGooglePort();
+    const login = port.login;
+    port.login = async (options) => {
+      if (fail) {
+        calls.push('login:failed');
+        throw new Error('NoCredentialException');
+      }
+      return login(options);
+    };
+    const plugin = createGoogleSignIn(port);
+    const scopes = ['drive.appdata'];
+    const results = await Promise.allSettled([
+      plugin.refreshToken({ scopes }),
+      plugin.refreshToken({ scopes }),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(calls).toEqual(['login:failed']);
+
+    fail = false;
+    await expect(plugin.refreshToken({ scopes })).resolves.toMatchObject({ accessToken: 'ya29.x' });
+    expect(calls).toEqual(['login:failed', 'login:silent']);
+  });
+
+  it('a silent sign-in asks for the bottom-sheet UI, which alone honours auto-select', () => {
+    expect(googleLoginOptions(['a'], true)).toEqual({
+      scopes: ['a'],
+      style: 'bottom',
+      filterByAuthorizedAccounts: true,
+      autoSelectEnabled: true,
+    });
+    expect(googleLoginOptions(['a'], false)).toEqual({ scopes: ['a'] });
   });
 
   it('CapacitorGoogleAuth refreshes with the scopes of the stored session (N4)', async () => {
