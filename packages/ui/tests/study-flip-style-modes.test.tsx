@@ -11,11 +11,16 @@ import {
   type NoteType,
 } from '@flash/core';
 import { act } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StudyScreen } from '../src/screens/StudyScreen.tsx';
 import { FLIP_STYLE_KEY } from '../src/study/revealSteps.ts';
 import { flush, mountWithApp, must, type Mounted } from './helpers/app-harness.tsx';
+import { resetLaunchCheck, whenLaunchCheckDone } from './helpers/launch-check.ts';
 import { byTestId, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
+
+vi.mock('../src/sources/launchSourceCheck.ts', async (importOriginal) =>
+  (await import('./helpers/launch-check.ts')).trackLaunchCheck(await importOriginal()),
+);
 
 const T0 = Date.UTC(2026, 11, 1, 9, 0, 0);
 const FIELDS = ['text', 'meaning', 'notes'];
@@ -86,17 +91,29 @@ function turnEvents(): FlashEvent[] {
 let mounted: Mounted | undefined;
 afterEach(async () => {
   mounted = await teardownMounted(mounted);
+  resetLaunchCheck();
   localStorage.removeItem(FLIP_STYLE_KEY);
 });
 
-async function mountTurnStudy(deckId: string): Promise<Mounted> {
+/**
+ * Study in Turn mode on `deckId`, once the launch check is done and the card's first face is in
+ * the DOM: cloze, listen and the typed panel are lazy chunks, slow to arrive on a loaded CI runner.
+ */
+async function mountTurnStudy(deckId: string, firstFace: string): Promise<Mounted> {
   localStorage.setItem(FLIP_STYLE_KEY, 'turn');
   mounted = await mountWithApp(<StudyScreen onOpenLibrary={() => {}} />, {
     initialEvents: turnEvents(),
   });
   const m = mounted;
+  await whenLaunchCheckDone(10_000);
   await act(async () => m.app().setActiveDeckId(deckId));
-  await flush(6);
+  await vi.waitFor(
+    async () => {
+      await flush(1);
+      must(byTestId(m, firstFace), firstFace);
+    },
+    { timeout: 10_000, interval: 20 },
+  );
   return m;
 }
 
@@ -117,7 +134,7 @@ async function flip(): Promise<void> {
 
 describe('Turn the card on cloze and listen cards', () => {
   it('cloze: side 2 hides the front but keeps it mounted; the last side shows everything', async () => {
-    const m = await mountTurnStudy('deck-cloze');
+    const m = await mountTurnStudy('deck-cloze', 'cloze-blank-c1');
     expect(shown(m, 'front-field-text')).toBe(true);
     expect(byTestId(m, 'cloze-blank-c1')).not.toBeNull();
 
@@ -136,7 +153,7 @@ describe('Turn the card on cloze and listen cards', () => {
   }, 30_000);
 
   it('listen: side 2 hides the audio prompt and the repeated front', async () => {
-    const m = await mountTurnStudy('deck-listen');
+    const m = await mountTurnStudy('deck-listen', 'listen-prompt');
     expect(shown(m, 'listen-prompt')).toBe(true);
 
     await flip();
@@ -152,7 +169,7 @@ describe('Turn the card on cloze and listen cards', () => {
   }, 30_000);
 
   it('typed cloze keeps adding below: the typed answer and its feedback stay on screen', async () => {
-    const m = await mountTurnStudy('deck-typed-cloze');
+    const m = await mountTurnStudy('deck-typed-cloze', 'typed-answer-input');
     const form = must(byTestId(m, 'typed-answer-input')?.closest('form'), 'the typed answer form');
     await act(async () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -171,7 +188,7 @@ describe('Turn the card on cloze and listen cards', () => {
   }, 30_000);
 
   it('typed cloze revealed without typing still adds below', async () => {
-    const m = await mountTurnStudy('deck-typed-cloze');
+    const m = await mountTurnStudy('deck-typed-cloze', 'typed-answer-input');
     expect(byTestId(m, 'typed-answer-input')).not.toBeNull();
     await flip();
     expect(shown(m, 'front-field-text')).toBe(true);
