@@ -15,6 +15,11 @@ on:
         description: 'Public HTTPS base URL for packs/ and index.json (e.g. https://packs.example.pages.dev)'
         required: false
         default: 'https://flashcards-packs.pages.dev'
+      allow_drop:
+        description: 'Deploy even if the build lacks a pack the live site has (removes it for users)'
+        required: false
+        default: false
+        type: boolean
   schedule:
     # Weekly refresh of upstream dictionaries (JMdict/KANJIDIC2/CC-CEDICT update daily-ish upstream).
     - cron: '17 4 * * 1'
@@ -67,6 +72,18 @@ jobs:
           key: upstream-open-data-${{ steps.week.outputs.key }}
           restore-keys: upstream-open-data-
 
+      # KRDict and Kaikki can't be fetched unattended: the owner uploads each export to the
+      # `manual-sources` release (docs/publishing-packs.md). The script empties their cache folders
+      # and refills them from the release, so the build always matches what the release holds.
+      - name: Fetch hand-downloaded Korean sources (KRDict, Kaikki) from the manual-sources release
+        id: manual-sources
+        if: ${{ (inputs.mode || 'full') == 'full' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          flags=$(node scripts/packs/manual-sources.mjs --repo "$GITHUB_REPOSITORY" --dir .cache/upstream-open-data)
+          echo "flags=$flags" >> "$GITHUB_OUTPUT"
+
       - name: Fetch upstream open data (Unihan, KANJIDIC2, JMdict, CC-CEDICT, KanjiVG, Make Me a Hanzi)
         if: ${{ (inputs.mode || 'full') == 'full' }}
         # On an exact hit (a rerun in the same ISO week) reuse the files. Otherwise the cache was
@@ -74,7 +91,8 @@ jobs:
         # file, so force a re-download or the weekly refresh never refreshes (T2).
         env:
           FORCE_FETCH: ${{ steps.upstream-cache.outputs.cache-hit != 'true' && '--force' || '' }}
-        run: node scripts/fetch-upstream-packs.mjs --dir .cache/upstream-open-data $FORCE_FETCH
+          MANUAL_FLAGS: ${{ steps.manual-sources.outputs.flags }}
+        run: node scripts/fetch-upstream-packs.mjs --dir .cache/upstream-open-data $FORCE_FETCH $MANUAL_FLAGS
 
       - name: Build static dictionary & stroke packs
         env:
@@ -146,6 +164,16 @@ jobs:
           node tools/cli/bin/flash-cli.mjs validate dist-static/packs/packs.json --allow-relative
           node tools/cli/bin/flash-cli.mjs validate dist-static/index.json
           node tools/cli/bin/flash-cli.mjs validate dist-static/decks/starter-bundle.flashpkg
+
+      # A run that would deploy must not take a pack away from users (say, KRDict missing from the
+      # release): fail unless the dispatcher ticked allow_drop. It reads the project the deploy job
+      # overwrites, whatever base_url says.
+      - name: Refuse to drop a live pack
+        if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_PAGES_PROJECT != ''
+        env:
+          LIVE_URL: https://${{ vars.CLOUDFLARE_PAGES_PROJECT }}.pages.dev/packs/packs.json
+          ALLOW_DROP: ${{ inputs.allow_drop && '--allow-drop' || '' }}
+        run: node scripts/packs/check-pack-continuity.mjs --catalog dist-static/packs/packs.json --live-url "$LIVE_URL" $ALLOW_DROP
 
       - name: Upload static pack artifact
         uses: actions/upload-artifact@v7
