@@ -25,7 +25,11 @@ import {
   CapacitorDeviceSpeechPlayer,
   type NativeTtsPlugin,
 } from '../audio/native-device-speech.ts';
-import { createGoogleSignIn, type GoogleSignInOptions } from '../auth/google-social-login.ts';
+import {
+  createGoogleSignIn,
+  googleLoginOptions,
+  type GoogleSignInOptions,
+} from '../auth/google-social-login.ts';
 import type { NativeGoogleSignInPlugin } from '../auth/native-google-auth.ts';
 import type { MlKitDigitalInkPlugin } from '../drawing/mlkit-ink-recognizer.ts';
 import type { CapacitorFileBridge } from '../files/capacitor-files.ts';
@@ -112,14 +116,7 @@ export async function createGoogleSignInPlugin(
       login: async ({ scopes, silent }) => {
         const res = await SocialLogin.login({
           provider: 'google',
-          options: {
-            scopes,
-            // Android applies these two only to the bottom-sheet UI: the standard UI ignores them
-            // and always shows the account chooser, which then popped up at every launch.
-            ...(silent
-              ? { style: 'bottom', filterByAuthorizedAccounts: true, autoSelectEnabled: true }
-              : {}),
-          },
+          options: googleLoginOptions(scopes, silent),
         });
         return res.result;
       },

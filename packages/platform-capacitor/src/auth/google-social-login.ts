@@ -3,6 +3,7 @@
  * GoogleSignIn), reduced to an injectable port so it can be unit-tested. `native/plugins.ts` wires
  * the real plugin.
  */
+import { compareCodeUnits } from '@flash/core';
 import type { NativeGoogleSignInPlugin } from './native-google-auth.ts';
 
 /** The subset of the plugin's Google login response this adapter reads. */
@@ -17,6 +18,20 @@ export interface GoogleSocialLoginPort {
   /** `silent` signs in again with an already authorized account and no account chooser. */
   login(options: { scopes: string[]; silent: boolean }): Promise<GoogleSocialLoginResult>;
   logout(): Promise<void>;
+}
+
+/**
+ * The plugin's Google login options. Android applies `filterByAuthorizedAccounts` and
+ * `autoSelectEnabled` only to the bottom-sheet UI; the standard UI ignores them and always shows
+ * the account chooser, so a silent sign-in must ask for `style: 'bottom'`.
+ */
+export function googleLoginOptions(scopes: string[], silent: boolean) {
+  return {
+    scopes,
+    ...(silent
+      ? { style: 'bottom' as const, filterByAuthorizedAccounts: true, autoSelectEnabled: true }
+      : {}),
+  };
 }
 
 export interface GoogleSignInOptions {
@@ -74,7 +89,7 @@ export function createGoogleSignIn(
   // share one.
   let silentInFlight: { key: string; result: ReturnType<typeof login> } | undefined;
   const silentLogin = (scopes: string[]) => {
-    const key = scopes.join(' ');
+    const key = [...scopes].sort(compareCodeUnits).join(' ');
     if (silentInFlight?.key === key) return silentInFlight.result;
     const result = login(scopes, true);
     const entry = { key, result };
