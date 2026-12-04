@@ -44,6 +44,29 @@ pnpm --filter @flash/mobile exec cap open android
 
 Alternatively, build from the command line with `apps/mobile/android/gradlew.bat assembleDebug`.
 
+To put that build on a phone plugged in by USB (USB debugging on), from the repository root:
+
+```powershell
+pnpm build
+```
+
+```powershell
+pnpm --filter @flash/mobile exec cap sync android
+```
+
+```powershell
+apps/mobile/android/gradlew.bat -p apps/mobile/android assembleDebug
+```
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`install -r` replaces the app and keeps its data. It fails, and changes nothing, when the installed
+app was signed with another key; only uninstalling gets past that, and uninstalling deletes the
+app's data on the phone. `adb logcat` shows the app's console (`Capacitor/Console`) and the Google
+sign-in plugin (`GoogleProvider`).
+
 Android-specific wiring that is checked in:
 
 - `android/app/src/main/AndroidManifest.xml` has a `VIEW` intent-filter for
@@ -212,8 +235,9 @@ the plugin's public API.
 
 ## Native build CI
 
-`.github/workflows/native.yml` compiles both phone shells on GitHub's runners, because no
-development machine here has a JDK, an Android SDK or Xcode:
+`.github/workflows/native.yml` compiles both phone shells on GitHub's runners. Since December 2026
+the owner's Windows PC also has JDK 21 and the Android SDK, so Android builds and installs locally
+too (see Android above); no machine here has Xcode, so iOS builds only in CI:
 
 - **Android** (`ubuntu-latest`, JDK 21): builds the web bundle, runs `cap sync android`, then
   `gradlew assembleDebug`. The debug APK is kept as a run artifact for 7 days.
