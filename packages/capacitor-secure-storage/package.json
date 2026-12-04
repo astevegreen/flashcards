@@ -32,9 +32,9 @@
     "build": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@capacitor/core": "^8.6.2"
+    "@capacitor/core": "^8.6.3"
   },
   "devDependencies": {
-    "@capacitor/core": "^8.6.2"
+    "@capacitor/core": "^8.6.3"
   }
 }
