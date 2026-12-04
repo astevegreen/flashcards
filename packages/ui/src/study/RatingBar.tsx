@@ -77,6 +77,9 @@ function isSuggested(
   return suggested === rating;
 }
 
+const REVEAL_BUTTON_CLASS =
+  'w-full rounded-2xl bg-[var(--accent)] py-3.5 text-base font-semibold text-white shadow-sm hover:opacity-90 active:scale-[0.99] short:py-5';
+
 const ARROW_STEP: Record<string, number> = {
   ArrowLeft: -1,
   ArrowUp: -1,
@@ -143,20 +146,23 @@ export function RatingBar({
       : 3;
 
   return (
-    <div ref={barRef} className="flex shrink-0 flex-col gap-2 short:w-44 short:justify-end">
+    <div
+      ref={barRef}
+      className="relative flex shrink-0 flex-col gap-2 short:w-44 short:justify-end"
+    >
       {!isRevealed ? (
-        showRevealButton && (
-          <button
-            key="reveal"
-            type="button"
-            data-testid="reveal-button"
-            data-focus-default=""
-            onClick={onRevealNext}
-            className="w-full rounded-2xl bg-[var(--accent)] py-3.5 text-base font-semibold text-white shadow-sm hover:opacity-90 active:scale-[0.99] short:py-5"
-          >
-            Show Answer <span className="ml-1 text-xs opacity-80">(Space)</span>
-          </button>
-        )
+        // With the button turned off (phones by default) it stays for screen readers and keyboard
+        // users, visually hidden: the card surface itself is not an accessible control (§10).
+        <button
+          key="reveal"
+          type="button"
+          data-testid={showRevealButton ? 'reveal-button' : 'reveal-button-hidden'}
+          data-focus-default=""
+          onClick={onRevealNext}
+          className={showRevealButton ? REVEAL_BUTTON_CLASS : 'sr-only'}
+        >
+          Show Answer <span className="ml-1 text-xs opacity-80">(Space)</span>
+        </button>
       ) : (
         <>
           {/* Not on the front after flipping back: "Reveal more (0/n)" would read wrong. */}

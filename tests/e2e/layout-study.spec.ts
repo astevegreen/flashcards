@@ -62,6 +62,7 @@ async function expectTouchTargets(page: Page, scope: Locator, label: string): Pr
     for (const el of root.querySelectorAll<HTMLElement>('button, select')) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) continue; // display: none
+      if (el.classList.contains('sr-only')) continue; // screen-reader only, never tapped
       if (r.height < 44 || r.width < 44) {
         out.push(
           `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim()}" ${Math.round(r.width)}x${Math.round(r.height)}`,

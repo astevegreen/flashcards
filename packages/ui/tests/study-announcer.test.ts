@@ -18,6 +18,17 @@ describe('studyAnnouncementText (§10)', () => {
       'No more cards to study right now.',
     );
   });
+
+  it('a flip back to the front of the same card is not announced as a new card', () => {
+    expect(
+      studyAnnouncementText({
+        caughtUp: false,
+        revealStep: 0,
+        totalRevealSteps: 2,
+        answerSeen: true,
+      }),
+    ).toBe('Front shown.');
+  });
 });
 
 describe('dueCountsText (§10)', () => {

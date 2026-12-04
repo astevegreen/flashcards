@@ -6,7 +6,8 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StudyScreen } from '../src/screens/StudyScreen.tsx';
-import { SHOW_ANSWER_BUTTON_KEY } from '../src/study/showAnswerButton.ts';
+import { ShowAnswerButtonSetting } from '../src/study/ShowAnswerButtonSetting.tsx';
+import { readShowAnswerButton, SHOW_ANSWER_BUTTON_KEY } from '../src/study/showAnswerButton.ts';
 import { flush, mountWithApp, must, sampleEvents, type Mounted } from './helpers/app-harness.tsx';
 import { byTestId, click, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
@@ -85,7 +86,32 @@ describe('Study flip cycle', () => {
     const m = await mountStudy();
     expect(byTestId(m, 'study-card-body')).not.toBeNull();
     expect(byTestId(m, 'reveal-button')).toBeNull();
-    await pressKey(' ');
+    // Still there for screen readers, visually hidden.
+    const hidden = must(byTestId(m, 'reveal-button-hidden'), 'the hidden reveal button');
+    expect(hidden.className).toBe('sr-only');
+    await click(hidden);
+    expect(revealed(m)).toBe(true);
     expect(byTestId(m, 'rating-bar')).not.toBeNull();
+  }, 30_000);
+
+  it('flipping back to the front is announced as the front, not a new card', async () => {
+    const m = await mountStudy();
+    const announcer = () => byTestId(m, 'study-announcer')?.textContent?.trim();
+    await pressKey(' ');
+    for (let i = 0; i < 6 && revealed(m); i += 1) await pressKey(' ');
+    expect(revealed(m)).toBe(false);
+    await flush();
+    expect(announcer()).toBe('Front shown.');
+  }, 30_000);
+
+  it('the Settings toggle saves the choice on this device', async () => {
+    mounted = await mountWithApp(<ShowAnswerButtonSetting />, { initialEvents: [] });
+    const toggle = must(byTestId<HTMLInputElement>(mounted, 'show-answer-button-toggle'));
+    expect(toggle.checked).toBe(true); // happy-dom has a fine pointer: the PC default
+    await click(toggle);
+    expect(localStorage.getItem(SHOW_ANSWER_BUTTON_KEY)).toBe('0');
+    expect(readShowAnswerButton()).toBe(false);
+    await click(toggle);
+    expect(localStorage.getItem(SHOW_ANSWER_BUTTON_KEY)).toBe('1');
   }, 30_000);
 });

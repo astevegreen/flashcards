@@ -1077,6 +1077,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           caughtUp={caughtUp}
           revealStep={revealStep}
           totalRevealSteps={totalRevealSteps}
+          answerSeen={answerSeen}
         />
       </Suspense>
 
