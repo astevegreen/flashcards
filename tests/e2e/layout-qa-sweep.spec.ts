@@ -70,6 +70,34 @@ for (const viewport of TOOLBAR_SIZES) {
   });
 }
 
+for (const width of [320, 390, 486, 768]) {
+  test.describe(`Decks list at ${width} px`, () => {
+    test.use({ viewport: { width, height: 900 } });
+
+    test('every deck name shows in full beside or above its buttons', async ({ page }) => {
+      await page.goto(`/?device=decknames${width}`);
+      await expect(page.getByTestId('study-card')).toBeVisible();
+      await page.getByRole('button', { name: 'Decks' }).filter({ visible: true }).first().click();
+      const names = page.locator('[data-testid^="deck-name-"]');
+      await expect(names.first()).toBeVisible();
+      for (const name of await names.all()) {
+        const label = (await name.textContent()) ?? '';
+        expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth), label).toBe(true);
+        // The buttons squeezed the name column to "Kor…" (about 70 px) on a phone.
+        const testId = (await name.getAttribute('data-testid')) ?? '';
+        const column = await page
+          .getByTestId(testId.replace('deck-name-', 'deck-info-'))
+          .boundingBox();
+        expect(column?.width ?? 0, label).toBeGreaterThan(180);
+      }
+      const overflow = await page.evaluate(
+        () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
+      );
+      expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(1);
+    });
+  });
+}
+
 test.describe('320 px phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
 
