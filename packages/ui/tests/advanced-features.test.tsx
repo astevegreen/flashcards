@@ -161,6 +161,29 @@ describe('Decks screen and the Advanced features switch', () => {
     await flush();
     for (const id of SECTIONS) expect(present(m, id)).toBe(false);
   });
+
+  it('stays on after the collection stops using advanced features', async () => {
+    mounted = await mountWithApp(<LibraryScreen onStudyDeck={() => {}} />, {
+      initialEvents: sampleEvents(),
+    });
+    const first = mounted;
+    await whenLaunchCheckDone(10_000);
+    await settle(() => expect(present(first, 'courses-panel')).toBe(true));
+    mounted = await teardownMounted(mounted);
+    resetLaunchCheck();
+
+    // The same device, now with a collection that has no course, page or linked deck.
+    resetAdvancedFeaturesCache();
+    mounted = await mountWithApp(<LibraryScreen onStudyDeck={() => {}} />, {
+      initialEvents: deckEvents(BUILTIN_NOTE_TYPE_IDS.VOCAB_KO, 'ko', [
+        { word: '사과', meaning: 'apple' },
+      ]),
+    });
+    const m = mounted;
+    await whenLaunchCheckDone(10_000);
+    await settle(() => expect(byTestId(m, `deck-row-${DECK}`)).not.toBeNull());
+    for (const id of SECTIONS) expect(present(m, id)).toBe(true);
+  });
 });
 
 describe('Option presets and the Advanced features switch', () => {
