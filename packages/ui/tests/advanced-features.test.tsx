@@ -1,0 +1,178 @@
+// @vitest-environment happy-dom
+// The "Advanced features" switch: what auto-turns it on, and that Decks hides courses, lesson
+// pages, linked sources and the layout builders (and Settings shows the switch) until it is on.
+import { BUILTIN_LAYOUTS, BUILTIN_NOTE_TYPE_IDS } from '@flash/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ADVANCED_FEATURES_KEY,
+  collectionUsesAdvancedFeatures,
+  resetAdvancedFeaturesCache,
+} from '../src/library/advancedFeatures.ts';
+import { LibraryScreen } from '../src/screens/LibraryScreen.tsx';
+import { SettingsScreen } from '../src/screens/SettingsScreen.tsx';
+import { DECK, deckEvents } from './helpers/answer-view.tsx';
+import { flush, mountWithApp, must, sampleEvents, type Mounted } from './helpers/app-harness.tsx';
+import { resetLaunchCheck, whenLaunchCheckDone } from './helpers/launch-check.ts';
+import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+
+vi.mock('../src/sources/launchSourceCheck.ts', async (importOriginal) =>
+  (await import('./helpers/launch-check.ts')).trackLaunchCheck(await importOriginal()),
+);
+
+type Detect = Parameters<typeof collectionUsesAdvancedFeatures>[0];
+
+const empty = (): Detect => ({
+  courses: new Map(),
+  pages: new Map(),
+  decks: new Map(),
+  deckFsrsParams: new Map(),
+  layouts: new Map(),
+});
+
+const builtin = BUILTIN_LAYOUTS[0] as NonNullable<ReturnType<Detect['layouts']['get']>>;
+const deckOf = (source?: { kind: string }) =>
+  ({ id: 'd', source }) as unknown as ReturnType<Detect['decks']['get']> & object;
+
+describe('collectionUsesAdvancedFeatures', () => {
+  it('is false for a plain collection (built-in layouts, native decks, default weights)', () => {
+    const state = empty();
+    state.layouts.set(builtin.id, builtin);
+    state.decks.set('a', deckOf());
+    state.decks.set('b', deckOf({ kind: 'native' }));
+    state.deckFsrsParams.set('a', [
+      { params_version: 0, effective_from: 0, params: { request_retention: 0.9 } },
+    ]);
+    expect(collectionUsesAdvancedFeatures(state)).toBe(false);
+  });
+
+  it('is true for a course, a lesson page, a linked or subscribed deck', () => {
+    const withCourse = empty();
+    withCourse.courses.set('c', {} as never);
+    expect(collectionUsesAdvancedFeatures(withCourse)).toBe(true);
+
+    const withPage = empty();
+    withPage.pages.set('p', {} as never);
+    expect(collectionUsesAdvancedFeatures(withPage)).toBe(true);
+
+    for (const kind of ['google_sheets', 'local_file', 'package', 'package_url']) {
+      const linked = empty();
+      linked.decks.set('d', deckOf({ kind }));
+      expect(collectionUsesAdvancedFeatures(linked)).toBe(true);
+    }
+  });
+
+  it('is true for optimizer-fitted weights', () => {
+    const state = empty();
+    state.deckFsrsParams.set('a', [
+      { params_version: 1, effective_from: 1, params: { request_retention: 0.9, w: [1, 2, 3] } },
+    ]);
+    expect(collectionUsesAdvancedFeatures(state)).toBe(true);
+  });
+
+  it('is true for a custom layout, a ruby display or an optional-card rule', () => {
+    const custom = empty();
+    custom.layouts.set('x', { ...builtin, id: 'layout:custom:t:typed:1' });
+    expect(collectionUsesAdvancedFeatures(custom)).toBe(true);
+
+    const ruby = empty();
+    ruby.layouts.set(builtin.id, { ...builtin, ruby_display: 'readings' });
+    expect(collectionUsesAdvancedFeatures(ruby)).toBe(true);
+
+    const optional = empty();
+    optional.layouts.set(builtin.id, { ...builtin, required_field: 'meaning' });
+    expect(collectionUsesAdvancedFeatures(optional)).toBe(true);
+  });
+});
+
+let mounted: Mounted | undefined;
+beforeEach(() => {
+  localStorage.clear();
+  resetAdvancedFeaturesCache();
+});
+afterEach(async () => {
+  mounted = await teardownMounted(mounted);
+  resetLaunchCheck();
+  localStorage.clear();
+  resetAdvancedFeaturesCache();
+});
+
+const SECTIONS = ['courses-panel', 'pages-panel', 'sources-panel'];
+const present = (m: Mounted, id: string) => byTestId(m, id) !== null;
+const settle = <T,>(assertion: () => T) =>
+  vi.waitFor(
+    async () => {
+      await flush(1);
+      return assertion();
+    },
+    { timeout: 10_000, interval: 20 },
+  );
+
+describe('Decks screen and the Advanced features switch', () => {
+  it('hides courses, pages, sources and layout builders on a new collection; the switch shows them', async () => {
+    mounted = await mountWithApp(<LibraryScreen onStudyDeck={() => {}} />, {
+      initialEvents: deckEvents(BUILTIN_NOTE_TYPE_IDS.VOCAB_KO, 'ko', [
+        { word: '사과', meaning: 'apple' },
+      ]),
+    });
+    const m = mounted;
+    await whenLaunchCheckDone(10_000);
+    await settle(() => expect(byTestId(m, `deck-row-${DECK}`)).not.toBeNull());
+    for (const id of SECTIONS) expect(present(m, id)).toBe(false);
+    // The plain Import entry stays.
+    expect(present(m, 'import-export-btn')).toBe(true);
+
+    const options = must(
+      [...m.container.querySelectorAll('button')].find((b) => b.textContent === 'Options'),
+      'the Options button',
+    );
+    await click(options);
+    expect(present(m, `add-layout-form-${DECK}`)).toBe(false);
+
+    localStorage.setItem(ADVANCED_FEATURES_KEY, '1');
+    resetAdvancedFeaturesCache();
+    await flush();
+    for (const id of SECTIONS) expect(present(m, id)).toBe(true);
+    expect(present(m, `add-layout-form-${DECK}`)).toBe(true);
+  });
+
+  it('starts on for a collection that already uses them, until the user turns it off', async () => {
+    mounted = await mountWithApp(<LibraryScreen onStudyDeck={() => {}} />, {
+      initialEvents: sampleEvents(),
+    });
+    const m = mounted;
+    await whenLaunchCheckDone(10_000);
+    await settle(() => expect(present(m, 'courses-panel')).toBe(true));
+    expect(present(m, 'pages-panel')).toBe(true);
+
+    localStorage.setItem(ADVANCED_FEATURES_KEY, '0');
+    resetAdvancedFeaturesCache();
+    await flush();
+    for (const id of SECTIONS) expect(present(m, id)).toBe(false);
+  });
+});
+
+describe('Settings advanced switch', () => {
+  it('is off for a new collection, and toggling it saves the choice on the device', async () => {
+    mounted = await mountWithApp(<SettingsScreen />, {
+      initialEvents: deckEvents(BUILTIN_NOTE_TYPE_IDS.VOCAB_KO, 'ko', [
+        { word: '사과', meaning: 'apple' },
+      ]),
+    });
+    const m = mounted;
+    await settle(() => expect(byTestId(m, 'advanced-features-switch')).not.toBeNull());
+    const sw = () => must(byTestId<HTMLInputElement>(m, 'advanced-features-switch'));
+    expect(sw().checked).toBe(false);
+    await click(sw());
+    expect(sw().checked).toBe(true);
+    expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBe('1');
+    await click(sw());
+    expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBe('0');
+  });
+
+  it('is on for a collection that already uses advanced features', async () => {
+    mounted = await mountWithApp(<SettingsScreen />, { initialEvents: sampleEvents() });
+    const m = mounted;
+    await settle(() => expect(byTestId(m, 'advanced-features-switch')).not.toBeNull());
+    expect(must(byTestId<HTMLInputElement>(m, 'advanced-features-switch')).checked).toBe(true);
+  });
+});

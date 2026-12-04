@@ -1,3 +1,4 @@
+import { useAdvancedFeatures } from '../library/advancedFeatures.ts';
 import {
   DEFAULT_AZURE_VOICES,
   DEFAULT_GOOGLE_VOICES,
@@ -119,6 +120,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
     loadSampleDecks,
     resetLocalData,
   } = useApp();
+  const [advancedFeatures, setAdvancedFeatures] = useAdvancedFeatures();
   const syncState = useSyncState();
   // Language-specific options show only for languages in use (UX #2); saved values are kept.
   const active = useActiveLanguages();
@@ -640,6 +642,24 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       {/* Study preferences */}
       <div className="flex flex-col gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <h2 className="text-sm font-semibold">Study Preferences</h2>
+
+        <label className="flex items-center justify-between gap-4 text-sm">
+          <div className="min-w-0">
+            <div className="font-medium">Advanced features</div>
+            <div className="text-xs text-[var(--muted)]">
+              Show courses, lesson pages, linked sources, the FSRS optimizer and layout builders.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Advanced features"
+            data-testid="advanced-features-switch"
+            checked={advancedFeatures}
+            onChange={(e) => setAdvancedFeatures(e.target.checked)}
+            className="h-5 w-5 shrink-0"
+          />
+        </label>
 
         <StudyRemindersSetting />
 

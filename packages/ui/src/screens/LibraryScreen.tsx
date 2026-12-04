@@ -25,6 +25,7 @@ import {
 import { canCreateOrImportDeck } from '@flash/core/license';
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
+import { useAdvancedFeatures } from '../library/advancedFeatures.ts';
 import { CoursesPanel } from '../components/CoursesPanel.tsx';
 import { describeImportError } from '../components/describeImportError.ts';
 import { LayoutRequiredFieldList } from '../library/LayoutRequiredFieldList.tsx';
@@ -88,6 +89,7 @@ function DeckOptionsPanel({
   const { platform, state, stateVersion } = useApp();
   const { rescheduleDeck } = useLibraryActions();
   const organize = useDeckOrganization();
+  const [advanced] = useAdvancedFeatures();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const deckPreset = useMemo(() => getDeckPreset(state, deck.id), [state, stateVersion, deck.id]);
   const deckFolder = useMemo(
@@ -548,187 +550,195 @@ function DeckOptionsPanel({
         </span>
       </div>
 
-      <Suspense fallback={null}>
-        {deckPreset ? (
-          <LazyFsrsOptimizerPanel preset={deckPreset} />
-        ) : (
-          <LazyFsrsOptimizerPanel deck={deck} />
-        )}
-      </Suspense>
+      {advanced && (
+        <Suspense fallback={null}>
+          {deckPreset ? (
+            <LazyFsrsOptimizerPanel preset={deckPreset} />
+          ) : (
+            <LazyFsrsOptimizerPanel deck={deck} />
+          )}
+        </Suspense>
+      )}
 
-      {(rubyLanguage || noteTypeLayouts.some((l) => l.ruby_display)) &&
-        noteTypeLayouts.length > 0 && (
-          <div
-            data-testid={`layout-ruby-list-${deck.id}`}
-            className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
-          >
-            <div className="text-xs font-semibold text-[var(--fg)]">Layouts: ruby display</div>
-            {noteTypeLayouts.map((l) => (
-              <label key={l.id} className="flex items-center justify-between gap-2 text-xs">
-                <span className="min-w-0 truncate text-[var(--muted)]">
-                  {l.name} ({l.answer_mode})
-                </span>
-                <RubyDisplaySelect
-                  label={`Ruby shows for ${l.name}`}
-                  value={l.ruby_display ?? 'both'}
-                  onChange={(next) => onUpdateLayout({ ...l, ruby_display: next })}
-                />
-              </label>
-            ))}
-          </div>
-        )}
+      {advanced && (
+        <>
+          {(rubyLanguage || noteTypeLayouts.some((l) => l.ruby_display)) &&
+            noteTypeLayouts.length > 0 && (
+              <div
+                data-testid={`layout-ruby-list-${deck.id}`}
+                className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+              >
+                <div className="text-xs font-semibold text-[var(--fg)]">Layouts: ruby display</div>
+                {noteTypeLayouts.map((l) => (
+                  <label key={l.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="min-w-0 truncate text-[var(--muted)]">
+                      {l.name} ({l.answer_mode})
+                    </span>
+                    <RubyDisplaySelect
+                      label={`Ruby shows for ${l.name}`}
+                      value={l.ruby_display ?? 'both'}
+                      onChange={(next) => onUpdateLayout({ ...l, ruby_display: next })}
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
 
-      <LayoutRequiredFieldList
-        deckId={deck.id}
-        layouts={noteTypeLayouts}
-        noteType={noteType}
-        onUpdateLayout={onUpdateLayout}
-      />
-
-      {/* Add Answer Mode Layout (§5.2) */}
-      <form
-        onSubmit={handleCreateLayout}
-        data-testid={`add-layout-form-${deck.id}`}
-        className="flex flex-wrap items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
-      >
-        <div className="w-full text-xs font-semibold text-[var(--fg)]">Add Answer Mode Layout</div>
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
-          <span>Mode</span>
-          <select
-            aria-label="Answer mode"
-            value={layoutMode}
-            onChange={(e) => {
-              const next = e.target.value as AnswerMode;
-              setLayoutMode(next);
-              if (next === 'draw') {
-                const meaningKey = textFields.find((f) => f.key === 'meaning')?.key;
-                const targetKey = textFields.find(
-                  (f) => f.key === 'word' || f.key === 'character',
-                )?.key;
-                if (meaningKey) setFrontFieldKey(meaningKey);
-                if (targetKey) setAnswerFieldKey(targetKey);
-                setSpeakOn('reveal');
-              }
-            }}
-            className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
-          >
-            <option value="typed">Typed Answer</option>
-            <option value="choice">Multiple Choice (4)</option>
-            <option value="cloze">Cloze Deletion</option>
-            <option value="listen">Listen (Audio Prompt)</option>
-            <option value="draw">Draw (Stroke Practice)</option>
-            <option value="flip">Flip</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
-          <span>Label</span>
-          <input
-            type="text"
-            aria-label="Layout label"
-            placeholder={layoutMode}
-            value={layoutName}
-            onChange={(e) => setLayoutName(e.target.value)}
-            className="w-28 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
+          <LayoutRequiredFieldList
+            deckId={deck.id}
+            layouts={noteTypeLayouts}
+            noteType={noteType}
+            onUpdateLayout={onUpdateLayout}
           />
-        </label>
 
-        {textFields.length > 0 && (
-          <>
+          {/* Add Answer Mode Layout (§5.2) */}
+          <form
+            onSubmit={handleCreateLayout}
+            data-testid={`add-layout-form-${deck.id}`}
+            className="flex flex-wrap items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+          >
+            <div className="w-full text-xs font-semibold text-[var(--fg)]">
+              Add Answer Mode Layout
+            </div>
             <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
-              <span>Prompt field</span>
+              <span>Mode</span>
               <select
-                aria-label="Prompt field"
-                value={frontFieldKey}
-                onChange={(e) => setFrontFieldKey(e.target.value)}
+                aria-label="Answer mode"
+                value={layoutMode}
+                onChange={(e) => {
+                  const next = e.target.value as AnswerMode;
+                  setLayoutMode(next);
+                  if (next === 'draw') {
+                    const meaningKey = textFields.find((f) => f.key === 'meaning')?.key;
+                    const targetKey = textFields.find(
+                      (f) => f.key === 'word' || f.key === 'character',
+                    )?.key;
+                    if (meaningKey) setFrontFieldKey(meaningKey);
+                    if (targetKey) setAnswerFieldKey(targetKey);
+                    setSpeakOn('reveal');
+                  }
+                }}
                 className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
               >
-                {textFields.map((f) => (
-                  <option key={f.key} value={f.key}>
-                    {f.label}
-                  </option>
-                ))}
+                <option value="typed">Typed Answer</option>
+                <option value="choice">Multiple Choice (4)</option>
+                <option value="cloze">Cloze Deletion</option>
+                <option value="listen">Listen (Audio Prompt)</option>
+                <option value="draw">Draw (Stroke Practice)</option>
+                <option value="flip">Flip</option>
               </select>
             </label>
 
-            {(layoutMode === 'typed' || layoutMode === 'choice' || layoutMode === 'draw') && (
-              <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
-                <span>Answer field</span>
-                <select
-                  aria-label="Answer field"
-                  value={answerFieldKey}
-                  onChange={(e) => setAnswerFieldKey(e.target.value)}
-                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
-                >
-                  {textFields.map((f) => (
-                    <option key={f.key} value={f.key}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
             <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
-              <span>Speak field</span>
-              <select
-                aria-label="Speak field"
-                value={speakFieldKey}
-                onChange={(e) => setSpeakFieldKey(e.target.value)}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
-              >
-                {textFields.map((f) => (
-                  <option key={f.key} value={f.key}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
+              <span>Label</span>
+              <input
+                type="text"
+                aria-label="Layout label"
+                placeholder={layoutMode}
+                value={layoutName}
+                onChange={(e) => setLayoutName(e.target.value)}
+                className="w-28 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
+              />
             </label>
 
-            {layoutMode !== 'listen' && (
+            {textFields.length > 0 && (
+              <>
+                <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
+                  <span>Prompt field</span>
+                  <select
+                    aria-label="Prompt field"
+                    value={frontFieldKey}
+                    onChange={(e) => setFrontFieldKey(e.target.value)}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
+                  >
+                    {textFields.map((f) => (
+                      <option key={f.key} value={f.key}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {(layoutMode === 'typed' || layoutMode === 'choice' || layoutMode === 'draw') && (
+                  <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
+                    <span>Answer field</span>
+                    <select
+                      aria-label="Answer field"
+                      value={answerFieldKey}
+                      onChange={(e) => setAnswerFieldKey(e.target.value)}
+                      className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
+                    >
+                      {textFields.map((f) => (
+                        <option key={f.key} value={f.key}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
+                  <span>Speak field</span>
+                  <select
+                    aria-label="Speak field"
+                    value={speakFieldKey}
+                    onChange={(e) => setSpeakFieldKey(e.target.value)}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
+                  >
+                    {textFields.map((f) => (
+                      <option key={f.key} value={f.key}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {layoutMode !== 'listen' && (
+                  <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
+                    <span>Auto-speak</span>
+                    <select
+                      aria-label="Auto-speak"
+                      value={speakOn}
+                      onChange={(e) => setSpeakOn(e.target.value as SpeakTiming)}
+                      className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
+                    >
+                      <option value="front">Front</option>
+                      <option value="reveal">On reveal</option>
+                      <option value="manual">Manual</option>
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+
+            {rubyLanguage && (
               <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
-                <span>Auto-speak</span>
-                <select
-                  aria-label="Auto-speak"
-                  value={speakOn}
-                  onChange={(e) => setSpeakOn(e.target.value as SpeakTiming)}
-                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
-                >
-                  <option value="front">Front</option>
-                  <option value="reveal">On reveal</option>
-                  <option value="manual">Manual</option>
-                </select>
+                <span>Ruby shows</span>
+                <RubyDisplaySelect value={rubyDisplay} onChange={setRubyDisplay} />
               </label>
             )}
-          </>
-        )}
 
-        {rubyLanguage && (
-          <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
-            <span>Ruby shows</span>
-            <RubyDisplaySelect value={rubyDisplay} onChange={setRubyDisplay} />
-          </label>
-        )}
+            {layoutMode === 'cloze' && (
+              <label className="flex items-center gap-1.5 pb-1 text-xs text-[var(--muted)]">
+                <input
+                  type="checkbox"
+                  checked={clozeTyped}
+                  onChange={(e) => setClozeTyped(e.target.checked)}
+                />
+                <span>Type blanks</span>
+              </label>
+            )}
 
-        {layoutMode === 'cloze' && (
-          <label className="flex items-center gap-1.5 pb-1 text-xs text-[var(--muted)]">
-            <input
-              type="checkbox"
-              checked={clozeTyped}
-              onChange={(e) => setClozeTyped(e.target.checked)}
-            />
-            <span>Type blanks</span>
-          </label>
-        )}
-
-        <button
-          type="submit"
-          data-testid={`add-layout-submit-${deck.id}`}
-          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
-        >
-          + Add Layout
-        </button>
-      </form>
+            <button
+              type="submit"
+              data-testid={`add-layout-submit-${deck.id}`}
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            >
+              + Add Layout
+            </button>
+          </form>
+        </>
+      )}
 
       {/* Per-Deck Offline Stroke Cache (§6.4) */}
       {deckHasDraw && strokeCoverage && strokeCoverage.total > 0 && (
@@ -817,6 +827,7 @@ export function LibraryScreen({
     meta,
   } = useApp();
   const { createDeck, toggleDeckLayout, upsertLayout, upsertPage } = useLibraryActions();
+  const [advanced] = useAdvancedFeatures();
   const syncState = useSyncState();
 
   // Opening the Library copies every preset into any member deck that fell behind it (also run
@@ -1447,13 +1458,15 @@ export function LibraryScreen({
       )}
 
       {/* Phase 3 Sources & Subscriptions */}
-      <SourcesPanel
-        onStatusMessage={(msg) => {
-          setStatusMessage(msg);
-          setErrorMessage(null);
-        }}
-        onErrorMessage={(msg) => setErrorMessage(msg)}
-      />
+      {advanced && (
+        <SourcesPanel
+          onStatusMessage={(msg) => {
+            setStatusMessage(msg);
+            setErrorMessage(null);
+          }}
+          onErrorMessage={(msg) => setErrorMessage(msg)}
+        />
+      )}
 
       <DeckOrganizationPanel />
 
@@ -1507,94 +1520,98 @@ export function LibraryScreen({
       </div>
 
       {/* Phase 4 Courses (§2.3) */}
-      <CoursesPanel
-        onOpenPage={(pageId) => {
-          if (state.pages.has(pageId)) {
-            setViewingPageId(pageId);
-          }
-        }}
-        onStudyDeck={onStudyDeck}
-        onExportCourse={(course) => void handleExportScoped({ courseId: course.id }, course.name)}
-      />
+      {advanced && (
+        <CoursesPanel
+          onOpenPage={(pageId) => {
+            if (state.pages.has(pageId)) {
+              setViewingPageId(pageId);
+            }
+          }}
+          onStudyDeck={onStudyDeck}
+          onExportCourse={(course) => void handleExportScoped({ courseId: course.id }, course.name)}
+        />
+      )}
 
       {/* Phase 4 Lesson Pages (§2.3) */}
-      <section
-        data-testid="pages-panel"
-        className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold">Lesson Pages ({pages.length})</h2>
-            <p className="text-xs text-[var(--muted)]">
-              Markdown grammar guides with ruby, audio prompts, examples, and inline study cards.
-            </p>
+      {advanced && (
+        <section
+          data-testid="pages-panel"
+          className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold">Lesson Pages ({pages.length})</h2>
+              <p className="text-xs text-[var(--muted)]">
+                Markdown grammar guides with ruby, audio prompts, examples, and inline study cards.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="new-page-btn"
+              onClick={() => setEditingPage('new')}
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)]"
+            >
+              + New Page
+            </button>
           </div>
-          <button
-            type="button"
-            data-testid="new-page-btn"
-            onClick={() => setEditingPage('new')}
-            className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)]"
-          >
-            + New Page
-          </button>
-        </div>
 
-        {pages.length === 0 ? (
-          <p className="text-xs text-[var(--muted)]">No lesson pages yet.</p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {pages.map((page) => (
-              <div
-                key={page.id}
-                data-testid={`page-row-${page.slug}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold">{page.title}</span>
-                    {page.lang && (
-                      <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">
-                        {page.lang}
-                      </span>
-                    )}
-                    {page.read_at !== undefined && (
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                        Read ✓
-                      </span>
-                    )}
+          {pages.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">No lesson pages yet.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {pages.map((page) => (
+                <div
+                  key={page.id}
+                  data-testid={`page-row-${page.slug}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-semibold">{page.title}</span>
+                      {page.lang && (
+                        <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">
+                          {page.lang}
+                        </span>
+                      )}
+                      {page.read_at !== undefined && (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          Read ✓
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid={`open-page-${page.slug}`}
+                      onClick={() => setViewingPageId(page.id)}
+                      className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90"
+                    >
+                      Read
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`edit-page-${page.slug}`}
+                      onClick={() => setEditingPage(page)}
+                      className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)]"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`export-page-${page.slug}`}
+                      onClick={() => void handleExportScoped({ pageId: page.id }, page.title)}
+                      className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)]"
+                    >
+                      Export
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-testid={`open-page-${page.slug}`}
-                    onClick={() => setViewingPageId(page.id)}
-                    className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90"
-                  >
-                    Read
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`edit-page-${page.slug}`}
-                    onClick={() => setEditingPage(page)}
-                    className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)]"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`export-page-${page.slug}`}
-                    onClick={() => void handleExportScoped({ pageId: page.id }, page.title)}
-                    className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)]"
-                  >
-                    Export
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Create Deck (tables, pasted rows and files come in through Bring my cards) */}
       <div className="grid gap-4 md:grid-cols-2">
