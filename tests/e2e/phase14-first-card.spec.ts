@@ -38,8 +38,7 @@ async function firstLaunchToFirstCard(page: Page, useTouch: boolean): Promise<Fi
   await expect(firstLanguage).toBeVisible();
   const firstLanguageId = await firstLanguage.getAttribute('data-testid');
   await tap(firstLanguage);
-  // Generic: the starter deck slugs change with the curated decks.
-  await tap(onboarding.getByTestId(/^onboarding-deck-/).first());
+  // The first language (Korean) has one starter deck, so that tap adds it: no second step.
   await expect(page.getByTestId('study-card')).toBeVisible();
   return { taps, elapsedMs: Date.now() - started, firstLanguage: firstLanguageId };
 }
@@ -101,11 +100,6 @@ test.describe('Phase 14 onboarding decisions (approved 2026-11-22)', () => {
   }) => {
     await page.goto('/');
     await page.getByTestId('onboarding-language-ko').click();
-    await page
-      .getByTestId('onboarding')
-      .getByTestId(/^onboarding-deck-/)
-      .first()
-      .click();
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     await page.getByRole('button', { name: 'Settings' }).first().click();

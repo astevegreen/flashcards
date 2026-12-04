@@ -15,6 +15,8 @@ interface LanguageCase {
   /** The deck onboarding lists first for the language. */
   deckName: string;
   starter?: { slug: string; noteCount: number };
+  /** The language has two or more decks, so onboarding asks which one (a second step). */
+  several?: boolean;
 }
 
 function starterCase(language: string): LanguageCase {
@@ -33,7 +35,7 @@ const CARD_CREDIT = /KOGL|CC0|Wikidata|Unihan|Unicode License|edited by this app
 const CASES: readonly LanguageCase[] = [
   starterCase('ko'),
   // No Japanese source passed the licence gate (JMdict/KANJIDIC2 are share-alike): sample deck.
-  { language: 'ja', deckName: 'Japanese Essentials (JA)' },
+  { language: 'ja', deckName: 'Japanese Essentials (JA)', several: true },
   starterCase('zh-Hans'),
   { language: 'en', deckName: 'English Idioms (EN)' },
 ];
@@ -44,17 +46,17 @@ test.describe('Phase 14 starter decks in first-run onboarding', () => {
       await page.goto('/');
       const onboarding = page.getByTestId('onboarding');
       await onboarding.getByTestId(`onboarding-language-${c.language}`).click();
-      await expect(onboarding.getByRole('heading', { name: 'Pick a starter deck' })).toBeVisible();
 
-      const first = onboarding.getByTestId(/^onboarding-deck-/).first();
-      if (c.starter) {
-        await expect(first).toHaveAttribute('data-testid', `onboarding-deck-${c.starter.slug}`);
-        await expect(first).toContainText(`${c.starter.noteCount} notes`);
-        // The language's built-in sample decks are no longer offered.
-        await expect(onboarding.getByTestId(/^onboarding-deck-sample-/)).toHaveCount(0);
+      if (c.several) {
+        // Several decks: the choice is a second step, with the language's first deck on top.
+        await expect(
+          onboarding.getByRole('heading', { name: 'Pick a starter deck' }),
+        ).toBeVisible();
+        const first = onboarding.getByTestId(/^onboarding-deck-/).first();
+        await expect(first).toContainText(c.deckName);
+        await first.click();
       }
-      await expect(first).toContainText(c.deckName);
-      await first.click();
+      // One deck: tapping the language added it, with no second step.
 
       const card = page.getByTestId('study-card');
       await expect(card).toBeVisible();
@@ -95,14 +97,15 @@ test.describe('Phase 14 starter decks in first-run onboarding', () => {
   test('the starter-deck step fits a 320 px phone without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto('/');
-    for (const c of CASES.filter((x) => x.starter)) {
-      await page.getByTestId(`onboarding-language-${c.language}`).click();
-      await expect(page.getByTestId(/^onboarding-deck-/).first()).toBeVisible();
-      const overflow = await page.evaluate(
+    const overflow = () =>
+      page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
-      expect(overflow).toBeLessThanOrEqual(0);
-      await page.getByRole('button', { name: 'Back' }).click();
-    }
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    // Only a language with several decks has a second step to fit.
+    await page.getByTestId('onboarding-language-ja').click();
+    await expect(page.getByTestId(/^onboarding-deck-/).first()).toBeVisible();
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Back' }).click();
   });
 });

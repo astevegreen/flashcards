@@ -67,7 +67,7 @@ async function waitForSavedStart(page: Page, status: 'completed' | 'skipped'): P
 }
 
 test.describe('Phase 13 first-run onboarding', () => {
-  test('first run: a language, then a starter deck, and the first card is on screen in two taps', async ({
+  test('first run: a language with one starter deck adds it at once and the first card is on screen in one tap', async ({
     page,
   }) => {
     await page.goto('/');
@@ -82,12 +82,9 @@ test.describe('Phase 13 first-run onboarding', () => {
     );
     await expect(page.getByRole('button', { name: 'Load Sample Decks' })).toHaveCount(0);
 
+    // No step counter that promises a second step which may not come.
+    await expect(onboarding).not.toContainText(/Step \d of/);
     await onboarding.getByTestId('onboarding-language-ko').click();
-    await expect(onboarding.getByRole('heading', { name: 'Pick a starter deck' })).toBeVisible();
-    await onboarding
-      .getByTestId(/^onboarding-deck-/)
-      .first()
-      .click();
 
     await expect(page.getByTestId('study-card')).toBeVisible();
     await expect(page.getByTestId('onboarding')).toHaveCount(0);
@@ -131,10 +128,6 @@ test.describe('Phase 13 first-run onboarding', () => {
   test('sync is offered once, after the first finished session, never before', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('onboarding-language-ko').click();
-    await page
-      .getByTestId(/^onboarding-deck-/)
-      .first()
-      .click();
     await expect(page.getByTestId('study-card')).toBeVisible();
     await expect(page.getByTestId('onboarding-sync-prompt')).toHaveCount(0);
 
@@ -167,10 +160,6 @@ test.describe('Phase 13 first-run onboarding', () => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto('/');
       await page.getByTestId('onboarding-language-ko').click();
-      await page
-        .getByTestId(/^onboarding-deck-/)
-        .first()
-        .click();
       await expect(page.getByTestId('study-card')).toBeVisible();
       // Sample the caught-up buttons every frame, from before the panel first paints.
       await page.evaluate(() => {
@@ -211,10 +200,6 @@ test.describe('Phase 13 first-run onboarding', () => {
   test('"Not now" dismisses the sync prompt for good', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('onboarding-language-zh-Hans').click();
-    await page
-      .getByTestId('onboarding')
-      .getByRole('button', { name: /Mandarin Basics/ })
-      .click();
     await finishSession(page);
     await page.getByTestId('onboarding-sync-dismiss').click();
     await expect(page.getByTestId('onboarding-sync-prompt')).toHaveCount(0);
