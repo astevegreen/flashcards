@@ -3,6 +3,7 @@ import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { applyCardTextSize, readCardTextSize } from '../study/cardTextSize.ts';
+import { pullToSyncAllowed } from './pull-to-sync.ts';
 import { getSidebarBadge, sidebarBadgeOpensSettings, sidebarBadgeTitle } from './sidebarBadge.ts';
 
 // Study reminders (native notifications / PWA badge) and automatic backups: lazy, renders nothing.
@@ -88,9 +89,8 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
   const badge = getSidebarBadge(syncState);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (syncState.provider === 'none') return;
+    if (!pullToSyncAllowed(activeTab, syncState.provider)) return;
     if (isScrolledFromTop(e.target)) return;
-    if (e.target instanceof Element && e.target.closest('[data-testid="study-card"]')) return;
     const touch = e.touches[0];
     if (!touch) return;
     pullStartYRef.current = touch.clientY;
