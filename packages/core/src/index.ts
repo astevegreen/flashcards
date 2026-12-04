@@ -58,6 +58,7 @@ export * from './study/filter-lists.ts';
 export * from './tags/index.ts';
 export * from './tags/bulk.ts';
 export * from './tags/browse.ts';
+export * from './notes/new-note.ts';
 export * from './study/queue.ts';
 export * from './study/card-order.ts';
 export * from './study/card-order-plan.ts';
