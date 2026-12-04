@@ -65,9 +65,14 @@ test.describe('Phase 14 starter decks in first-run onboarding', () => {
       ]);
       if (!c.starter) return;
 
-      // Reveal every step: the meaning is there, but no licence credit.
+      // Reveal every step (one more press would flip back to the front): the meaning is there,
+      // but no licence credit.
+      const hint = page.getByTestId('card-reveal-hint');
       await page.keyboard.press('Space');
-      await page.keyboard.press('Space');
+      for (let i = 0; i < 4 && (await hint.textContent()) !== 'Tap to flip back'; i += 1) {
+        await page.keyboard.press('Space');
+      }
+      await expect(hint).toHaveText('Tap to flip back');
       const back = page.getByTestId('card-back');
       await expect(back).toBeVisible();
       await expect(back).not.toContainText(CARD_CREDIT);
