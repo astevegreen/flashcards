@@ -6,22 +6,22 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
-### Decisions needed (UX batch, 2026-12-04: #229–#233)
+### Decided 2026-12-04 (UX batch, #229–#233)
 
-Each item is what shipped (the least-committal default), with a recommendation.
+Owner in chat, 4 Dec, answering all 12: "Approve all recommended." Eleven are kept as shipped; the auto-on item was built in the follow-up PR.
 
-- [ ] **Where a hand-added card goes (#229, Add card).** Shipped: the end of the deck's new-card queue, as in Anki. Recommend keep.
-- [ ] **What "Required" means when adding a card (#229).** Shipped: the fields on the front of the deck's enabled layouts (marked \*); a note is refused only when all are empty. Recommend keep; the stricter option is requiring every enabled layout's front.
-- [ ] **Add card on decks linked to a source (#229).** Shipped: decks linked to a Sheet, cloud file or package still show Add card, with a notice that a card typed only here may be archived at the next refresh. Recommend keep over hiding the button.
-- [ ] **Keys in the Add card form (#229).** Shipped: Enter = Save and close; "Save and add another" keeps the tags. Recommend keep.
-- [ ] **Arrow keys and swipe actions (#230).** Shipped: arrow keys stay fixed; only swipes are remappable. Recommend keep.
-- [ ] **A swipe mapped to a hidden button (#230).** Shipped: when Hard or Easy buttons are hidden, a swipe mapped to them falls back to Good. Recommend keep.
-- [ ] **Flip style on answer-typing cards (#230, #233).** Shipped: cards whose front holds the learner's own answer (typed, choice, draw, and typed cloze since #233) ignore "Turn the card" and keep Add below, so the answer feedback stays visible. Recommend keep.
-- [ ] **Deck-row layout toggles with the Advanced switch off (#231).** Shipped: the toggles (Draw, custom layouts) stay visible. Recommend keep.
-- [ ] **What counts as "uses advanced features" for a linked deck (#231).** Shipped: a deck linked to a non-native source (package, local_file, Google Sheets) turns the switch on. Recommend keep.
-- [ ] **Auto-on is never saved (#231).** Shipped: it is computed live and saved only when the user flips the switch. Linking a Sheet through "Bring my cards" turns all advanced sections on, and deleting the last course or lesson page (with no explicit choice) hides the Courses/Pages panels, including the place to create one. Recommend: save the auto-on result once it is first detected (sticky on), so features never vanish on their own.
-- [ ] **"Other layouts only" direction (#232).** Shipped: a fourth study-direction option appears when another layout (Draw, Typed, custom) is on, so studying only those stays possible. Recommend keep.
-- [ ] **A deck with no direction enabled (#232).** Shipped: it shows a disabled "Choose a direction" and writes nothing until the user picks. Recommend keep.
+- [x] **Where a hand-added card goes (#229, Add card).** Shipped: the end of the deck's new-card queue, as in Anki. Kept.
+- [x] **What "Required" means when adding a card (#229).** Shipped: the fields on the front of the deck's enabled layouts (marked \*); a note is refused only when all are empty. Kept; the stricter option is requiring every enabled layout's front.
+- [x] **Add card on decks linked to a source (#229).** Shipped: decks linked to a Sheet, cloud file or package still show Add card, with a notice that a card typed only here may be archived at the next refresh. Kept, over hiding the button.
+- [x] **Keys in the Add card form (#229).** Shipped: Enter = Save and close; "Save and add another" keeps the tags. Kept.
+- [x] **Arrow keys and swipe actions (#230).** Shipped: arrow keys stay fixed; only swipes are remappable. Kept.
+- [x] **A swipe mapped to a hidden button (#230).** Shipped: when Hard or Easy buttons are hidden, a swipe mapped to them falls back to Good. Kept.
+- [x] **Flip style on answer-typing cards (#230, #233).** Shipped: cards whose front holds the learner's own answer (typed, choice, draw, and typed cloze since #233) ignore "Turn the card" and keep Add below, so the answer feedback stays visible. Kept.
+- [x] **Deck-row layout toggles with the Advanced switch off (#231).** Shipped: the toggles (Draw, custom layouts) stay visible. Kept.
+- [x] **What counts as "uses advanced features" for a linked deck (#231).** Shipped: a deck linked to a non-native source (package, local_file, Google Sheets) turns the switch on. Kept.
+- [x] **Auto-on is never saved (#231).** Was: it is computed live and saved only when the user flips the switch. Linking a Sheet through "Bring my cards" turns all advanced sections on, and deleting the last course or lesson page (with no explicit choice) hides the Courses/Pages panels, including the place to create one. Decided: save the auto-on result once it is first detected (sticky on), so features never vanish on their own; built in `feat/advanced-sticky-auto-on`.
+- [x] **"Other layouts only" direction (#232).** Shipped: a fourth study-direction option appears when another layout (Draw, Typed, custom) is on, so studying only those stays possible. Kept.
+- [x] **A deck with no direction enabled (#232).** Shipped: it shows a disabled "Choose a direction" and writes nothing until the user picks. Kept.
 
 ### Decided 2026-12-04 (#227)
 

@@ -126,6 +126,8 @@ describe('Decks screen and the Advanced features switch', () => {
     await whenLaunchCheckDone(10_000);
     await settle(() => expect(byTestId(m, `deck-row-${DECK}`)).not.toBeNull());
     for (const id of SECTIONS) expect(present(m, id)).toBe(false);
+    // Nothing detected: no choice is saved, so a later advanced feature can still turn it on.
+    expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBeNull();
     // The plain Import entry stays.
     expect(present(m, 'import-export-btn')).toBe(true);
 
@@ -143,7 +145,7 @@ describe('Decks screen and the Advanced features switch', () => {
     expect(present(m, `add-layout-form-${DECK}`)).toBe(true);
   });
 
-  it('starts on for a collection that already uses them, until the user turns it off', async () => {
+  it('starts on for a collection that already uses them, and saves that, until the user turns it off', async () => {
     mounted = await mountWithApp(<LibraryScreen onStudyDeck={() => {}} />, {
       initialEvents: sampleEvents(),
     });
@@ -151,11 +153,36 @@ describe('Decks screen and the Advanced features switch', () => {
     await whenLaunchCheckDone(10_000);
     await settle(() => expect(present(m, 'courses-panel')).toBe(true));
     expect(present(m, 'pages-panel')).toBe(true);
+    // Auto-on is saved as the choice, so deleting the last course or page keeps the panels.
+    expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBe('1');
 
     localStorage.setItem(ADVANCED_FEATURES_KEY, '0');
     resetAdvancedFeaturesCache();
     await flush();
     for (const id of SECTIONS) expect(present(m, id)).toBe(false);
+  });
+
+  it('stays on after the collection stops using advanced features', async () => {
+    mounted = await mountWithApp(<LibraryScreen onStudyDeck={() => {}} />, {
+      initialEvents: sampleEvents(),
+    });
+    const first = mounted;
+    await whenLaunchCheckDone(10_000);
+    await settle(() => expect(present(first, 'courses-panel')).toBe(true));
+    mounted = await teardownMounted(mounted);
+    resetLaunchCheck();
+
+    // The same device, now with a collection that has no course, page or linked deck.
+    resetAdvancedFeaturesCache();
+    mounted = await mountWithApp(<LibraryScreen onStudyDeck={() => {}} />, {
+      initialEvents: deckEvents(BUILTIN_NOTE_TYPE_IDS.VOCAB_KO, 'ko', [
+        { word: '사과', meaning: 'apple' },
+      ]),
+    });
+    const m = mounted;
+    await whenLaunchCheckDone(10_000);
+    await settle(() => expect(byTestId(m, `deck-row-${DECK}`)).not.toBeNull());
+    for (const id of SECTIONS) expect(present(m, id)).toBe(true);
   });
 });
 
