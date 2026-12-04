@@ -54,6 +54,10 @@ const LazyPageEditor = lazyWithRetry(() => import('../pages/PageEditor.tsx'), {
 });
 const LazyFsrsOptimizerPanel = lazyWithRetry(() => import('../fsrs/FsrsOptimizerPanel.tsx'));
 const LazyImportExportPanel = lazyWithRetry(() => import('../library/ImportExportPanel.tsx'));
+const LazyAddNoteDialog = lazyWithRetry(
+  () => import('../browse/AddNoteDialog.tsx').then((m) => ({ default: m.AddNoteDialog })),
+  { closeWith: 'onClose' },
+);
 
 /** Furigana only exists in Japanese text, so only Japanese decks hide it on the front by default. */
 function isJapaneseLanguage(language: string): boolean {
@@ -824,6 +828,8 @@ export function LibraryScreen({
   }, []);
 
   const [expandedDeckId, setExpandedDeckId] = useState<string | null>(null);
+  // Deck whose "Add card" editor is open.
+  const [addingDeckId, setAddingDeckId] = useState<string | null>(null);
   // Deck whose overview (description before study) is open.
   const [overviewDeckId, setOverviewDeckId] = useState<string | null>(null);
   // The deck language just set from the one-time offer, while its Undo is shown.
@@ -1209,6 +1215,15 @@ export function LibraryScreen({
 
             <button
               type="button"
+              data-testid={`add-card-${deck.id}`}
+              onClick={() => setAddingDeckId(deck.id)}
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-2)]"
+            >
+              Add card
+            </button>
+
+            <button
+              type="button"
               onClick={() => setExpandedDeckId(isExpanded ? null : deck.id)}
               className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--muted)] hover:bg-[var(--surface-2)]"
             >
@@ -1420,6 +1435,16 @@ export function LibraryScreen({
           </div>
         )}
       </div>
+
+      {addingDeckId !== null && (
+        <Suspense fallback={null}>
+          <LazyAddNoteDialog
+            key={addingDeckId}
+            deckId={addingDeckId}
+            onClose={() => setAddingDeckId(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Phase 3 Sources & Subscriptions */}
       <SourcesPanel

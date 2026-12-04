@@ -4,8 +4,10 @@ import { ONBOARDING_DECKS, type OnboardingDeckInfo } from './starterDecks.ts';
 
 /**
  * First-run onboarding (Phase 13, held to the Phase 14 bar): pick a language, then a starter
- * deck, and the first card is on screen (two taps, no sign-in, works offline). Skippable at any
- * step. Sync is offered after the first finished session, not here (see `SyncPrompt`).
+ * deck, and the first card is on screen (no sign-in, works offline). A language with exactly one
+ * starter deck adds it at once, so that is one tap; a language with several lists them as a
+ * second step. There is no "Step N of 2" counter, since the second step does not always come.
+ * Skippable at any step. Sync is offered after the first finished session, not here (see `SyncPrompt`).
  *
  * Part of the lazily loaded empty-collection chunk, never the initial study bundle (§8). The card
  * reserves the height of its taller step (step 1, four languages) so nothing below it moves when
@@ -51,6 +53,7 @@ export function FirstRunOnboarding({
   onSkip,
   busy = false,
   error,
+  decks: offered = ONBOARDING_DECKS,
 }: Readonly<{
   onPickDeck: (deck: OnboardingDeckInfo) => void;
   onSkip: () => void;
@@ -58,12 +61,21 @@ export function FirstRunOnboarding({
   busy?: boolean;
   /** Why the last pick failed; shown inside the reserved card height. */
   error?: string;
+  /** The decks on offer; defaults to `ONBOARDING_DECKS` (tests pass their own). */
+  decks?: readonly OnboardingDeckInfo[];
 }>) {
   const [language, setLanguage] = useState<string | undefined>(undefined);
   const [languages] = useState(() =>
-    orderOnboardingLanguages(onboardingLanguages(), deviceLocale()),
+    orderOnboardingLanguages(onboardingLanguages(offered), deviceLocale()),
   );
-  const decks = language === undefined ? [] : starterDecksFor(language);
+  const decks = language === undefined ? [] : starterDecksFor(language, offered);
+
+  const pickLanguage = (lang: string) => {
+    const only = starterDecksFor(lang, offered);
+    // One deck: nothing to choose, so add it as step 2 would (a failure keeps this list open).
+    if (only.length === 1 && only[0] !== undefined) onPickDeck(only[0]);
+    else setLanguage(lang);
+  };
 
   return (
     <section
@@ -71,14 +83,9 @@ export function FirstRunOnboarding({
       data-testid="onboarding"
       className="flex min-h-[22rem] w-full max-w-md flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4 text-left"
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id="onboarding-title" className="text-base font-bold">
-          {language === undefined ? 'What are you learning?' : 'Pick a starter deck'}
-        </h2>
-        <span className="text-xs tabular-nums text-[var(--muted)]">
-          Step {language === undefined ? 1 : 2} of 2
-        </span>
-      </div>
+      <h2 id="onboarding-title" className="text-base font-bold">
+        {language === undefined ? 'What are you learning?' : 'Pick a starter deck'}
+      </h2>
       {language === undefined ? (
         <ul className="flex flex-col gap-2" aria-label="Languages">
           {languages.map((lang) => {
@@ -88,7 +95,8 @@ export function FirstRunOnboarding({
                 <button
                   type="button"
                   data-testid={`onboarding-language-${lang}`}
-                  onClick={() => setLanguage(lang)}
+                  disabled={busy}
+                  onClick={() => pickLanguage(lang)}
                   className={CHOICE_CLASS}
                 >
                   <span>{label.name}</span>
@@ -122,7 +130,7 @@ export function FirstRunOnboarding({
           ))}
         </ul>
       )}
-      {error !== undefined && language !== undefined && (
+      {error !== undefined && (
         <p
           role="alert"
           data-testid="onboarding-error"

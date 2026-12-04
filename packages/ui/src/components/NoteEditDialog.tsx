@@ -17,6 +17,7 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import { MediaAudioPlayer } from './MediaAudioPlayer.tsx';
@@ -27,6 +28,7 @@ import {
   DISCARD_NOTE_EDITS_PROMPT,
   hasNoteEditChanges,
   noteEditChanges,
+  parseTagsText,
   type NoteEditSnapshot,
 } from './noteEditDiff.ts';
 
@@ -52,13 +54,35 @@ function firstImageFile(data: DataTransfer | null): { file: File | null; hasFile
   };
 }
 
+/**
+ * "Add card" mode: `note` is a blank draft (`AddNoteDialog`), the title reads Add Card, there is
+ * no Archive button, and Save creates the note through `onCreate` instead of `onSave`.
+ */
+export interface NoteEditAddMode {
+  /** Shown above the fields (the deck picker, when Words has no deck chosen). */
+  header?: ReactNode;
+  /** Field keys of which at least one must be filled; each is marked with an asterisk. */
+  requiredFields: readonly string[];
+  /** A live warning that never blocks saving (an exact duplicate in the deck), or null. */
+  warning?: (fields: Readonly<Record<string, string>>) => string | null;
+  /**
+   * Creates the note from every draft field and the tags. Returns a message to show, keeping the
+   * dialog open, or null once created. With `another` the dialog stays open: the caller passes a
+   * fresh blank `note`, which clears the fields for the next card.
+   */
+  onCreate: (fields: Record<string, string>, tags: string[], another: boolean) => string | null;
+  /** Shown after "Save and add another" (which card went where). */
+  status?: string | null;
+}
+
 export interface NoteEditDialogProps {
   note: Note | null;
   noteType: NoteType | undefined;
   deckSource?: SourceRef | undefined;
   /** Receives only the fields that changed and, when the tag text was edited, the new tags (D7). */
-  onSave: (note: Note, fields: Record<string, string>, tags: string[] | undefined) => void;
+  onSave?: (note: Note, fields: Record<string, string>, tags: string[] | undefined) => void;
   onClose: () => void;
+  add?: NoteEditAddMode | undefined;
 }
 
 /**
@@ -73,6 +97,7 @@ export function NoteEditDialog({
   deckSource,
   onSave,
   onClose,
+  add,
 }: Readonly<NoteEditDialogProps>) {
   const { platform, addMedia, setNoteArchived } = useApp();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -81,6 +106,9 @@ export function NoteEditDialog({
   const [draftFields, setDraftFields] = useState<Record<string, string>>({});
   const [tagsText, setTagsText] = useState('');
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // Add mode: why the last Save was refused (every required field empty).
+  const [createError, setCreateError] = useState<string | null>(null);
+  const addMode = add !== undefined;
   // The note the drafts were last filled from, and its fields and tags at that moment.
   const [opened, setOpened] = useState<{ note: Note | null; snapshot: NoteEditSnapshot }>({
     note: null,
@@ -96,6 +124,7 @@ export function NoteEditDialog({
       setDraftFields({ ...snapshot.fields });
       setTagsText(snapshot.tagsText);
       setUploadError(null);
+      setCreateError(null);
     }
   }
   const dirty = hasNoteEditChanges(opened.snapshot, draftFields, tagsText);
@@ -170,12 +199,15 @@ export function NoteEditDialog({
       closedByCodeRef.current = false;
       if (!dialog.open) {
         dialog.showModal();
+      } else if (addMode) {
+        // "Save and add another" swapped in a blank note: the next card starts at the first field.
+        dialog.querySelector<HTMLElement>('[data-testid^="field-input-"]')?.focus();
       }
     } else if (dialog.open) {
       closedByCodeRef.current = true;
       dialog.close();
     }
-  }, [note]);
+  }, [note, addMode]);
 
   const closeDialog = (returnVal: string) => {
     closedByCodeRef.current = true;
@@ -340,14 +372,35 @@ export function NoteEditDialog({
     }
   };
 
+  /** Add mode: creates the note; stays open on a refusal, and for "Save and add another". */
+  const submitNew = (another: boolean) => {
+    if (!note || !add || uploadingField !== null) return;
+    const error = add.onCreate({ ...draftFields }, parseTagsText(tagsText), another);
+    setCreateError(error);
+    if (error === null && !another) closeDialog('save');
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     // Saving mid-upload would drop the image and orphan the blob `addMedia` is writing.
     if (!note || uploadingField !== null) return;
+    if (add) {
+      submitNew(false);
+      return;
+    }
     const changes = noteEditChanges(opened.snapshot, draftFields, tagsText);
-    onSave(note, changes.fields, changes.tags);
+    onSave?.(note, changes.fields, changes.tags);
     closeDialog('save');
   };
+
+  const requiredFields = new Set(add?.requiredFields ?? []);
+  const requiredMark = (key: string) =>
+    requiredFields.has(key) ? (
+      <span aria-hidden="true" className="text-rose-600 dark:text-rose-400">
+        {' *'}
+      </span>
+    ) : null;
+  const addWarning = add?.warning?.(draftFields) ?? null;
 
   const fieldsList =
     noteType?.fields ??
@@ -378,10 +431,15 @@ export function NoteEditDialog({
       }}
       onDrop={(e) => routeImageTransfer(e, e.dataTransfer)}
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+      {/* Capped at the dialog's own max height, so on a short phone the fields list (a scroll
+          container, free to shrink) gives way and Save stays on screen. */}
+      <form
+        onSubmit={handleSubmit}
+        className="flex max-h-[calc(100dvh-2rem-8px)] flex-col gap-4 p-5"
+      >
         <div className="flex items-center justify-between gap-2">
           <h2 id={titleId} className="text-lg font-semibold">
-            Edit Note
+            {addMode ? 'Add Card' : 'Edit Note'}
           </h2>
           <button
             type="button"
@@ -424,6 +482,35 @@ export function NoteEditDialog({
           </div>
         )}
 
+        {add?.header}
+
+        {/* A refused Save replaces the last "added" line, so the two never show together. */}
+        {add?.status && !createError && (
+          <p
+            role="status"
+            data-testid="add-note-status"
+            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300"
+          >
+            {add.status}
+          </p>
+        )}
+
+        {createError && (
+          <div
+            role="alert"
+            data-testid="add-note-error"
+            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+          >
+            {createError}
+          </div>
+        )}
+
+        {addMode && requiredFields.size > 0 && (
+          <p className="text-[11px] text-[var(--muted)]">
+            Fields marked * show on the front of a card: fill in at least one.
+          </p>
+        )}
+
         <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
           {fieldsList.map((field, index) => {
             const value = draftFields[field.key] ?? '';
@@ -432,7 +519,10 @@ export function NoteEditDialog({
               const busy = uploadingField === field.key;
               return (
                 <div key={field.key} className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-medium text-[var(--muted)]">{field.label}</span>
+                  <span className="font-medium text-[var(--muted)]">
+                    {field.label}
+                    {requiredMark(field.key)}
+                  </span>
                   <div
                     tabIndex={0}
                     role="group"
@@ -478,7 +568,10 @@ export function NoteEditDialog({
               const busy = uploadingField === field.key;
               return (
                 <div key={field.key} className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-medium text-[var(--muted)]">{field.label}</span>
+                  <span className="font-medium text-[var(--muted)]">
+                    {field.label}
+                    {requiredMark(field.key)}
+                  </span>
                   {value && <MediaAudioPlayer src={value} label={field.label} />}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -528,7 +621,9 @@ export function NoteEditDialog({
               <div key={field.key} className="flex flex-col gap-1 text-sm">
                 <label className="flex flex-col gap-1">
                   <span className="font-medium text-[var(--muted)]">
-                    {field.label} <span className="text-xs opacity-70">({field.lang})</span>
+                    {field.label}
+                    {requiredMark(field.key)}{' '}
+                    <span className="text-xs opacity-70">({field.lang})</span>
                   </span>
                   {isMultiline ? (
                     <textarea rows={2} {...textProps} />
@@ -593,9 +688,19 @@ export function NoteEditDialog({
           </label>
         </div>
 
+        {addWarning && (
+          <p
+            role="status"
+            data-testid="add-note-duplicate-warning"
+            className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+          >
+            {addWarning}
+          </p>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <div>
-            {note && (
+            {note && !addMode && (
               <button
                 type="button"
                 data-testid="archive-note-btn"
@@ -609,7 +714,7 @@ export function NoteEditDialog({
               </button>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <button
               type="button"
               onClick={() => closeDialog('cancel')}
@@ -617,8 +722,21 @@ export function NoteEditDialog({
             >
               Cancel
             </button>
+            {addMode && (
+              // A plain button: Enter in a field submits the form, which is Save (and close).
+              <button
+                type="button"
+                data-testid="add-note-save-another"
+                disabled={uploadingField !== null}
+                onClick={() => submitNew(true)}
+                className="rounded-lg border border-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-50"
+              >
+                Save and add another
+              </button>
+            )}
             <button
               type="submit"
+              data-testid="note-edit-save"
               disabled={uploadingField !== null}
               className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
