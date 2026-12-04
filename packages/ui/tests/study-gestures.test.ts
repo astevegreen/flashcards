@@ -65,10 +65,11 @@ describe('classifySwipe', () => {
   });
 
   it('maps rating intents to FSRS ratings and human-readable labels', () => {
-    expect(SWIPE_RATING).toEqual({ again: 1, good: 3, easy: 4 });
+    expect(SWIPE_RATING).toEqual({ again: 1, hard: 2, good: 3, easy: 4 });
     expect(SWIPE_INTENT_LABEL).toEqual({
       good: 'Good',
       again: 'Again',
+      hard: 'Hard',
       easy: 'Easy',
       back: 'Back',
     });

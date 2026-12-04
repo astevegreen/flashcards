@@ -5,7 +5,8 @@ async function dragCard(
   card: Locator,
   from: { xFrac: number; yFrac: number },
   to: { xFrac: number; yFrac: number },
-  expectedIntentLabel?: string,
+  /** The badge text mid-drag; `null` asserts no badge (a swipe set to Nothing). */
+  expectedIntentLabel?: string | null,
 ) {
   const box = await card.boundingBox();
   expect(box).toBeTruthy();
@@ -19,8 +20,14 @@ async function dragCard(
   await page.mouse.move(endX, endY, { steps: 6 });
   if (expectedIntentLabel) {
     await expect(page.getByTestId('swipe-intent-badge')).toHaveText(expectedIntentLabel);
+  } else if (expectedIntentLabel === null) {
+    await expect(page.getByTestId('swipe-intent-badge')).toHaveCount(0);
   }
   await page.mouse.up();
+}
+
+async function setSwipeAction(page: Page, direction: string, action: string) {
+  await page.getByLabel(`Swipe ${direction}`, { exact: true }).selectOption(action);
 }
 
 test.describe('Study gestures, reveal cycling, and third-side layout', () => {
@@ -72,6 +79,48 @@ test.describe('Study gestures, reveal cycling, and third-side layout', () => {
     // Swipe UP -> shows "Easy" intent and rates directly from front.
     await dragCard(page, card, { xFrac: 0.5, yFrac: 0.85 }, { xFrac: 0.5, yFrac: 0.15 }, 'Easy');
     await expect(page.getByTestId('count-new')).toHaveText(String(initialNew - 1));
+  });
+
+  test('Settings › Swipe actions changes what each swipe does, and Reset brings the default back', async ({
+    page,
+  }) => {
+    await page.goto('/?device=gestures4');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Settings' }).first().click();
+    await expect(page.getByTestId('swipe-actions-reset')).toBeDisabled();
+    await setSwipeAction(page, 'left', 'again');
+    await setSwipeAction(page, 'up', 'none');
+    await expect(page.getByTestId('swipe-actions-reset')).toBeEnabled();
+
+    await page.getByRole('button', { name: 'Study' }).first().click();
+    const card = page.getByTestId('study-card');
+    await expect(card).toBeVisible();
+    await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
+    const firstWord = await page.getByTestId('front-field-word').textContent();
+    const initialNew = Number(await page.getByTestId('count-new').textContent());
+
+    // Swipe UP is set to Nothing: no badge, no rating.
+    await dragCard(page, card, { xFrac: 0.5, yFrac: 0.85 }, { xFrac: 0.5, yFrac: 0.15 }, null);
+    await expect(page.getByTestId('count-new')).toHaveText(String(initialNew));
+    await expect(page.getByTestId('front-field-word')).toHaveText(firstWord ?? '');
+
+    // Swipe LEFT now rates Again; swipe RIGHT still goes back a card.
+    await dragCard(page, card, { xFrac: 0.85, yFrac: 0.5 }, { xFrac: 0.15, yFrac: 0.5 }, 'Again');
+    await expect(page.getByTestId('count-new')).toHaveText(String(initialNew - 1));
+    await expect(page.getByTestId('front-field-word')).not.toHaveText(firstWord ?? '');
+    await dragCard(page, card, { xFrac: 0.2, yFrac: 0.5 }, { xFrac: 0.85, yFrac: 0.5 }, 'Back');
+    await expect(page.getByTestId('front-field-word')).toHaveText(firstWord ?? '');
+
+    // Reset to default: swipe LEFT is Good again.
+    await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByTestId('swipe-actions-reset').click();
+    await expect(page.getByLabel('Swipe left', { exact: true })).toHaveValue('good');
+    await expect(page.getByLabel('Swipe up', { exact: true })).toHaveValue('easy');
+    await expect(page.getByTestId('swipe-actions-reset')).toBeDisabled();
+    await page.getByRole('button', { name: 'Study' }).first().click();
+    await expect(card).toBeVisible();
+    await dragCard(page, card, { xFrac: 0.85, yFrac: 0.5 }, { xFrac: 0.15, yFrac: 0.5 }, 'Good');
   });
 
   test('tap and Space cycle through reveal steps and open the third-side extras panel', async ({
@@ -182,6 +231,39 @@ test.describe('Study gestures, reveal cycling, and third-side layout', () => {
     await page.reload();
     await expect(page.getByTestId('study-card')).toBeVisible();
     await expect(page.getByTestId('swipe-guide')).toHaveCount(0);
+    await context.close();
+  });
+
+  test("the swipe hint shows the user's swipe actions and leaves out Nothing", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 320, height: 568 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await page.goto('/?device=gesturesguide2');
+    await expect(page.getByTestId('swipe-guide')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Settings' }).first().click();
+    await setSwipeAction(page, 'left', 'easy');
+    await setSwipeAction(page, 'down', 'none');
+    await setSwipeAction(page, 'right', 'again');
+    const overflow = await page.evaluate(
+      () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
+    );
+    expect(overflow, 'Settings must not scroll sideways on a small phone').toBeLessThanOrEqual(1);
+    await page.getByRole('button', { name: 'Study' }).first().click();
+
+    const guide = page.getByTestId('swipe-guide');
+    await expect(guide).toBeVisible();
+    await expect(guide).toContainText('← Easy');
+    await expect(guide).toContainText('↑ Easy');
+    await expect(guide).toContainText('→ Again');
+    await expect(guide).not.toContainText('↓');
+    await expect(guide).not.toContainText('Good');
+    await expect(guide).not.toContainText('Back');
     await context.close();
   });
 });

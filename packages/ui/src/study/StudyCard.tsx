@@ -51,6 +51,7 @@ export interface StudyCardProps {
 
 const INTENT_BORDER: Record<Exclude<SwipeIntent, null>, string> = {
   again: 'border-rose-500 ring-2 ring-rose-500/30',
+  hard: 'border-amber-500 ring-2 ring-amber-500/30',
   good: 'border-emerald-500 ring-2 ring-emerald-500/30',
   easy: 'border-sky-500 ring-2 ring-sky-500/30',
   back: 'border-violet-500 ring-2 ring-violet-500/30',

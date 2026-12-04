@@ -17,6 +17,7 @@ import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { CardTextSizeSetting } from '../study/CardTextSizeSetting.tsx';
 import { LeechAutoSuspendSetting } from '../study/LeechSettings.tsx';
 import { ShowAnswerButtonSetting } from '../study/ShowAnswerButtonSetting.tsx';
+import { SwipeActionsSetting } from '../study/SwipeActionsSetting.tsx';
 import { StudyDefaultsSettings } from '../study/StudyDefaultsSettings.tsx';
 import { OneDriveSyncButtons } from '../sync/OneDriveSyncButtons.tsx';
 import {
@@ -665,6 +666,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </label>
 
         <ShowAnswerButtonSetting />
+
+        <SwipeActionsSetting />
 
         <label className="flex items-center justify-between gap-4 text-sm">
           <div>

@@ -1,11 +1,64 @@
 import type { RatingButtonMode, ReviewRating } from '@flash/core';
 
-export type SwipeIntent = 'again' | 'good' | 'easy' | 'back' | null;
+export type SwipeDirection = 'left' | 'right' | 'up' | 'down';
+
+/** What a swipe does: a rating, `back` (return to the previous card), or `none`. */
+export type SwipeAction = 'again' | 'hard' | 'good' | 'easy' | 'back' | 'none';
+
+export type SwipeMapping = Readonly<Record<SwipeDirection, SwipeAction>>;
+
+export const SWIPE_MAPPING_KEY = 'flash.swipeActions';
+
+export const DEFAULT_SWIPE_MAPPING: SwipeMapping = {
+  left: 'good',
+  right: 'back',
+  up: 'easy',
+  down: 'again',
+};
+
+const SWIPE_ACTIONS: ReadonlySet<unknown> = new Set([
+  'again',
+  'hard',
+  'good',
+  'easy',
+  'back',
+  'none',
+]);
+
+/** Parse the stored JSON; a missing or unknown value falls back to that direction's default. */
+export function parseSwipeMapping(raw: string | null | undefined): SwipeMapping {
+  let stored: Partial<Record<SwipeDirection, unknown>> = {};
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === 'object') stored = parsed;
+  } catch {
+    // Corrupt value: use the defaults.
+  }
+  const pick = (d: SwipeDirection) =>
+    SWIPE_ACTIONS.has(stored[d]) ? (stored[d] as SwipeAction) : DEFAULT_SWIPE_MAPPING[d];
+  return { left: pick('left'), right: pick('right'), up: pick('up'), down: pick('down') };
+}
+
+/**
+ * The swipe actions chosen in Settings › Swipe actions. Device-local (a touch habit, like card
+ * text size): kept in `localStorage` and never synced as an event. Lives here, not in its own
+ * module, so Study's initial bundle gains no extra chunk.
+ */
+export function readSwipeMapping(): SwipeMapping {
+  try {
+    return parseSwipeMapping(globalThis.localStorage?.getItem(SWIPE_MAPPING_KEY));
+  } catch {
+    return DEFAULT_SWIPE_MAPPING;
+  }
+}
+
+export type SwipeIntent = Exclude<SwipeAction, 'none'> | null;
 
 export type SwipeRatingIntent = Exclude<SwipeIntent, null | 'back'>;
 
 export const SWIPE_RATING: Readonly<Record<SwipeRatingIntent, ReviewRating>> = {
   again: 1,
+  hard: 2,
   good: 3,
   easy: 4,
 };
@@ -13,18 +66,27 @@ export const SWIPE_RATING: Readonly<Record<SwipeRatingIntent, ReviewRating>> = {
 export const SWIPE_INTENT_LABEL: Readonly<Record<Exclude<SwipeIntent, null>, string>> = {
   good: 'Good',
   again: 'Again',
+  hard: 'Hard',
   easy: 'Easy',
   back: 'Back',
 };
 
 /**
- * Classify a pointer drag past the given thresholds (px), or `null`.
+ * What a swipe set to `action` does in this rating mode: `none` does nothing, and a rating the
+ * mode has no button for counts as Good (Hard below 4 buttons, Easy with 2).
+ */
+export function swipeIntentFor(action: SwipeAction, ratingMode: RatingButtonMode): SwipeIntent {
+  if (action === 'none') return null;
+  if (action === 'hard' && ratingMode !== '4') return 'good';
+  if (action === 'easy' && ratingMode === '2') return 'good';
+  return action;
+}
+
+/**
+ * Classify a pointer drag past the given thresholds (px) by the user's swipe mapping, or `null`.
  *
- * Mapping:
- * - LEFT (`dx < 0`) = Good (3)
- * - RIGHT (`dx > 0`) = Back (undo previous card)
- * - DOWN (`dy > 0`) = Again (1)
- * - UP (`dy < 0`) = Easy (4), or Good (3) when rating mode is `'2'`
+ * Default mapping: LEFT = Good (3), RIGHT = Back (undo previous card), DOWN = Again (1),
+ * UP = Easy (4), or Good (3) when rating mode is `'2'`.
  */
 export function classifySwipe(
   dx: number,
@@ -32,13 +94,15 @@ export function classifySwipe(
   ratingMode: RatingButtonMode,
   minX: number,
   minY: number,
+  mapping: SwipeMapping = DEFAULT_SWIPE_MAPPING,
 ): SwipeIntent {
   const absX = Math.abs(dx);
   const absY = Math.abs(dy);
-  if (absX >= minX && absX > absY) return dx < 0 ? 'good' : 'back';
+  if (absX >= minX && absX > absY) {
+    return swipeIntentFor(dx < 0 ? mapping.left : mapping.right, ratingMode);
+  }
   if (absY >= minY && absY > absX) {
-    if (dy > 0) return 'again';
-    return ratingMode === '2' ? 'good' : 'easy';
+    return swipeIntentFor(dy > 0 ? mapping.down : mapping.up, ratingMode);
   }
   return null;
 }
