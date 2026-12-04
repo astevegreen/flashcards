@@ -83,6 +83,10 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
     if (prevTabRef.current !== activeTab) {
       prevTabRef.current = activeTab;
       mainRef.current?.focus({ preventScroll: true });
+      // A pull begun on Settings must not carry over: its touchend may never arrive once the
+      // Settings screen unmounts (a second finger on the nav, or Back mid-pull).
+      pullStartYRef.current = null;
+      setPullDistance(0);
     }
   }, [activeTab]);
 
@@ -119,7 +123,7 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
     const triggered = pullDistance >= PULL_REFRESH_THRESHOLD_PX;
     pullStartYRef.current = null;
     setPullDistance(0);
-    if (triggered && syncState.provider !== 'none') {
+    if (triggered && pullToSyncAllowed(activeTab, syncState.provider)) {
       void syncNow();
     }
   };

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * Phase 13 remainder: study reminders (PWA badge), "Reveal more" arrow keys, pull-to-refresh in
@@ -158,10 +158,9 @@ test.describe('Phase 13 layout fixes', () => {
   test.describe('pull to refresh', () => {
     test.use({ viewport: { width: 390, height: 640 }, isMobile: true, hasTouch: true });
 
-    /** Starts (and holds) a downward pull on the first Browse row. */
-    async function startPullOnFirstRow(page: Page): Promise<void> {
-      await page.getByTestId('browse-list').evaluate((list) => {
-        const target = list.querySelector('[data-testid^="browse-row-"] button') ?? list;
+    /** Starts (and holds) a downward pull on `el`. */
+    async function startPull(el: Locator): Promise<void> {
+      await el.evaluate((target) => {
         const touch = (y: number) => new Touch({ identifier: 1, target, clientX: 120, clientY: y });
         const fire = (type: string, y: number) =>
           target.dispatchEvent(
@@ -179,9 +178,9 @@ test.describe('Phase 13 layout fixes', () => {
       });
     }
 
-    async function cancelPull(page: Page): Promise<void> {
-      await page.getByTestId('browse-list').evaluate((list) => {
-        list.dispatchEvent(new TouchEvent('touchcancel', { bubbles: true }));
+    async function cancelPull(el: Locator): Promise<void> {
+      await el.evaluate((target) => {
+        target.dispatchEvent(new TouchEvent('touchcancel', { bubbles: true }));
       });
     }
 
@@ -197,31 +196,55 @@ test.describe('Phase 13 layout fixes', () => {
 
     const pullHint = (page: Page) => page.getByRole('status').filter({ hasText: /sync…?$/ });
 
-    test('a pull inside a scrolled list scrolls instead of syncing', async ({ page }) => {
+    // Owner, 2026-12-03: pull-to-sync only on Settings. Elsewhere a downward drag is a dictionary
+    // drawing or reads as a rating on the study card.
+    test('a pull on Study or Words never starts a sync', async ({ page }) => {
       await page.goto('/?device=pullrefresh');
-      await expect(page.getByTestId('study-card')).toBeVisible();
-      await openTab(page, 'Words');
-      const list = page.getByTestId('browse-list');
-      await expect(list.locator('[data-testid^="browse-row-"]').first()).toBeVisible();
-
-      // At the top of the list (and the page) a pull is a refresh gesture.
-      await startPullOnFirstRow(page);
-      await expect(pullHint(page).first()).toBeVisible();
-      await cancelPull(page);
-      await expect(pullHint(page)).toHaveCount(0);
-
-      // Scrolled inside the list (the window stays at the top): a pull is a scroll.
-      const scrollable = await list.evaluate((el) => el.scrollHeight > el.clientHeight);
-      expect(scrollable).toBe(true);
-      await list.evaluate((el) => {
-        el.scrollTop = 40;
-      });
-      await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-      expect(await page.evaluate(() => window.scrollY)).toBe(0);
-      await startPullOnFirstRow(page);
+      const card = page.getByTestId('study-card');
+      await expect(card).toBeVisible();
+      await startPull(card);
       await afterRenderedFrames(page);
       await expect(pullHint(page)).toHaveCount(0);
-      await cancelPull(page);
+      await cancelPull(card);
+
+      await openTab(page, 'Words');
+      const list = page.getByTestId('browse-list');
+      const row = list.locator('[data-testid^="browse-row-"] button').first();
+      await expect(row).toBeVisible();
+      expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await startPull(row);
+      await afterRenderedFrames(page);
+      await expect(pullHint(page)).toHaveCount(0);
+      await cancelPull(row);
+    });
+
+    test('on Settings a pull at the top syncs, and a pull scrolled down scrolls', async ({
+      page,
+    }) => {
+      await page.goto('/?device=pullrefresh');
+      await expect(page.getByTestId('study-card')).toBeVisible();
+      await openTab(page, 'Settings');
+      const main = page.locator('main');
+      const heading = main.getByRole('heading').first();
+      await expect(heading).toBeVisible();
+
+      await startPull(heading);
+      await expect(pullHint(page).first()).toBeVisible();
+      await cancelPull(heading);
+      await expect(pullHint(page)).toHaveCount(0);
+
+      // Scrolled down (an ancestor's scrollTop > 0): the drag is a scroll, not a sync.
+      await page.evaluate(() => {
+        (document.scrollingElement ?? document.documentElement).scrollTop = 200;
+      });
+      await expect
+        .poll(() => page.evaluate(() => document.scrollingElement?.scrollTop ?? 0))
+        .toBeGreaterThan(0);
+      await startPull(heading);
+      await afterRenderedFrames(page);
+      await expect(pullHint(page)).toHaveCount(0);
+      await cancelPull(heading);
     });
   });
 });
