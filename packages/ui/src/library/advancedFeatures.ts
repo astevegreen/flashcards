@@ -1,13 +1,13 @@
 import { BUILTIN_LAYOUTS, type CollectionState } from '@flash/core';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 
 /**
  * The "Advanced features" switch: courses, lesson pages, linked sources, the FSRS optimizer and
  * the layout builders are hidden until it is on. The user's explicit choice is a per-device
- * preference in `localStorage` (never synced); with no choice yet it follows what the collection
- * already uses, so nobody loses a feature they rely on. Hiding only skips rendering; no data
- * changes.
+ * preference in `localStorage` (never synced); with no choice yet it turns on once the collection
+ * uses one of them, and that is saved as the choice, so nobody loses a feature they rely on.
+ * Hiding only skips rendering; no data changes.
  */
 export const ADVANCED_FEATURES_KEY = 'flash.advancedFeatures';
 
@@ -101,7 +101,11 @@ export function collectionUsesAdvancedFeatures(
   return false;
 }
 
-/** The switch's effective value and its setter; an explicit choice beats auto-detection. */
+/**
+ * The switch's effective value and its setter; an explicit choice beats auto-detection. Auto-on
+ * is saved the first time it is detected, so the switch stays on until the user turns it off:
+ * deleting the last course or lesson page must not hide the place to create one.
+ */
 export function useAdvancedFeatures(): [boolean, (on: boolean) => void] {
   const { state, stateVersion } = useApp();
   const choice = useSyncExternalStore(subscribe, getChoice, () => undefined);
@@ -111,5 +115,8 @@ export function useAdvancedFeatures(): [boolean, (on: boolean) => void] {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [choice, state, stateVersion],
   );
+  useEffect(() => {
+    if (detected) setAdvancedFeatures(true);
+  }, [detected]);
   return [choice ?? detected, setAdvancedFeatures];
 }
