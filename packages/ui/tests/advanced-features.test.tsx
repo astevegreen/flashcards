@@ -8,10 +8,18 @@ import {
   collectionUsesAdvancedFeatures,
   resetAdvancedFeaturesCache,
 } from '../src/library/advancedFeatures.ts';
+import { DeckOrganizationPanel } from '../src/library/DeckOrganizationPanel.tsx';
 import { LibraryScreen } from '../src/screens/LibraryScreen.tsx';
 import { SettingsScreen } from '../src/screens/SettingsScreen.tsx';
 import { DECK, deckEvents } from './helpers/answer-view.tsx';
-import { flush, mountWithApp, must, sampleEvents, type Mounted } from './helpers/app-harness.tsx';
+import {
+  flush,
+  mountWithApp,
+  must,
+  sampleEvents,
+  typeInto,
+  type Mounted,
+} from './helpers/app-harness.tsx';
 import { resetLaunchCheck, whenLaunchCheckDone } from './helpers/launch-check.ts';
 import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
 
@@ -148,6 +156,44 @@ describe('Decks screen and the Advanced features switch', () => {
     resetAdvancedFeaturesCache();
     await flush();
     for (const id of SECTIONS) expect(present(m, id)).toBe(false);
+  });
+});
+
+describe('Option presets and the Advanced features switch', () => {
+  it('hides "Optimize weights" on a preset row while the switch is off, and shows it when on', async () => {
+    mounted = await mountWithApp(<DeckOrganizationPanel />, {
+      initialEvents: deckEvents(BUILTIN_NOTE_TYPE_IDS.VOCAB_KO, 'ko', [
+        { word: '사과', meaning: 'apple' },
+      ]),
+    });
+    const m = mounted;
+    await click(byTestId(m, 'toggle-deck-organization-btn'));
+    await typeInto(must(byTestId<HTMLInputElement>(m, 'new-preset-name')), 'Vocab');
+    await click(byTestId(m, 'create-preset-btn'));
+    await settle(() =>
+      expect(m.container.querySelector('[data-testid^="preset-row-"]')).not.toBeNull(),
+    );
+
+    const optimizeButton = () =>
+      [...m.container.querySelectorAll('button')].find((b) =>
+        /Optimize weights|Hide optimizer/.test(b.textContent ?? ''),
+      );
+    expect(optimizeButton()).toBeUndefined();
+
+    localStorage.setItem(ADVANCED_FEATURES_KEY, '1');
+    resetAdvancedFeaturesCache();
+    await flush();
+    await click(must(optimizeButton(), 'the Optimize weights button'));
+    await settle(() =>
+      expect(m.container.querySelector('[data-testid="fsrs-optimizer-count"]')).not.toBeNull(),
+    );
+
+    // Off again: the button and the open optimizer panel both go.
+    localStorage.setItem(ADVANCED_FEATURES_KEY, '0');
+    resetAdvancedFeaturesCache();
+    await flush();
+    expect(optimizeButton()).toBeUndefined();
+    expect(m.container.querySelector('[data-testid="fsrs-optimizer-count"]')).toBeNull();
   });
 });
 
