@@ -12,11 +12,8 @@ const SWITCH = 'advanced-features-switch';
 async function onboardKorean(page: Page): Promise<void> {
   await page.goto('/');
   const onboarding = page.getByTestId('onboarding');
+  // Korean has exactly one starter deck, so the first tap adds it and lands on Study.
   await onboarding.getByTestId('onboarding-language-ko').click();
-  await onboarding
-    .getByTestId(/^onboarding-deck-/)
-    .first()
-    .click();
   await expect(page.getByTestId('study-card')).toBeVisible();
 }
 
