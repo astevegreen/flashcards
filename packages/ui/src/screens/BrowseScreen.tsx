@@ -68,6 +68,10 @@ const LazyBulkEditBar = lazyWithRetry(() =>
 const LazyNoteDetailPane = lazyWithRetry(() =>
   import('../browse/NoteDetailPane.tsx').then((m) => ({ default: m.NoteDetailPane })),
 );
+const LazyAddNoteDialog = lazyWithRetry(
+  () => import('../browse/AddNoteDialog.tsx').then((m) => ({ default: m.AddNoteDialog })),
+  { closeWith: 'onClose' },
+);
 
 /** Selected split-view row: highlighted only once the detail pane is beside the list. */
 const SELECTED_BROWSE_ROW_CLASS = '@3xl:bg-[var(--accent-soft)]';
@@ -128,6 +132,7 @@ export function BrowseScreen({
   const [showArchivedOnly, setShowArchivedOnly] = useState(false);
   const [showNotesDraw, setShowNotesDraw] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
+  const [addingCard, setAddingCard] = useState(false);
   const [showTagManager, setShowTagManager] = useState(false);
   const [showTagsGuide, setShowTagsGuide] = useState(false);
   const [showDuplicates, setShowDuplicates] = useState(false);
@@ -296,7 +301,7 @@ export function BrowseScreen({
     <section className="@container flex flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <h1 className="text-xl font-bold tracking-tight">
               {browseMode === 'notes' ? (
                 <>
@@ -345,6 +350,19 @@ export function BrowseScreen({
                 Dictionary &amp; Draw
               </button>
             </div>
+
+            {browseMode === 'notes' && (
+              <button
+                type="button"
+                data-testid="browse-add-card"
+                disabled={decks.length === 0}
+                title={decks.length === 0 ? 'Create a deck first' : undefined}
+                onClick={() => setAddingCard(true)}
+                className="rounded-xl border border-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
+              >
+                + Add card
+              </button>
+            )}
           </div>
           {browseMode === 'notes' && (
             <p className="text-xs text-[var(--muted)]">
@@ -802,6 +820,15 @@ export function BrowseScreen({
             }
             onClose={() => setEditingNote(null)}
           />
+
+          {addingCard && (
+            <Suspense fallback={null}>
+              <LazyAddNoteDialog
+                deckId={decks.some((d) => d.id === deckFilter) ? deckFilter : undefined}
+                onClose={() => setAddingCard(false)}
+              />
+            </Suspense>
+          )}
         </>
       )}
     </section>
