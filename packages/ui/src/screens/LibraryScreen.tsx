@@ -1123,9 +1123,16 @@ export function LibraryScreen({
         className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
+          {/* basis-64: the buttons wrap below before the name is squeezed (flex-1 alone let it
+              shrink to "Kor…" beside them on phones); long names wrap instead of truncating. */}
+          <div className="min-w-0 flex-1 basis-64">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-base font-semibold">{deck.name}</h2>
+              <h2
+                data-testid={`deck-name-${deck.id}`}
+                className="min-w-0 text-base font-semibold break-words"
+              >
+                {deck.name}
+              </h2>
               <span className="rounded-md bg-[var(--surface-2)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--muted)]">
                 {deck.language}
               </span>
