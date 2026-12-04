@@ -3,6 +3,7 @@ import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { applyCardTextSize, readCardTextSize } from '../study/cardTextSize.ts';
+import { pullToSyncAllowed } from './pull-to-sync.ts';
 import { getSidebarBadge, sidebarBadgeOpensSettings, sidebarBadgeTitle } from './sidebarBadge.ts';
 
 // Study reminders (native notifications / PWA badge) and automatic backups: lazy, renders nothing.
@@ -82,15 +83,18 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
     if (prevTabRef.current !== activeTab) {
       prevTabRef.current = activeTab;
       mainRef.current?.focus({ preventScroll: true });
+      // A pull begun on Settings must not carry over: its touchend may never arrive once the
+      // Settings screen unmounts (a second finger on the nav, or Back mid-pull).
+      pullStartYRef.current = null;
+      setPullDistance(0);
     }
   }, [activeTab]);
 
   const badge = getSidebarBadge(syncState);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (syncState.provider === 'none') return;
+    if (!pullToSyncAllowed(activeTab, syncState.provider)) return;
     if (isScrolledFromTop(e.target)) return;
-    if (e.target instanceof Element && e.target.closest('[data-testid="study-card"]')) return;
     const touch = e.touches[0];
     if (!touch) return;
     pullStartYRef.current = touch.clientY;
@@ -119,7 +123,7 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
     const triggered = pullDistance >= PULL_REFRESH_THRESHOLD_PX;
     pullStartYRef.current = null;
     setPullDistance(0);
-    if (triggered && syncState.provider !== 'none') {
+    if (triggered && pullToSyncAllowed(activeTab, syncState.provider)) {
       void syncNow();
     }
   };
