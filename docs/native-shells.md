@@ -42,12 +42,12 @@ pnpm --filter @flash/mobile exec cap sync android
 pnpm --filter @flash/mobile exec cap open android
 ```
 
-Alternatively, build from the command line with `apps/mobile/android/gradlew.bat assembleDebug`.
+Alternatively, build from the command line as in the steps below.
 
 To put that build on a phone plugged in by USB (USB debugging on), from the repository root:
 
 ```powershell
-pnpm build
+pnpm --filter @flash/web build
 ```
 
 ```powershell
@@ -64,8 +64,9 @@ apps/mobile/android/gradlew.bat -p apps/mobile/android assembleDebug
 
 `install -r` replaces the app and keeps its data. It fails, and changes nothing, when the installed
 app was signed with another key; only uninstalling gets past that, and uninstalling deletes the
-app's data on the phone. `adb logcat` shows the app's console (`Capacitor/Console`) and the Google
-sign-in plugin (`GoogleProvider`).
+app's data on the phone. `logcat` in place of `install -r …` (same `adb.exe`, which is not on
+`PATH` by default) shows the app's console (`Capacitor/Console`) and the Google sign-in plugin
+(`GoogleProvider`).
 
 Android-specific wiring that is checked in:
 
