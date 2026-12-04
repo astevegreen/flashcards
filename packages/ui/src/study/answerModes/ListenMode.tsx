@@ -8,7 +8,7 @@ import { CardFieldValue } from './CardFieldValue.tsx';
 import type { AnswerModePlugin, AnswerModeRenderProps } from './types.ts';
 
 function ListenModeView(props: Readonly<AnswerModeRenderProps>) {
-  const { note, deck, layout, noteType, fieldMetaByKey, pinyinToneColors, onSpeak } = props;
+  const { note, deck, layout, noteType, fieldMetaByKey, pinyinToneColors, onSpeak, turned } = props;
   const rubyDisplay = useContext(RubyDisplayContext);
   const { audio } = useApp();
   const target = resolveCardAudioTarget(note, layout, noteType, deck);
@@ -20,6 +20,7 @@ function ListenModeView(props: Readonly<AnswerModeRenderProps>) {
     <>
       <div
         data-testid="listen-prompt"
+        hidden={turned}
         className="flex w-full max-w-md flex-col items-center gap-4 pt-6"
         onPointerDown={(e) => e.stopPropagation()}
         onPointerUp={(e) => e.stopPropagation()}

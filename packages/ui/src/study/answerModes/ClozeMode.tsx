@@ -97,6 +97,7 @@ function ClozeModeView(props: Readonly<AnswerModeRenderProps>) {
     layout,
     fieldMetaByKey,
     isRevealed,
+    turned,
     hideFrontRuby,
     pinyinToneColors,
     onEvaluateAndReveal,
@@ -132,7 +133,8 @@ function ClozeModeView(props: Readonly<AnswerModeRenderProps>) {
 
   return (
     <>
-      <div className="flex w-full max-w-2xl flex-col items-center gap-3 pt-4">
+      {/* A turned side hides the front but keeps it mounted, so a typed answer survives the turn. */}
+      <div hidden={turned} className="flex w-full max-w-2xl flex-col items-center gap-3 pt-4">
         {layout.front_fields.map((fieldKey, idx) => {
           const value = noteField(note, fieldKey);
           if (!value) return null;
@@ -192,18 +194,20 @@ function ClozeModeView(props: Readonly<AnswerModeRenderProps>) {
       </div>
 
       {useTypedCloze && expectedBlank && (
-        <Suspense
-          fallback={<div className="text-xs text-[var(--muted)]">Loading typed matcher…</div>}
-        >
-          <LazyTypedAnswerPanel
-            cardId={card.id}
-            expectedRaw={expectedBlank}
-            lang={answerLang}
-            isRevealed={isRevealed}
-            placeholder="Type missing blank…"
-            onEvaluateAndReveal={onEvaluateAndReveal}
-          />
-        </Suspense>
+        <div hidden={turned} className="contents">
+          <Suspense
+            fallback={<div className="text-xs text-[var(--muted)]">Loading typed matcher…</div>}
+          >
+            <LazyTypedAnswerPanel
+              cardId={card.id}
+              expectedRaw={expectedBlank}
+              lang={answerLang}
+              isRevealed={isRevealed}
+              placeholder="Type missing blank…"
+              onEvaluateAndReveal={onEvaluateAndReveal}
+            />
+          </Suspense>
+        </div>
       )}
 
       <RevealedAnswer {...props} />

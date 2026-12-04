@@ -2,6 +2,7 @@ import { noteField } from '@flash/core';
 import { useContext, type ReactNode } from 'react';
 import { RubyDisplayContext } from '../../components/RichText.tsx';
 import { cardTextFitClass } from '../fitText.ts';
+import { faceSteps } from '../revealSteps.ts';
 import { CardFieldValue } from './CardFieldValue.tsx';
 import type { AnswerModeRenderProps } from './types.ts';
 
@@ -15,6 +16,7 @@ export interface RevealedAnswerProps extends Pick<
   | 'revealStep'
   | 'isRevealed'
   | 'isFullyRevealed'
+  | 'turned'
 > {
   /** Shown above the back steps (Listen repeats its hidden front there). */
   children?: ReactNode;
@@ -30,25 +32,28 @@ export function RevealedAnswer({
   revealStep,
   isRevealed,
   isFullyRevealed,
+  turned = false,
   children,
 }: Readonly<RevealedAnswerProps>) {
   const rubyDisplay = useContext(RubyDisplayContext);
   if (!isRevealed) return null;
   const { tags } = note;
   const fallbackLang = deck.language;
-  const visibleSteps = populatedRevealSteps.slice(0, revealStep);
+  const visibleSteps = faceSteps(populatedRevealSteps, revealStep, turned);
   const hasExtrasPanel = populatedRevealSteps.length > 1 && isFullyRevealed;
   const mainSteps = hasExtrasPanel ? visibleSteps.slice(0, -1) : visibleSteps;
   const extrasStep = hasExtrasPanel ? visibleSteps.at(-1) : undefined;
+  // A turned side stands alone (no front above it), so it drops the divider.
+  const spacing = hasExtrasPanel ? 'gap-3 pt-4' : 'gap-4 pt-6';
 
   return (
     <div
       data-testid="card-back"
-      className={`flex w-full max-w-2xl flex-col items-center border-t border-[var(--border)] ${
-        hasExtrasPanel ? 'gap-3 pt-4' : 'gap-4 pt-6'
+      className={`flex w-full max-w-2xl flex-col items-center ${
+        turned ? 'gap-4 pt-4' : `border-t border-[var(--border)] ${spacing}`
       }`}
     >
-      {children}
+      {!turned && children}
 
       {mainSteps.map((stepKeys, stepIdx) => (
         <div key={stepIdx} className="flex w-full flex-col items-center gap-2">

@@ -34,6 +34,8 @@ export interface AnswerModeRenderProps {
   revealStep: number;
   isRevealed: boolean;
   isFullyRevealed: boolean;
+  /** "Turn the card" shows reveal step `revealStep` alone: the mode hides its front. */
+  turned?: boolean;
   hideFrontRuby: boolean;
   pinyinToneColors: boolean;
   studyDayIndex: number;

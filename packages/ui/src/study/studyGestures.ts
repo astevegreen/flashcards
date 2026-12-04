@@ -125,12 +125,13 @@ export function revealHint(
   totalRevealSteps: number,
   capturesFront: boolean,
   answerSeen = false,
+  turn = false,
 ): string | null {
   if (!isRevealed) {
     if (capturesFront) return null;
     return answerSeen ? 'Tap card or press Space to flip' : 'Tap card or press Space to reveal';
   }
-  if (!isFullyRevealed) return 'Tap for more •••';
+  if (!isFullyRevealed) return turn ? 'Tap for the next side •••' : 'Tap for more •••';
   if (!capturesFront) return 'Tap to flip back';
   if (totalRevealSteps > 1) return 'Tap to return to answer';
   return null;

@@ -1,5 +1,12 @@
 import type { RubyDisplay } from '@flash/core';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { RubyDisplayContext } from '../components/RichText.tsx';
 import { SpeakerButton } from '../components/SpeakerButton.tsx';
 import {
@@ -23,6 +30,8 @@ export interface StudyCardProps {
   isRevealed: boolean;
   /** True when the final reveal step ("third side" extras) is open on a multi-step card. */
   isExtrasOpen?: boolean;
+  /** "Turn the card" after the first flip: each new value plays a short turn (not on a new card). */
+  turnFace?: number | undefined;
   /** Front of an interactive mode (typed / choice / draw): taps do not flip the card. */
   capturesFront: boolean;
   /** Whether swiping the card is currently allowed (revealed, or non-interactive front). */
@@ -79,6 +88,7 @@ export function StudyCard({
   layoutLabel,
   isRevealed,
   isExtrasOpen = false,
+  turnFace,
   capturesFront,
   canSwipe,
   canUndo,
@@ -102,6 +112,23 @@ export function StudyCard({
   const innerRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = scrollRef ?? internalScrollRef;
   const [bodyOverflows, setBodyOverflows] = useState(false);
+
+  // A light turn as the new side appears. The side is already painted (the swap never waits on
+  // it, §8), and reduced motion skips it.
+  useLayoutEffect(() => {
+    if (
+      turnFace === undefined ||
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    )
+      return;
+    innerRef.current?.animate?.(
+      [
+        { opacity: 0.3, transform: 'scaleX(0.94)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      160,
+    );
+  }, [turnFace]);
 
   // Measure whether `.card-scroll` currently overflows vertically.
   useEffect(() => {

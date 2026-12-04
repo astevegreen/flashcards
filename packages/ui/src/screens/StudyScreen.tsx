@@ -38,7 +38,7 @@ import { eventTimeMs, useNow } from '../state/useNow.ts';
 import { getAnswerMode } from '../study/answerModes/registry.ts';
 import { dueCountsText } from '../study/dueCounts.ts';
 import { msUntilNextLocalHour, studyDayKey } from '../study/queueClock.ts';
-import { populatedRevealStepsFor } from '../study/revealSteps.ts';
+import { isTurnedSide, populatedRevealStepsFor, readFlipStyle } from '../study/revealSteps.ts';
 import { showRubyToggle } from '../study/rubyToggle.ts';
 import type { AnswerEvaluation, FieldMeta } from '../study/answerModes/types.ts';
 import {
@@ -321,6 +321,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const [answerSeen, setAnswerSeen] = useState(false);
   const [showAnswerButton] = useState(readShowAnswerButton);
   const [swipeMapping] = useState(readSwipeMapping);
+  const [flipStyle] = useState(readFlipStyle);
   const deferredSyncPrompt = useDeferredSyncPromptModule(platform.storage);
   const [furiganaOverride, setFuriganaOverride] = useState<boolean | null>(null);
   const [evaluation, setEvaluation] = useState<AnswerEvaluation | null>(null);
@@ -639,6 +640,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   ]);
 
   const capturesFront = activeModePlugin.capturesFrontInteraction;
+  // "Turn the card" (Settings): each step on its own side. Typed, choice and draw keep adding
+  // below, because their front holds the learner's own answer and its feedback.
+  const turnCard = flipStyle === 'turn' && !capturesFront;
+  const turned = isTurnedSide(turnCard, revealStep, totalRevealSteps);
   const handleRevealNext = useCallback(() => {
     if (!currentCard) return;
     speakOnFirstReveal();
@@ -1084,6 +1089,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           revealStep={revealStep}
           totalRevealSteps={totalRevealSteps}
           answerSeen={answerSeen}
+          turn={turnCard}
         />
       </Suspense>
 
@@ -1179,6 +1185,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
             layoutLabel={layoutLabelFor(currentLayout, currentCard)}
             isRevealed={isRevealed}
             isExtrasOpen={isExtrasOpen}
+            turnFace={turnCard && answerSeen ? revealStep : undefined}
             capturesFront={activeModePlugin.capturesFrontInteraction}
             canSwipe={canSwipeCard}
             canUndo={undoAvailable}
@@ -1191,6 +1198,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               totalRevealSteps,
               activeModePlugin.capturesFrontInteraction,
               answerSeen,
+              turnCard,
             )}
             swipe={swipe}
             swipeIntent={swipeIntent}
@@ -1220,6 +1228,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
                 revealStep,
                 isRevealed,
                 isFullyRevealed,
+                turned,
                 hideFrontRuby,
                 pinyinToneColors: state.preferences.pinyin_tone_colors,
                 studyDayIndex,
@@ -1237,6 +1246,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
             isFullyRevealed={isFullyRevealed}
             revealStep={revealStep}
             totalRevealSteps={totalRevealSteps}
+            turn={turnCard}
             ratingMode={ratingMode}
             suggestedRating={suggestedRating}
             intervals={intervals}
