@@ -68,6 +68,11 @@ async function expectJapaneseOptions(page: Page, shown: boolean): Promise<void> 
 }
 
 test.describe('Language-aware options (UX #2)', () => {
+  // The layout builders sit behind Settings > Advanced features; this spec checks them.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('flash.advancedFeatures', '1'));
+  });
+
   test('a Korean-only collection shows no ruby, furigana or pinyin options', async ({ page }) => {
     await onboardKorean(page);
 

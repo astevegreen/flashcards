@@ -1,3 +1,4 @@
+import { useAdvancedFeatures } from './advancedFeatures.ts';
 import {
   getDeckOrganization,
   listDeckFolders,
@@ -163,7 +164,9 @@ function confirmed(message: string): boolean {
 function PresetRow({ preset }: Readonly<{ preset: DeckPreset }>) {
   const { state, stateVersion } = useApp();
   const actions = useDeckOrganization();
-  const [showOptimizer, setShowOptimizer] = useState(false);
+  const [showOptimizerToggle, setShowOptimizer] = useState(false);
+  const [advanced] = useAdvancedFeatures();
+  const showOptimizer = advanced && showOptimizerToggle;
   const deckNames = useMemo(
     () =>
       listPresetDeckIds(state, preset.id)
@@ -185,14 +188,16 @@ function PresetRow({ preset }: Readonly<{ preset: DeckPreset }>) {
           value={preset.name}
           onCommit={(name) => actions.updatePreset(preset.id, { name })}
         />
-        <button
-          type="button"
-          aria-expanded={showOptimizer}
-          onClick={() => setShowOptimizer((v) => !v)}
-          className={buttonClass}
-        >
-          {showOptimizer ? 'Hide optimizer' : 'Optimize weights'}
-        </button>
+        {advanced && (
+          <button
+            type="button"
+            aria-expanded={showOptimizer}
+            onClick={() => setShowOptimizer((v) => !v)}
+            className={buttonClass}
+          >
+            {showOptimizer ? 'Hide optimizer' : 'Optimize weights'}
+          </button>
+        )}
         <button
           type="button"
           data-testid={`delete-preset-${preset.id}`}
