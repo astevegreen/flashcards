@@ -478,8 +478,7 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
     // Switch Korean Core + Hanja to Production layout only (speak_on: 'reveal')
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRow.getByRole('button', { name: 'Production' }).click();
-    await koRow.getByRole('button', { name: 'Recognition' }).click();
+    await koRow.getByLabel('Study direction').selectOption('production');
 
     // Clear recorded speech calls, then open Study -> front must NOT auto-speak!
     await page.evaluate(() => {
@@ -604,8 +603,12 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
     await koRow.locator('[data-testid^="add-layout-submit-"]').click();
 
     // Switch exclusively to the new custom layout and study
-    await koRow.getByRole('button', { name: 'Recognition' }).click();
-    await koRow.getByRole('button', { name: 'CustomAudioCheck' }).click();
+    // (Adding the layout already enabled it on the deck.)
+    await expect(koRow.getByRole('button', { name: 'CustomAudioCheck' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await koRow.getByLabel('Study direction').selectOption('other');
     await koRow.getByRole('button', { name: 'Study' }).click();
     await expect(page.getByTestId('study-card')).toBeVisible();
 

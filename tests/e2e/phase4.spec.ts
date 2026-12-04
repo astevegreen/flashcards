@@ -91,7 +91,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     await addForm.locator('[data-testid^="add-layout-submit-"]').click();
 
     // Disable default Flip Recognition so TypedJA is the active layout on Japanese deck
-    await jaRow.getByRole('button', { name: 'Recognition' }).click();
+    await jaRow.getByLabel('Study direction').selectOption('other');
     await jaRow.getByRole('button', { name: 'Study' }).click();
 
     const card = page.getByTestId('study-card');
@@ -154,7 +154,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     await addForm.getByLabel('Answer field').selectOption('meaning');
     await addForm.locator('[data-testid^="add-layout-submit-"]').click();
 
-    await koRow.getByRole('button', { name: 'Recognition' }).click();
+    await koRow.getByLabel('Study direction').selectOption('other');
     await koRow.getByRole('button', { name: 'Study' }).click();
 
     await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', 'choice');
@@ -469,7 +469,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     await addForm.getByLabel('Layout label').fill('ListenJA');
     await addForm.getByLabel('Prompt field').selectOption('word');
     await addForm.locator('[data-testid^="add-layout-submit-"]').click();
-    await jaRow.getByRole('button', { name: 'Recognition' }).click();
+    await jaRow.getByLabel('Study direction').selectOption('other');
     await jaRow.getByRole('button', { name: 'Study' }).click();
 
     await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', 'listen');

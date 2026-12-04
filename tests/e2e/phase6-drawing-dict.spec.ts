@@ -88,7 +88,7 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
 
     // Toggle built-in `Draw` layout ON and `Recognition` OFF
     await jaRow.getByRole('button', { name: 'Draw', exact: true }).click();
-    await jaRow.getByRole('button', { name: 'Recognition', exact: true }).click();
+    await jaRow.getByLabel('Study direction').selectOption('other');
 
     // Expand Options and pre-cache Japanese KanjiVG strokes from local /packs/ fixtures
     await jaRow.getByRole('button', { name: 'Options' }).click();
@@ -105,7 +105,7 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
       hasText: 'Mandarin Basics (ZH)',
     });
     await zhRow.getByRole('button', { name: 'Draw', exact: true }).click();
-    await zhRow.getByRole('button', { name: 'Recognition', exact: true }).click();
+    await zhRow.getByLabel('Study direction').selectOption('other');
     await zhRow.getByRole('button', { name: 'Options' }).click();
     const zhStrokeBox = zhRow.locator('[data-testid^="deck-stroke-cache-"]');
     await expect(zhStrokeBox).toContainText('ZH · Make Me a Hanzi');

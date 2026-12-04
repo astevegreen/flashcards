@@ -15,7 +15,7 @@ async function enableChoiceLayout(page: Page) {
   await addForm.getByLabel('Prompt field').selectOption('word');
   await addForm.getByLabel('Answer field').selectOption('meaning');
   await addForm.locator('[data-testid^="add-layout-submit-"]').click();
-  await koRow.getByRole('button', { name: 'Recognition' }).click();
+  await koRow.getByLabel('Study direction').selectOption('other');
   await koRow.getByRole('button', { name: 'Study' }).click();
   await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', 'choice');
 }
