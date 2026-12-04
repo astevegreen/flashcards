@@ -73,13 +73,13 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     await page.getByRole('button', { name: 'Decks' }).first().click();
     await expect(page.getByRole('heading', { name: 'Decks' })).toBeVisible();
 
-    // Enable Production layout on Korean Core + Hanja deck
+    // Study Korean Core + Hanja both ways (Recognition + Production layouts)
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
     await expect(koRow).toBeVisible();
-    const prodToggle = koRow.getByRole('button', { name: 'Production' });
-    await expect(prodToggle).toHaveAttribute('aria-pressed', 'false');
-    await prodToggle.click();
-    await expect(prodToggle).toHaveAttribute('aria-pressed', 'true');
+    const direction = koRow.getByLabel('Study direction');
+    await expect(direction).toHaveValue('recognition');
+    await direction.selectOption({ label: 'Both ways' });
+    await expect(direction).toHaveValue('both');
 
     // Paste CSV rows into Korean Core + Hanja deck (through Bring my cards)
     await page.getByTestId('import-export-btn').click();

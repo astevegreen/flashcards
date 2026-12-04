@@ -112,7 +112,7 @@ test.describe('320 px phone', () => {
     await form.getByLabel('Prompt field').selectOption('word');
     await form.getByLabel('Answer field').selectOption('meaning');
     await form.locator('[data-testid^="add-layout-submit-"]').click();
-    await row.getByRole('button', { name: 'Recognition' }).click();
+    await row.getByLabel('Study direction').selectOption('other');
     await row.getByRole('button', { name: 'Study' }).click();
     await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', mode);
   }

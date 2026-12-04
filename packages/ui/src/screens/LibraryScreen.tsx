@@ -36,6 +36,7 @@ import { IMPORT_EXPORT_PANEL_HEIGHT } from '../library/import-export-layout.ts';
 import type { ImportExportTab } from '../library/ImportExportPanel.tsx';
 import DeckLanguageOffer, { type DeckLanguageChange } from '../library/DeckLanguageOffer.tsx';
 import { runPresetCatchUp } from '../library/presetCatchUp.ts';
+import { DeckLayoutControls } from '../library/DeckLayoutControls.tsx';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { setStudyFilter } from '../study/filterStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
@@ -826,7 +827,8 @@ export function LibraryScreen({
     markBackupCompleted,
     meta,
   } = useApp();
-  const { createDeck, toggleDeckLayout, upsertLayout, upsertPage } = useLibraryActions();
+  const { createDeck, setStudyDirection, toggleDeckLayout, upsertLayout, upsertPage } =
+    useLibraryActions();
   const [advanced] = useAdvancedFeatures();
   const syncState = useSyncState();
 
@@ -1175,27 +1177,15 @@ export function LibraryScreen({
             </div>
           </div>
 
-          {/* 1-tap Layout toggles (Recognition, Production, custom Typed/Choice/Cloze/Listen) */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {deckLayouts.map((layout) => {
-              const active = enabledIds.has(layout.id);
-              return (
-                <button
-                  key={layout.id}
-                  type="button"
-                  aria-pressed={active}
-                  data-testid={`layout-toggle-${deck.id}-${layout.name.toLowerCase()}`}
-                  onClick={() => toggleDeckLayout(deck.id, layout.id)}
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    active
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface-2)]'
-                  }`}
-                >
-                  {layout.name}
-                </button>
-              );
-            })}
+            <DeckLayoutControls
+              deck={deck}
+              noteType={deckNoteType(state, deck)}
+              layouts={deckLayouts}
+              enabledIds={enabledIds}
+              onDirection={(direction) => setStudyDirection(deck.id, direction)}
+              onToggle={(layoutId) => toggleDeckLayout(deck.id, layoutId)}
+            />
 
             <button
               type="button"

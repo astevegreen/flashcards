@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import { getEnabledLayoutsForDeck, type FlashEvent, type Layout } from '@flash/core';
+import {
+  BUILTIN_NOTE_TYPE_IDS,
+  getEnabledLayoutsForDeck,
+  type FlashEvent,
+  type Layout,
+} from '@flash/core';
 import { act } from 'react';
 import { buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS } from '@flash/core/samples';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -145,6 +150,53 @@ describe('library actions (off the study chunk, §8)', () => {
     expect(enabled()).toEqual([last]);
     // Unknown deck: nothing happens either.
     await run((a) => a.toggleDeckLayout('no-such-deck', 'layout-extra'));
+    expect(settingsChanges()).toHaveLength(changes);
+  });
+
+  it('setStudyDirection swaps Recognition / Production and keeps each card history', async () => {
+    const { m, run, appended } = await mount();
+    const st = () => m.app().state;
+    const deck = must(
+      [...st().decks.values()].find((d) => d.note_type_id === BUILTIN_NOTE_TYPE_IDS.VOCAB_KO),
+    );
+    const REC = 'layout:vocab-ko:recognition';
+    const PROD = 'layout:vocab-ko:production';
+    const enabled = () =>
+      getEnabledLayoutsForDeck(st(), must(st().decks.get(deck.id))).map((l) => l.id);
+    const settingsChanges = () => appended().filter((e) => e.type === 'DeckSettingsChanged');
+    expect(enabled()).toEqual([REC]);
+
+    await run((a) => a.setStudyDirection(deck.id, 'production'));
+    expect(enabled()).toEqual([PROD]);
+    const prodCard = must(
+      [...st().cards.values()].find((c) => c.deck_id === deck.id && c.layout_id === PROD),
+    );
+    await act(async () => m.app().rateCard(prodCard, 3, 1000));
+    await flush();
+    const studied = must(st().cards.get(prodCard.id));
+    expect(studied.last_reviewed_at).toBeDefined();
+
+    // Recognition only: the Production card leaves Study, but its review stays recorded.
+    await run((a) => a.setStudyDirection(deck.id, 'recognition'));
+    expect(enabled()).toEqual([REC]);
+    expect(st().cards.has(prodCard.id)).toBe(false);
+    expect(st().reviewsByCard.get(prodCard.id)).toHaveLength(1);
+
+    // Both ways: the Production card comes back with the schedule it had.
+    await run((a) => a.setStudyDirection(deck.id, 'both'));
+    expect(enabled()).toEqual([PROD, REC]);
+    expect(st().cards.get(prodCard.id)?.schedule).toEqual(studied.schedule);
+    expect(st().cards.get(prodCard.id)?.last_reviewed_at).toBe(studied.last_reviewed_at);
+
+    // The same direction, an unknown deck, or a deck without the pair: no event.
+    const changes = settingsChanges().length;
+    await run((a) => a.setStudyDirection(deck.id, 'both'));
+    await run((a) => a.setStudyDirection(deck.id, 'other'));
+    await run((a) => a.setStudyDirection('no-such-deck', 'production'));
+    const cloze = must(
+      [...st().decks.values()].find((d) => d.note_type_id === BUILTIN_NOTE_TYPE_IDS.CLOZE),
+    );
+    await run((a) => a.setStudyDirection(cloze.id, 'production'));
     expect(settingsChanges()).toHaveLength(changes);
   });
 

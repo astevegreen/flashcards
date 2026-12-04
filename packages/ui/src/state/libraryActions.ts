@@ -10,6 +10,11 @@ import {
   type Layout,
 } from '@flash/core';
 import { useMemo } from 'react';
+import {
+  enabledIdsForDirection,
+  findDirectionLayouts,
+  type StudyDirection,
+} from '../library/studyDirection.ts';
 import { useApp, type AppContextValue } from './AppContext.tsx';
 
 /**
@@ -31,6 +36,11 @@ export interface LibraryActions {
   upsertCourse: (course: Course) => void;
   createDeck: (name: string, noteTypeId: string, language: string) => string;
   toggleDeckLayout: (deckId: string, layoutId: string) => void;
+  /**
+   * Sets which of the deck's Recognition / Production cards are studied (`studyDirection.ts`).
+   * Only `enabled_layout_ids` changes, so each card keeps its review history and schedule.
+   */
+  setStudyDirection: (deckId: string, direction: StudyDirection) => void;
   /** Re-applies the deck's current FSRS params to every past review (§4.1 explicit reschedule). */
   rescheduleDeck: (deckId: string) => void;
 }
@@ -140,6 +150,19 @@ function createLibraryActions(app: LibraryActionsApp): LibraryActions {
         nextIds = [...currentEnabled, layoutId];
       }
       updateDeckSettings(deckId, { settings: { enabled_layout_ids: nextIds } });
+    },
+
+    setStudyDirection(deckId, direction) {
+      const st = getState();
+      const deck = st.decks.get(deckId);
+      if (!deck) return;
+      const pair = findDirectionLayouts(
+        [...st.layouts.values()].filter((l) => l.note_type_id === deck.note_type_id),
+      );
+      if (!pair) return;
+      const current = getEnabledLayoutsForDeck(st, deck).map((l) => l.id);
+      const nextIds = enabledIdsForDirection(current, pair, direction);
+      if (nextIds) updateDeckSettings(deckId, { settings: { enabled_layout_ids: nextIds } });
     },
 
     rescheduleDeck(deckId) {
