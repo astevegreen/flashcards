@@ -13,6 +13,7 @@ function FlipModeView(props: Readonly<AnswerModeRenderProps>) {
     populatedRevealSteps,
     isRevealed,
     isFullyRevealed,
+    turned,
     hideFrontRuby,
     pinyinToneColors,
   } = props;
@@ -21,6 +22,7 @@ function FlipModeView(props: Readonly<AnswerModeRenderProps>) {
   return (
     <>
       <div
+        hidden={turned}
         className={`flex w-full max-w-2xl flex-col items-center gap-3 transition-[padding] duration-200 ${
           isExtrasOpen ? 'pt-1' : 'pt-4'
         }`}

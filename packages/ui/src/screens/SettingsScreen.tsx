@@ -15,6 +15,7 @@ import { useApp, type SyncUiStatus } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { CardTextSizeSetting } from '../study/CardTextSizeSetting.tsx';
+import { FlipStyleSetting } from '../study/FlipStyleSetting.tsx';
 import { LeechAutoSuspendSetting } from '../study/LeechSettings.tsx';
 import { ShowAnswerButtonSetting } from '../study/ShowAnswerButtonSetting.tsx';
 import { SwipeActionsSetting } from '../study/SwipeActionsSetting.tsx';
@@ -668,6 +669,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         <ShowAnswerButtonSetting />
 
         <SwipeActionsSetting />
+
+        <FlipStyleSetting />
 
         <label className="flex items-center justify-between gap-4 text-sm">
           <div>

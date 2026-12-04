@@ -9,6 +9,8 @@ export interface RatingBarProps {
   isFullyRevealed: boolean;
   revealStep: number;
   totalRevealSteps: number;
+  /** "Turn the card": each step is a side of its own, counted from the front (side 1). */
+  turn?: boolean;
   ratingMode: RatingButtonMode;
   suggestedRating: ReviewRating | undefined;
   intervals: Readonly<Record<ReviewRating, { label: string }>> | null;
@@ -101,12 +103,14 @@ export function RatingBar({
   isFullyRevealed,
   revealStep,
   totalRevealSteps,
+  turn = false,
   ratingMode,
   suggestedRating,
   intervals,
   onRevealNext,
   onRate,
 }: Readonly<RatingBarProps>) {
+  const side = turn ? 1 : 0;
   const barRef = useRef<HTMLDivElement | null>(null);
   // When a keyboard action inside the bar (Enter / Space on a button, or a 1–4 key while a
   // button has focus) flips or rates, the focused button unmounts. Remember when that happened.
@@ -188,7 +192,8 @@ export function RatingBar({
               }}
               className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-2)]"
             >
-              Reveal more ({revealStep}/{totalRevealSteps}) · Space
+              {turn ? 'Next side' : 'Reveal more'} ({revealStep + side}/{totalRevealSteps + side}) ·
+              Space
             </button>
           )}
 
