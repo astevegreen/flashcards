@@ -24,7 +24,7 @@ import {
   must,
   type Mounted,
 } from './helpers/app-harness.tsx';
-import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+import { byTestId, click, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
 const quizzes = vi.hoisted(() => [] as { char: string; options: unknown }[]);
 vi.mock('hanzi-writer', () => ({
@@ -235,8 +235,7 @@ describe('DrawQuizPanel under StudyScreen re-renders', () => {
     await act(async () => second.onComplete({ character: '大', totalMistakes: 0 }));
     expect(study.status()).toBe('Complete · 0 mistakes → Suggested: Easy');
 
-    const undo = study.m.container.querySelector('button[title^="Undo last review"]');
-    await click(undo);
+    await pressKey('z');
     await study.quiz(3);
     expect(must(quizzes.at(-1)).char).toBe('人');
     expect(study.mistakes()).toBe('0');

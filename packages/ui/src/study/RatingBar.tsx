@@ -2,7 +2,10 @@ import type { RatingButtonMode, ReviewRating } from '@flash/core';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 export interface RatingBarProps {
+  /** The answer was shown for this card (rating is open), even if flipped back to the front. */
   isRevealed: boolean;
+  /** Show the "Show Answer" button before the reveal (a per-device setting; off on phones). */
+  showRevealButton?: boolean;
   isFullyRevealed: boolean;
   revealStep: number;
   totalRevealSteps: number;
@@ -91,6 +94,7 @@ const ARROW_STEP: Record<string, number> = {
  */
 export function RatingBar({
   isRevealed,
+  showRevealButton = true,
   isFullyRevealed,
   revealStep,
   totalRevealSteps,
@@ -141,19 +145,22 @@ export function RatingBar({
   return (
     <div ref={barRef} className="flex shrink-0 flex-col gap-2 short:w-44 short:justify-end">
       {!isRevealed ? (
-        <button
-          key="reveal"
-          type="button"
-          data-testid="reveal-button"
-          data-focus-default=""
-          onClick={onRevealNext}
-          className="w-full rounded-2xl bg-[var(--accent)] py-3.5 text-base font-semibold text-white shadow-sm hover:opacity-90 active:scale-[0.99] short:py-5"
-        >
-          Show Answer <span className="ml-1 text-xs opacity-80">(Space)</span>
-        </button>
+        showRevealButton && (
+          <button
+            key="reveal"
+            type="button"
+            data-testid="reveal-button"
+            data-focus-default=""
+            onClick={onRevealNext}
+            className="w-full rounded-2xl bg-[var(--accent)] py-3.5 text-base font-semibold text-white shadow-sm hover:opacity-90 active:scale-[0.99] short:py-5"
+          >
+            Show Answer <span className="ml-1 text-xs opacity-80">(Space)</span>
+          </button>
+        )
       ) : (
         <>
-          {!isFullyRevealed && (
+          {/* Not on the front after flipping back: "Reveal more (0/n)" would read wrong. */}
+          {revealStep > 0 && !isFullyRevealed && (
             <button
               key="reveal-more"
               type="button"

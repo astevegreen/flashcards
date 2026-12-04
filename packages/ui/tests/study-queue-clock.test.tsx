@@ -14,7 +14,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StudyScreen } from '../src/screens/StudyScreen.tsx';
 import { advance, flush, mountWithApp, type Mounted } from './helpers/app-harness.tsx';
-import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+import { byTestId, click, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
 const T0 = Date.UTC(2026, 4, 1, 9, 0, 0);
 const DECK = 'deck-queue-clock';
@@ -93,8 +93,11 @@ async function reveal(m: Mounted, rating: 'rate-again' | 'rate-good'): Promise<v
   await pressId(m, rating);
 }
 
-const undo = (m: Mounted) =>
-  press('Undo button', () => m.container.querySelector('button[title^="Undo last review"]'));
+/** Back a card: Z (the Undo button is gone; swipe right and → do the same). */
+async function undo(_m: Mounted): Promise<void> {
+  await pressKey('z');
+  await flush();
+}
 
 async function rateAgain(m: Mounted): Promise<void> {
   await reveal(m, 'rate-again');

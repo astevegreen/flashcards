@@ -76,27 +76,37 @@ describe('classifySwipe', () => {
 });
 
 describe('nextRevealStep & revealHint', () => {
-  it('cycles front -> step 1 -> step 2 -> ... -> last -> back to step 1', () => {
+  it('flips front -> step 1 -> ... -> last -> front again, indefinitely', () => {
     expect(nextRevealStep(0, 2)).toBe(1);
     expect(nextRevealStep(1, 2)).toBe(2);
-    expect(nextRevealStep(2, 2)).toBe(1);
+    expect(nextRevealStep(2, 2)).toBe(0);
 
     expect(nextRevealStep(0, 3)).toBe(1);
     expect(nextRevealStep(1, 3)).toBe(2);
     expect(nextRevealStep(2, 3)).toBe(3);
-    expect(nextRevealStep(3, 3)).toBe(1);
+    expect(nextRevealStep(3, 3)).toBe(0);
 
+    // A one-sided flip card toggles front <-> back.
     expect(nextRevealStep(0, 1)).toBe(1);
-    expect(nextRevealStep(1, 1)).toBe(1);
+    expect(nextRevealStep(1, 1)).toBe(0);
     expect(nextRevealStep(0, 0)).toBe(0);
+  });
+
+  it('keeps an answered interactive front done: wraps to step 1, not the front', () => {
+    expect(nextRevealStep(2, 2, true)).toBe(1);
+    expect(nextRevealStep(1, 1, true)).toBe(1);
+    expect(nextRevealStep(0, 2, true)).toBe(1);
   });
 
   it('shows appropriate hints for front, intermediate, and final steps', () => {
     expect(revealHint(false, false, 2, false)).toBe('Tap card or press Space to reveal');
+    expect(revealHint(false, false, 2, false, true)).toBe('Tap card or press Space to flip');
     expect(revealHint(false, false, 2, true)).toBeNull();
     expect(revealHint(true, false, 2, false)).toBe('Tap for more •••');
-    expect(revealHint(true, true, 2, false)).toBe('Tap to return to answer');
-    expect(revealHint(true, true, 1, false)).toBeNull();
+    expect(revealHint(true, true, 2, false)).toBe('Tap to flip back');
+    expect(revealHint(true, true, 1, false)).toBe('Tap to flip back');
+    expect(revealHint(true, true, 2, true)).toBe('Tap to return to answer');
+    expect(revealHint(true, true, 1, true)).toBeNull();
   });
 });
 

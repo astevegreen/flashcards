@@ -16,6 +16,7 @@ import { useSyncState } from '../state/syncStateStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { CardTextSizeSetting } from '../study/CardTextSizeSetting.tsx';
 import { LeechAutoSuspendSetting } from '../study/LeechSettings.tsx';
+import { ShowAnswerButtonSetting } from '../study/ShowAnswerButtonSetting.tsx';
 import { StudyDefaultsSettings } from '../study/StudyDefaultsSettings.tsx';
 import { OneDriveSyncButtons } from '../sync/OneDriveSyncButtons.tsx';
 import {
@@ -662,6 +663,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             <option value="4">4 buttons (+ Hard)</option>
           </select>
         </label>
+
+        <ShowAnswerButtonSetting />
 
         <label className="flex items-center justify-between gap-4 text-sm">
           <div>

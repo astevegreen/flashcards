@@ -73,6 +73,23 @@ async function expectTouchTargets(page: Page, scope: Locator, label: string): Pr
   expect(small, `${label}: touch targets under 44 px`).toEqual([]);
 }
 
+const coarsePointer = (page: Page) => page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+
+/**
+ * The front's Show Answer button: on screen on a PC; absent by default on a touch screen (a coarse
+ * primary pointer), where tapping the card reveals the answer.
+ */
+async function expectShowAnswer(page: Page): Promise<void> {
+  if (await coarsePointer(page)) await expect(page.getByTestId('reveal-button')).toHaveCount(0);
+  else await expectInViewport(page, page.getByTestId('reveal-button'), 'Show Answer');
+}
+
+/** Reveals the answer the way this device offers: Show Answer on a PC, a tap on touch. */
+async function revealAnswer(page: Page, card: Locator): Promise<void> {
+  if (await coarsePointer(page)) await card.tap();
+  else await page.getByTestId('reveal-button').click();
+}
+
 test.describe('Phase 13 adaptive study layout', () => {
   test('study screen fits the viewport: card and rating buttons on screen, no page scroll', async ({
     page,
@@ -90,10 +107,11 @@ test.describe('Phase 13 adaptive study layout', () => {
     const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation' });
     const main = page.locator('main');
 
-    // Front: card + Show Answer fit without page scroll.
+    // Front: card + Show Answer fit without page scroll. Touch screens have no Show Answer button
+    // by default (tap the card); PCs do.
     await expectNoPageScroll(page);
     await expectInViewport(page, card, 'card (front)');
-    await expectInViewport(page, page.getByTestId('reveal-button'), 'Show Answer');
+    await expectShowAnswer(page);
 
     if (isShortLandscape) {
       // Compact layout: bottom tabs hidden while studying, the slim rail keeps navigation reachable.
@@ -112,7 +130,7 @@ test.describe('Phase 13 adaptive study layout', () => {
     }
 
     // Back: rating buttons fit too.
-    await page.getByTestId('reveal-button').click();
+    await revealAnswer(page, card);
     await expect(page.getByTestId('card-back')).toBeVisible();
     await expectNoPageScroll(page);
     await expectInViewport(page, card, 'card (back)');
@@ -173,7 +191,7 @@ test.describe('Phase 13 adaptive study layout', () => {
       clientHeight: el.clientHeight,
     }));
     expect(overflow.scrollHeight).toBeGreaterThan(overflow.clientHeight);
-    await expectInViewport(page, page.getByTestId('reveal-button'), 'Show Answer');
+    await expectShowAnswer(page);
 
     // Reading size stays readable (>= 16 px) and the card body scrolls on its own.
     const fontPx = await page
