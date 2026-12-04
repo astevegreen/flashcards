@@ -29,31 +29,50 @@ function parseArgs(argv) {
   return out;
 }
 
-async function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  const next = JSON.parse(readFileSync(opts.catalog, 'utf8'));
-  let res;
-  try {
-    res = await fetch(opts.liveUrl, { headers: { 'Cache-Control': 'no-cache' } });
-  } catch (err) {
-    console.log(
-      `No live catalog at ${opts.liveUrl} (${err.cause?.code ?? err.message}); nothing to compare.`,
-    );
+/**
+ * Fetches the live catalog: `undefined` when the site doesn't exist yet (its host doesn't resolve,
+ * or 404). Any other network failure is retried once and then thrown, so a blip can't let a
+ * dropping build through.
+ */
+async function fetchLiveCatalog(liveUrl, fetchImpl) {
+  for (let attempt = 1; ; attempt++) {
+    let res;
+    try {
+      res = await fetchImpl(liveUrl, { headers: { 'Cache-Control': 'no-cache' } });
+    } catch (err) {
+      if (err?.cause?.code === 'ENOTFOUND') return undefined;
+      if (attempt >= 2) {
+        throw new Error(`GET ${liveUrl} failed: ${err?.cause?.code ?? err}`, { cause: err });
+      }
+      continue;
+    }
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`GET ${liveUrl} failed: HTTP ${res.status}`);
+    return res.json();
+  }
+}
+
+/** Throws when the new catalog `next` drops a live pack and `allowDrop` is off. */
+export async function checkContinuity({
+  next,
+  liveUrl,
+  allowDrop = false,
+  fetchImpl = fetch,
+  log = console.log,
+}) {
+  const live = await fetchLiveCatalog(liveUrl, fetchImpl);
+  if (!live) {
+    log(`No live catalog at ${liveUrl}; nothing to compare.`);
     return;
   }
-  if (res.status === 404) {
-    console.log(`No live catalog at ${opts.liveUrl} (404); nothing to compare.`);
-    return;
-  }
-  if (!res.ok) throw new Error(`GET ${opts.liveUrl} failed: HTTP ${res.status}`);
-  const dropped = droppedPackIds(await res.json(), next);
+  const dropped = droppedPackIds(live, next);
   if (dropped.length === 0) {
-    console.log('Every live pack is in the new build.');
+    log('Every live pack is in the new build.');
     return;
   }
   const msg = `The new build drops live pack(s): ${dropped.join(', ')}.`;
-  if (opts.allowDrop) {
-    console.log(`${msg} Allowed by --allow-drop.`);
+  if (allowDrop) {
+    log(`${msg} Allowed by --allow-drop.`);
     return;
   }
   throw new Error(
@@ -62,7 +81,12 @@ async function main() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((err) => {
+  const opts = parseArgs(process.argv.slice(2));
+  checkContinuity({
+    next: JSON.parse(readFileSync(opts.catalog, 'utf8')),
+    liveUrl: opts.liveUrl,
+    allowDrop: opts.allowDrop,
+  }).catch((err) => {
     console.error(err instanceof Error ? err.message : err);
     process.exit(1);
   });

@@ -166,13 +166,14 @@ jobs:
           node tools/cli/bin/flash-cli.mjs validate dist-static/decks/starter-bundle.flashpkg
 
       # A run that would deploy must not take a pack away from users (say, KRDict missing from the
-      # release): fail unless the dispatcher ticked allow_drop.
+      # release): fail unless the dispatcher ticked allow_drop. It reads the project the deploy job
+      # overwrites, whatever base_url says.
       - name: Refuse to drop a live pack
         if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_PAGES_PROJECT != ''
         env:
-          PACK_BASE_URL: ${{ inputs.base_url || 'https://flashcards-packs.pages.dev' }}
+          LIVE_URL: https://${{ vars.CLOUDFLARE_PAGES_PROJECT }}.pages.dev/packs/packs.json
           ALLOW_DROP: ${{ inputs.allow_drop && '--allow-drop' || '' }}
-        run: node scripts/packs/check-pack-continuity.mjs --catalog dist-static/packs/packs.json --live-url "${PACK_BASE_URL%/}/packs/packs.json" $ALLOW_DROP
+        run: node scripts/packs/check-pack-continuity.mjs --catalog dist-static/packs/packs.json --live-url "$LIVE_URL" $ALLOW_DROP
 
       - name: Upload static pack artifact
         uses: actions/upload-artifact@v7

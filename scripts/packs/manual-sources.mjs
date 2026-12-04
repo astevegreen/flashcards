@@ -24,20 +24,24 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** The manual sources a release may carry: asset prefix, cache folder, version flag. */
+/**
+ * The manual sources a release may carry: asset prefix, cache folder, version flag, and the
+ * extensions fetch-upstream-packs.mjs reads for it (anything else would build no pack).
+ */
 export const MANUAL_SOURCES = [
-  { prefix: 'krdict', dir: 'krdict', flag: '--krdict-version' },
-  { prefix: 'kaikki-ko', dir: 'kaikki-ko', flag: '--kaikki-version' },
+  { prefix: 'krdict', dir: 'krdict', flag: '--krdict-version', exts: ['zip', 'xml', 'xml.gz'] },
+  { prefix: 'kaikki-ko', dir: 'kaikki-ko', flag: '--kaikki-version', exts: ['jsonl', 'jsonl.gz'] },
 ];
 
 const ASSET_RE =
-  /^(krdict|kaikki-ko)-(\d{4}-\d{2}-\d{2}(?:[.-][0-9A-Za-z]+)*)\.(zip|xml|xml\.gz|jsonl|jsonl\.gz)$/;
+  /^(krdict|kaikki-ko)-(\d{4}-\d{2}-\d{2}(?:[.-][0-9A-Za-z]+)*?)\.(zip|xml\.gz|xml|jsonl\.gz|jsonl)$/;
 
 /** `krdict-2026-11-19.zip` → `{ source, version }`; any other name → undefined. */
 export function parseAssetName(name) {
   const m = ASSET_RE.exec(name);
   if (!m) return undefined;
-  return { source: MANUAL_SOURCES.find((s) => s.prefix === m[1]), version: m[2] };
+  const source = MANUAL_SOURCES.find((s) => s.prefix === m[1]);
+  return source.exts.includes(m[3]) ? { source, version: m[2] } : undefined;
 }
 
 /**
@@ -87,13 +91,13 @@ function parseArgs(argv) {
   return out;
 }
 
-async function fetchRelease(repo, tag) {
+async function fetchRelease(repo, tag, token, fetchImpl) {
   const headers = {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'flashcards-pack-builder',
   };
-  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  const res = await fetch(
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetchImpl(
     `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`,
     { headers },
   );
@@ -102,23 +106,32 @@ async function fetchRelease(repo, tag) {
   return res.json();
 }
 
-async function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  const dir = resolve(opts.dir);
+/**
+ * Empties the manual source folders under `dir`, refills them from the release and returns the
+ * version flags for fetch-upstream-packs.mjs (`[]` when there is no release).
+ */
+export async function fillManualSources({
+  repo,
+  tag = 'manual-sources',
+  dir,
+  token,
+  fetchImpl = fetch,
+  log = console.error,
+}) {
   for (const s of MANUAL_SOURCES) {
     rmSync(join(dir, s.dir), { recursive: true, force: true });
     mkdirSync(join(dir, s.dir), { recursive: true });
   }
-  const release = await fetchRelease(opts.repo, opts.tag);
+  const release = await fetchRelease(repo, tag, token, fetchImpl);
   if (!release) {
-    console.error(`! No release "${opts.tag}" in ${opts.repo}: no Korean sources to build.`);
-    return;
+    log(`! No release "${tag}" in ${repo}: no Korean sources to build.`);
+    return [];
   }
   const plan = planManualSources(release.assets ?? []);
-  for (const name of plan.ignored) console.error(`  ignoring release asset ${name}`);
+  for (const name of plan.ignored) log(`  ignoring release asset ${name}`);
   for (const d of plan.downloads) {
     // Public release assets need no token, and a token must not follow the redirect to the CDN.
-    const res = await fetch(d.url, { redirect: 'follow' });
+    const res = await fetchImpl(d.url, { redirect: 'follow' });
     if (!res.ok) throw new Error(`GET ${d.name} failed: HTTP ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
     const sha256 = createHash('sha256').update(buf).digest('hex');
@@ -126,14 +139,22 @@ async function main() {
       throw new Error(`${d.name}: sha256 ${sha256} does not match the release's ${d.sha256}`);
     }
     writeFileSync(join(dir, d.dir, d.name), buf);
-    console.error(`✓ ${d.name} → ${d.dir}/ (${(buf.byteLength / 1024 / 1024).toFixed(1)} MB)`);
+    log(`✓ ${d.name} → ${d.dir}/ (${(buf.byteLength / 1024 / 1024).toFixed(1)} MB)`);
   }
-  process.stdout.write(plan.versionFlags.join(' ') + '\n');
+  return plan.versionFlags;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((err) => {
-    console.error(err instanceof Error ? err.message : err);
-    process.exit(1);
-  });
+  const opts = parseArgs(process.argv.slice(2));
+  fillManualSources({
+    repo: opts.repo,
+    tag: opts.tag,
+    dir: resolve(opts.dir),
+    token: process.env.GITHUB_TOKEN,
+  })
+    .then((flags) => process.stdout.write(flags.join(' ') + '\n'))
+    .catch((err) => {
+      console.error(err instanceof Error ? err.message : err);
+      process.exit(1);
+    });
 }

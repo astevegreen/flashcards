@@ -47,5 +47,6 @@ before a pack is built (`docs/follow-ups.md`).
 ## A pack never disappears by accident
 
 Before a deploy, `scripts/packs/check-pack-continuity.mjs` compares the new `packs.json` with the
-live one and fails if a live pack is missing, for example because an asset was deleted. To remove a
+live one (at `https://<CLOUDFLARE_PAGES_PROJECT>.pages.dev`, the project the deploy overwrites) and
+fails if a live pack is missing, for example because an asset was deleted. To remove a
 pack on purpose, run the workflow by hand with `allow_drop` ticked.
