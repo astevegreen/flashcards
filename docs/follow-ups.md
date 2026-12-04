@@ -6,6 +6,10 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
+### Decided 2026-12-04 (#227)
+
+- [x] **Who gets the Study "Show Answer" button hidden by default?** Decided 4 Dec: any device whose primary pointer is coarse (phones and tablets, including the browser PWA); a fine-pointer device (a PC, a touchscreen laptop) shows it. Owner in chat, picking option 1 of "any touch phone or tablet" vs "only the installed mobile app": "1". Kept as shipped in #227; the per-device Settings toggle overrides it.
+
 ### Decisions needed (wave 1, #184)
 
 - [x] **Token for `keep-prs-current.yml`.** Done 30 Nov, as recommended (see the end of the next item). The workflow only lists behind PRs until it has a token that can update their branches (the default `GITHUB_TOKEN` would not start CI on the update). Recommend a new GitHub App used only for this, installed on `flashcards` only, with Contents, Pull requests and Workflows read/write. Add a `branch-updater` environment limited to `main`, the variable `BRANCH_UPDATER_CLIENT_ID` and the secret `BRANCH_UPDATER_PRIVATE_KEY`. Alternatives: reuse `greenbean-agent` (its key then sits in this repo), or keep pressing Update branch by hand.
