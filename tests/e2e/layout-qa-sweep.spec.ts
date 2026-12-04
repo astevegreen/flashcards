@@ -84,7 +84,10 @@ for (const width of [320, 390, 486, 768]) {
         const label = (await name.textContent()) ?? '';
         expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth), label).toBe(true);
         // The buttons squeezed the name column to "Kor…" (about 70 px) on a phone.
-        const column = await name.locator('xpath=../..').boundingBox();
+        const testId = (await name.getAttribute('data-testid')) ?? '';
+        const column = await page
+          .getByTestId(testId.replace('deck-name-', 'deck-info-'))
+          .boundingBox();
         expect(column?.width ?? 0, label).toBeGreaterThan(180);
       }
       const overflow = await page.evaluate(

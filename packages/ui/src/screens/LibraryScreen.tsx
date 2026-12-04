@@ -1125,7 +1125,7 @@ export function LibraryScreen({
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* basis-64: the buttons wrap below before the name is squeezed (flex-1 alone let it
               shrink to "Kor…" beside them on phones); long names wrap instead of truncating. */}
-          <div className="min-w-0 flex-1 basis-64">
+          <div data-testid={`deck-info-${deck.id}`} className="min-w-0 flex-1 basis-64">
             <div className="flex flex-wrap items-center gap-2">
               <h2
                 data-testid={`deck-name-${deck.id}`}
