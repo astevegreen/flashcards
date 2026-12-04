@@ -114,7 +114,11 @@ export async function createGoogleSignInPlugin(
           provider: 'google',
           options: {
             scopes,
-            ...(silent ? { filterByAuthorizedAccounts: true, autoSelectEnabled: true } : {}),
+            // Android applies these two only to the bottom-sheet UI: the standard UI ignores them
+            // and always shows the account chooser, which then popped up at every launch.
+            ...(silent
+              ? { style: 'bottom', filterByAuthorizedAccounts: true, autoSelectEnabled: true }
+              : {}),
           },
         });
         return res.result;

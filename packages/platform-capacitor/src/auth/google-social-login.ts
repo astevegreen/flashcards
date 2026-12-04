@@ -69,6 +69,23 @@ export function createGoogleSignIn(
     };
   };
 
+  // Several adapters refresh at launch at once; each silent sign-in opens its own Credential
+  // Manager request (and, when it needs UI, its own sheet), so concurrent ones for the same scopes
+  // share one.
+  let silentInFlight: { key: string; result: ReturnType<typeof login> } | undefined;
+  const silentLogin = (scopes: string[]) => {
+    const key = scopes.join(' ');
+    if (silentInFlight?.key === key) return silentInFlight.result;
+    const result = login(scopes, true);
+    const entry = { key, result };
+    silentInFlight = entry;
+    const clear = () => {
+      if (silentInFlight === entry) silentInFlight = undefined;
+    };
+    result.then(clear, clear);
+    return result;
+  };
+
   return {
     signIn: async ({ scopes }) => {
       lastScopes = scopes;
@@ -77,7 +94,7 @@ export function createGoogleSignIn(
     // `lastScopes` is empty after a relaunch, so the caller's scopes win when it passes any (N4).
     refreshToken: async (opts) => {
       if (opts?.scopes && opts.scopes.length > 0) lastScopes = opts.scopes;
-      return login(lastScopes, true);
+      return silentLogin(lastScopes);
     },
     signOut: () => port.logout(),
   };

@@ -826,6 +826,31 @@ describe('native Google sign-in clears the plugin’s Android token copy', () =>
     expect(asked).toEqual([['drive.appdata', 'drive.file']]);
   });
 
+  it('concurrent silent refreshes for the same scopes share one sign-in', async () => {
+    const { port, calls } = fakeGooglePort();
+    const login = port.login;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    port.login = async (options) => {
+      await gate;
+      return login(options);
+    };
+    const plugin = createGoogleSignIn(port);
+    const scopes = ['drive.appdata', 'drive.file'];
+    const a = plugin.refreshToken({ scopes });
+    const b = plugin.refreshToken({ scopes });
+    release();
+    const [ta, tb] = await Promise.all([a, b]);
+    expect(ta).toEqual(tb);
+    expect(calls).toEqual(['login:silent']);
+
+    // Once settled, the next refresh signs in again.
+    await plugin.refreshToken({ scopes });
+    expect(calls).toEqual(['login:silent', 'login:silent']);
+  });
+
   it('CapacitorGoogleAuth refreshes with the scopes of the stored session (N4)', async () => {
     const storage = new CapacitorSqliteStorage(new InMemorySqliteDriver());
     const refreshScopes: Array<string[] | undefined> = [];
