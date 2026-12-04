@@ -105,7 +105,7 @@ test.describe('Study header on a touch screen (§10)', () => {
     const controls = [
       page.getByLabel('Select deck to study'),
       page.getByTestId('study-filter-btn'),
-      page.getByRole('button', { name: 'Undo', exact: true }),
+      page.getByTestId('study-options-btn'),
       page.getByRole('button', { name: 'Edit', exact: true }),
     ];
     for (const control of controls) {

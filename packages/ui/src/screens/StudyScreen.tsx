@@ -62,6 +62,7 @@ import {
 } from '../study/studyGestures.ts';
 import { StudyOptionsBar } from '../study/StudyOptionsBar.tsx';
 import { useSessionStudyOrder } from '../study/studyOptionsStore.ts';
+import { readShowAnswerButton } from '../study/showAnswerButton.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
 
 const LazySwipeGuideBanner = lazyWithRetry(() =>
@@ -314,6 +315,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const rubyLanguage = useActiveLanguages().hasFeature('ruby');
 
   const [revealStep, setRevealStep] = useState(0);
+  // The answer was shown once for this showing. Flipping back to the front (`revealStep` 0) keeps
+  // the rating buttons, so the learner can flip freely and rate when ready.
+  const [answerSeen, setAnswerSeen] = useState(false);
+  const [showAnswerButton] = useState(readShowAnswerButton);
   const deferredSyncPrompt = useDeferredSyncPromptModule(platform.storage);
   const [furiganaOverride, setFuriganaOverride] = useState<boolean | null>(null);
   const [evaluation, setEvaluation] = useState<AnswerEvaluation | null>(null);
@@ -544,6 +549,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const totalRevealSteps = populatedRevealSteps.length;
   const isRevealed = revealStep > 0;
   const isFullyRevealed = revealStep >= totalRevealSteps;
+  /** Rating is open: the answer is on screen now, or was before the learner flipped back. */
+  const canRate = isRevealed || answerSeen;
 
   // Reset local card reveal state whenever the active card changes or is shown again (a rating, an
   // undo or a redo bumps `showing`), in the render that sees it, so a card that changes without a
@@ -554,6 +561,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   if (shownKey !== showingKey) {
     setShownKey(showingKey);
     setRevealStep(0);
+    setAnswerSeen(false);
     setFuriganaOverride(null);
     setEvaluation(null);
     setSwipe(NO_SWIPE);
@@ -587,20 +595,23 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     furiganaOverride ?? (!isRevealed && Boolean(currentLayout?.hide_furigana_on_front));
 
   const intervals = useMemo(() => {
-    if (!currentCard || !isRevealed) return null;
+    if (!currentCard || !canRate) return null;
     const cfg = resolveDeckFsrsConfig(state, currentCard.deck_id, queueNowMs);
     return previewIntervals(currentCard.schedule, queueNowMs, cfg);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentCard, isRevealed, state, stateVersion]);
+  }, [currentCard, canRate, state, stateVersion]);
 
   const ratingMode = state.preferences.rating_button_mode;
 
-  // Speaks on the 0 -> 1 flip when the layout speaks on reveal. Runs synchronously inside the
-  // gesture so iOS Safari allows playback (§7.2).
+  // Speaks on the first 0 -> 1 flip (not on later flips round) when the layout speaks on reveal.
+  // Runs synchronously inside the gesture so iOS Safari allows playback (§7.2).
   const speakOnFirstReveal = useCallback(() => {
     unlockAudio();
     const speakNow =
-      revealStep === 0 && state.preferences.auto_play_audio && currentSpeakTiming === 'reveal';
+      revealStep === 0 &&
+      !answerSeen &&
+      state.preferences.auto_play_audio &&
+      currentSpeakTiming === 'reveal';
     if (speakNow && currentCard && currentNote && currentLayout && currentDeck) {
       void speakAudioCard(
         currentCard,
@@ -612,6 +623,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       );
     }
   }, [
+    answerSeen,
     currentCard,
     currentDeck,
     currentLayout,
@@ -624,16 +636,19 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     unlockAudio,
   ]);
 
+  const capturesFront = activeModePlugin.capturesFrontInteraction;
   const handleRevealNext = useCallback(() => {
     if (!currentCard) return;
     speakOnFirstReveal();
-    setRevealStep((prev) => nextRevealStep(prev, totalRevealSteps));
-  }, [currentCard, speakOnFirstReveal, totalRevealSteps]);
+    if (totalRevealSteps > 0) setAnswerSeen(true);
+    setRevealStep((prev) => nextRevealStep(prev, totalRevealSteps, capturesFront));
+  }, [capturesFront, currentCard, speakOnFirstReveal, totalRevealSteps]);
 
   const handleEvaluateAndReveal = useCallback(
     (evalResult: AnswerEvaluation) => {
       speakOnFirstReveal();
       setEvaluation(evalResult);
+      if (totalRevealSteps > 0) setAnswerSeen(true);
       setRevealStep((prev) => Math.max(1, Math.min(totalRevealSteps, prev + 1)));
     },
     [speakOnFirstReveal, totalRevealSteps],
@@ -666,7 +681,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const handleRate = useCallback(
     (rating: ReviewRating, options?: { allowUnrevealed?: boolean }) => {
       if (!currentCard) return;
-      if (!isRevealed && !options?.allowUnrevealed) return;
+      if (!canRate && !options?.allowUnrevealed) return;
       unlockAudio();
       stopAudio();
       const elapsed = Date.now() - cardShownAtRef.current;
@@ -686,9 +701,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         );
     },
     [
+      canRate,
       currentCard,
       evaluation?.typedAnswer,
-      isRevealed,
       rateCard,
       stopAudio,
       stampQueue,
@@ -751,7 +766,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       unlockAudio();
       const action = resolveStudyKeyAction(
         e,
-        isRevealed,
+        canRate,
         activeModePlugin.capturesFrontInteraction,
         ratingMode,
       );
@@ -772,7 +787,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     handleRedo,
     handleToggleFurigana,
     handleUndo,
-    isRevealed,
+    canRate,
     ratingMode,
     triggerBounceBack,
     unlockAudio,
@@ -920,7 +935,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3 sm:gap-4 short:gap-2">
       {/* Top study header: Deck selector + Due counts + Quick actions */}
-      <header className="flex flex-wrap items-center justify-between gap-2">
+      <header className="flex flex-col gap-2">
+        {/* Row 1: deck, Filter, study options, Edit. */}
         <div className="flex min-w-0 items-center gap-2">
           <select
             aria-label="Select deck to study"
@@ -931,7 +947,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               setStudyFilter(undefined);
               e.currentTarget.blur();
             }}
-            className="max-w-[14rem] truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none sm:max-w-xs"
+            className="min-w-0 max-w-[14rem] truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none sm:max-w-xs"
           >
             <option value="">All Decks</option>
             {decks.map((d) => (
@@ -972,8 +988,24 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
           <StudyOptionsBar deckId={activeDeckId} studyFilter={studyFilter} />
 
+          {currentNote && (
+            <button
+              type="button"
+              data-testid="study-edit"
+              onClick={() => setEditingNote(currentNote)}
+              title="Edit note (E)"
+              className="ml-auto shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
+            >
+              Edit
+            </button>
+          )}
+        </div>
+
+        {/* Row 2: due counts, then Ruby / Redo. Swipe right, Z or → goes back a card (no button). */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             aria-hidden="true"
+            data-testid="study-counts"
             className="flex items-center gap-1.5 text-xs font-semibold tabular-nums"
           >
             <span
@@ -998,62 +1030,41 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               {queueResult.counts.due}
             </span>
           </div>
-        </div>
 
-        <div className="flex items-center gap-1.5">
-          {showFuriganaToggle && (
-            <button
-              type="button"
-              onClick={handleToggleFurigana}
-              disabled={rubyFlagged}
-              title={
-                rubyFlagged
-                  ? 'This layout shows readings or bases only (set in Deck options)'
-                  : 'Toggle furigana / reading hints (F)'
-              }
-              aria-pressed={!hideFrontRuby}
-              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                !hideFrontRuby
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
-              } disabled:opacity-40`}
-            >
-              {hideFrontRuby ? 'Ruby Off' : 'Ruby On'}
-            </button>
-          )}
+          <div className="flex items-center gap-1.5">
+            {showFuriganaToggle && (
+              <button
+                type="button"
+                onClick={handleToggleFurigana}
+                disabled={rubyFlagged}
+                title={
+                  rubyFlagged
+                    ? 'This layout shows readings or bases only (set in Deck options)'
+                    : 'Toggle furigana / reading hints (F)'
+                }
+                aria-pressed={!hideFrontRuby}
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  !hideFrontRuby
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
+                } disabled:opacity-40`}
+              >
+                {hideFrontRuby ? 'Ruby Off' : 'Ruby On'}
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={handleUndo}
-            disabled={!undoAvailable}
-            title="Undo last review (Z / →)"
-            className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] disabled:opacity-40"
-          >
-            Undo
-          </button>
-
-          {canRedo && (
-            <button
-              type="button"
-              data-testid="study-redo"
-              onClick={handleRedo}
-              title="Redo the undone review (Ctrl+Shift+Z)"
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
-            >
-              Redo
-            </button>
-          )}
-
-          {currentNote && (
-            <button
-              type="button"
-              onClick={() => setEditingNote(currentNote)}
-              title="Edit note (E)"
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
-            >
-              Edit
-            </button>
-          )}
+            {canRedo && (
+              <button
+                type="button"
+                data-testid="study-redo"
+                onClick={handleRedo}
+                title="Redo the undone review (Ctrl+Shift+Z)"
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
+              >
+                Redo
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -1066,6 +1077,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           caughtUp={caughtUp}
           revealStep={revealStep}
           totalRevealSteps={totalRevealSteps}
+          answerSeen={answerSeen}
         />
       </Suspense>
 
@@ -1171,6 +1183,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               isFullyRevealed,
               totalRevealSteps,
               activeModePlugin.capturesFrontInteraction,
+              answerSeen,
             )}
             swipe={swipe}
             swipeIntent={swipeIntent}
@@ -1212,7 +1225,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           </StudyCard>
 
           <RatingBar
-            isRevealed={isRevealed}
+            isRevealed={canRate}
+            showRevealButton={showAnswerButton}
             isFullyRevealed={isFullyRevealed}
             revealStep={revealStep}
             totalRevealSteps={totalRevealSteps}

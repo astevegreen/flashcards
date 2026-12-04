@@ -33,7 +33,7 @@ import {
   typeInto,
   type Mounted,
 } from './helpers/app-harness.tsx';
-import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+import { byTestId, click, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
 let mounted: Mounted | undefined;
 afterEach(async () => {
@@ -114,11 +114,7 @@ describe('StudyScreen per-card reset', () => {
     expect(must(m.app().undoStack.at(-1)).review.duration_ms).toBe(700);
 
     // Undo brings the card back unrevealed and restarts its time.
-    const undo = must(
-      m.container.querySelector('button[title^="Undo last review"]'),
-      'the Undo button',
-    );
-    await click(undo);
+    await pressKey('z');
     expect(byTestId(m, 'rating-bar')).toBeNull();
     clock += 300;
     await click(await reveal());

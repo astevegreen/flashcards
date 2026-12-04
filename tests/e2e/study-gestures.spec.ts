@@ -103,21 +103,28 @@ test.describe('Study gestures, reveal cycling, and third-side layout', () => {
     await card.click();
     await expect(body).toHaveAttribute('data-extras-open', 'true');
     await expect(page.getByTestId('card-extras-panel')).toBeVisible();
-    await expect(hint).toHaveText('Tap to return to answer');
+    await expect(hint).toHaveText('Tap to flip back');
 
-    // Tap 3 -> cycles back to step 1 (extras hidden, still revealed)
+    // Tap 3 -> back to the front (step 0); the rating buttons stay, no Show Answer.
     await card.click();
+    await expect(body).toHaveAttribute('data-revealed', 'false');
+    await expect(page.getByTestId('card-back')).toHaveCount(0);
+    await expect(page.getByTestId('card-extras-panel')).toHaveCount(0);
+    await expect(hint).toHaveText('Tap card or press Space to flip');
+    await expect(page.getByTestId('rating-bar')).toBeVisible();
+    await expect(page.getByTestId('reveal-button')).toHaveCount(0);
+
+    // Space keeps flipping round: step 1 -> step 2 -> front -> step 1.
+    await page.keyboard.press('Space');
     await expect(body).toHaveAttribute('data-revealed', 'true');
     await expect(body).toHaveAttribute('data-extras-open', 'false');
-    await expect(page.getByTestId('card-extras-panel')).toHaveCount(0);
-    await expect(hint).toHaveText('Tap for more •••');
-
-    // Space also cycles step 1 -> step 2 -> step 1
     await page.keyboard.press('Space');
     await expect(body).toHaveAttribute('data-extras-open', 'true');
     await expect(page.getByTestId('card-extras-panel')).toBeVisible();
     await page.keyboard.press('Space');
-    await expect(body).toHaveAttribute('data-extras-open', 'false');
+    await expect(body).toHaveAttribute('data-revealed', 'false');
+    await page.keyboard.press('Space');
+    await expect(body).toHaveAttribute('data-revealed', 'true');
   });
 
   test('keyboard arrow parity: ArrowLeft=Good, ArrowDown=Again, ArrowUp=Easy, ArrowRight=Undo', async ({

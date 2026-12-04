@@ -44,13 +44,14 @@ export function classifySwipe(
 }
 
 /**
- * Advance the reveal step, cycling `0 -> 1 -> 2 -> ... -> totalSteps -> 1` so tapping
- * (or Space/Enter) keeps flipping through the card's sides without requiring a rating.
+ * Advance the reveal step so tapping (or Space/Enter) keeps flipping through the card without
+ * a rating: `0 -> 1 -> ... -> totalSteps -> 0`, back to the front, and round again. A mode that
+ * captures the front (typed, choice, …) wraps to `1` instead, so its answered front stays done.
  */
-export function nextRevealStep(current: number, totalSteps: number): number {
+export function nextRevealStep(current: number, totalSteps: number, capturesFront = false): number {
   if (totalSteps <= 0) return 0;
   if (current < totalSteps) return current + 1;
-  return 1;
+  return capturesFront ? 1 : 0;
 }
 
 /** Subtle hint shown inside the card body for tap/Space reveal cycling. */
@@ -59,11 +60,14 @@ export function revealHint(
   isFullyRevealed: boolean,
   totalRevealSteps: number,
   capturesFront: boolean,
+  answerSeen = false,
 ): string | null {
   if (!isRevealed) {
-    return capturesFront ? null : 'Tap card or press Space to reveal';
+    if (capturesFront) return null;
+    return answerSeen ? 'Tap card or press Space to flip' : 'Tap card or press Space to reveal';
   }
   if (!isFullyRevealed) return 'Tap for more •••';
+  if (!capturesFront) return 'Tap to flip back';
   if (totalRevealSteps > 1) return 'Tap to return to answer';
   return null;
 }

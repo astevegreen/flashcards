@@ -263,8 +263,10 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     await expect(card).toBeVisible();
     const initialNew = Number(await page.getByTestId('count-new').textContent());
 
-    // Tap to reveal via Show Answer button, then swipe left on card (Pointer Events -> Good)
-    await page.getByTestId('reveal-button').click();
+    // A touch screen has no Show Answer button by default: tap the card to reveal, then swipe
+    // left on it (Pointer Events -> Good).
+    await expect(page.getByTestId('reveal-button')).toHaveCount(0);
+    await card.tap();
     await expect(page.getByTestId('card-back')).toBeVisible();
 
     const box = await card.boundingBox();

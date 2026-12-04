@@ -19,3 +19,10 @@ export async function click(el: Element | null): Promise<void> {
     must(el, 'element to click').dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
 }
+
+/** Presses a study shortcut (`z` = back a card) on the window, as a keyboard user would. */
+export async function pressKey(key: string): Promise<void> {
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  });
+}

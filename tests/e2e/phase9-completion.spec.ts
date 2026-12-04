@@ -13,8 +13,6 @@ async function openPanel(page: Page): Promise<void> {
   await expect(page.getByTestId('study-filter-panel')).toBeVisible();
 }
 
-const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo', exact: true });
-
 /** Cards left in the session (new + learning + due). */
 const remaining = (page: Page) =>
   Promise.all(
@@ -61,24 +59,28 @@ test.describe('Phase 9 completion', () => {
     await expect(page.getByTestId('study-card')).not.toContainText('약속');
   });
 
-  test('Practice: Undo is disabled until there is an answer to undo', async ({ page }) => {
+  test('Practice: going back a card (Z) undoes only the answers given', async ({ page }) => {
     await page.goto('/?device=p9done-undo');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await page.getByLabel('Select deck to study').selectOption({ label: KOREAN });
     await openPanel(page);
     await page.getByTestId('custom-practice-start').click();
     await expect(page.getByTestId('study-filter-chip')).toContainText('Practice');
-    await expect(undoButton(page)).toBeDisabled();
+    // No Undo button any more: Z, → and swipe right go back a card.
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect.poll(() => remaining(page)).toBe(4);
+    await page.keyboard.press('z');
+    await expect.poll(() => remaining(page)).toBe(4);
 
     await page.keyboard.press('Space');
     await expect(page.getByTestId('card-back')).toBeVisible();
-    await expect.poll(() => remaining(page)).toBe(4);
     await page.keyboard.press('2');
     await expect.poll(() => remaining(page)).toBe(3);
-    await expect(undoButton(page)).toBeEnabled();
-    await undoButton(page).click();
+    await page.keyboard.press('z');
     await expect.poll(() => remaining(page)).toBe(4);
-    await expect(undoButton(page)).toBeDisabled();
+    await page.keyboard.press('z');
+    await expect.poll(() => remaining(page)).toBe(4);
   });
 
   test('Stats: the category filter narrows every number', async ({ page }) => {

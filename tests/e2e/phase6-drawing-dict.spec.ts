@@ -145,7 +145,7 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
 
     // Override suggestion by tapping Good, then test lossless Undo
     await page.getByTestId('rate-good').click();
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.keyboard.press('z');
     await expect(page.getByTestId('draw-quiz-panel')).toBeVisible();
 
     await context.setOffline(false);

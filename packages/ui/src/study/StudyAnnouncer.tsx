@@ -4,6 +4,8 @@ export interface StudyAnnouncementState {
   caughtUp: boolean;
   revealStep: number;
   totalRevealSteps: number;
+  /** The answer was shown for this card: step 0 is then a flip back, not a new card. */
+  answerSeen?: boolean;
 }
 
 /** What the screen reader hears as the study flow moves on (§10). */
@@ -11,9 +13,10 @@ export function studyAnnouncementText({
   caughtUp,
   revealStep,
   totalRevealSteps,
+  answerSeen = false,
 }: StudyAnnouncementState): string {
   if (caughtUp) return 'No more cards to study right now.';
-  if (revealStep <= 0) return 'Next card.';
+  if (revealStep <= 0) return answerSeen ? 'Front shown.' : 'Next card.';
   if (totalRevealSteps > 1) return `Answer shown, step ${revealStep} of ${totalRevealSteps}.`;
   return 'Answer shown.';
 }
