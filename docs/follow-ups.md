@@ -6,6 +6,23 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
+### Decisions needed (UX batch, 2026-12-04: #229–#233)
+
+Each item is what shipped (the least-committal default), with a recommendation.
+
+- [ ] **Where a hand-added card goes (#229, Add card).** Shipped: the end of the deck's new-card queue, as in Anki. Recommend keep.
+- [ ] **What "Required" means when adding a card (#229).** Shipped: the fields on the front of the deck's enabled layouts (marked \*); a note is refused only when all are empty. Recommend keep; the stricter option is requiring every enabled layout's front.
+- [ ] **Add card on decks linked to a source (#229).** Shipped: decks linked to a Sheet, cloud file or package still show Add card, with a notice that a card typed only here may be archived at the next refresh. Recommend keep over hiding the button.
+- [ ] **Keys in the Add card form (#229).** Shipped: Enter = Save and close; "Save and add another" keeps the tags. Recommend keep.
+- [ ] **Arrow keys and swipe actions (#230).** Shipped: arrow keys stay fixed; only swipes are remappable. Recommend keep.
+- [ ] **A swipe mapped to a hidden button (#230).** Shipped: when Hard or Easy buttons are hidden, a swipe mapped to them falls back to Good. Recommend keep.
+- [ ] **Flip style on answer-typing cards (#230, #233).** Shipped: cards whose front holds the learner's own answer (typed, choice, draw, and typed cloze since #233) ignore "Turn the card" and keep Add below, so the answer feedback stays visible. Recommend keep.
+- [ ] **Deck-row layout toggles with the Advanced switch off (#231).** Shipped: the toggles (Draw, custom layouts) stay visible. Recommend keep.
+- [ ] **What counts as "uses advanced features" for a linked deck (#231).** Shipped: a deck linked to a non-native source (package, local_file, Google Sheets) turns the switch on. Recommend keep.
+- [ ] **Auto-on is never saved (#231).** Shipped: it is computed live and saved only when the user flips the switch. Linking a Sheet through "Bring my cards" turns all advanced sections on, and deleting the last course or lesson page (with no explicit choice) hides the Courses/Pages panels, including the place to create one. Recommend: save the auto-on result once it is first detected (sticky on), so features never vanish on their own.
+- [ ] **"Other layouts only" direction (#232).** Shipped: a fourth study-direction option appears when another layout (Draw, Typed, custom) is on, so studying only those stays possible. Recommend keep.
+- [ ] **A deck with no direction enabled (#232).** Shipped: it shows a disabled "Choose a direction" and writes nothing until the user picks. Recommend keep.
+
 ### Decided 2026-12-04 (#227)
 
 - [x] **Who gets the Study "Show Answer" button hidden by default?** Decided 4 Dec: any device whose primary pointer is coarse (phones and tablets, including the browser PWA); a fine-pointer device (a PC, a touchscreen laptop) shows it. Owner in chat, picking option 1 of "any touch phone or tablet" vs "only the installed mobile app": "1". Kept as shipped in #227; the per-device Settings toggle overrides it.
@@ -65,6 +82,15 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - [x] **Old sync snapshots stay in the cloud (#120).** Big collections upload a ~5 MiB snapshot every 500 events and never delete old ones. Recommend: delete nothing remote until a real collection shows the space matters, as already decided for segment files. Scaling the upload interval with the snapshot size needs no owner call. Decided 2026-11-27: Nothing remote is deleted; the threshold scaling stays listed under "Sync engine (#120)".
 - [x] **Dependabot alert 3 (`glib`, Linux desktop only).** No fix until Tauri moves to gtk-rs 0.20+, and app code never calls the unsound API. Recommend: dismiss it as tolerable risk with that note, and bump when Tauri does. Decided 2026-11-27: Dismissed as tolerable risk on GitHub, 2026-11-27.
 - [x] **Security jobs as required checks.** Recommend yes, once `dependency-review` tolerates being skipped outside pull requests. Decided 2026-11-27: **To build:** make `dependency-review` tolerate a skip outside pull requests, then the owner-approved ruleset change makes the Security jobs required.
+
+## UX batch: what landed (2026-12-04)
+
+- #229: onboarding adds a language's only starter deck on the first tap; an Add card button on deck rows and in Words.
+- #230: Settings lets you choose what each swipe does (default unchanged) and how a card flips (Add below or Turn the card).
+- #231: an Advanced features switch, off for new users and auto-on for collections already using courses, pages, linked sources, fitted FSRS weights or custom layouts.
+- #232: a per-deck study direction replaces the deck-row Recognition/Production buttons.
+- #233: typed cloze keeps Add below in Turn mode; tests for the new-card queue position and for Turn mode on cloze and listen.
+- Bundle: initial study-screen JS is about 159.3 KB of 160 KB after this batch (about 0.7 KB left). The next branches must aim for zero initial-bundle growth.
 
 ## Phase 14 batch: what landed (2026-11-22)
 
@@ -150,6 +176,26 @@ Only Chromium Playwright with faked endpoints has covered these.
 - **Anki deck mapping:** one deck per (Anki deck, model) pair, because a deck has a single note type here.
 
 ## Still open
+
+### UX review backlog (2026-12-04 review, not yet built)
+
+- [ ] After the first session three asks stack up, and the "caught up" toast covers the sync prompt.
+- [ ] Jargon on first-run screens (FSRS, layouts, reveal steps, "Linked Sources"): use plain words or a short explainer.
+- [ ] The phone study header is crowded at 320–390 px.
+- [ ] Settings is one page of about 6,000 px: group it into sections or sub-pages.
+- [ ] The dictionary is empty until packs are installed: say so and offer the install inline.
+- [ ] Bottom navigation is icon-only on some widths: add labels.
+- [ ] Deck options is a wall of controls (partly eased by the Advanced switch).
+- [ ] Study "Filter" is mislabelled (it picks decks).
+- [ ] Words: "Suspend" and the toolbar are unclear.
+- [ ] The Courses card layout breaks on phones.
+- [ ] "Reveal more" is unexplained on first use.
+- [ ] Landscape phone study card alignment.
+- [ ] Greyed-out language checkboxes in onboarding and Settings read as broken.
+- [ ] The Import screen has large empty space.
+- [ ] Stats wording is jargon-heavy.
+- [ ] (#231) "Reset local data" leaves the `flash.advancedFeatures` choice in localStorage, and the cross-tab `storage` listener has no test.
+- [ ] (#233) A plain cloze switched to typing on the card, then revealed by tap before typing, still turns (nothing hidden, but untested).
 
 ### Small code follow-ups
 
