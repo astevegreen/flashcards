@@ -1,4 +1,5 @@
 import type { RatingButtonMode } from '@flash/core';
+import { useLayoutEffect, useRef } from 'react';
 import {
   SWIPE_INTENT_LABEL,
   swipeIntentFor,
@@ -36,8 +37,6 @@ export function ratingSwipeHint(mapping: SwipeMapping, ratingMode: RatingButtonM
 export interface RatingSwipeHintProps {
   ratingMode: RatingButtonMode;
   mapping: SwipeMapping;
-  /** Keyboard focus lands on "Show ratings" once the card is fully revealed. */
-  focusDefault: boolean;
   onShowRatings: () => void;
 }
 
@@ -50,9 +49,15 @@ export interface RatingSwipeHintProps {
 export function RatingSwipeHint({
   ratingMode,
   mapping,
-  focusDefault,
   onShowRatings,
 }: Readonly<RatingSwipeHintProps>) {
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  // A keyboard reveal that beat this chunk parked focus on the rating bar: take it over.
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    const bar = button?.parentElement?.parentElement;
+    if (button && bar && document.activeElement === bar) button.focus();
+  }, []);
   return (
     <p
       data-testid="rating-swipe-hint"
@@ -60,9 +65,10 @@ export function RatingSwipeHint({
     >
       <span>{ratingSwipeHint(mapping, ratingMode)}</span>
       <button
+        ref={buttonRef}
         type="button"
         data-testid="show-ratings"
-        data-focus-default={focusDefault ? '' : undefined}
+        data-focus-default=""
         onClick={onShowRatings}
         className="font-medium text-[var(--fg)] underline"
       >

@@ -114,6 +114,7 @@ export function RatingBar({
   onRate,
 }: Readonly<RatingBarProps>) {
   const side = turn ? 1 : 0;
+  const hasHint = Boolean(ratingsHint);
   const barRef = useRef<HTMLDivElement | null>(null);
   // When a keyboard action inside the bar (Enter / Space on a button, or a 1–4 key while a
   // button has focus) flips or rates, the focused button unmounts. Remember when that happened.
@@ -141,8 +142,11 @@ export function RatingBar({
     const active = document.activeElement;
     // Focus was lost only if it sits on <body> or on the button React just removed.
     if (active && active !== document.body && active.isConnected) return;
-    barRef.current?.querySelector<HTMLButtonElement>('[data-focus-default]')?.focus();
-  }, [isRevealed, isFullyRevealed, revealStep, ratingsHint]);
+    // The default control, else the bar itself (no default at revealStep 0, or while the
+    // hidden-ratings hint is still loading: the hint takes focus from the bar when it mounts).
+    const bar = barRef.current;
+    (bar?.querySelector<HTMLElement>('[data-focus-default]') ?? bar)?.focus();
+  }, [isRevealed, isFullyRevealed, revealStep, hasHint]);
 
   const visible = RATING_BUTTONS.filter(
     (b) => (b.rating !== 2 || ratingMode === '4') && (b.rating !== 4 || ratingMode !== '2'),
@@ -155,7 +159,8 @@ export function RatingBar({
   return (
     <div
       ref={barRef}
-      className="relative flex shrink-0 flex-col gap-2 short:w-44 short:justify-end"
+      tabIndex={-1}
+      className="relative outline-none flex shrink-0 flex-col gap-2 short:w-44 short:justify-end"
     >
       {!isRevealed ? (
         // With the button turned off (phones by default) it stays for screen readers and keyboard
@@ -187,9 +192,12 @@ export function RatingBar({
                 if (step === undefined) return;
                 e.preventDefault();
                 e.stopPropagation();
+                // With the ratings hidden, "Show ratings" stands in for the rating buttons.
                 if (step > 0) {
                   barRef.current
-                    ?.querySelector<HTMLButtonElement>('[role="toolbar"] button')
+                    ?.querySelector<HTMLElement>(
+                      '[role="toolbar"] button,[data-testid="show-ratings"]',
+                    )
                     ?.focus();
                 }
               }}
@@ -201,65 +209,67 @@ export function RatingBar({
           )}
 
           {ratingsHint}
-          <div
-            hidden={Boolean(ratingsHint)}
-            role="toolbar"
-            aria-label="Rate this card"
-            data-testid="rating-bar"
-            onKeyDown={(e) => {
-              const buttons = [...e.currentTarget.querySelectorAll('button')];
-              const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
-              if (idx < 0) return;
-              const step = ARROW_STEP[e.key];
-              const next =
-                e.key === 'Home'
-                  ? 0
-                  : e.key === 'End'
-                    ? buttons.length - 1
-                    : step !== undefined
-                      ? (idx + step + buttons.length) % buttons.length
-                      : -1;
-              if (next < 0) return;
-              // Keep the arrow from also reaching the global ← / → rating shortcuts.
-              e.preventDefault();
-              e.stopPropagation();
-              buttons[next]?.focus();
-            }}
-            className={`grid gap-2 short:grid-cols-1 ${
-              ratingMode === '2'
-                ? 'grid-cols-2'
-                : ratingMode === '4'
-                  ? 'grid-cols-4'
-                  : 'grid-cols-3'
-            }`}
-          >
-            {visible.map((b) => {
-              const suggested = isSuggested(b.rating, suggestedRating, ratingMode);
-              return (
-                <button
-                  key={b.rating}
-                  type="button"
-                  data-testid={b.testId}
-                  data-suggested={suggested ? 'true' : undefined}
-                  data-focus-default={
-                    isFullyRevealed && b.rating === defaultRating ? '' : undefined
-                  }
-                  onClick={() => onRate(b.rating)}
-                  className={`flex min-w-0 flex-col items-center justify-center rounded-2xl border py-3 transition-colors active:scale-[0.98] short:py-2 ${b.tone} ${
-                    suggested ? b.suggested : b.normal
-                  }`}
-                >
-                  <span className="text-sm font-bold">
-                    {b.label}
-                    {suggested ? ' ★' : ''}
-                  </span>
-                  <span className="text-xs opacity-80">
-                    {intervals?.[b.rating].label ?? ''} · {b.shortcut}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {/* Not rendered (rather than hidden) with the hint, so focus can never land in it. */}
+          {!hasHint && (
+            <div
+              role="toolbar"
+              aria-label="Rate this card"
+              data-testid="rating-bar"
+              onKeyDown={(e) => {
+                const buttons = [...e.currentTarget.querySelectorAll('button')];
+                const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                if (idx < 0) return;
+                const step = ARROW_STEP[e.key];
+                const next =
+                  e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? buttons.length - 1
+                      : step !== undefined
+                        ? (idx + step + buttons.length) % buttons.length
+                        : -1;
+                if (next < 0) return;
+                // Keep the arrow from also reaching the global ← / → rating shortcuts.
+                e.preventDefault();
+                e.stopPropagation();
+                buttons[next]?.focus();
+              }}
+              className={`grid gap-2 short:grid-cols-1 ${
+                ratingMode === '2'
+                  ? 'grid-cols-2'
+                  : ratingMode === '4'
+                    ? 'grid-cols-4'
+                    : 'grid-cols-3'
+              }`}
+            >
+              {visible.map((b) => {
+                const suggested = isSuggested(b.rating, suggestedRating, ratingMode);
+                return (
+                  <button
+                    key={b.rating}
+                    type="button"
+                    data-testid={b.testId}
+                    data-suggested={suggested ? 'true' : undefined}
+                    data-focus-default={
+                      isFullyRevealed && b.rating === defaultRating ? '' : undefined
+                    }
+                    onClick={() => onRate(b.rating)}
+                    className={`flex min-w-0 flex-col items-center justify-center rounded-2xl border py-3 transition-colors active:scale-[0.98] short:py-2 ${b.tone} ${
+                      suggested ? b.suggested : b.normal
+                    }`}
+                  >
+                    <span className="text-sm font-bold">
+                      {b.label}
+                      {suggested ? ' ★' : ''}
+                    </span>
+                    <span className="text-xs opacity-80">
+                      {intervals?.[b.rating].label ?? ''} · {b.shortcut}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
     </div>

@@ -109,7 +109,12 @@ describe('StudyFilterPanel', () => {
     expect(text(m, 'study-set-mode')).toBe('Practice');
     expect(text(m, 'study-set-count')).toBe(text(m, 'study-filter-count-custom'));
 
-    await click(byTestId(m, 'study-set-start'));
+    // The row says it starts a session: a visible "Study ▶" label inside the start button.
+    const start = must(byTestId(m, 'study-set-start'));
+    const label = must(byTestId(m, 'study-set-start-label'));
+    expect(label.textContent).toBe('Study ▶');
+    expect(start.contains(label)).toBe(true);
+    await click(start);
     const started = must(onStart.mock.lastCall?.[0]);
     expect(started.label).toBe('Evening drill · practice');
     expect(started.filter).toEqual({ deckIds: [deckId] });
