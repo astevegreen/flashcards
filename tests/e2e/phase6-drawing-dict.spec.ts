@@ -8,6 +8,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
+import { openLibrary, openLinkedSources } from './helpers/library.ts';
 import { addTestOverrides } from './helpers/test-overrides.ts';
 
 async function waitForOfflinePrecacheReady(page: Page): Promise<void> {
@@ -295,13 +296,16 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
     await page.goto('/?device=p6starter');
     await expect(page.getByTestId('study-card')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Decks' }).first().click();
+    // The catalog sits in Linked sources, which lives in Settings (Advanced features).
+    await openLinkedSources(page);
     const starterSection = page.getByTestId('starter-decks-section');
     await expect(starterSection).toBeVisible({ timeout: 10_000 });
     await expect(starterSection).toContainText('Official Starter Decks');
 
     // 1-tap Install without connecting Google Drive or Dropbox
     await page.getByTestId('starter-install-pkg:starter-hanja-101').click();
+    await expect(page.getByTestId('starter-install-pkg:starter-hanja-101')).toContainText('Update');
+    await openLibrary(page);
     const installedDeckRow = page.locator('[data-testid^="deck-row-"]', {
       hasText: 'Starter Hanja 101',
     });

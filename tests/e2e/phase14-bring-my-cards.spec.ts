@@ -9,6 +9,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
+import { openLinkedSources } from './helpers/library.ts';
 
 const fixture = (path: string) => fileURLToPath(new URL(`../fixtures/${path}`, import.meta.url));
 
@@ -356,10 +357,13 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
     await expect(status).toHaveAttribute('data-phase', 'done');
     await expect(page.getByTestId('bring-start-over-btn')).toBeEnabled();
     await expect(status).toContainText('Linked 1 Google file(s): 2 note(s)');
-    await expect(page.getByTestId(`source-row-${SHEET_ID}`)).toBeVisible();
+    // The message says where the link lives now: Settings › Linked sources.
+    await expect(status).toContainText('Settings › Linked sources');
     await expect(
       page.locator('[data-testid^="deck-row-"]', { hasText: 'Nature Words Sheet' }),
     ).toBeVisible();
+    await openLinkedSources(page);
+    await expect(page.getByTestId(`source-row-${SHEET_ID}`)).toBeVisible();
   });
 });
 

@@ -682,7 +682,7 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
       }
       setPhase('done');
       setMessage(
-        `Linked ${files.length} Google file(s): ${summary.importedNotes} note(s). It stays linked under Sources and refreshes from there.`,
+        `Linked ${files.length} Google file(s): ${summary.importedNotes} note(s). It stays linked: Settings › Linked sources refreshes it (with Advanced features on).`,
       );
     } catch (err) {
       setPhase('error');

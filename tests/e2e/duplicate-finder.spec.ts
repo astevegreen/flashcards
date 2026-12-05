@@ -63,11 +63,9 @@ test.describe('Duplicate finder', () => {
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // A newer deck repeating two words of the sample Korean deck.
-    await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill('TOPIK list');
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, 'TOPIK list');
     await expect(page.getByText('Created deck "TOPIK list".')).toBeVisible();
-    await page.getByTestId('import-export-btn').click();
+    await page.getByTestId('import-export-tab-import').click();
     await page
       .getByTestId('bring-link-input')
       .fill('Word,Meaning\n학교 (學校),school\n도서관 (圖書館),library\n바다,ocean');
