@@ -6,7 +6,9 @@ import { useApp } from '../state/AppContext.tsx';
 import type { PickedDriveFile } from './googleDriveFileSource.ts';
 import { linkedFileDeck } from './linkedFileDeck.ts';
 import type { LinkedFileMappingChoice } from './LinkedFileMapping.tsx';
+import { readFirstFilledSheetTab, sheetTabNames, sheetTabsNotice } from './sheetTabs.ts';
 import type { SourceRunContext } from './sourcesRegistry.ts';
+import { TabsNotice } from './TabsNotice.tsx';
 
 const LazyLinkedFileMapping = lazyWithRetry(() => import('./LinkedFileMapping.tsx'), {
   closeWith: 'onCancel',
@@ -14,7 +16,8 @@ const LazyLinkedFileMapping = lazyWithRetry(() => import('./LinkedFileMapping.ts
 
 type Step =
   | { kind: 'loading' }
-  | { kind: 'mapping'; grid: string[][] }
+  /** `tabs`: a Sheet's tab names, when the client lists them. */
+  | { kind: 'mapping'; grid: string[][]; tabs?: string[] }
   | { kind: 'package' }
   | { kind: 'error'; message: string };
 
@@ -44,17 +47,19 @@ function deckKind(file: DriveLinkItem): 'google_sheets' | 'google_drive_file' {
 async function readGrid(
   platform: SourceRunContext['platform'],
   file: DriveLinkItem,
-): Promise<string[][]> {
+): Promise<{ grid: string[][]; tabs?: string[] }> {
   if (file.format === 'sheet') {
-    const read = await (await platform.getGoogleSourcesClient()).readSheet(file.id);
-    if ((read.values[0] ?? []).every((cell) => cell.trim() === '')) {
-      throw new Error('This Sheet’s first tab is empty. Add a row of column names and your cards.');
-    }
-    return read.values;
+    // The first tab with cards: the one this mapping is for (each other tab is its own deck).
+    const client = await platform.getGoogleSourcesClient();
+    const read = await readFirstFilledSheetTab(client, file.id);
+    const tabs = sheetTabNames(read);
+    return tabs ? { grid: read.values, tabs } : { grid: read.values };
   }
   // Through sourceRunner, so the Drive source shares its lazy chunk (no extra preload entry).
   const { downloadGoogleDriveFile, readGoogleDriveTable } = await import('./sourceRunner.ts');
-  return readGoogleDriveTable(platform, await downloadGoogleDriveFile(platform, file.id));
+  return {
+    grid: await readGoogleDriveTable(platform, await downloadGoogleDriveFile(platform, file.id)),
+  };
 }
 
 /** Links a mapped Sheet the Sheets way (Card ID write-back), saving the mapping on its source. */
@@ -136,8 +141,8 @@ export default function GoogleDriveFileLinkPanel({
     let cancelled = false;
     void (async () => {
       try {
-        const grid = await readGrid(platform, file);
-        if (!cancelled) setStep({ kind: 'mapping', grid });
+        const read = await readGrid(platform, file);
+        if (!cancelled) setStep({ kind: 'mapping', ...read });
       } catch (err) {
         if (!cancelled) setStep({ kind: 'error', message: errorText(err) });
       }
@@ -270,6 +275,9 @@ export default function GoogleDriveFileLinkPanel({
           </div>
         )}
 
+        {step.kind === 'mapping' && file.format === 'sheet' && (
+          <TabsNotice text={sheetTabsNotice(step.tabs)} />
+        )}
         {step.kind === 'mapping' && (
           <Suspense fallback={null}>
             <LazyLinkedFileMapping

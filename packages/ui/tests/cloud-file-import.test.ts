@@ -168,6 +168,36 @@ describe('importPickedCloudFile (merged OneDrive/Dropbox import, R5)', () => {
     expect(emitted.filter((e) => e.type === 'NoteUpserted')).toHaveLength(1);
   });
 
+  it('makes one deck per Excel sheet with cards, named "<file> – <sheet>"', async () => {
+    const { ctx, createDeck, emitted } = context();
+    const parseXlsxSheets = vi.fn(async () => [
+      {
+        name: 'Nouns',
+        rows: [
+          ['word', 'meaning'],
+          ['나무', 'tree'],
+        ],
+      },
+      { name: 'Blank', rows: [['', '']] },
+      {
+        name: 'Verbs',
+        rows: [
+          ['word', 'meaning'],
+          ['먹다', 'to eat'],
+          ['가다', 'to go'],
+        ],
+      },
+    ]);
+    ctx.platform = {
+      getLocalFolderSources: async () => ({ canParseXlsx: () => true, parseXlsxSheets }),
+    } as unknown as PlatformServices;
+    const picked = { name: 'Korean.xlsx', bytes: new Uint8Array([1]) };
+    const message = await importPickedCloudFile(picked as never, ctx, 'OneDrive');
+    expect(createDeck.mock.calls.map((c) => c[0])).toEqual(['Korean – Nouns', 'Korean – Verbs']);
+    expect(emitted.filter((e) => e.type === 'NoteUpserted')).toHaveLength(3);
+    expect(message).toMatch(/2 decks, one per sheet/);
+  });
+
   it('refuses a spreadsheet past the free-tier deck limit before creating a deck', async () => {
     const { ctx, createDeck, emitted } = context();
     freeTier(ctx);

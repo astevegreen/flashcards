@@ -33,6 +33,8 @@ const SourceRefSchema = z.looseObject({
   uri: z.string().optional(),
   external_id: z.string().optional(),
   sheet_tab: z.string().optional(),
+  sheet_id: z.number().int().optional(),
+  all_tabs: z.boolean().optional(),
   read_only: z.boolean().optional(),
   content_hash: z.string().optional(),
   package_id: z.string().optional(),
