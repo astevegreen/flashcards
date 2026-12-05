@@ -20,7 +20,45 @@ permissions:
   contents: read
 
 jobs:
+  # Docs-only fast path (owner, 4 Dec 2026, item H): a pull request that changes only Markdown or text docs
+  # (.github/scripts/ci-changes.mjs says which) skips the heavy jobs below, and `verify` still passes. Rail
+  # files (AGENTS.md, CLAUDE.md, GEMINI.md, .claude/, .agents/, .github/, hooks, tooling config) and every
+  # scheduled or hand-started run keep the full run. Every gate fails closed: only an exact
+  # `heavy=false` skips anything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.diff.outputs.heavy }}
+    steps:
+      # The pull request's merge commit, with its base as the first parent: its diff is the PR's own change.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # The script needs import.meta.main (Node 24); no cache, as it imports nothing installed.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Docs only?
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "heavy=true" >> "$GITHUB_OUTPUT"
+            echo "Not a pull request: the full run."
+            exit 0
+          fi
+          git diff --name-only -z HEAD^1 HEAD | node .github/scripts/ci-changes.mjs >> "$GITHUB_OUTPUT"
+
+  # Typecheck, lint, format, starter packs, unit tests with the coverage thresholds in vitest.config.ts,
+  # tool tests, build and bundle size: the whole of `pnpm verify`. The pre-push hook runs only the fast
+  # checks on what a branch changed, so this is where the rest runs.
   checks:
+    needs: [changes]
+    if: needs.changes.outputs.heavy != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,10 +74,31 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The same script .githooks/pre-push runs: typecheck, lint, format, starter packs, unit tests with
-      # the coverage thresholds in vitest.config.ts, tool tests, build and bundle size. Only e2e is CI's own.
-      - name: Verify (pnpm verify, as pre-push runs it)
+      - name: Verify (pnpm verify)
         run: pnpm verify
+
+  # Runs beside `checks` rather than after it (item A), so a round takes the longer of the two, not both.
+  # Playwright serves the production build (apps/web preview), so this job builds it too.
+  e2e:
+    needs: [changes]
+    if: needs.changes.outputs.heavy != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
@@ -57,10 +116,11 @@ jobs:
 
   # The ruleset's one required check. It passes only when every job it needs passed, so a job added to
   # `needs` gates merges with no ruleset change. `always()` makes it run, and fail, when a needed job
-  # failed, was skipped or was cancelled: a skipped required check counts as passed, so `verify` must
-  # never be skipped. starter-decks stays out on purpose (see below).
+  # failed or was cancelled: a skipped required check counts as passed, so `verify` must never be skipped.
+  # The heavy jobs may be skipped only when `changes` succeeded and said the pull request is docs-only;
+  # a skip for any other reason fails. starter-decks stays out on purpose (see below).
   verify:
-    needs: [checks]
+    needs: [changes, checks, e2e]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -69,13 +129,20 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          failed=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"')
+          # Docs-only only on an exact "false" from a successful `changes`; anything else is the full run.
+          docs_only=$(echo "$RESULTS" | jq -r 'if .changes.result == "success" and .changes.outputs.heavy == "false" then "yes" else "no" end')
+          heavy=true
+          if [ "$docs_only" = "yes" ]; then heavy=false; fi
+          failed=$(echo "$RESULTS" | jq -r --arg docs "$docs_only" 'to_entries[]
+            | select(.value.result != "success")
+            | select($docs != "yes" or .key == "changes" or .value.result != "skipped")
+            | "\(.key): \(.value.result)"')
           if [ -n "$failed" ]; then
             echo "Not every check passed; the failed job's own log says why:"
             echo "$failed"
             exit 1
           fi
-          echo "Every needed job passed."
+          if [ "$heavy" = "true" ]; then echo "Every needed job passed."; else echo "Docs-only pull request: changes passed, the heavy jobs were skipped."; fi
 
   # Stale-override + byte-identical guard for the generated starter decks. Separate from `verify` so
   # an upstream outage (korean.go.kr, unicode.org, wikidata.org) can never block the main gate. The

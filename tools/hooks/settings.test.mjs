@@ -291,18 +291,41 @@ test('no Stop hook blocks on a test run; each edited file is still checked as it
   assert.ok(post, 'PostToolUse does not wire tools/hooks/quick-check.mjs');
 });
 
-test("CI's required verify check aggregates checks, never skips, and checks runs pre-push's verify script", () => {
+test("CI's required verify check aggregates checks and e2e, never skips, and checks runs the whole verify script", () => {
   const ci = read('.github/workflows/ci.yml');
-  const verify = ci.slice(ci.indexOf('\n  verify:'), ci.indexOf('\n  starter-decks:'));
-  const checks = ci.slice(ci.indexOf('\n  checks:'), ci.indexOf('\n  verify:'));
-  assert.match(verify, /needs: \[checks\]/);
+  const job = (name, next) => ci.slice(ci.indexOf(`\n  ${name}:`), ci.indexOf(`\n  ${next}:`));
+  const verify = job('verify', 'starter-decks');
+  assert.match(verify, /needs: \[changes, checks, e2e\]/);
   // A skipped required check counts as passed, so verify runs (and fails) even when checks was cancelled.
   assert.match(verify, /if: \$\{\{ always\(\) \}\}/);
-  // One script in CI and in .githooks/pre-push, so a push that passed locally can't fail CI on a step it skipped
-  // (15 of 25 sampled CI failures were coverage thresholds the old local gate never ran). Only e2e is CI's own.
-  for (const step of ['verify', 'test:e2e'])
-    assert.match(checks, new RegExp(`run: pnpm ${step}\n`), step);
-  assert.match(read('.githooks/pre-push'), /pnpm --silent verify \|\|/);
+  // The heavy jobs may be skipped only when `changes` succeeded and said exactly "false" (item H, 4 Dec 2026):
+  // an empty or missing answer, or a failed `changes`, fails closed.
+  assert.match(
+    verify,
+    /if \.changes\.result == "success" and \.changes\.outputs\.heavy == "false" then "yes" else "no" end/,
+  );
+  assert.match(
+    verify,
+    /select\(\$docs != "yes" or \.key == "changes" or \.value\.result != "skipped"\)/,
+  );
+  // checks and e2e run side by side (item A), each skipped only on the docs-only answer.
+  assert.match(job('checks', 'e2e'), /run: pnpm verify\n/);
+  const e2e = job('e2e', 'verify');
+  for (const step of ['build', 'test:e2e'])
+    assert.match(e2e, new RegExp(`run: pnpm ${step}\n`), step);
+  for (const heavyJob of [job('checks', 'e2e'), e2e]) {
+    assert.match(heavyJob, /needs: \[changes\]/);
+    assert.match(heavyJob, /if: needs\.changes\.outputs\.heavy != 'false'\n/);
+  }
+  // Only a pull request can be docs-only: the weekly and hand-started runs are always full.
+  const changes = job('changes', 'checks');
+  assert.match(changes, /if \[ "\$EVENT" != "pull_request" \]; then\n\s+echo "heavy=true"/);
+  // The classifier it runs exists, on a Node new enough for its import.meta.main entry point.
+  const script = /\| node (\S+) >> "\$GITHUB_OUTPUT"/.exec(changes)?.[1];
+  assert.ok(script && existsSync(path.join(ROOT, script)), `changes runs a missing ${script}`);
+  assert.match(changes, /actions\/setup-node@v\d+\n\s+with:\n\s+node-version: 24/);
+  // The pre-push hook runs the fast checks on the branch's changes (item C); CI runs the rest.
+  assert.match(read('.githooks/pre-push'), /\| node tools\/hooks\/push-check\.mjs \|\|/);
   const pkg = JSON.parse(read('package.json'));
   assert.deepEqual(pkg.scripts.verify.split(' && '), [
     'pnpm typecheck',
