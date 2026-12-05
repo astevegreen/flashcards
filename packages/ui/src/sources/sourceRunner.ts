@@ -941,6 +941,11 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
     }
   }
 
+  const linkHold = await linkArchiveHold(args, existingDeck?.name, diff.stats.archived);
+  if (linkHold) extraWarnings.push({ code: 'archive_held', message: linkHold });
+  const diffEvents = linkHold ? diff.events.filter((e) => e.type !== 'NoteArchived') : diff.events;
+  const archived = linkHold ? 0 : diff.stats.archived;
+
   const events: KnownEvent[] = [...localizedSheetMediaEvents];
   const sourceRef = {
     kind: 'google_sheets' as const,
@@ -983,7 +988,7 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
     );
   }
 
-  for (const ev of diff.events) {
+  for (const ev of diffEvents) {
     if (
       droppedRacedNoteIds.size > 0 &&
       ev.type === 'NoteUpserted' &&
@@ -998,8 +1003,7 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
     ctx.emitEvents(events);
   }
 
-  const notesTouched =
-    diff.stats.added + diff.stats.updated + diff.stats.archived + diff.stats.restored;
+  const notesTouched = diff.stats.added + diff.stats.updated + archived + diff.stats.restored;
   return {
     deckId,
     updated: !existingDeck || notesTouched > 0,
@@ -1018,6 +1022,22 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
       ...extraWarnings,
     ],
   };
+}
+
+/**
+ * A link (or a re-link after Unlink) that would archive notes already in an existing deck goes
+ * through the archive preview (C9), like a deleted tab does: the user may have picked a Sheet whose
+ * tabs no longer match the decks. Returns why the archiving was held, or `undefined` to go ahead.
+ * Later refreshes archive rows deleted from the Sheet as before.
+ */
+async function linkArchiveHold(
+  args: SheetTabPullArgs,
+  existingDeckName: string | undefined,
+  notesArchived: number,
+): Promise<string | undefined> {
+  if (existingDeckName === undefined || notesArchived === 0) return undefined;
+  if (args.source.lastSyncedAt !== undefined) return undefined;
+  return archiveHoldReason(args.ctx, { sourceName: existingDeckName, notesArchived });
 }
 
 /** True when a tab holds anything: a tab with no cell filled in makes no deck. */
@@ -1061,8 +1081,13 @@ function mainSheetTabId(
   source: LinkedGoogleSource,
   tabs: readonly GoogleSheetTab[],
   grids: ReadonlyMap<number, GoogleSheetGrid>,
+  state: CollectionState,
 ): number | undefined {
   if (source.sheetId !== undefined) return source.sheetId;
+  // A re-link after Unlink has no saved row: the main deck's synced tab id still says which tab
+  // it reads, so reordered or newly filled tabs don't pull another tab into it.
+  const synced = state.decks.get(sheetDeckId(source.fileId))?.source?.sheet_id;
+  if (synced !== undefined && tabs.some((t) => t.sheetId === synced)) return synced;
   return (tabs.find((t) => sheetTabHasContent(grids.get(t.sheetId))) ?? tabs[0])?.sheetId;
 }
 
@@ -1222,7 +1247,7 @@ async function pullAllSheetTabs(
   nowMs: number,
 ): Promise<SheetPullResult> {
   const { first, tabs, grids } = await readAllSheetTabs(source, client);
-  const mainId = mainSheetTabId(source, tabs, grids);
+  const mainId = mainSheetTabId(source, tabs, grids, ctx.getState());
   const run: AllTabsRun = {
     source,
     ctx,

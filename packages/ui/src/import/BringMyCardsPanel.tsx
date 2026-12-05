@@ -31,7 +31,12 @@ import {
 } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { describeImportError } from '../components/describeImportError.ts';
-import { gridToCsv, readXlsxSheets, type XlsxSheet } from '../sources/cloudFileImport.ts';
+import {
+  FIRST_SHEET_ONLY_NOTICE,
+  gridToCsv,
+  readXlsxSheets,
+  type XlsxSheet,
+} from '../sources/cloudFileImport.ts';
 import {
   readFirstFilledSheetTab,
   sheetTabNames,
@@ -77,7 +82,15 @@ type Route =
   // One `file` object per detection: the Anki panel imports it once (its bytes move to a Worker).
   | { kind: 'anki'; name: string; file: PendingAnkiFile }
   | { kind: 'flashpkg'; name: string; phase: 'importing' | 'done' | 'error'; message: string }
-  | { kind: 'csv'; name: string; text: string; detected: CsvDetection; source: TableSource }
+  | {
+      kind: 'csv';
+      name: string;
+      text: string;
+      detected: CsvDetection;
+      source: TableSource;
+      /** A workbook read by a reader that gives only its first sheet (the desktop shell's). */
+      firstSheetOnly?: true;
+    }
   // An Excel workbook with several sheets: each becomes its own deck, mapped one at a time.
   | { kind: 'workbook'; name: string; sheets: WorkbookTable[] }
   | { kind: 'google-sheets'; spreadsheetId: string; url: string };
@@ -87,6 +100,7 @@ interface WorkbookTable {
   sheet: string;
   text: string;
   detected: CsvDetection;
+  firstSheetOnly?: true;
 }
 
 /** A sheet as a CSV table, or `undefined` when its first row is blank (nothing to map). */
@@ -97,6 +111,7 @@ function workbookTable(sheet: XlsxSheet): WorkbookTable | undefined {
     sheet: sheet.name,
     text: gridToCsv(sheet.rows),
     detected: { kind: 'csv', dialect: 'generic', delimiter: ',', headers },
+    ...(sheet.firstSheetOnly ? { firstSheetOnly: true as const } : {}),
   };
 }
 
@@ -443,6 +458,8 @@ interface CsvRouteProps {
   onBusyChange: BusyReporter;
   /** One sheet of a workbook: named in the label, and its new deck is "<file> – <sheet>". */
   sheetName?: string;
+  /** Replaces the detected-format label (a workbook of which only the first sheet was read). */
+  label?: string;
 }
 
 function CsvRoute({
@@ -452,6 +469,7 @@ function CsvRoute({
   source,
   onBusyChange,
   sheetName,
+  label,
 }: Readonly<CsvRouteProps>) {
   const { state } = useApp();
   const { createDeck } = useLibraryActions();
@@ -512,7 +530,7 @@ function CsvRoute({
   const noteType = state.noteTypes.get(deckNoteTypeId);
   return (
     <div data-testid="bring-csv-form" className="flex flex-col gap-2 text-xs">
-      <p className="break-words font-semibold">{csvLabel(detected, source, sheetName)}</p>
+      <p className="break-words font-semibold">{label ?? csvLabel(detected, source, sheetName)}</p>
       <label className="flex min-w-0 flex-col gap-1">
         <span>Import into</span>
         <select
@@ -950,14 +968,22 @@ function RouteBody({ route, onBusyChange }: Readonly<RouteBodyProps>) {
     );
   }
   if (route.kind === 'csv') {
-    return (
+    const csv = (
       <CsvRoute
         name={route.name}
         text={route.text}
         detected={route.detected}
         source={route.source}
         onBusyChange={onBusyChange}
+        {...(route.firstSheetOnly ? { label: 'Excel workbook (first sheet)' } : {})}
       />
+    );
+    if (!route.firstSheetOnly) return csv;
+    return (
+      <div className="flex flex-col gap-2 text-xs">
+        <TabsNotice text={FIRST_SHEET_ONLY_NOTICE} />
+        {csv}
+      </div>
     );
   }
   if (route.kind === 'workbook') {
@@ -1034,7 +1060,14 @@ function BringMyCardsPanel({ embedded = false }: Readonly<BringMyCardsPanelProps
       setRoute({ kind: 'workbook', name, sheets });
       return;
     }
-    setRoute({ kind: 'csv', name, text: only.text, detected: only.detected, source: 'xlsx' });
+    setRoute({
+      kind: 'csv',
+      name,
+      text: only.text,
+      detected: only.detected,
+      source: 'xlsx',
+      ...(only.firstSheetOnly ? { firstSheetOnly: true } : {}),
+    });
   };
 
   const routeDetected = async (detected: DetectedImport, name: string, bytes: Uint8Array) => {
