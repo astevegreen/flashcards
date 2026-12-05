@@ -5,6 +5,7 @@ import type {
   GoogleDriveFileInfo,
   GoogleDriveFileMeta,
   GoogleSheetGrid,
+  GoogleSheetTab,
   GoogleSourcesClient,
   PickedFile,
 } from '@flash/platform';
@@ -117,8 +118,33 @@ interface SpreadsheetMetaResponse {
   spreadsheetId?: string;
   properties?: { title?: string };
   sheets?: Array<{
-    properties?: { title?: string };
+    properties?: { title?: string; sheetId?: number };
   }>;
+}
+
+/** The Sheet's tabs in tab order; a tab without a title is left out. */
+function sheetTabsOf(info: SpreadsheetMetaResponse): GoogleSheetTab[] {
+  const tabs: GoogleSheetTab[] = [];
+  for (const sheet of info.sheets ?? []) {
+    const title = sheet.properties?.title;
+    if (!title) continue;
+    // Google gives every tab a sheetId; the first tab of an old Sheet is 0.
+    tabs.push({ title, sheetId: sheet.properties?.sheetId ?? 0 });
+  }
+  return tabs;
+}
+
+/** The tab with id `sheetId`, else the one titled `sheetTab`, else the first. */
+function pickTab(
+  tabs: readonly GoogleSheetTab[],
+  sheetTab: string | undefined,
+  sheetId: number | undefined,
+): GoogleSheetTab {
+  return (
+    (sheetId === undefined ? undefined : tabs.find((t) => t.sheetId === sheetId)) ??
+    (sheetTab ? tabs.find((t) => t.title === sheetTab) : undefined) ??
+    tabs[0] ?? { title: 'Sheet1', sheetId: 0 }
+  );
 }
 
 interface SpreadsheetValuesResponse {
@@ -193,11 +219,11 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
     };
   }
 
-  async readSheet(fileId: string, sheetTab?: string): Promise<GoogleSheetGrid> {
+  async readSheet(fileId: string, sheetTab?: string, sheetId?: number): Promise<GoogleSheetGrid> {
     const [meta, sheetInfoRes] = await Promise.all([
       this.getFileMetadata(fileId),
       this.authorizedFetch(
-        `${SHEETS_API}/${encodeURIComponent(fileId)}?fields=spreadsheetId,properties.title,sheets.properties.title`,
+        `${SHEETS_API}/${encodeURIComponent(fileId)}?fields=spreadsheetId,properties.title,sheets.properties(title,sheetId)`,
       ),
     ]);
 
@@ -213,11 +239,9 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       MAX_META_JSON_BYTES,
       'spreadsheet metadata',
     )) as SpreadsheetMetaResponse;
-    const availableTabs = (sheetInfo.sheets ?? [])
-      .map((s) => s.properties?.title)
-      .filter((t): t is string => Boolean(t));
-    const targetTab =
-      sheetTab && availableTabs.includes(sheetTab) ? sheetTab : (availableTabs[0] ?? 'Sheet1');
+    const tabs = sheetTabsOf(sheetInfo);
+    const target = pickTab(tabs, sheetTab, sheetId);
+    const targetTab = target.title;
 
     const formulas = await this.readValues(fileId, targetTab, 'FORMULA');
     // A second read only when a cell holds a formula the importer can't use as written.
@@ -232,6 +256,8 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       spreadsheetId: sheetInfo.spreadsheetId ?? fileId,
       title: sheetInfo.properties?.title ?? meta.name,
       sheetTitle: targetTab,
+      sheetId: target.sheetId,
+      tabs,
       ...(meta.modifiedTime !== undefined ? { modifiedTime: meta.modifiedTime } : {}),
       values,
       readOnly: !meta.canEdit,

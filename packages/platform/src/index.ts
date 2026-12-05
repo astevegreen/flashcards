@@ -298,6 +298,13 @@ export interface LinkedGoogleSource {
   noteTypeId?: string;
   language?: string;
   sheetTab?: string;
+  /** The numeric id (`gid`) of the tab feeding `deckId`; wins over `sheetTab` when both are set. */
+  sheetId?: number;
+  /**
+   * Every non-empty tab is its own deck: `deckId` for the tab `sheetId`, and one deck per other
+   * tab (`sheetTabDeckId`). Absent on Sheets linked before 5 Dec 2026, which read one tab.
+   */
+  allTabs?: true;
   /**
    * The column mapping chosen when the Sheet was linked through Bring my cards. The deck's
    * synced `source.column_map` wins once it exists; this copy covers the first pull.
@@ -642,10 +649,20 @@ export interface GoogleDriveFileMeta {
   canEdit: boolean;
 }
 
+/** One tab of a Google Sheet: its title and its numeric id (`gid`, stable across renames). */
+export interface GoogleSheetTab {
+  title: string;
+  sheetId: number;
+}
+
 export interface GoogleSheetGrid {
   spreadsheetId: string;
   title: string;
   sheetTitle: string;
+  /** The numeric id of the tab read (absent from clients that don't report it). */
+  sheetId?: number;
+  /** Every tab of the Sheet, in tab order (absent from clients that don't report them). */
+  tabs?: GoogleSheetTab[];
   modifiedTime?: string;
   values: string[][];
   readOnly: boolean;
@@ -654,7 +671,11 @@ export interface GoogleSheetGrid {
 
 export interface GoogleSourcesClient {
   getFileMetadata(fileId: string): Promise<GoogleDriveFileMeta>;
-  readSheet(fileId: string, sheetTab?: string): Promise<GoogleSheetGrid>;
+  /**
+   * Reads one tab: the one with numeric id `sheetId`, else the one titled `sheetTab`, else the
+   * first. The grid says which tab it read and lists them all.
+   */
+  readSheet(fileId: string, sheetTab?: string, sheetId?: number): Promise<GoogleSheetGrid>;
   writeSheetCells(
     fileId: string,
     sheetTitle: string,
@@ -710,6 +731,11 @@ export interface LocalFolderSourcesAdapter {
   listFolderFiles(folderId: string): Promise<ScannedLocalFileDescriptor[]>;
   readFileBytes(folderId: string, relativePath: string, maxBytes?: number): Promise<Uint8Array>;
   parseXlsxBytes(bytes: Uint8Array): Promise<string[][]>;
+  /**
+   * Every sheet of a workbook, in workbook order. Absent where the reader gives only the first
+   * sheet (`parseXlsxBytes`).
+   */
+  parseXlsxSheets?(bytes: Uint8Array): Promise<Array<{ name: string; rows: string[][] }>>;
   /** False when this adapter has no Excel reader (omitted means it can read `.xlsx`). */
   canParseXlsx?(): boolean;
   readRelativeMedia(

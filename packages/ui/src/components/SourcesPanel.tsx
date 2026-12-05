@@ -947,7 +947,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
               disabled={busy || !platform.googlePickerConfigured}
               title={
                 platform.googlePickerConfigured
-                  ? 'Pick Google Sheets, Docs, or .csv/.tsv/.xlsx/.flashpkg files with Google Picker (drive.file: only the files you pick)'
+                  ? 'Pick Google Sheets, Docs, or .csv/.tsv/.xlsx/.flashpkg files with Google Picker (drive.file: only the files you pick). Each tab of a Google Sheet becomes its own deck.'
                   : 'Configure VITE_GOOGLE_API_KEY to enable Google Picker'
               }
               onClick={() => void handleLinkGooglePicker()}

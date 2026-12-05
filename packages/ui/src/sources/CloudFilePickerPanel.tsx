@@ -315,7 +315,7 @@ export function CloudFilePickerPanel<Item extends CloudBrowseItem>({
       {provider.intro && <p className="text-[11px] text-[var(--muted)]">{provider.intro}</p>}
 
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
-        <span>New decks from .csv/.tsv/.xlsx use</span>
+        <span>New decks from .csv/.tsv/.xlsx (one deck per Excel sheet) use</span>
         <select
           aria-label={`${label} import note type`}
           value={noteTypeId}
