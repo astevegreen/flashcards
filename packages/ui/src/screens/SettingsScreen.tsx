@@ -18,6 +18,7 @@ import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { CardTextSizeSetting } from '../study/CardTextSizeSetting.tsx';
 import { FlipStyleSetting } from '../study/FlipStyleSetting.tsx';
 import { LeechAutoSuspendSetting } from '../study/LeechSettings.tsx';
+import { HideRatingButtonsSetting } from '../study/HideRatingButtonsSetting.tsx';
 import { ShowAnswerButtonSetting } from '../study/ShowAnswerButtonSetting.tsx';
 import { SwipeActionsSetting } from '../study/SwipeActionsSetting.tsx';
 import { StudyDefaultsSettings } from '../study/StudyDefaultsSettings.tsx';
@@ -687,6 +688,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </label>
 
         <ShowAnswerButtonSetting />
+
+        <HideRatingButtonsSetting />
 
         <SwipeActionsSetting />
 

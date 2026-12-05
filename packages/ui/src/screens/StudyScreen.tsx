@@ -64,10 +64,14 @@ import {
 import { StudyOptionsBar } from '../study/StudyOptionsBar.tsx';
 import { useSessionStudyOrder } from '../study/studyOptionsStore.ts';
 import { readShowAnswerButton } from '../study/showAnswerButton.ts';
+import { hasRatingSwipe, readHideRatingButtons } from '../study/hideRatingButtons.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
 
 const LazySwipeGuideBanner = lazyWithRetry(() =>
   import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.SwipeGuideBanner })),
+);
+const LazyRatingSwipeHint = lazyWithRetry(() =>
+  import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.RatingSwipeHint })),
 );
 
 // The live region for the study flow (§10). Lazy, so it costs the initial bundle nothing; it only
@@ -334,6 +338,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const [answerSeen, setAnswerSeen] = useState(false);
   const [showAnswerButton] = useState(readShowAnswerButton);
   const [swipeMapping] = useState(readSwipeMapping);
+  // Settings › Hide rating buttons, unless no swipe rates: then the buttons are the only way.
+  const [hideRatingButtons] = useState(
+    () => readHideRatingButtons() && hasRatingSwipe(swipeMapping),
+  );
   const [flipStyle] = useState(readFlipStyle);
   const deferredSyncPrompt = useDeferredSyncPromptModule(platform.storage);
   const [furiganaOverride, setFuriganaOverride] = useState<boolean | null>(null);
@@ -354,6 +362,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     storedStudyFilter && isStudyFilterInScope(storedStudyFilter, activeDeckId, state.decks)
       ? storedStudyFilter
       : undefined;
+  // The open filter panel owns the screen: the card it would squish below it is not mounted, so
+  // a drag never lands on the card's swipe area (touch-action: none) and the panel can scroll.
+  const filterPanelOpen = showFilterPanel && !studyFilter;
   useEffect(() => {
     if (storedStudyFilter && !studyFilter) setStudyFilter(undefined);
   }, [storedStudyFilter, studyFilter]);
@@ -372,6 +383,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   // Counts card showings, so a card that comes straight back (rated Again with nothing else due,
   // or undone) is shown afresh: reveal, typed input and Listen auto-play reset as for a new card (C10).
   const [showing, setShowing] = useState(0);
+  // The showing whose hidden rating buttons "Show ratings" brought back.
+  const [ratingsShownFor, setRatingsShownFor] = useState(-1);
 
   const decks = useMemo(
     () =>
@@ -787,7 +800,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
-      if (editingNote !== null || isEditableTarget(e.target)) return;
+      if (editingNote !== null || filterPanelOpen || isEditableTarget(e.target)) return;
       unlockAudio();
       const action = resolveStudyKeyAction(
         e,
@@ -806,6 +819,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     activeModePlugin.capturesFrontInteraction,
     currentNote,
     editingNote,
+    filterPanelOpen,
     handleRate,
     handleRevealNext,
     handleSpeak,
@@ -1111,7 +1125,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         />
       </Suspense>
 
-      {showFilterPanel && !studyFilter && (
+      {filterPanelOpen && (
         <Suspense
           fallback={<div className="py-4 text-center text-xs text-[var(--muted)]">Loading…</div>}
         >
@@ -1166,7 +1180,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       )}
 
       {/* One-time dismissible touch swipe tutorial hint (lazily loaded) */}
-      {showSwipeGuide && !caughtUp && (
+      {showSwipeGuide && !caughtUp && !filterPanelOpen && (
         <Suspense fallback={null}>
           <LazySwipeGuideBanner
             ratingMode={ratingMode}
@@ -1180,100 +1194,114 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       )}
 
       {/* Main Card Surface or Caught-Up State */}
-      {!currentCard || !currentNote || !currentLayout || !currentDeck ? (
-        <CaughtUpPanel
-          message={caughtUpMessage(
-            nextLearningDueAt,
-            nowMs,
-            studyFilter,
-            queueResult.buriedNoteIds.size,
-          )}
-          learningPending={nextLearningDueAt !== undefined}
-          hasFilter={Boolean(studyFilter)}
-          canStudyAll={activeDeckId !== undefined}
-          onStudyAll={() => setActiveDeckId(undefined)}
-          onStudyMore={() => setShowFilterPanel(true)}
-          onOpenLibrary={onOpenLibrary}
-        />
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 short:flex-row">
-          <StudyCard
-            answerMode={currentLayout.answer_mode}
-            rubyDisplay={currentLayout.ruby_display}
-            deckName={currentDeck.name}
-            layoutLabel={layoutLabelFor(currentLayout, currentCard)}
-            isRevealed={isRevealed}
-            isExtrasOpen={isExtrasOpen}
-            turnFace={turnCard && answerSeen ? revealStep : undefined}
-            capturesFront={activeModePlugin.capturesFrontInteraction}
-            canSwipe={canSwipeCard}
-            canUndo={undoAvailable}
-            bounceBack={bounceBack}
-            onBounceEnd={() => setBounceBack(false)}
-            scrollRef={cardScrollRef}
-            hint={revealHint(
-              isRevealed,
-              isFullyRevealed,
-              totalRevealSteps,
-              activeModePlugin.capturesFrontInteraction,
-              answerSeen,
-              turnCard,
+      {!filterPanelOpen &&
+        (!currentCard || !currentNote || !currentLayout || !currentDeck ? (
+          <CaughtUpPanel
+            message={caughtUpMessage(
+              nextLearningDueAt,
+              nowMs,
+              studyFilter,
+              queueResult.buriedNoteIds.size,
             )}
-            swipe={swipe}
-            swipeIntent={swipeIntent}
-            showSpeaker={Boolean(
-              currentAudioTarget?.attachedMediaHash || currentAudioTarget?.normalizedText,
-            )}
-            onSpeak={handleSpeak}
-            needsAiReview={needsAiReview}
-            onMarkReviewed={() => markNoteReviewed(currentNote)}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerCancel}
-          >
-            {/* Pluggable Answer Mode renderer (§5.2). A card that throws keeps the rating bar,
-                so the queue can move past it (C2). */}
-            <LazyErrorBoundary key={showingKey}>
-              {activeModePlugin.render({
-                state,
-                card: currentCard,
-                note: currentNote,
-                deck: currentDeck,
-                layout: currentLayout,
-                noteType: currentNoteType,
-                fieldMetaByKey,
-                populatedRevealSteps,
-                revealStep,
+            learningPending={nextLearningDueAt !== undefined}
+            hasFilter={Boolean(studyFilter)}
+            canStudyAll={activeDeckId !== undefined}
+            onStudyAll={() => setActiveDeckId(undefined)}
+            onStudyMore={() => setShowFilterPanel(true)}
+            onOpenLibrary={onOpenLibrary}
+          />
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col gap-3 short:flex-row">
+            <StudyCard
+              answerMode={currentLayout.answer_mode}
+              rubyDisplay={currentLayout.ruby_display}
+              deckName={currentDeck.name}
+              layoutLabel={layoutLabelFor(currentLayout, currentCard)}
+              isRevealed={isRevealed}
+              isExtrasOpen={isExtrasOpen}
+              turnFace={turnCard && answerSeen ? revealStep : undefined}
+              capturesFront={activeModePlugin.capturesFrontInteraction}
+              canSwipe={canSwipeCard}
+              canUndo={undoAvailable}
+              bounceBack={bounceBack}
+              onBounceEnd={() => setBounceBack(false)}
+              scrollRef={cardScrollRef}
+              hint={revealHint(
                 isRevealed,
                 isFullyRevealed,
-                turned,
-                hideFrontRuby,
-                pinyinToneColors: state.preferences.pinyin_tone_colors,
-                studyDayIndex,
-                evaluation,
-                onRevealNext: handleRevealNext,
-                onEvaluateAndReveal: handleEvaluateAndReveal,
-                onSpeak: handleSpeak,
-              })}
-            </LazyErrorBoundary>
-          </StudyCard>
+                totalRevealSteps,
+                activeModePlugin.capturesFrontInteraction,
+                answerSeen,
+                turnCard,
+              )}
+              swipe={swipe}
+              swipeIntent={swipeIntent}
+              showSpeaker={Boolean(
+                currentAudioTarget?.attachedMediaHash || currentAudioTarget?.normalizedText,
+              )}
+              onSpeak={handleSpeak}
+              needsAiReview={needsAiReview}
+              onMarkReviewed={() => markNoteReviewed(currentNote)}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerCancel}
+            >
+              {/* Pluggable Answer Mode renderer (§5.2). A card that throws keeps the rating bar,
+                so the queue can move past it (C2). */}
+              <LazyErrorBoundary key={showingKey}>
+                {activeModePlugin.render({
+                  state,
+                  card: currentCard,
+                  note: currentNote,
+                  deck: currentDeck,
+                  layout: currentLayout,
+                  noteType: currentNoteType,
+                  fieldMetaByKey,
+                  populatedRevealSteps,
+                  revealStep,
+                  isRevealed,
+                  isFullyRevealed,
+                  turned,
+                  hideFrontRuby,
+                  pinyinToneColors: state.preferences.pinyin_tone_colors,
+                  studyDayIndex,
+                  evaluation,
+                  onRevealNext: handleRevealNext,
+                  onEvaluateAndReveal: handleEvaluateAndReveal,
+                  onSpeak: handleSpeak,
+                })}
+              </LazyErrorBoundary>
+            </StudyCard>
 
-          <RatingBar
-            isRevealed={canRate}
-            showRevealButton={showAnswerButton}
-            isFullyRevealed={isFullyRevealed}
-            revealStep={revealStep}
-            totalRevealSteps={totalRevealSteps}
-            turn={turnCard}
-            ratingMode={ratingMode}
-            suggestedRating={suggestedRating}
-            intervals={intervals}
-            onRevealNext={handleRevealNext}
-            onRate={handleRate}
-          />
-        </div>
-      )}
+            <RatingBar
+              isRevealed={canRate}
+              showRevealButton={showAnswerButton}
+              isFullyRevealed={isFullyRevealed}
+              revealStep={revealStep}
+              totalRevealSteps={totalRevealSteps}
+              turn={turnCard}
+              ratingMode={ratingMode}
+              suggestedRating={suggestedRating}
+              intervals={intervals}
+              ratingsHint={
+                hideRatingButtons &&
+                ratingsShownFor !== showing && (
+                  <Suspense fallback={null}>
+                    <LazyRatingSwipeHint
+                      mapping={swipeMapping}
+                      ratingMode={ratingMode}
+                      focusDefault={isFullyRevealed}
+                      onShowRatings={() => setRatingsShownFor(showing)}
+                    />
+                  </Suspense>
+                )
+              }
+              onRevealNext={handleRevealNext}
+              onRate={handleRate}
+            />
+          </div>
+        ))}
 
       {/* Deferred onboarding sync step: after the first finished session, below every control.
           One stable position in both branches, so it is mounted while a card is on screen. */}

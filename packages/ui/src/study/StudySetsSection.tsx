@@ -48,7 +48,9 @@ export function SaveStudySetForm({
   onSave,
   onCancel,
 }: Readonly<SaveStudySetFormProps>) {
-  const [name, setName] = useState(defaultName);
+  // Follows the suggested name as the filter changes, until the user types their own.
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? defaultName;
   const [mode, setMode] = useState<StudySetMode>(defaultMode);
   const valid = name.trim().length > 0;
   return (
@@ -186,22 +188,31 @@ export function StudySetsSection({
                     type="button"
                     data-testid="study-set-start"
                     onClick={() => onStudy(set)}
-                    className="min-w-0 flex-1 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
-                    <span
-                      data-testid="study-set-name"
-                      className="block truncate text-sm font-semibold"
-                    >
-                      {set.name}
+                    <span className="min-w-0 flex-1">
+                      <span
+                        data-testid="study-set-name"
+                        className="block truncate text-sm font-semibold"
+                      >
+                        {set.name}
+                      </span>
+                      <span className="block text-xs text-[var(--muted)]">
+                        <span data-testid="study-set-mode">
+                          {set.mode === 'practice' ? 'Practice' : 'On schedule'}
+                        </span>
+                        {' · '}
+                        <span data-testid="study-set-count" className="tabular-nums">
+                          {dueNow} due · {matching} cards
+                        </span>
+                      </span>
                     </span>
-                    <span className="block text-xs text-[var(--muted)]">
-                      <span data-testid="study-set-mode">
-                        {set.mode === 'practice' ? 'Practice' : 'On schedule'}
-                      </span>
-                      {' · '}
-                      <span data-testid="study-set-count" className="tabular-nums">
-                        {dueNow} due · {matching} cards
-                      </span>
+                    {/* Tapping the row starts at once: say so, so it never surprises. */}
+                    <span
+                      data-testid="study-set-start-label"
+                      className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-white"
+                    >
+                      Study <span aria-hidden="true">▶</span>
                     </span>
                   </button>
                   <div className="flex shrink-0 gap-1">

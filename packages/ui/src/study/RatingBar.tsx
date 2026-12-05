@@ -1,5 +1,5 @@
 import type { RatingButtonMode, ReviewRating } from '@flash/core';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 export interface RatingBarProps {
   /** The answer was shown for this card (rating is open), even if flipped back to the front. */
@@ -14,6 +14,8 @@ export interface RatingBarProps {
   ratingMode: RatingButtonMode;
   suggestedRating: ReviewRating | undefined;
   intervals: Readonly<Record<ReviewRating, { label: string }>> | null;
+  /** Settings › Hide rating buttons: shown after the reveal in place of the buttons. */
+  ratingsHint?: ReactNode;
   onRevealNext: () => void;
   onRate: (rating: ReviewRating) => void;
 }
@@ -107,6 +109,7 @@ export function RatingBar({
   ratingMode,
   suggestedRating,
   intervals,
+  ratingsHint,
   onRevealNext,
   onRate,
 }: Readonly<RatingBarProps>) {
@@ -139,7 +142,7 @@ export function RatingBar({
     // Focus was lost only if it sits on <body> or on the button React just removed.
     if (active && active !== document.body && active.isConnected) return;
     barRef.current?.querySelector<HTMLButtonElement>('[data-focus-default]')?.focus();
-  }, [isRevealed, isFullyRevealed, revealStep]);
+  }, [isRevealed, isFullyRevealed, revealStep, ratingsHint]);
 
   const visible = RATING_BUTTONS.filter(
     (b) => (b.rating !== 2 || ratingMode === '4') && (b.rating !== 4 || ratingMode !== '2'),
@@ -197,7 +200,9 @@ export function RatingBar({
             </button>
           )}
 
+          {ratingsHint}
           <div
+            hidden={Boolean(ratingsHint)}
             role="toolbar"
             aria-label="Rate this card"
             data-testid="rating-bar"
