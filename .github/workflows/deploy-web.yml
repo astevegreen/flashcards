@@ -1,0 +1,103 @@
+name: Deploy Hosted Web App
+
+# Deploys apps/web/dist to the static-assets Worker in apps/web/wrangler.jsonc
+# (https://flashcards-localfirst-dev.yodc.workers.dev) on every push to main that can change it. The Android and
+# desktop shells open its picker.html/picker.js for Link from Google Drive, so a stale deploy breaks native linking
+# (5 Dec 2026: the live picker.js predated the `state` echo and the tablet hung on "Refreshing…").
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'tsconfig*.json'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits rather than racing an older one.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SITE_URL: https://flashcards-localfirst-dev.yodc.workers.dev
+      # Without the token the run builds but does not deploy, so this workflow can land before the secrets exist.
+      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Public client config baked into the bundle (it ships in the JS): what main.tsx and native-boot.ts read, so
+      # the hosted build matches the hand-deployed one. An unset secret is '', which the app treats as unset.
+      # VITE_GOOGLE_DESKTOP_CLIENT_SECRET stays out: only the Tauri shell's own build uses it.
+      - name: Build the web app
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          VITE_TOKEN_HELPER_URL: ${{ secrets.VITE_TOKEN_HELPER_URL }}
+          VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
+          VITE_DROPBOX_APP_KEY: ${{ secrets.VITE_DROPBOX_APP_KEY }}
+          VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
+          VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
+          VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
+          VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
+          VITE_ENABLE_LICENSE_GATE: ${{ secrets.VITE_ENABLE_LICENSE_GATE }}
+          VITE_LICENSE_PUBLIC_KEY: ${{ secrets.VITE_LICENSE_PUBLIC_KEY }}
+          VITE_PICKER_PAGE_URL: ${{ secrets.VITE_PICKER_PAGE_URL }}
+          VITE_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_ID }}
+          VITE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.VITE_GOOGLE_IOS_CLIENT_ID }}
+          VITE_STORE_LICENSE_KEYS: ${{ secrets.VITE_STORE_LICENSE_KEYS }}
+        run: pnpm --filter "@flash/web..." build
+
+      - name: Check the build carries the repo's picker
+        run: |
+          cmp apps/web/public/picker.js apps/web/dist/picker.js
+          cmp apps/web/public/picker.html apps/web/dist/picker.html
+
+      - name: Skip the deploy (no CLOUDFLARE_API_TOKEN secret)
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::warning::CLOUDFLARE_API_TOKEN is not set, so the build was not deployed (docs/setup-gcp-cloudflare.md)."
+
+      # wrangler comes from the token helper's devDependencies (the web app has none), so run from there.
+      - name: Deploy to Cloudflare Workers
+        if: env.HAS_TOKEN == 'true'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          packageManager: pnpm
+          workingDirectory: apps/token-helper
+          command: deploy --config ../web/wrangler.jsonc
+
+      # The point of this workflow: the live picker must be the repo's. Retries ride out edge caching.
+      - name: Check the live picker matches the repo
+        if: env.HAS_TOKEN == 'true'
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS "$SITE_URL/picker.js?v=$GITHUB_SHA" -o live-picker.js && cmp -s live-picker.js apps/web/public/picker.js; then
+              echo "Live picker.js matches $GITHUB_SHA."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The live picker.js differs from apps/web/public/picker.js after the deploy."
+          exit 1
