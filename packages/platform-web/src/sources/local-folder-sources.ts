@@ -348,6 +348,16 @@ export class WebLocalFolderSources implements LocalFolderSourcesAdapter {
     return rows.map((row) => row.map(xlsxCellToString));
   }
 
+  async parseXlsxSheets(bytes: Uint8Array): Promise<Array<{ name: string; rows: string[][] }>> {
+    // Lazy like `parseXlsxBytes` (§8).
+    const { default: readXlsxFile } = await import('read-excel-file/universal');
+    const sheets = await readXlsxFile(bytes);
+    return sheets.map(({ sheet, data }) => ({
+      name: sheet,
+      rows: data.map((row) => row.map(xlsxCellToString)),
+    }));
+  }
+
   async readRelativeMedia(
     folderId: string,
     baseFileRelativePath: string,

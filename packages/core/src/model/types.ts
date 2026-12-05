@@ -103,6 +103,16 @@ export interface SourceRef {
   uri?: string;
   external_id?: string;
   sheet_tab?: string;
+  /**
+   * A linked Sheet's numeric tab id (`gid`): which tab feeds this deck. Survives a tab rename, so
+   * the deck follows its tab.
+   */
+  sheet_id?: number;
+  /**
+   * The Sheet was linked with every non-empty tab as its own deck (5 Dec 2026). Absent on Sheets
+   * linked before: they keep reading one tab.
+   */
+  all_tabs?: boolean;
   read_only?: boolean;
   content_hash?: string;
   package_id?: string;

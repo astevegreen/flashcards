@@ -11,7 +11,12 @@ import {
   type SourceRef,
 } from '@flash/core';
 import type { EntitlementState } from '@flash/core/license';
-import type { PendingXlsxReconciliation, PlatformServices, SourcesRegistry } from '@flash/platform';
+import type {
+  LinkedGoogleSource,
+  PendingXlsxReconciliation,
+  PlatformServices,
+  SourcesRegistry,
+} from '@flash/platform';
 
 /**
  * The device-local registry of linked sources, the lock around it, and the helpers every runner
@@ -20,6 +25,16 @@ import type { PendingXlsxReconciliation, PlatformServices, SourcesRegistry } fro
  */
 
 export const LINKED_SOURCES_KV_KEY = 'linked_sources_v1';
+
+/**
+ * A linked Sheet's deck id: its main tab's deck has the id every Sheet deck had before tabs became
+ * decks; each other tab's comes from the tab's numeric id, so renaming the tab keeps its deck, and
+ * every device derives the same one.
+ */
+export function sheetDeckId(fileId: string, sheetId?: number): string {
+  const key = sheetId === undefined ? `gsheet:${fileId}` : `gsheet:${fileId}#gid=${sheetId}`;
+  return uuidv5(FLASH_NAMESPACE_UUID, key);
+}
 
 /**
  * One queue for every load → mutate → save of the device-local sources registry and for every
@@ -222,6 +237,7 @@ export async function loadSourcesRegistry(
 
   if (state) {
     dropSourcesUnlinkedElsewhere(registry, state);
+    adoptAllTabsLinkedElsewhere(registry, state);
     // Merge synced Google Sheet & package_url decks not yet in local registry
     const knownGoogleIds = new Set(registry.googleSources.map((s) => s.fileId));
     const knownPkgUrls = new Set(registry.packageSubscriptions.map((p) => p.url));
@@ -239,24 +255,7 @@ export async function loadSourcesRegistry(
       if (deck.source.kind === 'google_sheets' && deck.source.external_id) {
         if (!knownGoogleIds.has(deck.source.external_id)) {
           knownGoogleIds.add(deck.source.external_id);
-          registry.googleSources.push({
-            id: `gsheet:${deck.source.external_id}`,
-            kind: 'google_sheets',
-            fileId: deck.source.external_id,
-            name: deck.name,
-            uri:
-              deck.source.uri ??
-              `https://docs.google.com/spreadsheets/d/${deck.source.external_id}/edit`,
-            deckId: deck.id,
-            noteTypeId: deck.note_type_id,
-            language: deck.language,
-            ...(deck.source.sheet_tab !== undefined ? { sheetTab: deck.source.sheet_tab } : {}),
-            ...(deck.source.read_only !== undefined ? { readOnly: deck.source.read_only } : {}),
-            ...(deck.source.last_synced_at !== undefined
-              ? { lastSyncedAt: deck.source.last_synced_at }
-              : {}),
-            lastStatus: 'idle',
-          });
+          registry.googleSources.push(syncedSheetRow(state, deck, deck.source.external_id));
         }
       } else if (deck.source.kind === 'onedrive_file' && deck.source.external_id) {
         if (!knownOneDriveIds.has(deck.source.external_id)) {
@@ -381,6 +380,53 @@ function dropSourcesUnlinkedElsewhere(registry: SourcesRegistry, state: Collecti
     registry.googleDriveFiles = registry.googleDriveFiles.filter((s) =>
       stillCarries(state, s.deckId, 'google_drive_file', s.fileId),
     );
+  }
+}
+
+/** The Sheet's main deck, when it still carries the Sheet. */
+function mainSheetDeck(state: CollectionState, fileId: string): Deck | undefined {
+  const deck = state.decks.get(sheetDeckId(fileId));
+  return deck && carriesSource(deck.source, 'google_sheets', fileId) ? deck : undefined;
+}
+
+/**
+ * A Sheet linked on another device: one row for the whole Sheet, built from its main deck (a Sheet
+ * with every tab as a deck has several decks; the main one keeps the Sheet's own deck id).
+ */
+function syncedSheetRow(state: CollectionState, seen: Deck, fileId: string): LinkedGoogleSource {
+  const deck = mainSheetDeck(state, fileId) ?? seen;
+  const src = deck.source ?? seen.source;
+  const allTabs = src?.all_tabs === true || seen.source?.all_tabs === true;
+  const isMain = deck.id === sheetDeckId(fileId);
+  return {
+    id: `gsheet:${fileId}`,
+    kind: 'google_sheets',
+    fileId,
+    name: deck.name,
+    uri: src?.uri ?? `https://docs.google.com/spreadsheets/d/${fileId}/edit`,
+    deckId: allTabs ? sheetDeckId(fileId) : deck.id,
+    noteTypeId: deck.note_type_id,
+    language: deck.language,
+    ...(allTabs ? { allTabs: true as const } : {}),
+    ...(isMain && src?.sheet_id !== undefined ? { sheetId: src.sheet_id } : {}),
+    ...(isMain && src?.sheet_tab !== undefined ? { sheetTab: src.sheet_tab } : {}),
+    ...(src?.read_only !== undefined ? { readOnly: src.read_only } : {}),
+    ...(src?.last_synced_at !== undefined ? { lastSyncedAt: src.last_synced_at } : {}),
+    lastStatus: 'idle',
+  };
+}
+
+/**
+ * A row saved here before another device read the Sheet's other tabs (its main deck says
+ * `all_tabs`): this device reads every tab too, so both keep the same decks.
+ */
+function adoptAllTabsLinkedElsewhere(registry: SourcesRegistry, state: CollectionState): void {
+  for (const row of registry.googleSources) {
+    if (row.kind !== 'google_sheets' || row.allTabs) continue;
+    const src = mainSheetDeck(state, row.fileId)?.source;
+    if (!src?.all_tabs) continue;
+    row.allTabs = true;
+    if (src.sheet_id !== undefined) row.sheetId = src.sheet_id;
   }
 }
 

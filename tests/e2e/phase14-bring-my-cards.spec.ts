@@ -248,6 +248,24 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
     });
     await page.route('https://sheets.googleapis.com/v4/spreadsheets/**', async (r) => {
       const url = r.request().url();
+      // Three tabs: Cards, an empty Notes tab and Verbs. Each tab with cards becomes a deck.
+      if (url.includes('/values/') && decodeURIComponent(url).includes("'Notes'")) {
+        await r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+        return;
+      }
+      if (url.includes('/values/') && decodeURIComponent(url).includes("'Verbs'")) {
+        await r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            values: [
+              ['Word', 'Meaning', 'Tags', 'Card ID'],
+              ['자라다', 'to grow', 'nature', 'card-grow-03'],
+            ],
+          }),
+        });
+        return;
+      }
       if (url.includes('/values/')) {
         await rowsHeld;
         await r.fulfill({
@@ -271,7 +289,11 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
           body: JSON.stringify({
             spreadsheetId: SHEET_ID,
             properties: { title: 'Nature Words Sheet' },
-            sheets: [{ properties: { title: 'Cards' } }],
+            sheets: [
+              { properties: { title: 'Cards', sheetId: 0 } },
+              { properties: { title: 'Notes', sheetId: 7 } },
+              { properties: { title: 'Verbs', sheetId: 41 } },
+            ],
           }),
         });
         return;
@@ -348,6 +370,9 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
     await expect(status).toHaveAttribute('data-phase', 'mapping');
     await expect(page.getByTestId('bring-start-over-btn')).toBeEnabled();
     await expect(page.getByTestId('bring-sheets')).toContainText('Nature Words Sheet');
+    await expect(page.getByTestId('tabs-become-decks-notice')).toHaveText(
+      'Each tab becomes its own deck. This Sheet has 3 tabs (“Cards”, “Notes”, “Verbs”): up to 3 decks, one per tab with cards. Empty tabs are skipped.',
+    );
     // A Sheet always has a header row (Card IDs are written under it): no switch is offered.
     await expect(page.getByTestId('bring-map-header-row')).toHaveCount(0);
     await expect(columnTarget(page, 0)).toHaveAttribute('data-target', 'field:word');
@@ -356,12 +381,18 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
     await page.getByTestId('bring-sheets-link-btn').click();
     await expect(status).toHaveAttribute('data-phase', 'done');
     await expect(page.getByTestId('bring-start-over-btn')).toBeEnabled();
-    await expect(status).toContainText('Linked 1 Google file(s): 2 note(s)');
+    await expect(status).toContainText('Linked 1 Google file(s): 3 note(s)');
     // The message says where the link lives now: Settings › Linked sources.
     await expect(status).toContainText('Settings › Linked sources');
+    // One deck per tab with cards; the empty Notes tab makes none.
+    for (const tab of ['Cards', 'Verbs']) {
+      await expect(
+        page.locator('[data-testid^="deck-row-"]', { hasText: `Nature Words Sheet – ${tab}` }),
+      ).toBeVisible();
+    }
     await expect(
-      page.locator('[data-testid^="deck-row-"]', { hasText: 'Nature Words Sheet' }),
-    ).toBeVisible();
+      page.locator('[data-testid^="deck-row-"]', { hasText: 'Nature Words Sheet – Notes' }),
+    ).toHaveCount(0);
     await openLinkedSources(page);
     await expect(page.getByTestId(`source-row-${SHEET_ID}`)).toBeVisible();
   });
@@ -564,5 +595,30 @@ test.describe('Bring my cards column mapping', () => {
     await expect(page.getByTestId('bring-csv-status')).toContainText(
       'Imported 2 note(s) into "korean-words"',
     );
+  });
+
+  test('each sheet of an Excel workbook becomes its own deck', async ({ page }) => {
+    await openBringMyCards(page, 'pmapsheets');
+    // Food (2 rows), an empty Notes sheet and Verbs (3 rows); see tests/fixtures/bring/README.md.
+    await pick(page, fixture('bring/korean-sheets.xlsx'));
+    await expect(route(page)).toHaveAttribute('data-kind', 'workbook');
+    await expect(page.getByTestId('tabs-become-decks-notice')).toHaveText(
+      'Each sheet becomes its own deck. This workbook has 2 sheets with cards (“Food”, “Verbs”): 2 decks, one at a time below.',
+    );
+    await expect(page.getByTestId('bring-xlsx-step')).toHaveText('Sheet 1 of 2');
+    await expect(page.getByTestId('bring-csv-deck-name')).toHaveValue('korean-sheets – Food');
+    await page.getByTestId('bring-csv-import-btn').click();
+    await expect(page.getByTestId('bring-csv-status')).toContainText(
+      'Imported 2 note(s) into "korean-sheets – Food"',
+    );
+
+    await page.getByTestId('bring-xlsx-next-btn').click();
+    await expect(page.getByTestId('bring-xlsx-step')).toHaveText('Sheet 2 of 2');
+    await expect(page.getByTestId('bring-csv-deck-name')).toHaveValue('korean-sheets – Verbs');
+    await page.getByTestId('bring-csv-import-btn').click();
+    await expect(page.getByTestId('bring-csv-status')).toContainText(
+      'Imported 3 note(s) into "korean-sheets – Verbs"',
+    );
+    await expect(page.getByTestId('bring-xlsx-next-btn')).toHaveCount(0);
   });
 });

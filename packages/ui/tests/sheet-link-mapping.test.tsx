@@ -40,6 +40,8 @@ async function mountPanel() {
     spreadsheetId: SHEET.id,
     title: SHEET.name,
     sheetTitle: 'Sheet1',
+    sheetId: 0,
+    tabs: [{ title: 'Sheet1', sheetId: 0 }],
     modifiedTime: '2026-12-04T10:00:00Z',
     readOnly: false,
     embeddedImageRows: [],
@@ -132,6 +134,10 @@ describe('linking a Google Sheet from the Sources panel', () => {
     const { m, readSheet, onError } = await mountPanel();
     await openMapping(m);
     expect(readSheet).toHaveBeenCalledWith(SHEET.id);
+    // The user is told before linking that each tab becomes its own deck.
+    expect(m.container.querySelector('[data-testid="tabs-become-decks-notice"]')?.textContent).toBe(
+      'Each tab becomes its own deck. This Sheet has one tab (“Sheet1”): 1 deck.',
+    );
     // Nothing is linked before the mapping is confirmed.
     expect(m.app().state.decks.size).toBe(0);
     // Headers the importer doesn't know by name are guessed from their values.
