@@ -29,6 +29,20 @@ function parentPath(tag: string): string {
 }
 
 /**
+ * The tag chips to show for a search: tags containing `query` (case ignored, `::` paths included),
+ * plus every selected tag, so a choice never disappears from view while you search.
+ */
+export function filterTagOptions(
+  options: readonly CategoryCount[],
+  query: string,
+  selected: ReadonlySet<string>,
+): CategoryCount[] {
+  const needle = query.trim().toLowerCase();
+  if (needle === '') return [...options];
+  return options.filter((c) => selected.has(c.tag) || c.tag.toLowerCase().includes(needle));
+}
+
+/**
  * Multi-select category (note tag) filter with any / all / none matching (Phase 9).
  * Tags are plain text rendered through React, never as HTML (§13).
  */
@@ -61,6 +75,8 @@ export function CategoryPicker({
   };
 
   const options = [...categories, ...virtualCategories];
+  const [query, setQuery] = useState('');
+  const shown = filterTagOptions(options, query, selected);
 
   return (
     <div className="flex flex-col gap-2">
@@ -118,11 +134,25 @@ export function CategoryPicker({
             )}
           </div>
 
-          {options.length === 0 ? (
-            <p className="text-xs text-[var(--muted)]">No tags yet.</p>
+          {options.length > 0 && (
+            <input
+              type="search"
+              aria-label="Search tags"
+              placeholder="Search tags"
+              data-testid={`${testIdPrefix}-search`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs"
+            />
+          )}
+
+          {options.length === 0 || shown.length === 0 ? (
+            <p data-testid={`${testIdPrefix}-empty`} className="text-xs text-[var(--muted)]">
+              {options.length === 0 ? 'No tags yet.' : 'No tags match.'}
+            </p>
           ) : (
-            <ul className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
-              {options.map((c) => {
+            <ul className="flex max-h-[50vh] flex-wrap gap-1.5 overflow-y-auto">
+              {shown.map((c) => {
                 const checked = selected.has(c.tag);
                 return (
                   <li key={c.tag}>

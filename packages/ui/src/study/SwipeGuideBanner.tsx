@@ -28,6 +28,50 @@ export function swipeGuideItems(mapping: SwipeMapping, ratingMode: RatingButtonM
   });
 }
 
+/** The line shown in place of hidden rating buttons, e.g. `Swipe ← Good · ↓ Again`. */
+export function ratingSwipeHint(mapping: SwipeMapping, ratingMode: RatingButtonMode): string {
+  return `Swipe ${swipeGuideItems(mapping, ratingMode).join(' · ')}`;
+}
+
+export interface RatingSwipeHintProps {
+  ratingMode: RatingButtonMode;
+  mapping: SwipeMapping;
+  /** Keyboard focus lands on "Show ratings" once the card is fully revealed. */
+  focusDefault: boolean;
+  onShowRatings: () => void;
+}
+
+/**
+ * Settings › Hide rating buttons: the swipe hint that replaces them after the reveal. Swipes and
+ * the number keys rate; "Show ratings" brings the buttons back for this card (typed / choice /
+ * draw answers, mouse and screen-reader users). Lazily loaded with this module, so the study
+ * screen's initial bundle carries only the slot (§8).
+ */
+export function RatingSwipeHint({
+  ratingMode,
+  mapping,
+  focusDefault,
+  onShowRatings,
+}: Readonly<RatingSwipeHintProps>) {
+  return (
+    <p
+      data-testid="rating-swipe-hint"
+      className="flex flex-wrap items-center justify-center gap-x-3 py-2 text-xs text-[var(--muted)]"
+    >
+      <span>{ratingSwipeHint(mapping, ratingMode)}</span>
+      <button
+        type="button"
+        data-testid="show-ratings"
+        data-focus-default={focusDefault ? '' : undefined}
+        onClick={onShowRatings}
+        className="font-medium text-[var(--fg)] underline"
+      >
+        Show ratings
+      </button>
+    </p>
+  );
+}
+
 /**
  * One-time, dismissible touch swipe tutorial hint on the Study screen.
  * Lazily loaded so desktop and returning users pay zero initial bundle cost (§8).
