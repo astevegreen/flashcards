@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createDeck } from './helpers/library.ts';
 
 /**
  * The duplicate panel stays correct while it is open: a note edit that breaks a duplicate removes
@@ -20,11 +21,9 @@ test.describe('Duplicate finder while open', () => {
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // An imported list that repeats the sample deck's 학교.
-    await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill('TOPIK list');
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, 'TOPIK list');
     await expect(page.getByText('Created deck "TOPIK list".')).toBeVisible();
-    await page.getByTestId('import-export-btn').click();
+    await page.getByTestId('import-export-tab-import').click();
     await page.getByTestId('bring-link-input').fill('Word,Meaning\n학교 (學校),school\n바다,ocean');
     await page.getByTestId('bring-link-submit').click();
     await page.getByTestId('bring-csv-target').selectOption({ label: 'TOPIK list' });

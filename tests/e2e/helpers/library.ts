@@ -6,7 +6,7 @@ export const KO_DECK = 'Korean Core + Hanja';
 /** Opens the Library screen and waits for it. */
 export async function openLibrary(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Decks' }).first().click();
-  await expect(page.getByTestId('deck-organization-panel')).toBeVisible();
+  await expect(page.getByTestId('import-export-btn')).toBeVisible();
 }
 
 /** Loads the app on a fresh device id, waits for the first card, then opens the Library. */
@@ -19,4 +19,34 @@ export async function startInLibrary(page: Page, device: string): Promise<void> 
 /** The Library row of the deck named `name`. */
 export function deckRow(page: Page, name = KO_DECK): Locator {
   return page.locator('[data-testid^="deck-row-"]', { hasText: name });
+}
+
+/**
+ * Creates an empty deck from Decks › Import / Export / Create › Create (opening the Decks screen
+ * and the panel as needed), then waits for its status line.
+ */
+export async function createDeck(page: Page, name: string): Promise<void> {
+  const toggle = page.getByTestId('import-export-btn');
+  if (!(await toggle.isVisible())) await openLibrary(page);
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await page.getByTestId('import-export-tab-create').click();
+  await page.getByTestId('create-deck-name').fill(name);
+  await page.getByTestId('create-deck-btn').click();
+}
+
+/** Opens Settings and waits for its Linked sources card (shown with Advanced features on). */
+export async function openLinkedSources(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+  const panel = page.getByTestId('sources-panel');
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Opens Settings › Folders and option presets, expanded. */
+export async function openFolderSettings(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+  const toggle = page.getByTestId('toggle-deck-organization-btn');
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  return page.getByTestId('deck-organization-panel');
 }

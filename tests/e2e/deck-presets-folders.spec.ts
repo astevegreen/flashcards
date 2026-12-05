@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { deckRow, KO_DECK, openLibrary, startInLibrary } from './helpers/library.ts';
+import {
+  deckRow,
+  KO_DECK,
+  openFolderSettings,
+  openLibrary,
+  startInLibrary,
+} from './helpers/library.ts';
 
 interface EventRow {
   type: string;
@@ -35,7 +41,11 @@ test.describe('Deck option presets and folders', () => {
     // With no folders the deck list stays flat.
     await expect(page.locator('[data-testid^="folder-section-"]')).toHaveCount(0);
 
-    await page.getByTestId('toggle-deck-organization-btn').click();
+    // Folders and presets are managed in Settings, with a line saying what folders are for.
+    await openFolderSettings(page);
+    await expect(page.getByTestId('folders-settings-explainer')).toContainText(
+      'Tags label individual cards across decks.',
+    );
     await page.getByTestId('new-folder-name').fill('Korean study');
     await page.getByTestId('create-folder-btn').click();
     await page.getByTestId('new-preset-name').fill('Slow and steady');
@@ -47,7 +57,8 @@ test.describe('Deck option presets and folders', () => {
     await newPerDay.fill('2');
     await newPerDay.press('Enter');
 
-    // Put the Korean deck in the folder and the preset.
+    // Put the Korean deck in the folder and the preset, from the deck's Options on Decks.
+    await openLibrary(page);
     await deckRow(page).getByRole('button', { name: 'Options' }).click();
     await deckRow(page).getByLabel('Deck folder').selectOption({ label: 'Korean study' });
     await deckRow(page)
@@ -56,15 +67,19 @@ test.describe('Deck option presets and folders', () => {
     await expect(deckRow(page).getByTestId(/^deck-preset-summary-/)).toContainText('2 new cards');
     await expect(deckRow(page).getByLabel('Target retention')).toHaveCount(0);
     await expect(deckRow(page)).toContainText(/(^|\D)2 new/);
-    await expect(presetRow.getByTestId(/^preset-decks-/)).toContainText(KO_DECK);
 
     const folderSection = page.locator('[data-testid^="folder-section-"]', {
       hasText: 'Korean study',
     });
     await expect(folderSection).toContainText(KO_DECK);
     await expect(page.getByTestId('folder-section-none')).toBeVisible();
+    await expect(page.getByTestId('folders-explainer')).toContainText(
+      'Folders group decks on this screen',
+    );
 
     // The preset's retention reaches the deck as an ordinary FSRS parameters event.
+    await openFolderSettings(page);
+    await expect(presetRow.getByTestId(/^preset-decks-/)).toContainText(KO_DECK);
     const retention = presetRow.getByLabel('Target retention (0.70–0.99)');
     await retention.fill('0.85');
     await retention.press('Enter');

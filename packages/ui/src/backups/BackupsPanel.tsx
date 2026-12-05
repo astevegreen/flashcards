@@ -336,11 +336,11 @@ export function BackupsPanel() {
   return (
     <div
       data-testid="backups-panel"
-      className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
+      className="flex flex-col gap-3 border-t border-[var(--border)] pt-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Automatic backups</h2>
+          <h3 className="text-sm font-semibold">Automatic backups</h3>
           <p className="text-xs text-[var(--muted)]">
             A snapshot of your collection is saved on this device about once a day you use the app.
             The newest 14 are kept; one a week also holds your images and audio.

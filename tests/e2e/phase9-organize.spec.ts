@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { unzipApkg } from '../../packages/core/src/import/anki/package.ts';
 import { ANKI_IMPORT_LIMITS } from '../../packages/core/src/import/anki/types.ts';
+import { createDeck } from './helpers/library.ts';
 
 /** Counts persisted events of one type in the device's IndexedDB event log. */
 async function countStoredEvents(page: Page, dbName: string, type: string): Promise<number> {
@@ -112,9 +113,7 @@ test.describe('Phase 9 organizing: tag manager, bulk edit, Due today, CSV export
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // A second Korean vocabulary deck to move notes into.
-    await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill('Korean Extra');
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, 'Korean Extra');
     await expect(page.getByText('Created deck "Korean Extra".')).toBeVisible();
 
     await openBrowse(page);

@@ -2,14 +2,21 @@ import { compareCodeUnits, type Deck } from '@flash/core';
 import { Suspense, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useApp } from '../state/AppContext.tsx';
+import { CreateDeckForm } from './CreateDeckForm.tsx';
 import { IMPORT_EXPORT_PANEL_HEIGHT } from './import-export-layout.ts';
 
 const LazyBringMyCardsPanel = lazyWithRetry(() => import('../import/BringMyCardsPanel.tsx'));
 const LazyAnkiImportPanel = lazyWithRetry(() => import('../import/AnkiImportPanel.tsx'));
 const LazyCategoryExportPanel = lazyWithRetry(() => import('./CategoryExportPanel.tsx'));
 
-export type ImportExportTab = 'import' | 'export';
+export type ImportExportTab = 'import' | 'export' | 'create';
 type ImportFormat = 'csv' | 'flashpkg' | 'anki';
+
+const TABS: ReadonlyArray<{ id: ImportExportTab; label: string }> = [
+  { id: 'import', label: 'Import' },
+  { id: 'export', label: 'Export' },
+  { id: 'create', label: 'Create' },
+];
 
 interface ImportExportPanelProps {
   initialTab?: ImportExportTab;
@@ -96,6 +103,7 @@ function ImportExportPanel({
 
   const importTabRef = useRef<HTMLButtonElement | null>(null);
   const exportTabRef = useRef<HTMLButtonElement | null>(null);
+  const createTabRef = useRef<HTMLButtonElement | null>(null);
 
   const decks = useMemo(
     () =>
@@ -128,77 +136,66 @@ function ImportExportPanel({
   const selectedCourse = courses.find((c) => c.id === courseChoice) ?? courses[0];
   const selectedPage = pages.find((p) => p.id === pageChoice) ?? pages[0];
 
+  const tabRefs: Record<ImportExportTab, typeof importTabRef> = {
+    import: importTabRef,
+    export: exportTabRef,
+    create: createTabRef,
+  };
+
   const switchTab = (next: ImportExportTab, moveFocus: boolean) => {
     setTab(next);
-    if (moveFocus) {
-      (next === 'import' ? importTabRef : exportTabRef).current?.focus();
-    }
+    if (moveFocus) tabRefs[next].current?.focus();
   };
 
   const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const at = TABS.findIndex((t) => t.id === tab);
+    const step = { ArrowRight: 1, ArrowLeft: TABS.length - 1 }[e.key];
+    let next: ImportExportTab | undefined;
+    if (step !== undefined) next = TABS[(at + step) % TABS.length]?.id;
+    else if (e.key === 'Home') next = TABS[0]?.id;
+    else if (e.key === 'End') next = TABS.at(-1)?.id;
+    if (next) {
       e.preventDefault();
-      switchTab(tab === 'import' ? 'export' : 'import', true);
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      switchTab('import', true);
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      switchTab('export', true);
+      switchTab(next, true);
     }
   };
 
   return (
     <section
       data-testid="import-export-panel"
-      aria-label="Import / Export"
+      aria-label="Import / Export / Create"
       className={`flex flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 ${IMPORT_EXPORT_PANEL_HEIGHT}`}
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-sm font-semibold">Import / Export</h2>
+          <h2 className="text-sm font-semibold">Import / Export / Create</h2>
           <div
             role="tablist"
-            aria-label="Import or Export"
+            aria-label="Import, Export or Create"
             onKeyDown={handleTabKeyDown}
             className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5 text-xs font-semibold"
           >
-            <button
-              ref={importTabRef}
-              id="import-export-tab-import"
-              type="button"
-              role="tab"
-              aria-selected={tab === 'import'}
-              aria-controls="import-export-panel-import"
-              tabIndex={tab === 'import' ? 0 : -1}
-              data-testid="import-export-tab-import"
-              onClick={() => switchTab('import', false)}
-              className={`rounded-lg px-3 py-1 transition-colors ${
-                tab === 'import'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--muted)] hover:text-[var(--fg)]'
-              }`}
-            >
-              Import
-            </button>
-            <button
-              ref={exportTabRef}
-              id="import-export-tab-export"
-              type="button"
-              role="tab"
-              aria-selected={tab === 'export'}
-              aria-controls="import-export-panel-export"
-              tabIndex={tab === 'export' ? 0 : -1}
-              data-testid="import-export-tab-export"
-              onClick={() => switchTab('export', false)}
-              className={`rounded-lg px-3 py-1 transition-colors ${
-                tab === 'export'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--muted)] hover:text-[var(--fg)]'
-              }`}
-            >
-              Export
-            </button>
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                ref={tabRefs[t.id]}
+                id={`import-export-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                aria-controls={`import-export-panel-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1}
+                data-testid={`import-export-tab-${t.id}`}
+                onClick={() => switchTab(t.id, false)}
+                className={`rounded-lg px-3 py-1 transition-colors ${
+                  tab === t.id
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--muted)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
         </div>
         {onClose && (
@@ -213,7 +210,17 @@ function ImportExportPanel({
         )}
       </div>
 
-      {tab === 'import' ? (
+      {tab === 'create' && (
+        <div
+          id="import-export-panel-create"
+          role="tabpanel"
+          aria-labelledby="import-export-tab-create"
+          className="min-h-0 flex-1 overflow-y-auto pr-1"
+        >
+          <CreateDeckForm onStatus={onStatus} onError={onError} />
+        </div>
+      )}
+      {tab === 'import' && (
         <div
           id="import-export-panel-import"
           role="tabpanel"
@@ -304,7 +311,8 @@ function ImportExportPanel({
             )}
           </div>
         </div>
-      ) : (
+      )}
+      {tab === 'export' && (
         <div
           id="import-export-panel-export"
           role="tabpanel"

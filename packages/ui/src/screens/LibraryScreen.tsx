@@ -31,7 +31,7 @@ import { describeImportError } from '../components/describeImportError.ts';
 import { LayoutRequiredFieldList } from '../library/LayoutRequiredFieldList.tsx';
 import { RubyDisplaySelect } from '../library/RubyDisplaySelect.tsx';
 import { DeckDescriptionField, DeckOverview } from '../library/DeckDescription.tsx';
-import { DeckOrganizationPanel } from '../library/DeckOrganizationPanel.tsx';
+import { FOLDERS_EXPLAINER } from '../library/folderExplainer.ts';
 import { IMPORT_EXPORT_PANEL_HEIGHT } from '../library/import-export-layout.ts';
 import type { ImportExportTab } from '../library/ImportExportPanel.tsx';
 import DeckLanguageOffer, { type DeckLanguageChange } from '../library/DeckLanguageOffer.tsx';
@@ -40,7 +40,6 @@ import { DeckLayoutControls } from '../library/DeckLayoutControls.tsx';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { setStudyFilter } from '../study/filterStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
-import { SourcesPanel } from '../components/SourcesPanel.tsx';
 import { isExportCancelled } from '../export/exportCancelled.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
@@ -364,6 +363,12 @@ function DeckOptionsPanel({
               </option>
             ))}
           </select>
+          <span
+            data-testid={`deck-folder-hint-${deck.id}`}
+            className="text-[11px] text-[var(--muted)]"
+          >
+            Make or rename folders in Settings › Folders and option presets.
+          </span>
         </label>
 
         <label className="flex flex-col gap-1 text-xs">
@@ -827,8 +832,7 @@ export function LibraryScreen({
     markBackupCompleted,
     meta,
   } = useApp();
-  const { createDeck, setStudyDirection, toggleDeckLayout, upsertLayout, upsertPage } =
-    useLibraryActions();
+  const { setStudyDirection, toggleDeckLayout, upsertLayout, upsertPage } = useLibraryActions();
   const [advanced] = useAdvancedFeatures();
   const syncState = useSyncState();
 
@@ -848,9 +852,6 @@ export function LibraryScreen({
   // The deck language just set from the one-time offer, while its Undo is shown.
   const [languageChange, setLanguageChange] = useState<DeckLanguageChange | null>(null);
   const [showArchivedDecks, setShowArchivedDecks] = useState(false);
-  const [newDeckName, setNewDeckName] = useState('');
-  const [newDeckNoteTypeId, setNewDeckNoteTypeId] = useState('preset:vocab-ko');
-  const [newDeckLang, setNewDeckLang] = useState('ko');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [importExportPanel, setImportExportPanel] = useState<{
@@ -878,6 +879,10 @@ export function LibraryScreen({
       });
     }
   }
+
+  const openCreateDeck = () => {
+    setImportExportPanel((prev) => ({ open: true, tab: 'create', nonce: prev.nonce + 1 }));
+  };
 
   const openDeckExport = (deck: Deck) => {
     setImportExportPanel((prev) => ({
@@ -920,12 +925,6 @@ export function LibraryScreen({
     [state, stateVersion],
   );
 
-  const noteTypes = useMemo(
-    () => [...state.noteTypes.values()],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, stateVersion],
-  );
-
   // Ticks once a minute while the page shows, and reads the clock again on every collection change
   // (a sync, a rating), so due counts stay current on an open screen.
   const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
@@ -944,20 +943,6 @@ export function LibraryScreen({
       }
     }
     return map;
-  };
-
-  const handleCreateDeck = (e: FormEvent) => {
-    e.preventDefault();
-    if (!newDeckName.trim()) return;
-    const gate = canCreateOrImportDeck(decks.length, entitlement);
-    if (!gate.allowed) {
-      setErrorMessage(gate.reason ?? 'Free tier deck limit reached.');
-      return;
-    }
-    createDeck(newDeckName, newDeckNoteTypeId, newDeckLang);
-    setNewDeckName('');
-    setStatusMessage(`Created deck "${newDeckName.trim()}".`);
-    setErrorMessage(null);
   };
 
   const handleArchiveDeck = (deck: Deck) => {
@@ -1210,7 +1195,7 @@ export function LibraryScreen({
                 onClick={() => onViewWords(deck.id)}
                 className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-2)]"
               >
-                View words
+                View cards
               </button>
             )}
 
@@ -1339,6 +1324,13 @@ export function LibraryScreen({
     const { folderByDeck } = getDeckOrganization(state);
     const unfiled = decks.filter((d) => !folderByDeck.has(d.id));
     return [
+      <p
+        key="folders-explainer"
+        data-testid="folders-explainer"
+        className="px-1 text-xs text-[var(--muted)]"
+      >
+        {FOLDERS_EXPLAINER}
+      </p>,
       ...folders.map((f) =>
         renderFolderSection(
           f.id,
@@ -1374,7 +1366,7 @@ export function LibraryScreen({
             }
             className="rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
           >
-            Import / Export
+            Import / Export / Create
           </button>
         </div>
       </div>
@@ -1447,21 +1439,28 @@ export function LibraryScreen({
         </Suspense>
       )}
 
-      {/* Phase 3 Sources & Subscriptions */}
-      {advanced && (
-        <SourcesPanel
-          onStatusMessage={(msg) => {
-            setStatusMessage(msg);
-            setErrorMessage(null);
-          }}
-          onErrorMessage={(msg) => setErrorMessage(msg)}
-        />
-      )}
-
-      <DeckOrganizationPanel />
-
       {/* Deck List */}
       <div className="flex flex-col gap-3">
+        {/* An empty collection: Create lives in the Import / Export / Create panel, so point at it. */}
+        {decks.length === 0 && !importExportPanel.open && (
+          <div
+            data-testid="library-empty"
+            className="flex flex-col items-start gap-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-4"
+          >
+            <h2 className="text-sm font-semibold">No decks yet</h2>
+            <p className="text-xs text-[var(--muted)]">
+              Create an empty deck, or import cards from a spreadsheet, a file or Anki.
+            </p>
+            <button
+              type="button"
+              data-testid="create-first-deck-btn"
+              onClick={openCreateDeck}
+              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+            >
+              Create a deck
+            </button>
+          </div>
+        )}
         {renderDeckList()}
 
         {archivedDecks.length > 0 && (
@@ -1602,55 +1601,6 @@ export function LibraryScreen({
           )}
         </section>
       )}
-
-      {/* Create Deck (tables, pasted rows and files come in through Bring my cards) */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <form
-          onSubmit={handleCreateDeck}
-          className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
-        >
-          <h2 className="text-sm font-semibold">Create New Deck</h2>
-          <input
-            type="text"
-            placeholder="Deck name (e.g., TOPIK II Verbs)"
-            value={newDeckName}
-            onChange={(e) => setNewDeckName(e.target.value)}
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              aria-label="Note type"
-              value={newDeckNoteTypeId}
-              onChange={(e) => setNewDeckNoteTypeId(e.target.value)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs"
-            >
-              {noteTypes.map((nt) => (
-                <option key={nt.id} value={nt.id}>
-                  {nt.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Primary language"
-              value={newDeckLang}
-              onChange={(e) => setNewDeckLang(e.target.value)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs"
-            >
-              <option value="ko">Korean (ko)</option>
-              <option value="ja">Japanese (ja)</option>
-              <option value="zh-Hans">Mandarin (zh-Hans)</option>
-              <option value="en">English (en)</option>
-            </select>
-          </div>
-          <button
-            type="submit"
-            disabled={!newDeckName.trim()}
-            className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
-          >
-            Create Deck
-          </button>
-        </form>
-      </div>
     </section>
   );
 }

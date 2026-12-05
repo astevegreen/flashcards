@@ -1,6 +1,7 @@
 import { deriveDeckLanguages, SUPPORTED_LANGUAGES } from '@flash/core';
 import { useMemo } from 'react';
 import { useApp } from '../state/AppContext.tsx';
+import { deviceLanguageCode } from '../state/deviceLanguage.ts';
 import type { ActiveLanguages } from '../state/useActiveLanguages.ts';
 
 const LANGUAGE_NAMES: Readonly<Record<string, { name: string; native: string }>> = {
@@ -15,8 +16,14 @@ const LANGUAGE_NAMES: Readonly<Record<string, { name: string; native: string }>>
  * show even with no deck in it. The choice is a synced preference (`preferences.languages`, one
  * appended `PreferencesChanged` event per change, last writer wins per language). A language with
  * unarchived decks always counts, so its box is ticked and locked.
+ *
+ * The device's own language (English on an English phone) is not one being learned, so its row is
+ * hidden while it is unticked; once it has decks, or is ticked, it shows (and can be unticked).
  */
-export function LanguagesCard({ active }: Readonly<{ active: ActiveLanguages }>) {
+export function LanguagesCard({
+  active,
+  deviceLanguage = deviceLanguageCode(),
+}: Readonly<{ active: ActiveLanguages; deviceLanguage?: string | undefined }>) {
   const { state, stateVersion, updatePreferences } = useApp();
   const deckLanguages = useMemo(
     () => deriveDeckLanguages(state.decks.values(), state.noteTypes),
@@ -41,6 +48,7 @@ export function LanguagesCard({ active }: Readonly<{ active: ActiveLanguages }>)
           const label = LANGUAGE_NAMES[code] ?? { name: code, native: code };
           const hasDecks = deckLanguages.includes(code);
           const checked = hasDecks || active.languages.includes(code);
+          if (code === deviceLanguage && !checked) return null;
           return (
             <li key={code}>
               <label className="flex min-h-9 items-center gap-3 text-sm">

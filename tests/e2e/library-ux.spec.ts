@@ -18,9 +18,9 @@ test.describe('Decks & Words UX (library-ux)', () => {
       page.getByText('Your decks: create, organize, set options, import and export.'),
     ).toBeVisible();
 
-    // "View words" on a specific deck switches to Words filtered to that deck
+    // "View cards" on a specific deck switches to Words filtered to that deck
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRow.getByRole('button', { name: 'View words' }).click();
+    await koRow.getByRole('button', { name: 'View cards' }).click();
 
     await expect(page.locator('h1', { hasText: 'Words' })).toBeVisible();
     await expect(
@@ -41,7 +41,7 @@ test.describe('Decks & Words UX (library-ux)', () => {
 
     // Single header button replaces the old 4 buttons
     const toggleBtn = page.getByTestId('import-export-btn');
-    await expect(toggleBtn).toHaveText('Import / Export');
+    await expect(toggleBtn).toHaveText('Import / Export / Create');
     await toggleBtn.click();
 
     const importTab = page.getByTestId('import-export-tab-import');
@@ -56,6 +56,18 @@ test.describe('Decks & Words UX (library-ux)', () => {
     await expect(exportTab).toBeFocused();
     await expect(page.getByTestId('export-collection-btn')).toBeVisible();
     await expect(page.getByTestId('export-deck-select')).toBeVisible();
+
+    // Create is the third tab (Create New Deck lives here now); ArrowRight wraps back to Import.
+    const createTab = page.getByTestId('import-export-tab-create');
+    await page.keyboard.press('ArrowRight');
+    await expect(createTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('create-deck-form')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(importTab).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowLeft');
+    await expect(createTab).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowLeft');
+    await expect(exportTab).toHaveAttribute('aria-selected', 'true');
 
     await page.keyboard.press('ArrowLeft');
     await expect(importTab).toHaveAttribute('aria-selected', 'true');

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createDeck } from './helpers/library.ts';
 
 const browseHeading = (page: Page) => page.locator('h1', { hasText: 'Words' });
 
@@ -8,11 +9,9 @@ test.describe('Duplicate finder', () => {
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // An "imported list" that repeats 학교 from the sample deck (extra spaces, decomposed Hangul).
-    await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill('TOPIK list');
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, 'TOPIK list');
     await expect(page.getByText('Created deck "TOPIK list".')).toBeVisible();
-    await page.getByTestId('import-export-btn').click();
+    await page.getByTestId('import-export-tab-import').click();
     const word = '학교 (學校)'.normalize('NFD');
     await page
       .getByTestId('bring-link-input')

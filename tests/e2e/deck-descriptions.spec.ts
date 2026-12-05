@@ -10,7 +10,8 @@ test.describe('Deck descriptions', () => {
     // No description yet: Study starts at once.
     await deckRow(page).getByRole('button', { name: 'Study', exact: true }).click();
     await expect(page.getByTestId('study-card')).toBeVisible();
-    await expect(page.getByTestId('deck-organization-panel')).toHaveCount(0);
+    // Left the Decks screen.
+    await expect(page.getByTestId('import-export-btn')).toHaveCount(0);
 
     // Add a plain-text description; markup stays literal text.
     await openLibrary(page);
@@ -33,6 +34,6 @@ test.describe('Deck descriptions', () => {
     await expect(overview).toContainText('Core words with Hanja.');
     await deckRow(page).locator('[data-testid^="deck-overview-start-"]').click();
     await expect(page.getByTestId('study-card')).toBeVisible();
-    await expect(page.getByTestId('deck-organization-panel')).toHaveCount(0);
+    await expect(page.getByTestId('import-export-btn')).toHaveCount(0);
   });
 });

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { deckRow, openLibrary, startInLibrary } from './helpers/library.ts';
+import { createDeck, deckRow, openLibrary, startInLibrary } from './helpers/library.ts';
 
 const DECK = 'My typed words';
 
@@ -8,8 +8,7 @@ test.describe('Add card', () => {
     page,
   }) => {
     await startInLibrary(page, 'addcard');
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill(DECK);
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, DECK);
     await expect(page.getByText(`Created deck "${DECK}".`)).toBeVisible();
 
     // From the deck row: the note editor, opened empty, titled Add Card, with no Archive.
