@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+// "All caught up for today!" offers Study more, which opens custom study (extra new cards today,
+// review ahead, practice) instead of leaving it behind the small Filter button.
+import {
+  BUILTIN_NOTE_TYPE_IDS,
+  createEventFactory,
+  createHlcState,
+  deriveNoteId,
+  type FlashEvent,
+} from '@flash/core';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StudyScreen } from '../src/screens/StudyScreen.tsx';
+import { advance, flush, mountWithApp, type Mounted } from './helpers/app-harness.tsx';
+import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+
+const T0 = Date.UTC(2026, 11, 4, 9, 0, 0);
+const DECK = 'deck-study-more';
+
+function deckEvents(): FlashEvent[] {
+  const f = createEventFactory('dev-a', 0, createHlcState('dev-a', T0));
+  return [
+    f.create(
+      'DeckCreated',
+      {
+        deck_id: DECK,
+        name: 'More',
+        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+        language: 'ko',
+        created_at: T0,
+      },
+      T0,
+    ),
+    f.create(
+      'NoteUpserted',
+      {
+        note_id: deriveNoteId(DECK, 'n0'),
+        deck_id: DECK,
+        source_key: 'n0',
+        fields: { word: '사과', meaning: 'apple' },
+        tags: [],
+        created_order: 0,
+      },
+      T0 + 1,
+    ),
+  ];
+}
+
+let mounted: Mounted | undefined;
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+  });
+  vi.setSystemTime(T0 + 60 * 60 * 1000);
+});
+afterEach(async () => {
+  mounted = await teardownMounted(mounted);
+  vi.useRealTimers();
+});
+
+async function pressId(m: Mounted, id: string): Promise<void> {
+  const el = byTestId(m, id);
+  if (!el) throw new Error(`no ${id}`);
+  await click(el);
+  await flush();
+}
+
+describe('caught-up Study more', () => {
+  it('opens custom study with extra new cards today', async () => {
+    mounted = await mountWithApp(<StudyScreen onOpenLibrary={() => {}} />, {
+      initialEvents: deckEvents(),
+    });
+    const m = mounted;
+    await act(async () => m.app().setActiveDeckId(DECK));
+    await flush();
+    // Graduate the only card so the screen is caught up.
+    for (let i = 0; i < 10 && byTestId(m, 'reveal-button'); i += 1) {
+      await pressId(m, 'reveal-button');
+      await pressId(m, 'rate-good');
+      for (let s = 0; s < 15; s += 1) await advance(60_000);
+      await flush();
+    }
+    expect(m.container.textContent).toContain('All caught up for today!');
+
+    await pressId(m, 'study-more-btn');
+    await vi.waitFor(async () => {
+      await flush(1);
+      expect(m.container.querySelector('[aria-label="Extra new cards today"]')).not.toBeNull();
+    });
+  }, 30_000);
+});

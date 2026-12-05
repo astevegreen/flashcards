@@ -236,6 +236,7 @@ function CaughtUpPanel({
   hasFilter,
   canStudyAll,
   onStudyAll,
+  onStudyMore,
   onOpenLibrary,
 }: Readonly<{
   message: string;
@@ -243,6 +244,8 @@ function CaughtUpPanel({
   hasFilter: boolean;
   canStudyAll: boolean;
   onStudyAll: () => void;
+  /** Opens custom study (extra new cards today, review ahead, practice). */
+  onStudyMore: () => void;
   onOpenLibrary: () => void;
 }>) {
   return (
@@ -265,6 +268,16 @@ function CaughtUpPanel({
         {canStudyAll && !hasFilter && (
           <button type="button" onClick={onStudyAll} className={PANEL_ACCENT_BUTTON_CLASS}>
             Study All Decks
+          </button>
+        )}
+        {!hasFilter && (
+          <button
+            type="button"
+            data-testid="study-more-btn"
+            onClick={onStudyMore}
+            className={PANEL_ACCENT_BUTTON_CLASS}
+          >
+            Study more
           </button>
         )}
         <button
@@ -1179,6 +1192,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           hasFilter={Boolean(studyFilter)}
           canStudyAll={activeDeckId !== undefined}
           onStudyAll={() => setActiveDeckId(undefined)}
+          onStudyMore={() => setShowFilterPanel(true)}
           onOpenLibrary={onOpenLibrary}
         />
       ) : (
