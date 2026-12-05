@@ -260,6 +260,56 @@ describe('refreshing a Sheet linked with all its tabs', () => {
   });
 });
 
+describe('re-linking a Sheet after Unlink', () => {
+  // Unlink drops the saved row; linking again starts from a row that knows only the file.
+  const relinkRow = (): LinkedGoogleSource => ({
+    id: `gsheet:${FILE}`,
+    kind: 'google_sheets',
+    fileId: FILE,
+    name: 'Korean',
+    uri: '',
+    allTabs: true,
+  });
+
+  it('keeps each tab in its own deck when the tabs were reordered', async () => {
+    const tabs = [nouns(), verbs()];
+    const { ctx, state } = setup(tabs);
+    await linkPickedGoogleFiles(PICKED, ctx);
+    tabs.reverse();
+    const row = relinkRow();
+    const res = await refreshSingleGoogleSource(row, ctx, { force: true });
+    expect(liveWords(state, sheetDeckId(FILE))).toEqual(['나무']);
+    expect(liveWords(state, sheetDeckId(FILE, 812))).toEqual(['먹다']);
+    expect(res.warnings.some((w) => w.code === 'archive_held')).toBe(false);
+    expect(row.sheetId).toBe(0);
+  });
+
+  it('archives nothing in an existing deck without the archive preview', async () => {
+    const tabs = [nouns(), verbs()];
+    const { ctx, state } = setup(tabs);
+    await linkPickedGoogleFiles(PICKED, ctx);
+    // The main tab is gone, so another tab is read into the main deck: its notes would go.
+    tabs.splice(0, 1);
+    const res = await refreshSingleGoogleSource(relinkRow(), ctx, { force: true });
+    expect(liveWords(state, sheetDeckId(FILE))).toContain('나무');
+    expect(res.warnings.find((w) => w.code === 'archive_held')?.message).toMatch(
+      /would archive 1 note/,
+    );
+
+    const asked: number[] = [];
+    const confirming = {
+      ...ctx,
+      confirmArchive: async (req: { notesArchived: number }) => {
+        asked.push(req.notesArchived);
+        return true;
+      },
+    };
+    await refreshSingleGoogleSource(relinkRow(), confirming, { force: true });
+    expect(asked).toEqual([1]);
+    expect(liveWords(state, sheetDeckId(FILE))).not.toContain('나무');
+  });
+});
+
 describe('Sheets linked before tabs became decks', () => {
   it('keep reading their one tab', async () => {
     const { ctx, state } = setup([nouns(), verbs()]);

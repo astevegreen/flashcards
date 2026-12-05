@@ -12,7 +12,13 @@ import {
 import { exportFlashpkg } from '@flash/core/flashpkg';
 import { createFreeTierEntitlement } from '../../core/src/license/index.ts';
 import type { PlatformServices } from '../../platform/src/index.ts';
-import { gridToCsv, importPickedCloudFile, readXlsxGrid } from '../src/sources/cloudFileImport.ts';
+import {
+  FIRST_SHEET_ONLY_NOTICE,
+  gridToCsv,
+  importPickedCloudFile,
+  readXlsxGrid,
+  readXlsxSheets,
+} from '../src/sources/cloudFileImport.ts';
 
 function context() {
   const state = createEmptyState();
@@ -196,6 +202,23 @@ describe('importPickedCloudFile (merged OneDrive/Dropbox import, R5)', () => {
     expect(createDeck.mock.calls.map((c) => c[0])).toEqual(['Korean – Nouns', 'Korean – Verbs']);
     expect(emitted.filter((e) => e.type === 'NoteUpserted')).toHaveLength(3);
     expect(message).toMatch(/2 decks, one per sheet/);
+  });
+
+  it('says only the first sheet was read where the reader gives no other (desktop)', async () => {
+    const { ctx, createDeck } = context();
+    const parseXlsxBytes = vi.fn(async () => [
+      ['word', 'meaning'],
+      ['나무', 'tree'],
+    ]);
+    ctx.platform = {
+      getLocalFolderSources: async () => ({ canParseXlsx: () => true, parseXlsxBytes }),
+    } as unknown as PlatformServices;
+    const sheets = await readXlsxSheets(ctx.platform, 'Korean.xlsx', new Uint8Array([1]));
+    expect(sheets).toEqual([expect.objectContaining({ name: 'Sheet1', firstSheetOnly: true })]);
+    const picked = { name: 'Korean.xlsx', bytes: new Uint8Array([1]) };
+    const message = await importPickedCloudFile(picked as never, ctx, 'OneDrive');
+    expect(createDeck.mock.calls.map((c) => c[0])).toEqual(['Korean']);
+    expect(message).toContain(FIRST_SHEET_ONLY_NOTICE);
   });
 
   it('refuses a spreadsheet past the free-tier deck limit before creating a deck', async () => {

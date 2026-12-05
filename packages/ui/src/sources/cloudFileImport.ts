@@ -72,7 +72,13 @@ export async function readXlsxGrid(
 export interface XlsxSheet {
   name: string;
   rows: string[][];
+  /** Read by a reader that gives only the first sheet (the desktop shell's): the rest are lost. */
+  firstSheetOnly?: true;
 }
+
+/** Said wherever a workbook was read by a reader that gives only its first sheet. */
+export const FIRST_SHEET_ONLY_NOTICE =
+  'Only the first sheet of a workbook is read on this device. Save each other sheet as CSV to bring it in.';
 
 function sheetHasCells(rows: readonly (readonly string[])[]): boolean {
   return rows.some((row) => row.some((cell) => cell.trim() !== ''));
@@ -89,7 +95,8 @@ export async function readXlsxSheets(
 ): Promise<XlsxSheet[]> {
   const adapter = await platform.getLocalFolderSources();
   if (!adapter.parseXlsxSheets || (adapter.canParseXlsx && !adapter.canParseXlsx())) {
-    return [{ name: 'Sheet1', rows: await readXlsxGrid(platform, name, bytes) }];
+    const rows = await readXlsxGrid(platform, name, bytes);
+    return [{ name: 'Sheet1', rows, firstSheetOnly: true }];
   }
   return (await adapter.parseXlsxSheets(bytes)).filter((s) => sheetHasCells(s.rows));
 }
@@ -114,8 +121,9 @@ async function importSpreadsheet(
       ? (await readXlsxSheets(ctx.platform, picked.name, picked.bytes)).map((s) => ({
           sheet: s.name,
           text: gridToCsv(s.rows),
+          firstSheetOnly: s.firstSheetOnly === true,
         }))
-      : [{ sheet: '', text: decodeUtf8(picked.bytes) }];
+      : [{ sheet: '', text: decodeUtf8(picked.bytes), firstSheetOnly: false }];
   const gate = canCreateOrImportDeck(
     activeDeckCount(ctx.state) + Math.max(0, tables.length - 1),
     ctx.entitlement,
@@ -156,7 +164,8 @@ async function importSpreadsheet(
   const warn = warnings > 0 ? ` (${warnings} warning(s))` : '';
   const into =
     names.length > 1 ? `${names.length} decks, one per sheet: ${names.join(', ')}` : names[0];
-  return `Imported ${imported} note(s) from ${provider} into ${into}${warn}.`;
+  const firstOnly = tables.some((t) => t.firstSheetOnly) ? ` ${FIRST_SHEET_ONLY_NOTICE}` : '';
+  return `Imported ${imported} note(s) from ${provider} into ${into}${warn}.${firstOnly}`;
 }
 
 async function importPackage(
