@@ -62,7 +62,7 @@ async function linkSheet(
   file: PickedGoogleSheet,
   ctx: SourceRunContext,
   choice: LinkedFileMappingChoice,
-): Promise<{ registry: SourcesRegistry; notesTouched: number }> {
+): Promise<{ registry: SourcesRegistry; notesTouched: number; warnings: number }> {
   const { linkPickedGoogleFiles } = await import('./sourceRunner.ts');
   const summary = await linkPickedGoogleFiles(
     [{ id: file.id, name: file.name, mimeType: file.mimeType, url: file.url ?? '' }],
@@ -74,7 +74,11 @@ async function linkSheet(
     },
   );
   if (summary.errors.length > 0) throw new Error(summary.errors.join(' | '));
-  return { registry: summary.registry, notesTouched: summary.importedNotes };
+  return {
+    registry: summary.registry,
+    notesTouched: summary.importedNotes,
+    warnings: summary.warningsCount,
+  };
 }
 
 function activeDeckCount(state: { decks: ReadonlyMap<string, { archived: boolean }> }): number {
@@ -172,8 +176,9 @@ export default function GoogleDriveFileLinkPanel({
         if (!choice) return;
         const res = await linkSheet(file, ctx, choice);
         onRegistry(res.registry);
+        const warned = res.warnings > 0 ? `, ${res.warnings} warning(s) on its row below` : '';
         onStatusMessage(
-          `Linked "${file.name}" from Google Sheets: ${res.notesTouched} note change(s). It refreshes with your other sources.`,
+          `Linked "${file.name}" from Google Sheets: ${res.notesTouched} note change(s)${warned}. It refreshes with your other sources.`,
         );
         next();
         return;

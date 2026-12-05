@@ -392,8 +392,10 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       if (problems.length > 0) {
         onErrorMessage(problems.join(' | '));
       } else {
+        const warnSuffix =
+          summary.warningsCount > 0 ? ` (${summary.warningsCount} warning(s))` : '';
         onStatusMessage(
-          `Linked ${docs.length} Google Doc(s): ${summary.importedPages} page(s), ${summary.importedNotes} note(s).`,
+          `Linked ${docs.length} Google Doc(s): ${summary.importedPages} page(s), ${summary.importedNotes} note(s)${warnSuffix}.`,
         );
       }
     } catch (err) {

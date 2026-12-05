@@ -402,6 +402,13 @@ function extractHttpsImageUrlsFromMarkdown(rawMarkdown: string): string[] {
   return [...urls];
 }
 
+function linkedSheetDeckExists(state: CollectionState, fileId: string): boolean {
+  for (const deck of state.decks.values()) {
+    if (deck.source?.kind === 'google_sheets' && deck.source.external_id === fileId) return true;
+  }
+  return false;
+}
+
 /**
  * Adds picked Google Sheets/Docs to the registry and immediately pulls their content.
  */
@@ -426,7 +433,16 @@ export async function linkPickedGoogleFiles(
 
       const existing = registry.googleSources.find((s) => s.fileId === file.id);
       if (existing) {
-        if (isSheet && options?.columnMap) existing.columnMap = options.columnMap;
+        if (isSheet && options?.columnMap) {
+          existing.columnMap = options.columnMap;
+          // No deck yet (its first pull failed): the mapping was picked for this note type.
+          if (!linkedSheetDeckExists(ctx.getState(), file.id)) {
+            if (options.defaultNoteTypeId !== undefined) {
+              existing.noteTypeId = options.defaultNoteTypeId;
+            }
+            if (options.defaultLanguage !== undefined) existing.language = options.defaultLanguage;
+          }
+        }
         toRefresh.push(existing);
         continue;
       }
