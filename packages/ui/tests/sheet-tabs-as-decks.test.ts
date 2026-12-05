@@ -20,6 +20,7 @@ import {
   refreshSingleGoogleSource,
 } from '../src/sources/sourceRunner.ts';
 import {
+  linkedFilesTotals,
   readFirstFilledSheetTab,
   sheetTabsNotice,
   workbookSheetsNotice,
@@ -369,6 +370,36 @@ describe('a Sheet linked with all its tabs on another device', () => {
     });
     const registry = await loadSourcesRegistry({ storage } as never, ctx.getState());
     expect(registry.googleSources[0]).toMatchObject({ allTabs: true, sheetId: 0 });
+  });
+});
+
+describe('counting what a link brought in', () => {
+  // Owner's Pixel, 5 Dec 2026: the tablet linked the Sheet; the Pixel, reset while syncing, had
+  // part of the tablet's link back from Drive when it linked the same Sheet. Card IDs give the
+  // same note ids, so those notes were unchanged and the link's own count fell short.
+  it('counts every note the decks hold, not only the notes this link changed', async () => {
+    const tablet = setup([nouns(), verbs()]);
+    await linkPickedGoogleFiles(PICKED, tablet.ctx);
+
+    const pixel = setup([nouns(), verbs()]);
+    const nounsDeck = sheetDeckId(FILE);
+    // Sync has applied the tablet's first tab so far.
+    pixel.ctx.emitEvents(
+      tablet.emitted.filter(
+        (e) =>
+          (e.type === 'DeckCreated' && e.payload.deck_id === nounsDeck) ||
+          (e.type === 'NoteUpserted' && e.payload.deck_id === nounsDeck),
+      ),
+    );
+    const summary = await linkPickedGoogleFiles(PICKED, pixel.ctx);
+
+    expect(summary.importedNotes).toBe(1);
+    expect(linkedFilesTotals(pixel.state, [FILE])).toEqual({ notes: 2, decks: 2 });
+  });
+
+  it('counts nothing for a file with no deck', () => {
+    const { state } = setup([]);
+    expect(linkedFilesTotals(state, [FILE])).toEqual({ notes: 0, decks: 0 });
   });
 });
 
