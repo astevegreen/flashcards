@@ -11,6 +11,9 @@ on:
       - 'apps/web/**'
       - 'packages/**'
       - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'tsconfig*.json'
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
@@ -44,14 +47,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Public client config baked into the browser bundle (it ships in the JS). The native-only settings
-      # (VITE_PICKER_PAGE_URL, the desktop and iOS client IDs, VITE_GOOGLE_DESKTOP_CLIENT_SECRET) belong to the
-      # shells' own builds, not to this host.
+      # Public client config baked into the browser bundle (it ships in the JS); the web settings main.tsx reads.
+      # An unset secret is '', which the app treats as unset. The native-only settings (VITE_PICKER_PAGE_URL, the
+      # desktop and iOS client IDs, VITE_GOOGLE_DESKTOP_CLIENT_SECRET) belong to the shells' own builds, not here.
       - name: Build the web app
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
           VITE_TOKEN_HELPER_URL: ${{ secrets.VITE_TOKEN_HELPER_URL }}
           VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
+          VITE_DROPBOX_APP_KEY: ${{ secrets.VITE_DROPBOX_APP_KEY }}
+          VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
+          VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
+          VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
+          VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
+          VITE_ENABLE_LICENSE_GATE: ${{ secrets.VITE_ENABLE_LICENSE_GATE }}
+          VITE_LICENSE_PUBLIC_KEY: ${{ secrets.VITE_LICENSE_PUBLIC_KEY }}
         run: pnpm --filter "@flash/web..." build
 
       - name: Check the build carries the repo's picker
