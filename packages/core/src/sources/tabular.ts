@@ -186,7 +186,8 @@ export interface ParsedImageCell {
 }
 
 /**
- * Parses an image cell value from Google Sheets (`valueRenderOption=FORMULA`) or local files (§3.1, §13).
+ * Parses an image cell value from Google Sheets (`valueRenderOption=FORMULA`; only formulas using IMAGE
+ * reach here, others arrive as the value they show) or local files (§3.1, §13).
  * Supports `=IMAGE("https://...")`, direct `https://...`, `media:<sha256>`, and optional safe relative paths.
  */
 export function parseImageCellValue(

@@ -71,6 +71,48 @@ function cellToString(val: unknown): string {
   return '';
 }
 
+/**
+ * A formula using IMAGE stays a formula: the importer reads `=IMAGE("https://…")`'s URL and warns
+ * about any other image formula (`parseImageCellValue`).
+ */
+const IMAGE_CALL = /\bimage\s*\(/i;
+
+function isComputedFormula(cell: string): boolean {
+  return cell.startsWith('=') && !IMAGE_CALL.test(cell);
+}
+
+/** The app's own Card ID column keeps formula text, so write-back never sees it as empty. */
+function isCardIdHeader(cell: string | undefined): boolean {
+  return (
+    (cell ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, ' ') === 'card id'
+  );
+}
+
+/**
+ * Swaps each other formula for the value the Sheet shows, so a column of
+ * `=GOOGLETRANSLATE(B2, "ko", "en")` imports the English, not the formula text.
+ */
+function withComputedValues(
+  formulas: string[][],
+  shown: readonly (readonly string[])[],
+): string[][] {
+  const shownCell = (r: number, c: number): string => shown[r]?.[c] ?? '';
+  // The header row first, so a formula header is matched by the name it shows.
+  const header = (formulas[0] ?? []).map((cell, c) =>
+    isComputedFormula(cell) ? shownCell(0, c) : cell,
+  );
+  return formulas.map((row, r) => {
+    if (r === 0) return header;
+    return row.map((cell, c) => {
+      if (!isComputedFormula(cell) || isCardIdHeader(header[c])) return cell;
+      return shownCell(r, c);
+    });
+  });
+}
+
 interface SpreadsheetMetaResponse {
   spreadsheetId?: string;
   properties?: { title?: string };
@@ -99,7 +141,8 @@ interface EmbeddedImageGridResponse {
 
 /**
  * Lazy-loaded Google Sheets & Google Docs API client over `drive.file` (§3.1).
- * Uses cheap Drive `modifiedTime` checks, `valueRenderOption=FORMULA`,
+ * Uses cheap Drive `modifiedTime` checks, `valueRenderOption=FORMULA` (plus the shown values
+ * when a cell holds a formula other than IMAGE, which then imports as what it shows),
  * single `values:batchUpdate` Card ID write-back, and Docs `text/markdown` export.
  */
 export class WebGoogleSourcesClient implements GoogleSourcesClient {
@@ -176,23 +219,11 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
     const targetTab =
       sheetTab && availableTabs.includes(sheetTab) ? sheetTab : (availableTabs[0] ?? 'Sheet1');
 
-    const range = `${quoteSheetTab(targetTab)}!A1:ZZ`;
-    const valuesRes = await this.authorizedFetch(
-      `${SHEETS_API}/${encodeURIComponent(fileId)}/values/${encodeURIComponent(range)}?valueRenderOption=FORMULA&prettyPrint=false`,
-    );
-    if (!valuesRes.ok) {
-      throw new SyncTransportError(
-        'UNKNOWN',
-        `Failed to read Google Sheet values (HTTP ${valuesRes.status}).`,
-        valuesRes.status,
-      );
-    }
-    const valuesData = (await readJsonCapped(
-      valuesRes,
-      MAX_VALUES_JSON_BYTES,
-      'sheet values',
-    )) as SpreadsheetValuesResponse;
-    const values: string[][] = (valuesData.values ?? []).map((row) => row.map(cellToString));
+    const formulas = await this.readValues(fileId, targetTab, 'FORMULA');
+    // A second read only when a cell holds a formula the importer can't use as written.
+    const values = formulas.some((row) => row.some(isComputedFormula))
+      ? withComputedValues(formulas, await this.readValues(fileId, targetTab, 'FORMATTED_VALUE'))
+      : formulas;
 
     // Optional lightweight check for unsupported embedded in-cell images when an Image/Picture column exists
     const embeddedImageRows = await this.detectEmbeddedImageRows(fileId, targetTab, values);
@@ -206,6 +237,30 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       readOnly: !meta.canEdit,
       embeddedImageRows,
     };
+  }
+
+  private async readValues(
+    fileId: string,
+    sheetTab: string,
+    render: 'FORMULA' | 'FORMATTED_VALUE',
+  ): Promise<string[][]> {
+    const range = `${quoteSheetTab(sheetTab)}!A1:ZZ`;
+    const valuesRes = await this.authorizedFetch(
+      `${SHEETS_API}/${encodeURIComponent(fileId)}/values/${encodeURIComponent(range)}?valueRenderOption=${render}&prettyPrint=false`,
+    );
+    if (!valuesRes.ok) {
+      throw new SyncTransportError(
+        'UNKNOWN',
+        `Failed to read Google Sheet values (HTTP ${valuesRes.status}).`,
+        valuesRes.status,
+      );
+    }
+    const valuesData = (await readJsonCapped(
+      valuesRes,
+      MAX_VALUES_JSON_BYTES,
+      'sheet values',
+    )) as SpreadsheetValuesResponse;
+    return (valuesData.values ?? []).map((row) => row.map(cellToString));
   }
 
   private async detectEmbeddedImageRows(
