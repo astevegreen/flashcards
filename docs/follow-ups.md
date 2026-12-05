@@ -8,6 +8,14 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 - None owed.
 
+## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
+
+- [x] **A, C, E, F, H landed in #245.** The CI round on #245 took 8 min 25 s, down from 12-13 min: `checks` and `e2e` now run in parallel. Pre-push runs fast checks on the branch's changes (15-35 s here, down from 4+ min). agy's unavailability no longer holds non-rail PRs (see "agy audit owed" above). A `merge` with notes merges. Docs-only PRs skip the heavy CI jobs.
+- [ ] **Pre-push gaps agy noted on #245** (minor; CI's full `pnpm verify` catches both):
+  - The diff in `.githooks/pre-push` doesn't pass `--no-renames`, so a file moved out of a package doesn't typecheck the package it left.
+  - `toolTests` in `tools/hooks/push-check.mjs` runs only the test beside a changed tool script, so changing a shared helper (`tools/gemini/rails.mjs`) doesn't run `tools/gemini-audit.test.mjs`.
+  - Changed `scripts/*.mjs` get no tool test either.
+
 ## Owner decisions open
 
 Questions waiting for the owner, each with a recommendation and its PR.
