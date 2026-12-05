@@ -58,8 +58,10 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
     [state, stateVersion, acrossDecksOnly],
   );
 
-  // Archived notes leave the groups, so the selection only counts notes still shown.
-  const shownNoteIds = useMemo(() => new Set(groups.flatMap((g) => g.noteIds)), [groups]);
+  // Only the groups on screen: a bulk action never reaches a note the user cannot see. Archived
+  // notes leave the groups, and "Show more" pages are hidden until opened, so both drop out.
+  const shownGroups = useMemo(() => groups.slice(0, shown), [groups, shown]);
+  const shownNoteIds = useMemo(() => new Set(shownGroups.flatMap((g) => g.noteIds)), [shownGroups]);
   const selectedIds = [...selected].filter((id) => shownNoteIds.has(id));
 
   const toggleNote = (id: string) =>
@@ -70,7 +72,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
       return next;
     });
 
-  const selectExtraCopies = () => setSelected(new Set(extraDuplicateCopies(state, groups)));
+  const selectExtraCopies = () => setSelected(new Set(extraDuplicateCopies(state, shownGroups)));
 
   const tagGroup = (noteIds: readonly string[]) => {
     // Set-union adds (`NoteTagsAdded`), so a concurrent tag edit elsewhere is never overwritten.
@@ -180,7 +182,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
           <button
             type="button"
             data-testid="duplicate-select-extras"
-            title="Keeps the oldest note of each group (earliest deck, then first added) and selects the rest"
+            title="In each group shown, keeps the oldest note (earliest deck, then first added) and selects the rest"
             onClick={selectExtraCopies}
             className={buttonClass}
           >
@@ -239,7 +241,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
         <div className="py-4 text-center text-sm text-[var(--muted)]">No duplicates found.</div>
       ) : (
         <ul className="flex flex-col gap-2">
-          {groups.slice(0, shown).map((group) => {
+          {shownGroups.map((group) => {
             const notes = group.noteIds
               .map((id) => state.notes.get(id))
               .filter((n): n is Note => n !== undefined);
@@ -318,6 +320,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
       {groups.length > shown && (
         <button
           type="button"
+          data-testid="duplicate-show-more"
           onClick={() => setShown((n) => n + PAGE_SIZE)}
           className={`${buttonClass} self-center`}
         >
