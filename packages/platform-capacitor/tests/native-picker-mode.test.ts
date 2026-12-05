@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CapacitorNativePickerBridge } from '../src/sources/native-picker-bridge.ts';
-import { isPickerCallback } from '../src/native/deep-links.ts';
+import { isPickerCallback, pickerCallbackOutcome } from '../src/native/deep-links.ts';
 
 describe('native Picker bridge: Link from Google Drive', () => {
   it('asks picker.html for Drive files only when mode is drive_files', async () => {
@@ -88,5 +88,27 @@ describe('native Picker bridge: state nonce (S10)', () => {
       false,
     );
     expect(isPickerCallback('flashcards://picker-callback?files=[]', 'flashcards')).toBe(true);
+  });
+
+  it('pickerCallbackOutcome refuses a Picker callback without this state and ignores other links', () => {
+    expect(
+      pickerCallbackOutcome('flashcards://picker-callback?state=s1&files=[]', 'flashcards', 's1'),
+    ).toBe('accept');
+    // A stale hosted picker.js drops state: the pick ends instead of waiting for good.
+    expect(pickerCallbackOutcome('flashcards://picker-callback?files=[]', 'flashcards', 's1')).toBe(
+      'refuse',
+    );
+    expect(pickerCallbackOutcome('flashcards://picker-callback?state=s2', 'flashcards', 's1')).toBe(
+      'refuse',
+    );
+    expect(pickerCallbackOutcome('flashcards://oauth/microsoft', 'flashcards', 's1')).toBe(
+      'ignore',
+    );
+    expect(
+      pickerCallbackOutcome('flashcards://picker-callback.evil?state=s1', 'flashcards', 's1'),
+    ).toBe('ignore');
+    expect(
+      pickerCallbackOutcome('flashcards://picker-callback?files=[]', 'flashcards', undefined),
+    ).toBe('accept');
   });
 });
