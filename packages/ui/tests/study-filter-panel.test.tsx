@@ -93,7 +93,8 @@ describe('StudyFilterPanel', () => {
     await click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const name = must(byTestId<HTMLInputElement>(m, 'study-set-name-input'));
-    expect(name.value).toBe(`Study this filter (${deckName})`);
+    // Named after what was chosen: here only the deck.
+    expect(name.value).toBe(deckName);
 
     // A blank name cannot be saved.
     await typeInto(name, '   ');
