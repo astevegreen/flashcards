@@ -54,8 +54,8 @@ function deepLinkQueryParam(url: string, name: string): string | null {
 /**
  * True when a Picker callback's `state` fits the pick waiting for it (S10): exactly the same nonce.
  * A callback with no `state` or another one (another, forged or replayed pick) is refused. The
- * hosted `picker.js` has echoed `state` since 2026-11-25, so only a stale cached copy omits it; its
- * callback is ignored and the pick ends when the browser closes. `state` undefined means the
+ * repo's `picker.js` has echoed `state` since 2026-11-25, so only a stale hosted or cached copy
+ * omits it; its callback ends the pick unlinked (`pickerCallbackOutcome`). `state` undefined means the
  * caller started no nonce, and only the host is checked.
  */
 export function pickerStateMatches(url: string, state: string | undefined): boolean {
@@ -68,8 +68,29 @@ export function pickerStateMatches(url: string, state: string | undefined): bool
  * host and a `state` that fits (`pickerStateMatches`).
  */
 export function isPickerCallback(url: string, scheme: string, state?: string): boolean {
-  return isAppDeepLink(url, scheme, PICKER_CALLBACK_HOST) && pickerStateMatches(url, state);
+  return pickerCallbackOutcome(url, scheme, state) === 'accept';
 }
+
+/**
+ * What a pick waiting on `state` does with a deep link: `accept` its files (`isPickerCallback`),
+ * `refuse` a Picker callback whose `state` is missing or another one, or `ignore` any other link.
+ * A refused callback ends the pick with an error and never links its files: on Android the deep
+ * link brings the app forward while the browser tab stays open behind it, so waiting for the tab
+ * to close would leave the pick (and the Sources panel) waiting for good. A stale hosted
+ * `picker.js` that drops `state` is the usual cause.
+ */
+export function pickerCallbackOutcome(
+  url: string,
+  scheme: string,
+  state: string | undefined,
+): 'accept' | 'refuse' | 'ignore' {
+  if (!isAppDeepLink(url, scheme, PICKER_CALLBACK_HOST)) return 'ignore';
+  return pickerStateMatches(url, state) ? 'accept' : 'refuse';
+}
+
+/** The error a refused Picker callback (`pickerCallbackOutcome`) ends the pick with. */
+export const PICKER_CALLBACK_REFUSED =
+  'Google Picker answered without this request’s security code, so nothing was linked. The hosted picker page may be out of date.';
 
 /** `flashcards://oauth/<provider>` and nothing else (no query, fragment or extra segments). */
 const NATIVE_OAUTH_REDIRECT = /^flashcards:\/\/oauth\/[a-z0-9-]+$/;
