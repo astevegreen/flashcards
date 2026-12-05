@@ -47,9 +47,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Public client config baked into the browser bundle (it ships in the JS); the web settings main.tsx reads.
-      # An unset secret is '', which the app treats as unset. The native-only settings (VITE_PICKER_PAGE_URL, the
-      # desktop and iOS client IDs, VITE_GOOGLE_DESKTOP_CLIENT_SECRET) belong to the shells' own builds, not here.
+      # Public client config baked into the bundle (it ships in the JS): what main.tsx and native-boot.ts read, so
+      # the hosted build matches the hand-deployed one. An unset secret is '', which the app treats as unset.
+      # VITE_GOOGLE_DESKTOP_CLIENT_SECRET stays out: only the Tauri shell's own build uses it.
       - name: Build the web app
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
@@ -62,6 +62,10 @@ jobs:
           VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
           VITE_ENABLE_LICENSE_GATE: ${{ secrets.VITE_ENABLE_LICENSE_GATE }}
           VITE_LICENSE_PUBLIC_KEY: ${{ secrets.VITE_LICENSE_PUBLIC_KEY }}
+          VITE_PICKER_PAGE_URL: ${{ secrets.VITE_PICKER_PAGE_URL }}
+          VITE_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_ID }}
+          VITE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.VITE_GOOGLE_IOS_CLIENT_ID }}
+          VITE_STORE_LICENSE_KEYS: ${{ secrets.VITE_STORE_LICENSE_KEYS }}
         run: pnpm --filter "@flash/web..." build
 
       - name: Check the build carries the repo's picker
