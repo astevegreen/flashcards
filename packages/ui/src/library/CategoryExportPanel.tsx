@@ -143,11 +143,11 @@ export function CategoryExportPanel({
         </Heading>
         <p className={embedded ? 'text-[11px] text-[var(--muted)]' : 'text-xs text-[var(--muted)]'}>
           Every note in a tag (and its <code>::</code> nested tags) as CSV or .flashpkg, with its
-          tags kept. To export hand-picked notes, select them in Words.
+          tags kept. To export hand-picked notes, select them in Library.
         </p>
       </div>
       {categories.length === 0 ? (
-        <p className="text-xs text-[var(--muted)]">No tags yet. Add them to notes in Words.</p>
+        <p className="text-xs text-[var(--muted)]">No tags yet. Add them to notes in Library.</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <select

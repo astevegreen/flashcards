@@ -118,7 +118,7 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     }
 
     // Navigate to Browse and verify virtualized search finds imported CSV note
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByLabel('Search notes by text or tag').fill('바다');
     await expect(page.getByTestId('browse-list')).toContainText('바다');
     await expect(page.getByTestId('browse-list')).toContainText('ocean');
@@ -135,7 +135,7 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // Verify imported note persisted in IndexedDB while offline
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByLabel('Search notes by text or tag').fill('바다');
     await expect(page.getByTestId('browse-list')).toContainText('바다');
 
@@ -283,7 +283,7 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     await expect(page.getByTestId('count-new')).toHaveText(String(initialNew - 1));
 
     // Navigate via mobile bottom tab bar to Browse and search using #topik-1
-    await mobileNav.getByRole('button', { name: 'Words' }).click();
+    await mobileNav.getByRole('button', { name: 'Library', exact: true }).click();
     await page.getByLabel('Search notes by text or tag').fill('#topik-1');
     await expect(page.getByTestId('browse-list')).toContainText('학교');
     await expect(page.getByTestId('browse-list')).not.toContainText('Bite the bullet');

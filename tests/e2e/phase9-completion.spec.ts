@@ -38,7 +38,7 @@ test.describe('Phase 9 completion', () => {
     await page.getByTestId('study-filter-close').click();
 
     // Rename #hanja to #한자 for the whole collection.
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByTestId('open-tag-manager').click();
     const manager = page.getByTestId('tag-manager');
     await manager.getByTestId('tag-rename-hanja').click();

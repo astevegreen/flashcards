@@ -98,7 +98,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     await expect(pageB.getByTestId('count-new')).toHaveText(String(initialKoNew - 1));
 
     // Verify edited note content converged to Device B (Browse search)
-    await pageB.getByRole('button', { name: 'Words' }).first().click();
+    await pageB.getByRole('button', { name: 'Library', exact: true }).first().click();
     await pageB.getByLabel('Search notes by text or tag').fill('Synced across devices!');
     await expect(pageB.getByTestId('browse-list')).toContainText('학교');
 
@@ -247,12 +247,12 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     await expect(pageA.getByTestId('sync-status-pill')).toHaveText('Synced');
 
     // Verify Device A received Device B's Mandarin edit & review
-    await pageA.getByRole('button', { name: 'Words' }).first().click();
+    await pageA.getByRole('button', { name: 'Library', exact: true }).first().click();
     await pageA.getByLabel('Search notes by text or tag').fill('Offline edit from B');
     await expect(pageA.getByTestId('browse-list')).toContainText('学习');
 
     // Verify Device B received Device A's Japanese edit & review
-    await pageB.getByRole('button', { name: 'Words' }).first().click();
+    await pageB.getByRole('button', { name: 'Library', exact: true }).first().click();
     await pageB.getByLabel('Search notes by text or tag').fill('Offline edit from A');
     await expect(pageB.getByTestId('browse-list')).toContainText('日本');
 

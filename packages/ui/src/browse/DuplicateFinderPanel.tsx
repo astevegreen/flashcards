@@ -5,7 +5,12 @@ import {
   type Note,
   noteField,
 } from '@flash/core';
-import { DUPLICATE_TAG, findDuplicateGroups, planDuplicateTagAdds } from '@flash/core/duplicates';
+import {
+  DUPLICATE_TAG,
+  extraDuplicateCopies,
+  findDuplicateGroups,
+  planDuplicateTagAdds,
+} from '@flash/core/duplicates';
 import { useMemo, useState } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import { eventTimeMs } from '../state/useNow.ts';
@@ -24,22 +29,48 @@ const buttonClass =
 
 const notesText = (n: number) => `${n} note${n === 1 ? '' : 's'}`;
 
+/** Asks before archiving more than one note; one note archives at once, as before. */
+function confirmArchive(count: number): boolean {
+  if (count <= 1 || typeof window === 'undefined') return true;
+  return window.confirm(
+    `Archive ${notesText(count)}? Their review history is kept, and you can restore them from Archived in Library.`,
+  );
+}
+
 /**
  * Duplicate finder, lazily loaded from Browse: notes whose key field matches after NFC, trimming
  * and ruby stripping (`@flash/core/duplicates`), grouped across decks. Open, tag or archive go
- * through the same planned bulk events as the bulk edit bar. Text renders as plain text (§13).
+ * through the same planned bulk events as the bulk edit bar. Notes can also be selected (one by
+ * one, or every copy but the oldest of each group) and archived or tagged together; archiving is
+ * the only removal, so every note stays restorable. Text renders as plain text (§13).
  */
 export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFinderPanelProps>) {
   const { state, stateVersion, emitEvents, getEventFactory } = useApp();
   const [acrossDecksOnly, setAcrossDecksOnly] = useState(true);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [message, setMessage] = useState<string | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [tagText, setTagText] = useState(DUPLICATE_TAG);
 
   const groups = useMemo(
     () => findDuplicateGroups(state, { acrossDecksOnly }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, stateVersion, acrossDecksOnly],
   );
+
+  // Archived notes leave the groups, so the selection only counts notes still shown.
+  const shownNoteIds = useMemo(() => new Set(groups.flatMap((g) => g.noteIds)), [groups]);
+  const selectedIds = [...selected].filter((id) => shownNoteIds.has(id));
+
+  const toggleNote = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const selectExtraCopies = () => setSelected(new Set(extraDuplicateCopies(state, groups)));
 
   const tagGroup = (noteIds: readonly string[]) => {
     // Set-union adds (`NoteTagsAdded`), so a concurrent tag edit elsewhere is never overwritten.
@@ -52,16 +83,45 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
     setMessage(`Tagged "${DUPLICATE_TAG}" on ${notesText(payloads.length)}.`);
   };
 
-  const run = (noteIds: readonly string[], action: BulkNoteAction, verb: string) => {
+  const run = (
+    noteIds: readonly string[],
+    action: BulkNoteAction,
+    verb: string,
+    after = '',
+  ): boolean => {
     const plan = planBulkNoteAction(state, noteIds, action);
     if (plan.error) {
-      setMessage('That change could not be made.');
-      return;
+      setMessage(
+        plan.error.code === 'invalid_tag'
+          ? `"${plan.error.tag}" is not a valid tag name (no "," or ";", no empty "::" parts).`
+          : 'That change could not be made.',
+      );
+      return false;
     }
     if (plan.events.length > 0) {
       emitEvents(createBulkEvents(getEventFactory(), plan.events, eventTimeMs()));
     }
-    setMessage(`${verb} ${notesText(plan.changedNoteCount)}.`);
+    setMessage(`${verb} ${notesText(plan.changedNoteCount)}.${after}`);
+    return true;
+  };
+
+  const archiveSelected = () => {
+    if (selectedIds.length === 0 || !confirmArchive(selectedIds.length)) return;
+    if (
+      run(selectedIds, { kind: 'archive' }, 'Archived', ' Restore them from Archived in Library.')
+    ) {
+      setSelected(new Set());
+    }
+  };
+
+  const tagSelected = () => {
+    const tags = tagText
+      .split(/[;,]/)
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0);
+    if (tags.length === 0 || selectedIds.length === 0) return;
+    const quoted = tags.map((t) => '"' + t + '"').join(', ');
+    run(selectedIds, { kind: 'add_tags', tags }, `Added ${quoted} to`);
   };
 
   const secondaryText = (note: Note): string => {
@@ -109,8 +169,67 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
       <p className="text-xs text-[var(--muted)]">
         Notes with the same key field (such as Word or Hanja), ignoring ruby readings and extra
         spaces, in decks of the same language. Useful when an imported list (HSK, JLPT) overlaps
-        your own decks. Archiving keeps a note&apos;s review history; you can restore it from Words.
+        your own decks. Archiving keeps a note&apos;s review history; you can restore it from
+        Archived in Library. Nothing here deletes a note.
       </p>
+      {groups.length > 0 && (
+        <div
+          data-testid="duplicate-bulk-bar"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2"
+        >
+          <button
+            type="button"
+            data-testid="duplicate-select-extras"
+            title="Keeps the oldest note of each group (earliest deck, then first added) and selects the rest"
+            onClick={selectExtraCopies}
+            className={buttonClass}
+          >
+            Select extra copies
+          </button>
+          <button
+            type="button"
+            data-testid="duplicate-select-none"
+            disabled={selectedIds.length === 0}
+            onClick={() => setSelected(new Set())}
+            className={buttonClass}
+          >
+            Select none
+          </button>
+          <button
+            type="button"
+            data-testid="duplicate-archive-selected"
+            disabled={selectedIds.length === 0}
+            onClick={archiveSelected}
+            className={buttonClass}
+          >
+            Archive selected ({selectedIds.length})
+          </button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              tagSelected();
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <input
+              type="text"
+              aria-label="Tag for the selected notes"
+              data-testid="duplicate-tag-input"
+              value={tagText}
+              onChange={(e) => setTagText(e.target.value)}
+              className="w-28 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs"
+            />
+            <button
+              type="submit"
+              data-testid="duplicate-tag-selected"
+              disabled={selectedIds.length === 0 || tagText.trim() === ''}
+              className={buttonClass}
+            >
+              Tag selected
+            </button>
+          </form>
+        </div>
+      )}
       {message && (
         <div data-testid="duplicate-message" className="text-xs text-[var(--muted)]">
           {message}
@@ -154,12 +273,22 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
                       data-testid={`duplicate-note-${note.id}`}
                       className="flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
-                      <span className="min-w-0 flex-1 truncate">
-                        <span className="font-semibold">
-                          {state.decks.get(note.deck_id)?.name ?? 'Deck'}
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          data-testid="duplicate-select"
+                          checked={selected.has(note.id)}
+                          onChange={() => toggleNote(note.id)}
+                          aria-label={`Select ${state.decks.get(note.deck_id)?.name ?? 'Deck'}: ${group.key}`}
+                          className="shrink-0"
+                        />
+                        <span className="min-w-0 flex-1 truncate">
+                          <span className="font-semibold">
+                            {state.decks.get(note.deck_id)?.name ?? 'Deck'}
+                          </span>
+                          <span className="ml-2 text-[var(--muted)]">{secondaryText(note)}</span>
                         </span>
-                        <span className="ml-2 text-[var(--muted)]">{secondaryText(note)}</span>
-                      </span>
+                      </label>
                       <span className="flex items-center gap-1.5">
                         <button
                           type="button"

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The "Advanced features" switch: what auto-turns it on, and that Decks hides courses, lesson
-// pages, linked sources and the layout builders (and Settings shows the switch) until it is on.
+// pages and the layout builders (and Settings shows the switch and linked sources) until it is on.
 import { BUILTIN_LAYOUTS, BUILTIN_NOTE_TYPE_IDS } from '@flash/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -104,7 +104,8 @@ afterEach(async () => {
   resetAdvancedFeaturesCache();
 });
 
-const SECTIONS = ['courses-panel', 'pages-panel', 'sources-panel'];
+// Linked sources moved to Settings (5 Dec 2026); Decks never shows them.
+const SECTIONS = ['courses-panel', 'pages-panel'];
 const present = (m: Mounted, id: string) => byTestId(m, id) !== null;
 const settle = <T,>(assertion: () => T) =>
   vi.waitFor(
@@ -143,6 +144,9 @@ describe('Decks screen and the Advanced features switch', () => {
     await flush();
     for (const id of SECTIONS) expect(present(m, id)).toBe(true);
     expect(present(m, `add-layout-form-${DECK}`)).toBe(true);
+    // Linked sources and folders live in Settings now.
+    expect(present(m, 'sources-panel')).toBe(false);
+    expect(present(m, 'deck-organization-panel')).toBe(false);
   });
 
   it('starts on for a collection that already uses them, and saves that, until the user turns it off', async () => {
@@ -240,6 +244,20 @@ describe('Settings advanced switch', () => {
     expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBe('1');
     await click(sw());
     expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBe('0');
+  });
+
+  it('shows Linked sources only while the switch is on', async () => {
+    mounted = await mountWithApp(<SettingsScreen />, {
+      initialEvents: deckEvents(BUILTIN_NOTE_TYPE_IDS.VOCAB_KO, 'ko', [
+        { word: '사과', meaning: 'apple' },
+      ]),
+    });
+    const m = mounted;
+    await whenLaunchCheckDone(10_000);
+    await settle(() => expect(present(m, 'deck-organization-panel')).toBe(true));
+    expect(present(m, 'sources-panel')).toBe(false);
+    await click(must(byTestId<HTMLInputElement>(m, 'advanced-features-switch')));
+    await settle(() => expect(present(m, 'sources-panel')).toBe(true));
   });
 
   it('is on for a collection that already uses advanced features', async () => {

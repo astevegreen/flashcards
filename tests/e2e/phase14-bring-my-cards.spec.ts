@@ -9,6 +9,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
+import { openLinkedSources } from './helpers/library.ts';
 
 const fixture = (path: string) => fileURLToPath(new URL(`../fixtures/${path}`, import.meta.url));
 
@@ -154,7 +155,7 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
       page.locator('[data-testid^="deck-row-"]', { hasText: 'FD Korean' }),
     ).toBeVisible();
 
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByLabel('Search notes by text or tag').fill('puppy');
     await expect(page.getByTestId('browse-list')).toContainText('강아지');
   });
@@ -381,7 +382,8 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
     await expect(status).toHaveAttribute('data-phase', 'done');
     await expect(page.getByTestId('bring-start-over-btn')).toBeEnabled();
     await expect(status).toContainText('Linked 1 Google file(s): 3 note(s)');
-    await expect(page.getByTestId(`source-row-${SHEET_ID}`)).toBeVisible();
+    // The message says where the link lives now: Settings › Linked sources.
+    await expect(status).toContainText('Settings › Linked sources');
     // One deck per tab with cards; the empty Notes tab makes none.
     for (const tab of ['Cards', 'Verbs']) {
       await expect(
@@ -391,6 +393,8 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
     await expect(
       page.locator('[data-testid^="deck-row-"]', { hasText: 'Nature Words Sheet – Notes' }),
     ).toHaveCount(0);
+    await openLinkedSources(page);
+    await expect(page.getByTestId(`source-row-${SHEET_ID}`)).toBeVisible();
   });
 });
 
@@ -518,7 +522,7 @@ test.describe('Bring my cards column mapping', () => {
     await expect(status).toContainText('Imported 2 note(s) into "my words"');
     await expect(deckRow(page, 'my words')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const search = page.getByLabel('Search notes by text or tag');
     await search.fill('#noun');
     await expect(page.getByTestId('browse-list')).toContainText('나무');

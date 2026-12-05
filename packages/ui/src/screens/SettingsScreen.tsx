@@ -45,6 +45,14 @@ const LazyCheckPanel = lazyWithRetry(() =>
 const LazyUnlockAndSunsetCard = lazyWithRetry(() =>
   import('../packs/UnlockAndSunsetCard.tsx').then((m) => ({ default: m.UnlockAndSunsetCard })),
 );
+const LazySourcesPanel = lazyWithRetry(() =>
+  import('../components/SourcesPanel.tsx').then((m) => ({ default: m.SourcesPanel })),
+);
+const LazyDeckOrganizationPanel = lazyWithRetry(() =>
+  import('../library/DeckOrganizationPanel.tsx').then((m) => ({
+    default: m.DeckOrganizationPanel,
+  })),
+);
 
 function formatSyncStatusLabel(status: SyncUiStatus): string {
   switch (status) {
@@ -421,6 +429,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       {status && (
         <div
           role="status"
+          data-testid="settings-status"
           className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300"
         >
           {status}
@@ -1026,6 +1035,24 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </div>
       )}
 
+      {/* Linked sources (moved from Decks): advanced features only */}
+      {advancedFeatures && (
+        <Suspense fallback={null}>
+          <LazySourcesPanel
+            onStatusMessage={(msg) => {
+              setStatus(msg);
+              setError(null);
+            }}
+            onErrorMessage={setError}
+          />
+        </Suspense>
+      )}
+
+      {/* Folders and option presets (moved from Decks) */}
+      <Suspense fallback={null}>
+        <LazyDeckOrganizationPanel />
+      </Suspense>
+
       {/* Offline Dictionaries & Stroke Packs (Phase 6, §6.3) */}
       <Suspense
         fallback={
@@ -1036,14 +1063,20 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       >
         <LazyPackManagerPanel onInstalledPacksChanged={setInstalledPacks} />
         <LazyUnlockAndSunsetCard />
-        <LazyAboutLicensesCard installedPacks={installedPacks} />
       </Suspense>
 
-      {/* Local Backup & Restore */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      {/* Backups: the manual .flashpkg backup and the automatic snapshots, in one card */}
+      <section
+        data-testid="backups-card"
+        aria-labelledby="backups-card-heading"
+        className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
+      >
+        <h2 id="backups-card-heading" className="text-sm font-semibold">
+          Backups
+        </h2>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold">Local Backup (.flashpkg)</h2>
+            <h3 className="text-sm font-semibold">Local Backup (.flashpkg)</h3>
             <p className="text-xs text-[var(--muted)]">
               Last backup:{' '}
               {meta?.lastBackupAt ? new Date(meta.lastBackupAt).toLocaleString() : 'Never'} · Export
@@ -1061,10 +1094,12 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             </button>
           )}
         </div>
-      </div>
+        <Suspense fallback={null}>
+          <LazyBackupsPanel />
+        </Suspense>
+      </section>
 
       <Suspense fallback={null}>
-        <LazyBackupsPanel />
         <LazyCheckPanel />
       </Suspense>
 
@@ -1128,6 +1163,11 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           </button>
         </div>
       </div>
+
+      {/* About & Data licenses, last */}
+      <Suspense fallback={null}>
+        <LazyAboutLicensesCard installedPacks={installedPacks} />
+      </Suspense>
     </section>
   );
 }

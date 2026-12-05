@@ -220,7 +220,7 @@ test.describe('Language-aware options (UX #2)', () => {
     await expect(page.getByTestId('pack-row-dict-kanjidic2')).toHaveCount(0);
 
     // Dictionary: the Kanji pack tab is hidden until "Show all languages" is on.
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByTestId('browse-tab-dictionary').click();
     await expect(page.getByTestId('dict-filter-dict-hanja-unihan')).toBeVisible();
     await expect(page.getByTestId('dict-filter-dict-kanjidic2')).toHaveCount(0);
