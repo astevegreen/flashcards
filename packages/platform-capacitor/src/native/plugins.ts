@@ -139,7 +139,13 @@ export async function createGoogleSignInPlugin(
 // ---------------------------------------------------------------------------
 
 /** Opens the hosted `picker.html` in the system browser and resolves with the deep-link URL. */
-export function createSystemBrowserLauncher(): SystemBrowserLauncher {
+export function createSystemBrowserLauncher(
+  plugins: {
+    app: Pick<typeof App, 'addListener'>;
+    browser: Pick<typeof Browser, 'addListener' | 'open' | 'close'>;
+  } = { app: App, browser: Browser },
+): SystemBrowserLauncher {
+  const { app, browser } = plugins;
   return {
     openAndAwaitDeepLink: async ({ url, callbackScheme, state }) => {
       return new Promise<string>((resolve, reject) => {
@@ -149,7 +155,7 @@ export function createSystemBrowserLauncher(): SystemBrowserLauncher {
           for (const h of handles) void h.then((x) => x.remove());
         };
         handles.push(
-          App.addListener('appUrlOpen', (event) => {
+          app.addListener('appUrlOpen', (event) => {
             // Exact scheme + host and this pick's `state`: other deep links (e.g. the OneDrive
             // sign-in redirect) are ignored, and a Picker callback without this pick's `state`
             // ends the pick unlinked rather than leaving it waiting on a tab that never closes.
@@ -158,13 +164,13 @@ export function createSystemBrowserLauncher(): SystemBrowserLauncher {
             if (outcome === 'ignore') return;
             settled = true;
             cleanup();
-            void Browser.close().catch(() => undefined);
+            void browser.close().catch(() => undefined);
             if (outcome === 'accept') resolve(event.url);
             else reject(new Error(PICKER_CALLBACK_REFUSED));
           }),
         );
         handles.push(
-          Browser.addListener('browserFinished', () => {
+          browser.addListener('browserFinished', () => {
             // The custom tab / SFSafariViewController was dismissed without a callback.
             setTimeout(() => {
               if (settled) return;
@@ -174,7 +180,7 @@ export function createSystemBrowserLauncher(): SystemBrowserLauncher {
             }, 1500);
           }),
         );
-        Browser.open({ url }).catch((err: unknown) => {
+        browser.open({ url }).catch((err: unknown) => {
           if (settled) return;
           settled = true;
           cleanup();

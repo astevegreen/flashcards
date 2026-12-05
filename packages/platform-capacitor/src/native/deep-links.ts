@@ -77,7 +77,8 @@ export function isPickerCallback(url: string, scheme: string, state?: string): b
  * A refused callback ends the pick with an error and never links its files: on Android the deep
  * link brings the app forward while the browser tab stays open behind it, so waiting for the tab
  * to close would leave the pick (and the Sources panel) waiting for good. A stale hosted
- * `picker.js` that drops `state` is the usual cause.
+ * `picker.js` that drops `state` is the usual cause. The trade-off: any app that fires a
+ * `picker-callback` link can cancel a pick in progress, but it can never get files linked.
  */
 export function pickerCallbackOutcome(
   url: string,
