@@ -18,6 +18,7 @@ import { CustomStudySection } from './CustomStudySection.tsx';
 import { useBrowseFilter, type ActiveStudyFilter } from './filterStore.ts';
 import { createPracticeSession } from './studySessions.ts';
 import { SaveStudySetForm, saveStudySet, StudySetsSection } from './StudySetsSection.tsx';
+import { studySetDefaultName } from './studySetName.ts';
 import { useNow } from '../state/useNow.ts';
 
 const SMALL_BTN =
@@ -197,7 +198,11 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
               </div>
               {savingOptionId === opt.id && (
                 <SaveStudySetForm
-                  defaultName={deckIds.length === 0 ? opt.label : `${opt.label} (${deckName})`}
+                  defaultName={studySetDefaultName({
+                    deckNames: deckIds.length === 0 ? [] : [deckName],
+                    categories,
+                    ...(opt.id === 'custom' ? {} : { presetName: opt.label }),
+                  })}
                   onCancel={() => setSavingOptionId(null)}
                   onSave={(name, mode) => {
                     if (saveStudySet(deps, { setId: uuidv7(), name, filter: opt.filter, mode })) {
