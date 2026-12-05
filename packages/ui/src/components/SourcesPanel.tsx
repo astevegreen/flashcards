@@ -15,7 +15,7 @@ import type {
 } from '@flash/platform';
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
-import type { PickedDriveFile } from '../sources/googleDriveFileSource.ts';
+import type { DriveLinkItem } from '../sources/GoogleDriveFileLinkPanel.tsx';
 import { GoogleDriveFileRows } from '../sources/GoogleDriveFileRows.tsx';
 import type * as SourceRunner from '../sources/sourceRunner.ts';
 import type { ArchivePreviewRequest } from '../sources/sourcesRegistry.ts';
@@ -26,6 +26,8 @@ import { useApp } from '../state/AppContext.tsx';
 const LazyOneDrivePickerPanel = lazyWithRetry(() => import('../sources/OneDrivePickerPanel.tsx'), {
   closeWith: 'onClose',
 });
+const GOOGLE_SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+
 const LazyGoogleDriveFileLinkPanel = lazyWithRetry(
   () => import('../sources/GoogleDriveFileLinkPanel.tsx'),
   { closeWith: 'onClose' },
@@ -182,7 +184,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
   const [showSubscribeForm, setShowSubscribeForm] = useState(false);
   const [showOneDrivePicker, setShowOneDrivePicker] = useState(false);
   /** Plain Drive files picked with Link from Google Drive, waiting for their link step. */
-  const [driveFileQueue, setDriveFileQueue] = useState<PickedDriveFile[] | null>(null);
+  const [driveFileQueue, setDriveFileQueue] = useState<DriveLinkItem[] | null>(null);
   const [showDropboxPicker, setShowDropboxPicker] = useState(false);
   const [subscribeUrl, setSubscribeUrl] = useState('');
   const [subscribeKind, setSubscribeKind] = useState<'auto' | 'package' | 'catalog'>('auto');
@@ -370,14 +372,21 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       const { linkPickedGoogleFiles, rejectedDriveFilesMessage, splitPickedGoogleFiles } =
         await import('../sources/sourceRunner.ts');
       const { workspace, files, rejected } = splitPickedGoogleFiles(picked);
-      // Plain files get their own link step (column mapping / package) below the action row.
-      if (files.length > 0) setDriveFileQueue(files);
+      // Sheets and plain files get their own link step (column mapping / package) below the
+      // action row; only Docs link straight away.
+      const sheets = workspace.filter((f) => f.mimeType === GOOGLE_SHEET_MIME);
+      const docs = workspace.filter((f) => f.mimeType !== GOOGLE_SHEET_MIME);
+      const queue: DriveLinkItem[] = [
+        ...sheets.map((f) => ({ ...f, format: 'sheet' as const })),
+        ...files,
+      ];
+      if (queue.length > 0) setDriveFileQueue(queue);
       const problems = rejected.length > 0 ? [rejectedDriveFilesMessage(rejected)] : [];
-      if (workspace.length === 0) {
+      if (docs.length === 0) {
         if (problems.length > 0) onErrorMessage(problems.join(' | '));
         return;
       }
-      const summary = await linkPickedGoogleFiles(workspace, makeRunnerCtx());
+      const summary = await linkPickedGoogleFiles(docs, makeRunnerCtx());
       setRegistry(summary.registry);
       problems.push(...summary.errors);
       if (problems.length > 0) {
@@ -386,7 +395,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
         const warnSuffix =
           summary.warningsCount > 0 ? ` (${summary.warningsCount} warning(s))` : '';
         onStatusMessage(
-          `Linked ${workspace.length} Google file(s): ${summary.importedNotes} note(s), ${summary.importedPages} page(s)${warnSuffix}.`,
+          `Linked ${docs.length} Google Doc(s): ${summary.importedPages} page(s), ${summary.importedNotes} note(s)${warnSuffix}.`,
         );
       }
     } catch (err) {
@@ -1298,6 +1307,28 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                     >
                       Open ↗
                     </a>
+                  )}
+                  {src.kind === 'google_sheets' && (
+                    <button
+                      type="button"
+                      data-testid={`source-columns-${src.fileId}`}
+                      disabled={busy}
+                      title="Choose where each column of the Sheet goes"
+                      onClick={() =>
+                        setDriveFileQueue([
+                          {
+                            id: src.fileId,
+                            name: src.name,
+                            mimeType: GOOGLE_SHEET_MIME,
+                            format: 'sheet',
+                            url: src.uri,
+                          },
+                        ])
+                      }
+                      className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] font-medium hover:bg-[var(--surface-2)] disabled:opacity-40"
+                    >
+                      Columns
+                    </button>
                   )}
                   <button
                     type="button"

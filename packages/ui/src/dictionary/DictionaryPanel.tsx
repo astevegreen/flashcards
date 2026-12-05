@@ -36,6 +36,7 @@ import {
 import { ShowAllLanguagesSwitch } from '../packs/ShowAllLanguagesSwitch.tsx';
 import { homeSummariesFor, searchPackIds, useVisiblePacks } from './useVisiblePacks.ts';
 import { DictionaryBrowseHeader, DictionaryHome } from './DictionaryHome.tsx';
+import { DictionaryQuickInstall } from './DictionaryQuickInstall.tsx';
 import { EntrySpeakerButton, SpeechWarning, useCanSpeak } from './entrySpeech.tsx';
 import {
   createLatestSearch,
@@ -924,6 +925,8 @@ export function DictionaryPanel({
   // in the same render it arrives. A platform with one starts loading its own packs, so neither the
   // old platform's packs nor 'no-packs' shows while they load.
   const [packsLoaded, setPacksLoaded] = useState(() => !platform.getDictionaryService);
+  // Bumped by an install from the empty state, so the installed packs load again.
+  const [packsVersion, setPacksVersion] = useState(0);
   const [packsPlatform, setPacksPlatform] = useState(platform);
   if (packsPlatform !== platform) {
     setPacksPlatform(platform);
@@ -1049,7 +1052,7 @@ export function DictionaryPanel({
     return () => {
       cancelled = true;
     };
-  }, [platform]);
+  }, [platform, packsVersion]);
 
   useEffect(() => {
     const getService = platform.getDictionaryService;
@@ -1432,14 +1435,15 @@ export function DictionaryPanel({
             CC-CEDICT, JMdict) once to look up any word or character offline—even terms not in your
             decks—and add them to your study decks in one tap.
           </p>
+          <DictionaryQuickInstall onInstalled={() => setPacksVersion((v) => v + 1)} />
           {onOpenSettings && (
             <button
               type="button"
               data-testid="dict-go-settings-btn"
               onClick={onOpenSettings}
-              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-xl border border-[var(--border)] px-4 py-2 text-xs font-medium hover:bg-[var(--surface-2)]"
             >
-              Install Offline Dictionaries in Settings
+              More dictionaries and stroke packs in Settings
             </button>
           )}
         </div>
