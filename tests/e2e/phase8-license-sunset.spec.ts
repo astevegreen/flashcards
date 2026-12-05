@@ -134,7 +134,7 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await page.getByTestId('archive-note-btn').click();
 
     // Verify note appears in Browse -> Archived (1) and can be restored in 1 tap
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const archivedFilter = page.getByTestId('archived-notes-filter');
     await expect(archivedFilter).toContainText('Archived (1)');
     await archivedFilter.click();

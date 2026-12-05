@@ -13,7 +13,7 @@ import { NoteEditDialog } from '../components/NoteEditDialog.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { eventTimeMs } from '../state/useNow.ts';
 
-/** The deck the last card was added to, remembered on this device for the Words deck picker. */
+/** The deck the last card was added to, remembered on this device for the Library deck picker. */
 const LAST_DECK_STORAGE_KEY = 'flash:addCard:lastDeck';
 
 function readLastDeck(): string | undefined {
@@ -47,17 +47,17 @@ function blankNote(deckId: string, tags: readonly string[]): Note {
 }
 
 export interface AddNoteDialogProps {
-  /** The deck to add to. Without one (Words on "All Decks") the dialog shows a deck picker. */
+  /** The deck to add to. Without one (Library on "All Decks") the dialog shows a deck picker. */
   deckId?: string | undefined;
   onClose: () => void;
 }
 
 /**
  * "Add card": the note editor opened empty, with the fields of the deck's note type. Save
- * appends one `NoteUpserted` (`planNewNote` in `@flash/core`), so the card is in Words and in
+ * appends one `NoteUpserted` (`planNewNote` in `@flash/core`), so the card is in Library and in
  * the deck's Study queue at once. "Save and add another" keeps the dialog open, cleared, with
  * the same tags. A note with every front field empty is refused; an exact duplicate in the deck
- * is only warned about. Lazily loaded from Decks and Words, never part of the Study bundle.
+ * is only warned about. Lazily loaded from Decks and Library, never part of the Study bundle.
  */
 export function AddNoteDialog({ deckId, onClose }: Readonly<AddNoteDialogProps>) {
   const { state, stateVersion, emitEvents, getEventFactory } = useApp();

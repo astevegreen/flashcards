@@ -373,7 +373,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // Navigate to Browse and filter by "Needs review"
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const filterBtn = page.getByTestId('needs-review-filter');
     await expect(filterBtn).toContainText('Needs review (1)');
     await filterBtn.click();
@@ -415,7 +415,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
 
     // Reload and confirm reviewed state persists from IndexedDB
     await page.reload();
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('needs-review-filter')).toContainText('Needs review (0)');
   });
 

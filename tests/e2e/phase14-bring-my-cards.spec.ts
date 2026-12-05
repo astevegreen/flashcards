@@ -154,7 +154,7 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
       page.locator('[data-testid^="deck-row-"]', { hasText: 'FD Korean' }),
     ).toBeVisible();
 
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByLabel('Search notes by text or tag').fill('puppy');
     await expect(page.getByTestId('browse-list')).toContainText('강아지');
   });
@@ -487,7 +487,7 @@ test.describe('Bring my cards column mapping', () => {
     await expect(status).toContainText('Imported 2 note(s) into "my words"');
     await expect(deckRow(page, 'my words')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const search = page.getByLabel('Search notes by text or tag');
     await search.fill('#noun');
     await expect(page.getByTestId('browse-list')).toContainText('나무');

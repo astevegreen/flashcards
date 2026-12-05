@@ -30,7 +30,7 @@ test.describe('Duplicate finder while open', () => {
     await page.getByTestId('bring-csv-import-btn').click();
     await expect(page.getByTestId('bring-csv-status')).toContainText('Imported 2 note(s)');
 
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('browse-list')).toBeVisible();
     await page.getByTestId('open-duplicate-finder').click();
     const finder = page.getByTestId('duplicate-finder');

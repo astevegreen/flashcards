@@ -31,12 +31,12 @@ async function countStoredEvents(page: Page, dbName: string, type: string): Prom
   );
 }
 
-const browseHeading = (page: Page) => page.locator('h1', { hasText: 'Words' });
+const browseHeading = (page: Page) => page.locator('h1', { hasText: 'Library' });
 const row = (page: Page, text: string) =>
   page.locator('[data-testid^="browse-row-"]', { hasText: text });
 
 async function openBrowse(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Words' }).first().click();
+  await page.getByRole('button', { name: 'Library', exact: true }).first().click();
   await expect(page.getByTestId('browse-list')).toBeVisible();
 }
 

@@ -4,7 +4,7 @@ import { createDeck, deckRow, openLibrary, startInLibrary } from './helpers/libr
 const DECK = 'My typed words';
 
 test.describe('Add card', () => {
-  test('adds cards from a deck row and from Words, lists them, and studies them', async ({
+  test('adds cards from a deck row and from Library, lists them, and studies them', async ({
     page,
   }) => {
     await startInLibrary(page, 'addcard');
@@ -44,8 +44,8 @@ test.describe('Add card', () => {
     await expect(row).toContainText('1 notes');
     await expect(row).toContainText('1 new');
 
-    // From Words on All Decks: the deck picker starts on the deck last added to.
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    // From Library on All Decks: the deck picker starts on the deck last added to.
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('browse-list')).toBeVisible();
     await page.getByTestId('browse-add-card').click();
     await expect(dialog.getByTestId('add-note-deck-select').locator('option:checked')).toHaveText(
@@ -57,7 +57,7 @@ test.describe('Add card', () => {
     await expect(page.locator('dialog[open]')).toHaveCount(0);
 
     await page.getByLabel('Filter by deck').selectOption({ label: DECK });
-    await expect(page.locator('h1', { hasText: 'Words' })).toContainText('(2)');
+    await expect(page.locator('h1', { hasText: 'Library' })).toContainText('(2)');
     const list = page.getByTestId('browse-list');
     await expect(list).toContainText('나무');
     await expect(list).toContainText('꽃');
@@ -77,10 +77,10 @@ test.describe('Add card', () => {
   test.describe('on a 320 px phone', () => {
     test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
 
-    test('the Words button and the editor fit without sideways scrolling', async ({ page }) => {
+    test('the Library button and the editor fit without sideways scrolling', async ({ page }) => {
       await page.goto('/?device=addcardphone');
       await expect(page.getByTestId('study-card')).toBeVisible();
-      await page.getByRole('button', { name: 'Words' }).first().click();
+      await page.getByRole('button', { name: 'Library', exact: true }).first().click();
       await expect(page.getByTestId('browse-list')).toBeVisible();
       await page.getByTestId('browse-add-card').tap();
       const dialog = page.locator('dialog[open]');

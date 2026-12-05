@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Decks & Words UX (library-ux)', () => {
-  test('uses Decks / Words / My words labels with subtitles and View words deck filter', async ({
+test.describe('Decks & Library UX (library-ux)', () => {
+  test('uses Decks / Library / My cards labels with subtitles and View words deck filter', async ({
     page,
   }) => {
     await page.goto('/?device=libux1');
@@ -9,7 +9,7 @@ test.describe('Decks & Words UX (library-ux)', () => {
 
     // Primary nav labels
     await expect(page.getByRole('button', { name: 'Decks' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Words' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Library', exact: true }).first()).toBeVisible();
 
     // Decks screen title & subtitle
     await page.getByRole('button', { name: 'Decks' }).first().click();
@@ -18,15 +18,15 @@ test.describe('Decks & Words UX (library-ux)', () => {
       page.getByText('Your decks: create, organize, set options, import and export.'),
     ).toBeVisible();
 
-    // "View cards" on a specific deck switches to Words filtered to that deck
+    // "View cards" on a specific deck switches to Library filtered to that deck
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
     await koRow.getByRole('button', { name: 'View cards' }).click();
 
-    await expect(page.locator('h1', { hasText: 'Words' })).toBeVisible();
+    await expect(page.locator('h1', { hasText: 'Library' })).toBeVisible();
     await expect(
       page.getByText('Every word in your decks: search, edit, tag and clean up.'),
     ).toBeVisible();
-    await expect(page.getByTestId('browse-tab-notes')).toHaveText('My words');
+    await expect(page.getByTestId('browse-tab-notes')).toHaveText('My cards');
     await expect(page.getByLabel('Filter by deck')).not.toHaveValue('');
     await expect(page.getByTestId('browse-list')).toContainText('학교');
   });

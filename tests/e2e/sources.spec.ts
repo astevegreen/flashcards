@@ -284,7 +284,7 @@ test.describe('Phase 3 Sources — Google Sheets/Docs & Family Library Package S
     await expect(page.getByTestId('settings-status')).toContainText('Refreshed sources');
 
     // Verify Browse shows edited 강아지 and NOT archived 고양이
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByLabel('Search notes by text or tag').fill('doggie');
     await expect(page.getByTestId('browse-list')).toContainText('강아지');
 
@@ -416,7 +416,7 @@ test.describe('Phase 3 Sources — Google Sheets/Docs & Family Library Package S
     await expect(page.getByTestId('pkg-sub-row-pkg:family-ko-pack')).toContainText('v2.0.0');
 
     // Confirm updated meaning in Browse
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByLabel('Search notes by text or tag').fill('heavens');
     await expect(page.getByTestId('browse-list')).toContainText('하늘');
 

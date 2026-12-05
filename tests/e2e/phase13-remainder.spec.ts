@@ -198,7 +198,7 @@ test.describe('Phase 13 layout fixes', () => {
 
     // Owner, 2026-12-03: pull-to-sync only on Settings. Elsewhere a downward drag is a dictionary
     // drawing or reads as a rating on the study card.
-    test('a pull on Study or Words never starts a sync', async ({ page }) => {
+    test('a pull on Study or Library never starts a sync', async ({ page }) => {
       await page.goto('/?device=pullrefresh');
       const card = page.getByTestId('study-card');
       await expect(card).toBeVisible();
@@ -207,7 +207,7 @@ test.describe('Phase 13 layout fixes', () => {
       await expect(pullHint(page)).toHaveCount(0);
       await cancelPull(card);
 
-      await openTab(page, 'Words');
+      await openTab(page, 'Library');
       const list = page.getByTestId('browse-list');
       const row = list.locator('[data-testid^="browse-row-"] button').first();
       await expect(row).toBeVisible();
@@ -253,7 +253,7 @@ test.describe('Phase 13 Browse split view', () => {
   async function openBrowse(page: Page, device: string): Promise<void> {
     await page.goto(`/?device=${device}`);
     await expect(page.getByTestId('study-card')).toBeVisible();
-    await openTab(page, 'Words');
+    await openTab(page, 'Library');
     await expect(
       page.getByTestId('browse-list').locator('[data-testid^="browse-row-"]').first(),
     ).toBeVisible();

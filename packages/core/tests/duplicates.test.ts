@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { compareCodeUnits } from '../src/compare.ts';
 import { applyEvents, createEmptyState, createEventFactory } from '../src/events/replay.ts';
 import type { FlashEvent } from '../src/events/types.ts';
 import { createHlcState } from '../src/hlc.ts';
@@ -8,8 +9,10 @@ import { createBulkEvents, planBulkNoteAction } from '../src/tags/bulk.ts';
 import {
   DUPLICATE_TAG,
   duplicateKeyField,
+  extraDuplicateCopies,
   findDuplicateGroups,
   normalizeDuplicateKey,
+  oldestDuplicateNoteId,
   planDuplicateTagAdds,
 } from '../src/tags/duplicates.ts';
 
@@ -257,5 +260,76 @@ describe('duplicate finder', () => {
     expect(findDuplicateGroups(st).map((g) => [g.key, g.noteIds])).toEqual([
       ['word', ['n-c', 'n-d']],
     ]);
+  });
+
+  it('keeps the oldest note of each group and lists the extra copies', () => {
+    const f = createEventFactory('dev-a', 0, createHlcState('dev-a', BASE));
+    let t = BASE;
+    const tick = () => {
+      t += 1;
+      return t;
+    };
+    const deck = (id: string, createdAt?: number) =>
+      f.create(
+        'DeckCreated',
+        {
+          deck_id: id,
+          name: id,
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+          ...(createdAt === undefined ? {} : { created_at: createdAt }),
+        },
+        tick(),
+      );
+    const note = (deckId: string, key: string, word: string, order: number) =>
+      f.create(
+        'NoteUpserted',
+        {
+          note_id: deriveNoteId(deckId, key),
+          deck_id: deckId,
+          source_key: key,
+          fields: { word },
+          created_order: order,
+        },
+        tick(),
+      );
+    const st = applyEvents(createEmptyState(), [
+      // Created first, but listed last by deck name.
+      deck('z-mine', BASE - 1000),
+      deck('a-topik', BASE),
+      deck('undated'),
+      note('a-topik', 'a', '학교', 0),
+      note('z-mine', 'a', '학교', 5),
+      note('undated', 'a', '학교', 0),
+      note('a-topik', 'b', '사과', 3),
+      note('a-topik', 'c', '사과', 1),
+      note('a-topik', 'd', '물', 0),
+      note('a-topik', 'e', '물', 0),
+    ]);
+    const id = deriveNoteId;
+    // The earliest-created deck wins over deck name and row; an undated deck counts as newest.
+    expect(
+      oldestDuplicateNoteId(st, [id('a-topik', 'a'), id('undated', 'a'), id('z-mine', 'a')]),
+    ).toBe(id('z-mine', 'a'));
+    // One deck: the lower created_order, then the lower note id.
+    expect(oldestDuplicateNoteId(st, [id('a-topik', 'b'), id('a-topik', 'c')])).toBe(
+      id('a-topik', 'c'),
+    );
+    const sameRow = [id('a-topik', 'd'), id('a-topik', 'e')];
+    const lowerId = [...sameRow].sort(compareCodeUnits)[0];
+    expect(oldestDuplicateNoteId(st, sameRow)).toBe(lowerId);
+    expect(oldestDuplicateNoteId(st, ['missing'])).toBeUndefined();
+
+    const groups = findDuplicateGroups(st, { acrossDecksOnly: false });
+    expect(groups).toHaveLength(3);
+    const extras = extraDuplicateCopies(st, [...groups, { noteIds: ['missing'] }]);
+    expect(new Set(extras)).toEqual(
+      new Set([
+        id('a-topik', 'a'),
+        id('undated', 'a'),
+        id('a-topik', 'b'),
+        sameRow.find((n) => n !== lowerId),
+      ]),
+    );
   });
 });

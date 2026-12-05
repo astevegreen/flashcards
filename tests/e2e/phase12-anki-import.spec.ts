@@ -66,7 +66,7 @@ test.describe('Phase 12 Anki .apkg import', () => {
 
     // Library lists the deck; Browse shows both notes as plain text (no <b> markup).
     await expect(page.locator('[data-testid^="deck-row-"]', { hasText: ANKI_DECK })).toBeVisible();
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const list = page.getByTestId('browse-list');
     await expect(list).toBeVisible();
     await expect(list).toContainText('犬');
@@ -182,7 +182,7 @@ test.describe('Phase 14 Anki follow-ups', () => {
     await expect(status).toHaveAttribute('data-phase', 'done', { timeout: 30_000 });
     await expect(status).toContainText('Suspended 2 cards, as in Anki.');
 
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const row = (text: string) => page.locator('[data-testid^="browse-row-"]', { hasText: text });
     await expect(row('사과').getByTestId('browse-suspended-badge')).toHaveText('1 suspended');
     await expect(row('포도').getByTestId('browse-suspended-badge')).toHaveText('1 suspended');
@@ -217,7 +217,7 @@ test.describe('Phase 14 Anki follow-ups', () => {
     await expect(status).toHaveAttribute('data-phase', 'done', { timeout: 30_000 });
     // Wide enough for the Browse detail pane, which lists every field of the note.
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const row = page.locator('[data-testid^="browse-row-"]', { hasText: '日本語' });
     await row.locator('[data-testid^="browse-show-"]').click();
     const detail = page.getByTestId('browse-detail');
@@ -328,7 +328,7 @@ test.describe('Anki .apkg export', () => {
     await page.getByTestId('anki-import-btn').click();
     await expect(status).toHaveAttribute('data-phase', 'done', { timeout: 30_000 });
     await expect(status).toContainText('Imported 2 notes into 1 deck');
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('browse-list')).toContainText('犬');
     await expect(page.getByTestId('browse-list')).toContainText('猫');
   });
