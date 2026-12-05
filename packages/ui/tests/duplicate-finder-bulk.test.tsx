@@ -19,6 +19,28 @@ const T0 = Date.UTC(2026, 10, 2);
 
 /** "Mine" (older) and "List" (newer) share 학교 and 사과; 바다 is only in List. */
 function collection(): FlashEvent[] {
+  return twoDecks([
+    ['m1', 'mine', '학교'],
+    ['m2', 'mine', '사과'],
+    ['l1', 'list', '학교'],
+    ['l2', 'list', '사과'],
+    ['l3', 'list', '바다'],
+  ]);
+}
+
+/** `count` words, each in both decks: `count` duplicate groups (`m<i>` kept, `l<i>` extra). */
+function manyGroups(count: number): FlashEvent[] {
+  const notes: [string, string, string][] = [];
+  for (let i = 0; i < count; i += 1) {
+    const word = `단어${String(i).padStart(3, '0')}`;
+    notes.push([`m${i}`, 'mine', word], [`l${i}`, 'list', word]);
+  }
+  return twoDecks(notes);
+}
+
+function twoDecks(
+  notes: readonly (readonly [id: string, deckId: string, word: string])[],
+): FlashEvent[] {
   const f = createEventFactory('dev-d', 0, createHlcState('dev-d', T0));
   const deck = (id: string, name: string, createdAt: number) =>
     f.create('DeckCreated', {
@@ -39,11 +61,7 @@ function collection(): FlashEvent[] {
     // Created out of name order, so the oldest deck is not simply the first listed.
     deck('list', 'A list', T0),
     deck('mine', 'My deck', T0 - 86_400_000),
-    note('m1', 'mine', '학교'),
-    note('m2', 'mine', '사과'),
-    note('l1', 'list', '학교'),
-    note('l2', 'list', '사과'),
-    note('l3', 'list', '바다'),
+    ...notes.map(([id, deckId, word]) => note(id, deckId, word)),
   ];
 }
 
@@ -55,8 +73,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function mountPanel(): Promise<Mounted> {
-  mounted = await mountWithApp(null, { initialEvents: collection() });
+async function mountPanel(events: FlashEvent[] = collection()): Promise<Mounted> {
+  mounted = await mountWithApp(null, { initialEvents: events });
   await mounted.rerender(
     createElement(DuplicateFinderPanel, { onOpen: () => undefined, onClose: () => undefined }),
   );
@@ -157,5 +175,26 @@ describe('duplicate finder bulk actions', () => {
     await click(q(m, 'duplicate-tag-selected'));
     expect(q(m, 'duplicate-message').textContent).toContain('is not a valid tag name');
     expect(m.app().state.notes.get('l1')?.tags).toEqual([]);
+  });
+
+  it('selects extra copies only in the groups on screen, past the first page too once shown', async () => {
+    const m = await mountPanel(manyGroups(55));
+    expect(q(m, 'duplicate-group-count').textContent).toBe('(55)');
+    expect(m.container.querySelectorAll('[data-testid="duplicate-group"]')).toHaveLength(50);
+
+    await click(q(m, 'duplicate-select-extras'));
+    expect(q(m, 'duplicate-archive-selected').textContent).toBe('Archive selected (50)');
+
+    // The hidden page stays unselected when it opens, so an archive never reaches unseen notes.
+    await click(q(m, 'duplicate-show-more'));
+    expect(m.container.querySelectorAll('[data-testid="duplicate-group"]')).toHaveLength(55);
+    expect(q(m, 'duplicate-archive-selected').textContent).toBe('Archive selected (50)');
+    expect(checkbox(m, 'l54').checked).toBe(false);
+
+    // With every group shown, it selects one extra copy per group.
+    await click(q(m, 'duplicate-select-extras'));
+    expect(q(m, 'duplicate-archive-selected').textContent).toBe('Archive selected (55)');
+    expect(checkbox(m, 'l54').checked).toBe(true);
+    expect(checkbox(m, 'm54').checked).toBe(false);
   });
 });
