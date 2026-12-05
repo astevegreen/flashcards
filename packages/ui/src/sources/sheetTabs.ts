@@ -1,4 +1,27 @@
+import type { CollectionState } from '@flash/core';
 import type { GoogleSheetGrid, GoogleSourcesClient } from '@flash/platform';
+
+/**
+ * The notes and decks the linked files now hold, counted from the collection after the link. A
+ * link's own summary counts only the notes it changed: notes another device already linked (and
+ * sync brought in, with the same ids) are unchanged, so the summary can fall far short.
+ */
+export function linkedFilesTotals(
+  state: CollectionState,
+  fileIds: readonly string[],
+): { notes: number; decks: number } {
+  const ids = new Set(fileIds);
+  const decks = new Set<string>();
+  for (const deck of state.decks.values()) {
+    const id = deck.source?.external_id;
+    if (!deck.archived && id !== undefined && ids.has(id)) decks.add(deck.id);
+  }
+  let notes = 0;
+  for (const note of state.notes.values()) {
+    if (!note.archived && decks.has(note.deck_id)) notes += 1;
+  }
+  return { notes, decks: decks.size };
+}
 
 /**
  * What linking a Google Sheet or importing an Excel workbook will make: each tab (sheet) with

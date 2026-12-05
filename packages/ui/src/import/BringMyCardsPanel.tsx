@@ -25,6 +25,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type DragEvent,
   type SyntheticEvent,
@@ -38,6 +39,7 @@ import {
   type XlsxSheet,
 } from '../sources/cloudFileImport.ts';
 import {
+  linkedFilesTotals,
   readFirstFilledSheetTab,
   sheetTabNames,
   sheetTabsNotice,
@@ -587,24 +589,34 @@ interface SheetsRouteProps {
   onBusyChange: BusyReporter;
 }
 
-function useGoogleConnected(): boolean | null {
+/**
+ * Whether Google is connected, and `recheck` to read it again. It is read on mount, after a sign-in
+ * (`recheck`) and whenever the window gets focus back, since a native or popup sign-in finishes
+ * outside this panel and Auth has no change event.
+ */
+function useGoogleConnected(): { connected: boolean | null; recheck: () => Promise<void> } {
   const { platform } = useApp();
   const [connected, setConnected] = useState<boolean | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    if (!platform.googleOAuthConfigured) return undefined;
-    void platform
+  const mountedRef = useRef(true);
+  const recheck = useCallback(async () => {
+    if (!platform.googleOAuthConfigured) return;
+    const value = await platform
       .getGoogleAuth()
       .then((auth) => auth.isConnected())
-      .catch(() => false)
-      .then((value) => {
-        if (!cancelled) setConnected(value);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => false);
+    if (mountedRef.current) setConnected(value);
   }, [platform]);
-  return connected;
+  useEffect(() => {
+    mountedRef.current = true;
+    void recheck();
+    const onFocus = () => void recheck();
+    globalThis.addEventListener?.('focus', onFocus);
+    return () => {
+      mountedRef.current = false;
+      globalThis.removeEventListener?.('focus', onFocus);
+    };
+  }, [recheck]);
+  return { connected, recheck };
 }
 
 const PICKER_HINT =
@@ -687,9 +699,9 @@ function SheetMapping({
 }
 
 function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteProps>) {
-  const { platform, state, getEventFactory, emitEvents } = useApp();
+  const { platform, state, getState, getEventFactory, emitEvents } = useApp();
   const ctx = useImportContext();
-  const connected = useGoogleConnected();
+  const { connected, recheck } = useGoogleConnected();
   const [phase, setPhase] = useState<SheetsPhase>('idle');
   const [message, setMessage] = useState('');
   const [sheet, setSheet] = useState<ReadSheet | null>(null);
@@ -699,7 +711,8 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
   const busy = phase === 'reading' || phase === 'working';
   useReportBusy(busy, onBusyChange);
 
-  const runCtx = () => ({ platform, getState: () => state, getEventFactory, emitEvents });
+  // The live collection: a link pulls tab after tab while sync may replace the state.
+  const runCtx = () => ({ platform, getState, getEventFactory, emitEvents });
 
   const readSheet = async (file: GooglePickedFile, fromPicker: boolean) => {
     setPhase('reading');
@@ -748,8 +761,15 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
         return;
       }
       setPhase('done');
+      // What the decks now hold, not what this pull changed (notes synced in already count).
+      const totals = linkedFilesTotals(
+        getState(),
+        files.map((f) => f.id),
+      );
+      const notes = Math.max(totals.notes, summary.importedNotes);
+      const inDecks = totals.decks > 1 ? ` in ${totals.decks} decks` : '';
       setMessage(
-        `Linked ${files.length} Google file(s): ${summary.importedNotes} note(s). It stays linked: Settings › Linked sources refreshes it (with Advanced features on).`,
+        `Linked ${files.length} Google file(s): ${notes} note(s)${inDecks}. It stays linked: Settings › Linked sources refreshes it (with Advanced features on).`,
       );
     } catch (err) {
       setPhase('error');
@@ -777,6 +797,7 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
   const signIn = async () => {
     try {
       await (await platform.getGoogleAuth()).signIn({ intent: 'sources' });
+      await recheck();
     } catch (err) {
       setPhase('error');
       setMessage(describeImportError(err));
