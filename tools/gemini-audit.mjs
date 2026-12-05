@@ -47,7 +47,7 @@ export const REPO = 'astevegreen/flashcards';
 const MARKER = '<!-- gemini-audit -->';
 const MAX_DIFF = 200_000;
 const USAGE =
-  'usage: node tools/gemini-audit.mjs pr <n> [--asked "<owner\'s words>"] | batch [--if-due] [--dry-run]';
+  'usage: node tools/gemini-audit.mjs pr <n> [--asked "<owner\'s words>"] | batch [--if-due] [--owed <n,n>] [--dry-run]';
 
 const argv = process.argv.slice(2);
 const DRY = argv.includes('--dry-run');
@@ -55,8 +55,20 @@ const IF_DUE = argv.includes('--if-due');
 const at = argv.indexOf('--asked');
 // The words after --asked; another flag there is no words, and the usage error says so.
 const ASKED = at >= 0 && !String(argv[at + 1] ?? '').startsWith('--') ? argv[at + 1] : undefined;
+// The pull requests after --owed, comma-separated: merged while agy could not answer (owe below), so the batch reads
+// them whole. [] without the flag; null for anything but numbers, which the usage error refuses.
+export const parseOwed = (arg) => {
+  if (arg === null) return [];
+  return /^\d+(?:,\d+)*$/.test(arg) ? arg.split(',').map(Number) : null;
+};
+const owedAt = argv.indexOf('--owed');
+const OWED = parseOwed(owedAt >= 0 ? String(argv[owedAt + 1] ?? '') : null);
 const [mode, ...numbers] = argv.filter(
-  (a, k) => a !== '--dry-run' && a !== '--if-due' && (at < 0 || (k !== at && k !== at + 1)),
+  (a, k) =>
+    a !== '--dry-run' &&
+    a !== '--if-due' &&
+    (at < 0 || (k !== at && k !== at + 1)) &&
+    (owedAt < 0 || (k !== owedAt && k !== owedAt + 1)),
 );
 // Made on first use, so importing this file (the tests do) leaves nothing behind.
 let tmp;
@@ -345,6 +357,23 @@ function askOnce(ask, material, what, hits) {
 
 const IO = { gh, ask: askGemini, post, me: signedIn };
 
+// Owner, 4 Dec 2026 (item E of "A-F and H"): when agy can't give a verdict (quota, timeout, no model, an answer that
+// can't be read) on a pull request that touches no rail, the pull request no longer waits. The verdict stays
+// `retry`, so nothing here records a merge agy never gave, but `owed` tells the caller to merge on the reviewer, CI
+// and Sonar and to put the number on the "agy audit owed" list in docs/follow-ups.md, which the next batch agy
+// answers reads (`batch --owed`). A rail pull request keeps its loosening audit and waits, as before.
+export function owe(verdict, number) {
+  const cause = verdict.why.replace(
+    /; the pull request (?:waits for it and )?retries by itself$/,
+    '',
+  );
+  return {
+    ...verdict,
+    owed: true,
+    why: `${cause}; it touches no rail, so it merges on the reviewer, CI and Sonar, and #${number} goes on the agy audit owed list (docs/follow-ups.md) for the next batch`,
+  };
+}
+
 // The merge gate for one pull request. In order:
 // - a fix or hold this script already posted for the same commit is reused (rails.mjs, reusableVerdict);
 // - a change agy is not asked about before merging (notRead) merges on the reviewer, CI and Sonar, with a comment
@@ -385,9 +414,10 @@ export function auditPr(number, io = IO, { asked = ASKED } = {}) {
   const { hits } = next;
   const material = `${next.preamble}${prMaterial(pr, next.diff, io.gh)}${hits.length ? askedFor(asked) : ''}`;
   const review = askOnce(io.ask, material, { kind: 'change', ...next.stats }, hits);
+  const decided = decide({ review, rail: hits.length ? review : null, hits });
   const verdict = {
     sha: pr.headRefOid,
-    ...decide({ review, rail: hits.length ? review : null, hits }),
+    ...(decided.verdict === 'retry' && !hits.length ? owe(decided, pr.number) : decided),
   };
   const label = hits.length
     ? `pull request and rails (${hits.map((h) => h.file).join(', ')})`
@@ -478,46 +508,94 @@ const fileIssue = (blocker, range) =>
     'Filed by `node tools/gemini-audit.mjs batch`.',
   ].join('\n');
 
+const cut = (text) => (text.length > MAX_DIFF ? `${text.slice(0, MAX_DIFF)}\n${CUT_LINE}\n` : text);
+
+const refsOf = (numbers) => numbers.map((n) => '#' + n).join(', ');
+
+// What one batch reads: the standard-risk diff of the new commits (fresh), then each owed pull request whole.
+function batchMaterial(io, { from, head, fresh, owed }) {
+  const owedList = refsOf(owed);
+  const span = fresh ? `${from.slice(0, 8)}..${head.slice(0, 8)}` : '';
+  const range = [span, owed.length ? `owed ${owedList}` : ''].filter(Boolean).join(' and ');
+  const diff = fresh ? standardDiff(io.git('diff', '--no-ext-diff', from, head)) : '';
+  const owedParts = owed.map((n) => {
+    const prDiff = io.gh('pr', 'diff', String(n), '--repo', REPO);
+    return `## Pull request #${n}\n\n\`\`\`diff\n${prDiff}\`\`\`\n`;
+  });
+  const owedText = owedParts.join('\n');
+  // Only an owed pull request whose whole section fits before the cut counts as read; the rest stay owed.
+  let end = 0;
+  const read = owed.filter((_, k) => {
+    end += owedParts[k].length + (k ? 1 : 0);
+    return end <= MAX_DIFF;
+  });
+  const sections = [];
+  if (diff.trim()) {
+    const log = io.git('log', '--no-merges', '--format=%h %s', `${from}..${head}`);
+    sections.push(
+      `# Commits ${span}\n\n${log}\n# Diff of the standard-risk files\n\nHigh-risk paths, rails, lockfiles and docs are left out: agy read the first two before they merged, or they are owed below.\n\n\`\`\`diff\n${cut(diff)}\`\`\`\n`,
+    );
+  }
+  if (owed.length)
+    sections.push(
+      `# Owed pull requests, read whole\n\nThese merged on the reviewer, CI and Sonar while agy could not answer. Review every file.\n\n${cut(owedText)}`,
+    );
+  return { range, read, diff, owedText, material: sections.join('\n') };
+}
+
 // One batch: agy reads, in one call, the standard-risk changes merged into origin/main since the last batch (or the
 // last day, for the first), files an issue for each blocker, and posts the answer on the batch issue with a marker
 // naming the commits read. A run agy could not answer posts no marker, so the next run reads the same commits.
 // io: gh, git(...args) -> stdout, ask, post, me, ledger, createIssue(title, body) -> number, now, dry.
-export function batchAudit(io, { ifDue = false } = {}) {
+// owed: pull requests merged while agy could not answer (owe above). The same call reads each one whole, every
+// file, and the result's `owed` lists those it read whole (one past the cut stays owed), so the caller strikes them
+// off the list in docs/follow-ups.md;
+// a run agy could not answer returns `owed: []` and they stay owed. Owed pull requests run even when no batch is due.
+export function batchAudit(io, { ifDue = false, owed = [] } = {}) {
   const ledger = io.ledger ?? LEDGER;
   const issueNo = batchIssue(io);
   const me = io.me();
   const last = issueNo ? lastBatch(comments(io.gh, issueNo), me, ledger.read()) : null;
   const now = io.now?.() ?? Date.now();
-  if (ifDue && last && now - Date.parse(last.at) < BATCH_EVERY_MS)
+  if (ifDue && !owed.length && last && now - Date.parse(last.at) < BATCH_EVERY_MS)
     return { verdict: 'merge', why: 'the last batch ran less than 20 hours ago', due: false };
   io.git('fetch', '-q', 'origin', 'main');
   const head = io.git('rev-parse', 'origin/main').trim();
   const from = last?.to ?? io.git('rev-list', '-1', '--before=24 hours ago', 'origin/main').trim();
-  if (!from || from === head)
+  const fresh = Boolean(from) && from !== head;
+  if (!fresh && !owed.length)
     return { verdict: 'merge', why: 'nothing merged since the last batch', from, to: head };
-  const range = `${from.slice(0, 8)}..${head.slice(0, 8)}`;
-  const diff = standardDiff(io.git('diff', '--no-ext-diff', from, head));
+  const { range, read, diff, owedText, material } = batchMaterial(io, {
+    from,
+    head,
+    fresh,
+    owed,
+  });
+  // With no new commits, from is head (or empty, on a first run): the marker still ends at head.
   const mark = (verdict) =>
-    batchMarker({ from, to: head, at: new Date(now).toISOString(), verdict });
+    batchMarker({
+      from,
+      to: head,
+      at: new Date(now).toISOString(),
+      verdict,
+      ...(read.length ? { owed: read } : {}),
+    });
   const record = (verdict, answer = {}) => {
     if (!io.dry) ledger.append({ ...ledgerLine(null, head, 'batch', verdict, answer), from });
   };
-  if (!diff.trim()) {
+  if (!diff.trim() && !owed.length) {
     io.post(
       issueNo,
       `${mark('merge')}\n\nBatch ${range}: nothing merged on the standard-risk tier.`,
     );
     record('merge');
-    return { verdict: 'merge', why: 'no standard-risk change merged', from, to: head };
+    return { verdict: 'merge', why: 'no standard-risk change merged', from, to: head, owed };
   }
-  const log = io.git('log', '--no-merges', '--format=%h %s', `${from}..${head}`);
-  const cut = diff.length > MAX_DIFF ? `${diff.slice(0, MAX_DIFF)}\n${CUT_LINE}\n` : diff;
-  const material = `# Commits ${range}\n\n${log}\n# Diff of the standard-risk files\n\nHigh-risk paths, rails, lockfiles and docs are left out: agy read the first two before they merged.\n\n\`\`\`diff\n${cut}\`\`\`\n`;
   let review;
   try {
     review = {
       ok: true,
-      ...io.ask('batch-audit', material, { kind: 'change', ...diffStats(diff) }),
+      ...io.ask('batch-audit', material, { kind: 'change', ...diffStats(`${diff}${owedText}`) }),
     };
   } catch (err) {
     review = { ok: false, error: err.message, seconds: err.seconds, tokens: err.tokens };
@@ -526,7 +604,7 @@ export function batchAudit(io, { ifDue = false } = {}) {
   if (verdict.verdict === 'retry') {
     io.post(issueNo, `Batch ${range}: ${skipped(new Error(verdict.why))}`);
     record('retry', review);
-    return { ...verdict, from, to: head };
+    return { ...verdict, from, to: head, owed: [] };
   }
   const filed = verdict.blockers.map((b) =>
     io.dry ? 0 : io.createIssue(`agy batch: ${b.slice(0, 70)}`, fileIssue(b, range)),
@@ -536,7 +614,13 @@ export function batchAudit(io, { ifDue = false } = {}) {
     mark(verdict.verdict),
     report(`batch ${range}`, review),
     filed.length ? `Filed: ${refs}.` : 'Nothing filed.',
-    ...(diff.length > MAX_DIFF
+    ...(read.length ? [`Owed pull requests read: ${refsOf(read)}.`] : []),
+    ...(read.length < owed.length
+      ? [
+          `Owed pull requests past the cut, still owed: ${refsOf(owed.filter((n) => !read.includes(n)))}.`,
+        ]
+      : []),
+    ...(diff.length > MAX_DIFF || owedText.length > MAX_DIFF
       ? [
           `The diff was cut at ${MAX_DIFF} characters: what came after the cut was not read. Read it in a pull request audit or by hand.`,
         ]
@@ -544,7 +628,7 @@ export function batchAudit(io, { ifDue = false } = {}) {
   ];
   io.post(issueNo, parts.join('\n\n'));
   record(verdict.verdict, review);
-  return { ...verdict, from, to: head, filed };
+  return { ...verdict, from, to: head, filed, owed: read };
 }
 
 function git(...args) {
@@ -582,15 +666,16 @@ if (import.meta.main) {
       mode === 'pr' &&
       /^\d+$/.test(numbers[0] ?? '') &&
       numbers.length === 1 &&
+      owedAt < 0 &&
       (at < 0 || ASKED?.trim())
     )
       console.log(JSON.stringify(auditPr(Number(numbers[0]))));
-    else if (mode === 'batch' && numbers.length === 0 && at < 0)
+    else if (mode === 'batch' && numbers.length === 0 && at < 0 && OWED)
       console.log(
         JSON.stringify(
           batchAudit(
             { gh, git, ask: askGemini, post, me: signedIn, createIssue, dry: DRY },
-            { ifDue: IF_DUE },
+            { ifDue: IF_DUE, owed: OWED },
           ),
         ),
       );

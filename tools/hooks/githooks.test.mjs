@@ -12,11 +12,11 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const HOOKS_DIR = path.join(ROOT, '.githooks');
 const INSTALL = path.join(ROOT, 'scripts', 'install-git-hooks.mjs');
 
-const git = (args, cwd) =>
-  spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, env: cleanEnv() });
+const git = (args, cwd, env = {}) =>
+  spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, env: cleanEnv(env) });
 
 // A repository on main with a bare `origin` that already has main, and the real hooks switched on. It has no
-// node_modules, so pre-push skips `pnpm verify` and pre-commit skips Prettier unless a test adds a stand-in.
+// node_modules, so pre-push skips its checks and pre-commit skips Prettier unless a test adds a stand-in.
 function repoWithRemote() {
   const dir = tempRepo();
   const remote = tempDir('flash-hook-remote-');
@@ -49,12 +49,63 @@ test('pre-push refuses main however the push names it', () => {
   assert.match(onMain.stderr, /main takes no direct pushes/);
 });
 
-test('pre-push lets a branch through, and says why verify was skipped without node_modules', () => {
+test('pre-push lets a branch through, and says why the checks were skipped without node_modules', () => {
   const dir = repoWithRemote();
   sh('git', ['switch', '-q', '-c', 'feat/y'], dir);
   const r = git(['push', '-q', '-u', 'origin', 'feat/y'], dir);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /pnpm verify was skipped/);
+  assert.match(r.stderr, /the checks were skipped/);
+});
+
+// A stand-in for tools/hooks/push-check.mjs in a test repository: it records the changed files it was given on
+// stdin and the GIT_* variables it sees, and fails when a file name holds "bad".
+const STAND_IN = [
+  "import { writeFileSync } from 'node:fs';",
+  "let text = '';",
+  'for await (const c of process.stdin) text += c;',
+  "const files = text.split('\\0').filter(Boolean);",
+  "const git = Object.keys(process.env).filter((k) => k.startsWith('GIT_'));",
+  "writeFileSync('push-check.json', JSON.stringify({ files, git }));",
+  "process.exit(files.some((f) => f.includes('bad')) ? 1 : 0);",
+].join('\n');
+
+test("pre-push hands the branch's changed files since origin/main to the fast checks, and a failure blocks the push", () => {
+  const dir = repoWithRemote();
+  writeFiles(dir, { 'node_modules/.keep': '', 'tools/hooks/push-check.mjs': STAND_IN });
+  sh('git', ['switch', '-q', '-c', 'feat/c'], dir);
+  writeFiles(dir, { 'a.md': 'a\n', 'gone.md': 'g\n' });
+  sh('git', ['add', 'a.md', 'gone.md'], dir);
+  sh('git', ['commit', '-q', '-m', 'a'], dir);
+  sh('git', ['rm', '-q', 'gone.md'], dir);
+  sh('git', ['commit', '-q', '-m', 'rm'], dir);
+  const ok = git(['push', '-q', '-u', 'origin', 'feat/c'], dir);
+  assert.equal(ok.status, 0, ok.stderr);
+  const seen = JSON.parse(readFileSync(path.join(dir, 'push-check.json'), 'utf8'));
+  assert.deepEqual(seen.files, ['a.md'], 'only files the branch added or changed');
+
+  writeFiles(dir, { 'bad.md': 'b\n' });
+  sh('git', ['add', 'bad.md'], dir);
+  sh('git', ['commit', '-q', '-m', 'bad'], dir);
+  const blocked = git(['push', '-q', 'origin', 'feat/c'], dir);
+  assert.notEqual(blocked.status, 0, 'a push whose checks failed went through');
+  assert.match(blocked.stderr, /the checks above failed/);
+});
+
+test('pre-push falls back to pnpm gate when there is no origin/main to compare with', () => {
+  const dir = repoWithRemote();
+  writeFiles(dir, { 'node_modules/.keep': '' });
+  sh('git', ['switch', '-q', '-c', 'feat/g'], dir);
+  sh('git', ['update-ref', '-d', 'refs/remotes/origin/main'], dir);
+  const bin = tempDir('flash-hook-bin-');
+  const out = path.join(bin, 'args.txt').replaceAll(path.sep, '/');
+  writeFiles(bin, { pnpm: `#!/bin/sh\necho "$@" > '${out}'\nexit 0\n` });
+  chmodSync(path.join(bin, 'pnpm'), 0o755);
+  const r = git(['push', '-q', '-u', 'origin', 'feat/g'], dir, {
+    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /no origin\/main to compare with, so pnpm gate runs/);
+  assert.equal(readFileSync(out, 'utf8').trim(), '--silent gate');
 });
 
 test('pre-commit checks only the staged files with Prettier, and blocks the commit when one fails', () => {
@@ -111,27 +162,21 @@ test('the prepare script points core.hooksPath at .githooks inside a checkout, a
   assert.equal(o.stderr, '');
 });
 
-test('pre-push runs pnpm verify with no GIT_* repository variables, so the tool tests never touch the real repo', () => {
-  // Agents push from worktrees, where git hands its hooks an absolute GIT_DIR. verify's tool tests run git in
-  // throwaway repositories; with GIT_DIR inherited, their `git config`, `add` and `commit` would hit this one.
+test('pre-push runs its checks with no GIT_* repository variables, so the tool tests never touch the real repo', () => {
+  // Agents push from worktrees, where git hands its hooks an absolute GIT_DIR. The tool tests run git in throwaway
+  // repositories; with GIT_DIR inherited, their `git config`, `add` and `commit` would hit this one.
   const main = repoWithRemote();
   const wt = path.join(tempDir('flash-hook-wt-'), 'wt');
   sh('git', ['worktree', 'add', '-q', '-b', 'feat/z', wt], main);
-  // A stand-in `pnpm` on PATH that records the repository variables the hook passes to verify.
-  const bin = tempDir('flash-hook-bin-');
-  const out = path.join(bin, 'env.txt');
-  const outPosix = out.replaceAll(path.sep, '/');
-  writeFiles(bin, { pnpm: `#!/bin/sh\nenv | grep '^GIT_' > '${outPosix}'\nexit 0\n` });
-  chmodSync(path.join(bin, 'pnpm'), 0o755);
-  writeFiles(wt, { 'node_modules/.keep': '' });
+  writeFiles(wt, { 'node_modules/.keep': '', 'tools/hooks/push-check.mjs': STAND_IN });
   const r = spawnSync('git', ['push', '-q', '-u', 'origin', 'feat/z'], {
     cwd: wt,
     encoding: 'utf8',
     windowsHide: true,
-    env: cleanEnv({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }),
+    env: cleanEnv(),
   });
   assert.equal(r.status, 0, r.stderr);
-  const seen = readFileSync(out, 'utf8');
+  const seen = JSON.parse(readFileSync(path.join(wt, 'push-check.json'), 'utf8')).git;
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'])
-    assert.doesNotMatch(seen, new RegExp(`^${name}=`, 'm'), `${name} reached pnpm verify`);
+    assert.ok(!seen.includes(name), `${name} reached the checks`);
 });

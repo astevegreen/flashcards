@@ -10,6 +10,7 @@ import {
   auditPr,
   batchAudit,
   batchMarker,
+  parseOwed,
   readBatch,
   report,
   signedIn,
@@ -34,6 +35,9 @@ test('the usage names the pr <n> merge gate and the batch, and every other mode 
     ['prs'],
     ['batch', '3'],
     ['batch', '--asked', 'x'],
+    ['batch', '--owed'],
+    ['batch', '--owed', '3,x'],
+    ['pr', '3', '--owed', '4'],
   ]) {
     const r = run(...args);
     assert.equal(r.status, 1, args.join(' '));
@@ -257,12 +261,32 @@ test("the owner's words reach the rail question only on a rail change, and none 
   assert.doesNotMatch(plain.calls.ask[0].material, /What the owner asked for/);
 });
 
-test("auditPr: agy's review can't run on a change that touches no rail, so it retries and never merges", () => {
+test("auditPr: agy's review can't run on a change that touches no rail, so it retries, owed: it merges on the rest", () => {
   const { io, calls } = fake({ answers: { 'pr-audit': new Error('agy is not installed') } });
   const r = auditPr(7, io);
-  assert.equal(r.verdict, 'retry');
+  assert.equal(r.verdict, 'retry', 'never a merge agy did not give');
+  assert.equal(r.owed, true);
+  assert.match(r.why, /could not run \(agy is not installed\); it touches no rail/);
+  assert.match(r.why, /#7 goes on the agy audit owed list/);
+  assert.doesNotMatch(r.why, /retries by itself/);
   assert.equal(calls.ask.length, 1, 'no rail, no rail audit');
   assert.match(calls.post[0].body, /Gemini audit skipped: agy is not installed/);
+});
+
+test('auditPr: a rail change whose audit cannot run is never owed: it waits for agy', () => {
+  const { io } = fake({
+    diff: diffOf('.github/workflows/ci.yml'),
+    answers: { 'pr-audit': new Error('no model answered') },
+  });
+  const r = auditPr(7, io);
+  assert.equal(r.verdict, 'retry');
+  assert.equal(r.owed, undefined);
+});
+
+test('parseOwed reads comma-separated numbers, [] without the flag, null for anything else', () => {
+  assert.deepEqual(parseOwed(null), []);
+  assert.deepEqual(parseOwed('12,34'), [12, 34]);
+  for (const bad of ['', '12,', 'x', '1 2', '--dry-run']) assert.equal(parseOwed(bad), null, bad);
 });
 
 test('auditPr reads the pull request, its comments and its linked task spec through REST, never GraphQL', () => {
@@ -563,6 +587,8 @@ function batchFake({
       if (args[1] === `repos/${REPO}/issues?state=open&per_page=100`) return JSON.stringify(issues);
       if (args[2] === `repos/${REPO}/issues/${BATCH_NO}/comments?per_page=100`)
         return restComments(comments);
+      if (args[0] === 'pr' && args[1] === 'diff' && args[4] === REPO)
+        return diffOf(`${DEEP_FILE}.owed${args[2]}`);
       throw new Error(`unexpected gh ${args.join(' ')}`);
     },
     git: (...args) => {
@@ -666,6 +692,54 @@ test('a batch with only gated files posts its marker and asks nothing; one agy c
   assert.equal(r.verdict, 'retry');
   assert.equal(readBatch(down.calls.post[0].body), null);
   assert.equal(down.calls.created.length, 0);
+});
+
+test('owed pull requests are read whole in the same call, high-risk files too, and listed as read', () => {
+  const { io, calls } = batchFake({ answer: '[note] fine' });
+  const r = batchAudit(io, { owed: [12, 34] });
+  assert.equal(r.verdict, 'merge');
+  assert.deepEqual(r.owed, [12, 34]);
+  assert.equal(calls.ask.length, 1, 'one call for the commits and the owed pull requests');
+  const { material } = calls.ask[0];
+  assert.match(material, /packages\/ui\/src\/x\.ts/);
+  assert.match(material, /# Owed pull requests, read whole/);
+  assert.match(material, /## Pull request #12\n[\s\S]*sync\/x\.ts\.owed12/);
+  assert.match(material, /sync\/x\.ts\.owed34/);
+  assert.match(calls.post[0].body, /Owed pull requests read: #12, #34\./);
+  assert.deepEqual(readBatch(calls.post[0].body).owed, [12, 34]);
+});
+
+test('owed pull requests run when no batch is due and nothing new merged; agy down leaves them owed', () => {
+  const last = { from: 'a', to: HEAD, at: '2026-11-29T08:00:00Z', verdict: 'merge' };
+  const ledger = [{ repo: REPO, mode: 'batch', sha: HEAD }];
+  const quiet = batchFake({ comments: [batchComment(last)], ledger });
+  const r = batchAudit(quiet.io, { ifDue: true, owed: [12] });
+  assert.deepEqual(r.owed, [12]);
+  assert.equal(quiet.calls.ask.length, 1);
+  assert.doesNotMatch(quiet.calls.ask[0].material, /# Commits/);
+  assert.equal(
+    quiet.calls.git.some((a) => a[0] === 'diff'),
+    false,
+  );
+  assert.equal(readBatch(quiet.calls.post[0].body).to, HEAD);
+  const down = batchFake({ answer: new Error('no model answered: all out') });
+  const d = batchAudit(down.io, { owed: [12] });
+  assert.equal(d.verdict, 'retry');
+  assert.deepEqual(d.owed, []);
+});
+
+test('an owed pull request past the cut is not counted as read: it stays owed', () => {
+  const { io, calls } = batchFake();
+  const inner = io.gh;
+  io.gh = (...args) =>
+    args[0] === 'pr' && args[2] === '13'
+      ? diffOf('packages/ui/src/big.ts') + 'x'.repeat(250_000)
+      : inner(...args);
+  const r = batchAudit(io, { owed: [12, 13, 14] });
+  assert.deepEqual(r.owed, [12]);
+  assert.match(calls.post[0].body, /Owed pull requests read: #12\./);
+  assert.match(calls.post[0].body, /past the cut, still owed: #13, #14\./);
+  assert.deepEqual(readBatch(calls.post[0].body).owed, [12]);
 });
 
 test("the batch issue is a collaborator's: a stranger's issue of the same title is passed over", () => {
