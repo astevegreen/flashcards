@@ -1,24 +1,22 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 
 /**
- * A real touch drag (CDP touch events), held still before lifting so it ends without a fling: a
- * fling still running would swallow the next tap.
+ * A real touch drag (CDP touch events), held still for 300 ms of event time before lifting so it
+ * ends without a fling: a fling still running swallows the next tap. The timestamps (seconds) set
+ * the pace Chromium's velocity tracker sees; sent back to back, the hold would look instant.
  */
 async function touchDrag(cdp: CDPSession, x: number, y: number, dy: number): Promise<void> {
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  for (let i = 1; i <= 10; i++) {
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ x, y: y + (dy * i) / 10 }],
-    });
-  }
-  for (let i = 0; i < 5; i++) {
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ x, y: y + dy }],
-    });
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const t0 = Date.now() / 1000;
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    timestamp: number,
+    touchPoints: Array<{ x: number; y: number }>,
+  ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp });
+  await send('touchStart', t0, [{ x, y }]);
+  for (let i = 1; i <= 10; i++)
+    await send('touchMove', t0 + 0.016 * i, [{ x, y: y + (dy * i) / 10 }]);
+  for (let i = 1; i <= 6; i++) await send('touchMove', t0 + 0.16 + 0.05 * i, [{ x, y: y + dy }]);
+  await send('touchEnd', t0 + 0.5, []);
 }
 
 const mainScrollTop = (page: Page) =>
@@ -39,9 +37,10 @@ test.describe('Study filter panel on a phone', () => {
     for (let round = 0; round < 3; round++) {
       await page.getByTestId('study-filter-btn').tap();
       await expect(page.getByTestId('study-filter-panel')).toBeVisible();
-      // The card is not left squished under the panel, where its swipe area blocked scrolling.
-      await expect(page.getByTestId('study-card')).toHaveCount(0);
-      await expect(page.getByTestId('rating-bar')).toHaveCount(0);
+      // The card is hidden under the panel, kept so a half-typed answer survives (its swipe area
+      // used to block scrolling there).
+      await expect(page.getByTestId('study-card')).toBeHidden();
+      await expect(page.getByTestId('rating-bar')).toBeHidden();
 
       // A drag in the lower half scrolls the panel up to its last section, and rates nothing.
       await touchDrag(cdp, 180, 650, -400);

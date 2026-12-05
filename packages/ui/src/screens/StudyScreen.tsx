@@ -1194,7 +1194,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       )}
 
       {/* Main Card Surface or Caught-Up State */}
-      {!filterPanelOpen &&
+      {/* While the filter panel is open the card stays mounted but hidden, so a half-typed answer
+        or drawn strokes survive, and a hidden card takes no touches (the panel scrolls freely). */}
+      {!(filterPanelOpen && caughtUp) &&
         (!currentCard || !currentNote || !currentLayout || !currentDeck ? (
           <CaughtUpPanel
             message={caughtUpMessage(
@@ -1211,7 +1213,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
             onOpenLibrary={onOpenLibrary}
           />
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 short:flex-row">
+          <div
+            hidden={filterPanelOpen}
+            className="flex min-h-0 flex-1 flex-col gap-3 short:flex-row"
+          >
             <StudyCard
               answerMode={currentLayout.answer_mode}
               rubyDisplay={currentLayout.ruby_display}
@@ -1291,7 +1296,6 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
                     <LazyRatingSwipeHint
                       mapping={swipeMapping}
                       ratingMode={ratingMode}
-                      focusDefault={isFullyRevealed}
                       onShowRatings={() => setRatingsShownFor(showing)}
                     />
                   </Suspense>
