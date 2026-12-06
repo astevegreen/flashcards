@@ -80,7 +80,31 @@ function buttonByText(root: ParentNode, text: string): HTMLButtonElement {
 const dialog = () =>
   document.querySelector<HTMLDialogElement>('[data-testid="unlink-decks-dialog"]');
 
-async function mountSources() {
+const SECOND_ID = 'deck-words-2';
+
+/** A second deck from the same subscription, and an archived third one Unlink leaves alone. */
+function moreDecks(f = factory()): FlashEvent[] {
+  return [
+    f.create('DeckCreated', {
+      deck_id: SECOND_ID,
+      name: 'More words',
+      note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+      language: 'ko',
+      source: { kind: 'package_url', uri: URL },
+    }),
+    f.create('DeckCreated', {
+      deck_id: 'deck-words-old',
+      name: 'Old words',
+      note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+      language: 'ko',
+      source: { kind: 'package_url', uri: URL },
+    }),
+    f.create('DeckSettingsChanged', { deck_id: 'deck-words-old', archived: true }),
+  ];
+}
+
+/** The Sources panel with one URL subscription; clicks its Unlink. */
+async function clickUnlink(initialEvents: FlashEvent[]) {
   const storage = createMemoryStorage();
   const registry: SourcesRegistry = {
     googleSources: [],
@@ -94,7 +118,7 @@ async function mountSources() {
   const onStatus = vi.fn();
   mounted = await mountWithApp(
     <SourcesPanel onStatusMessage={onStatus} onErrorMessage={() => {}} />,
-    { platform: createTestPlatform(storage), initialEvents: linkedCollection() },
+    { platform: createTestPlatform(storage), initialEvents },
   );
   const m = mounted;
   await whenLaunchCheckDone(10_000);
@@ -102,6 +126,11 @@ async function mountSources() {
     must(m.container.querySelector('[data-testid="pkg-sub-row-pkg:words"]'), 'package row'),
   );
   await click(buttonByText(row, 'Unlink'));
+  return { m, onStatus, storage };
+}
+
+async function mountSources() {
+  const { m, onStatus } = await clickUnlink(linkedCollection());
   const asked = await settle(() => must(dialog(), 'the unlink question'));
   expect(asked.textContent).toContain('Unlink “Words”?');
   expect(asked.querySelector('[data-testid="unlink-decks-list"]')?.textContent).toContain(
@@ -136,6 +165,38 @@ describe('Unlink offers to archive the decks a source made', () => {
     await settle(() => expect(dialog()).toBeNull());
     expect(deck(m, DECK_ID).source).toEqual({ kind: 'package_url', uri: URL });
     expect(deck(m, DECK_ID).archived).toBeFalsy();
+  }, 30_000);
+});
+
+describe('Unlink with several decks, or none', () => {
+  it('lists only the decks still in study, and archives them all', async () => {
+    const f = factory();
+    const { m, onStatus } = await clickUnlink([...linkedCollection(f), ...moreDecks(f)]);
+    const asked = await settle(() => must(dialog(), 'the unlink question'));
+    const listed = asked.querySelector('[data-testid="unlink-decks-list"]')?.textContent ?? '';
+    expect(listed).toContain('Words from a package');
+    expect(listed).toContain('More words');
+    expect(listed).not.toContain('Old words');
+    expect(buttonByText(asked, 'Keep decks')).toBeTruthy();
+    await click(buttonByText(asked, 'Unlink and archive decks'));
+    await settle(() => expect(deck(m, SECOND_ID).archived).toBe(true));
+    expect(deck(m, DECK_ID).archived).toBe(true);
+    expect(deck(m, PLAIN_ID).archived).toBeFalsy();
+    expect(onStatus).toHaveBeenLastCalledWith('Source unlinked and 2 decks archived.');
+  }, 30_000);
+
+  it('a source with no deck in study unlinks at once, without asking', async () => {
+    const f = factory();
+    const events = [
+      ...linkedCollection(f),
+      f.create('DeckSettingsChanged', { deck_id: DECK_ID, archived: true }),
+    ];
+    const { m, onStatus } = await clickUnlink(events);
+    await settle(() =>
+      expect(onStatus).toHaveBeenLastCalledWith(expect.stringMatching(/remain intact/)),
+    );
+    expect(dialog()).toBeNull();
+    expect(deck(m, DECK_ID).source).toBeUndefined();
   }, 30_000);
 });
 

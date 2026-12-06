@@ -765,16 +765,15 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       }
     });
 
-  const runUnlink = async (
-    kind: SourceRunner.UnlinkSourceKind,
-    id: string,
-    archiveDecks: readonly Deck[],
-  ) => {
+  const runUnlink = async (kind: SourceRunner.UnlinkSourceKind, id: string, archive: boolean) => {
     onErrorMessage(null);
     try {
-      const { unlinkSource } = await import('../sources/sourceRunner.ts');
+      const { activeDecksForSource, unlinkSource } = await import('../sources/sourceRunner.ts');
+      const ctx = makeRunnerCtx();
+      // Read now, not when the question opened: a refresh or sync may have added a deck since.
+      const archiveDecks = archive ? activeDecksForSource(registry, ctx.getState(), kind, id) : [];
       // Synced sources are unlinked on every device (SourceUnlinked), not just here.
-      setRegistry(await unlinkSource(kind, id, makeRunnerCtx()));
+      setRegistry(await unlinkSource(kind, id, ctx));
       // Archiving goes the Decks screen's way (DeckSettingsChanged), so Restore brings a deck back.
       for (const deck of archiveDecks) updateDeckSettings(deck.id, { archived: true });
       const archivedCount = archiveDecks.length === 1 ? '1 deck' : `${archiveDecks.length} decks`;
@@ -790,10 +789,16 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
 
   /** Unlink asks first whether the decks the source made go too; a source with none unlinks at once. */
   const handleUnlink = async (kind: SourceRunner.UnlinkSourceKind, id: string, name?: string) => {
-    const { activeDecksForSource } = await import('../sources/sourceRunner.ts');
-    const decks = activeDecksForSource(registry, state, kind, id);
+    let decks: Deck[];
+    try {
+      const { activeDecksForSource } = await import('../sources/sourceRunner.ts');
+      decks = activeDecksForSource(registry, state, kind, id);
+    } catch (err) {
+      onErrorMessage(err instanceof Error ? err.message : String(err));
+      return;
+    }
     if (decks.length === 0) {
-      await runUnlink(kind, id, []);
+      await runUnlink(kind, id, false);
       return;
     }
     setPendingUnlink({ kind, id, name: name ?? decks[0]?.name ?? '', decks });
@@ -1081,10 +1086,11 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             name={pendingUnlink.name}
             deckNames={pendingUnlink.decks.map((d) => d.name)}
             onAnswer={(answer) => {
-              const { kind, id, decks } = pendingUnlink;
+              const { kind, id } = pendingUnlink;
               setPendingUnlink(null);
-              if (answer === 'keep') void runUnlink(kind, id, []);
-              else if (answer === 'archive') void runUnlink(kind, id, decks);
+              if (answer === 'keep' || answer === 'archive') {
+                void runUnlink(kind, id, answer === 'archive');
+              }
             }}
           />
         </Suspense>
