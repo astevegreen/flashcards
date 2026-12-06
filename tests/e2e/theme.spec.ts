@@ -43,3 +43,29 @@ test.describe('Themes', () => {
     expect(bg).toBe('rgb(42, 16, 48)');
   });
 });
+
+test.describe('System theme follows the OS', () => {
+  test('data-scheme and dark: utilities flip with the emulated colour scheme', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/?device=themes3');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-scheme', 'dark');
+    await expect(html).not.toHaveAttribute('data-theme', /.+/);
+
+    await page.getByRole('button', { name: 'Settings' }).first().click();
+    // "Reset" carries a dark: text colour, so it differs between the schemes.
+    const reset = page.getByRole('button', { name: 'Reset Local Device Data' });
+    const colour = () => reset.evaluate((el) => getComputedStyle(el).color);
+    const dark = await colour();
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(html).toHaveAttribute('data-scheme', 'light');
+    const light = await colour();
+    expect(light).not.toBe(dark);
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(html).toHaveAttribute('data-scheme', 'dark');
+    expect(await colour()).toBe(dark);
+  });
+});

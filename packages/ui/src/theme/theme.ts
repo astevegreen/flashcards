@@ -58,7 +58,7 @@ export interface CustomTheme {
 
 export const THEME_KEY = 'flash:display:theme';
 export const CUSTOM_THEMES_KEY = 'flash:display:customThemes';
-/** What `theme-boot.js` reads: `{id, scheme, bg, vars?}`; absent for System. */
+/** What `theme-boot.js` reads: `{id, scheme, bg, vars?}`; absent for System (theme-boot.js then follows the OS). */
 export const THEME_BOOT_KEY = 'flash:display:themeBoot';
 export const THEME_FILE_FORMAT = 'flashcards-theme';
 export const MAX_CUSTOM_THEMES = 20;
@@ -262,6 +262,9 @@ const VAR_NAMES = Object.keys(
   deriveVars({ bg: '#000000', surface: '#000000', fg: '#000000', accent: '#000000' }),
 );
 
+const systemIsDark = (): boolean =>
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
+
 /** Paints the theme on `<html>`, keeps the boot blob and the `theme-color` meta in step. */
 export function applyTheme(id: string, customs: readonly CustomTheme[] = readCustomThemes()): void {
   if (typeof document === 'undefined') return;
@@ -285,8 +288,7 @@ export function applyTheme(id: string, customs: readonly CustomTheme[] = readCus
   } else {
     delete root.dataset['theme'];
   }
-  if (scheme) root.dataset['scheme'] = scheme;
-  else delete root.dataset['scheme'];
+  root.dataset['scheme'] = scheme ?? (systemIsDark() ? 'dark' : 'light');
   put(
     THEME_BOOT_KEY,
     scheme ? JSON.stringify({ id: custom ? 'custom' : id, scheme, bg, vars }) : null,

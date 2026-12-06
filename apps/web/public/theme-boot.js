@@ -1,15 +1,18 @@
-/* global document, localStorage */
-// First-paint theme; see packages/ui/src/theme/theme.ts
+/* global document, localStorage, matchMedia */
+const d = document.documentElement,
+  q = matchMedia('(prefers-color-scheme:dark)'),
+  c = /^#\w{6}$|^rgba[\d(), .]+$/,
+  s = () => d.dataset.theme || (d.dataset.scheme = q.matches ? 'dark' : 'light');
+q.onchange = s;
 try {
-  const t = JSON.parse(localStorage.getItem('flash:display:themeBoot')),
-    d = document.documentElement;
-  if (/^(light|dark)$/.test(t.scheme)) {
-    for (const k in t.vars)
-      if (/^#\w{6}$|^rgba[\d(), .]+$/.test(t.vars[k])) d.style.setProperty(k, t.vars[k]);
-    d.dataset.theme = /^(light|dark|paper|midnight|custom)$/.test(t.id) ? t.id : '';
+  const t = JSON.parse(localStorage.getItem('flash:display:themeBoot'));
+  for (const k in t.vars) if (c.test(t.vars[k])) d.style.setProperty(k, t.vars[k]);
+  if (/^(light|dark)$/.test(t.scheme) && /^(light|dark|paper|midnight|custom)$/.test(t.id)) {
+    d.dataset.theme = t.id;
     d.dataset.scheme = t.scheme;
-    document.querySelector('meta[name=theme-color]').content = /^#\w{6}$/.test(t.bg) ? t.bg : '';
+    document.querySelector('meta[name=theme-color]').content = t.bg;
   }
 } catch {
-  // no saved theme
+  // none saved
 }
+s();
