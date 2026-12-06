@@ -72,9 +72,10 @@ test.describe('Dropbox App Folder linked sources (fake Dropbox)', () => {
     await page.getByLabel('Select deck to study').selectOption({ label: 'Dropbox Animals' });
     await expect(page.getByTestId('count-new')).toHaveText('3');
 
-    // Unlink removes the source row while keeping the deck intact.
+    // Unlink asks about the deck; Keep removes the source row and leaves the deck intact.
     await openLinkedSources(page);
     await row.getByRole('button', { name: 'Unlink' }).click();
+    await page.getByTestId('unlink-decks-keep').click();
     await expect(page.getByText('Source unlinked.')).toBeVisible();
     await expect(row).toHaveCount(0);
     await page.getByRole('button', { name: 'Study' }).first().click();
