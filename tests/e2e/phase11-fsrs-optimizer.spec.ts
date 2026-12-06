@@ -277,6 +277,7 @@ test.describe('Phase 11 FSRS optimizer licence notice', () => {
     await page.goto('/?device=fsrslic');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByTestId('about-legal-toggle').click();
     const notice = page.getByTestId('third-party-notice-fsrs-browser');
     await expect(notice).toContainText('BSD-3-Clause');
     await notice.locator('summary').click();

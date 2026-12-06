@@ -85,9 +85,9 @@ export function UnlockAndSunsetCard() {
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">License &amp; Sunset Promise</h2>
+          <h2 className="text-sm font-semibold">License</h2>
           <p className="text-xs text-[var(--muted)]">
-            One-time unlock model: zero subscriptions, offline verification, and user-owned data.
+            One-time unlock: no subscriptions, offline verification, your data stays yours.
           </p>
         </div>
         <span
@@ -181,25 +181,33 @@ export function UnlockAndSunsetCard() {
           {error}
         </div>
       )}
+    </div>
+  );
+}
 
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-xs text-[var(--muted)]">
-        <div className="font-semibold text-[var(--fg)]">Sunset Promise (§12.2)</div>
-        <ul className="mt-1 list-disc space-y-1 pl-4">
-          <li>
-            Your collection, FSRS schedules, and media stay 100% local and keep working offline
-            forever with zero developer servers.
-          </li>
-          <li>
-            Sync uses your own Google Drive, Dropbox App Folder, iCloud Drive, or local desktop
-            folders.
-          </li>
-          <li>
-            All formats (<code>.flashpkg</code>, <code>sync/v1</code>, event log schema) are open
-            and documented; if development ever ends, a final unlocked build and full source are
-            published.
-          </li>
-        </ul>
-      </div>
+/** The sunset promise prose; Settings shows it under "About & legal". */
+export function SunsetPromise() {
+  return (
+    <div
+      data-testid="sunset-promise"
+      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs text-[var(--muted)]"
+    >
+      <div className="font-semibold text-[var(--fg)]">Sunset Promise (§12.2)</div>
+      <ul className="mt-1 list-disc space-y-1 pl-4">
+        <li>
+          Your collection, FSRS schedules, and media stay 100% local and keep working offline
+          forever with zero developer servers.
+        </li>
+        <li>
+          Sync uses your own Google Drive, Dropbox App Folder, iCloud Drive, or local desktop
+          folders.
+        </li>
+        <li>
+          All formats (<code>.flashpkg</code>, <code>sync/v1</code>, event log schema) are open and
+          documented; if development ever ends, a final unlocked build and full source are
+          published.
+        </li>
+      </ul>
     </div>
   );
 }

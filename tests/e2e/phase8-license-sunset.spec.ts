@@ -22,8 +22,12 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await expect(page.getByTestId('license-status-badge')).toContainText(
       'Personal / Family Build (Unlocked)',
     );
-    await expect(card).toContainText('Sunset Promise (§12.2)');
-    await expect(card).toContainText('keep working offline forever');
+    // The promise text lives under the collapsed "About & legal" section.
+    await expect(page.getByTestId('sunset-promise')).toHaveCount(0);
+    await page.getByTestId('about-legal-toggle').click();
+    const promise = page.getByTestId('sunset-promise');
+    await expect(promise).toContainText('Sunset Promise (§12.2)');
+    await expect(promise).toContainText('keep working offline forever');
   });
 
   test('A link cannot turn on the licence gate or swap its key in a production build (S1)', async ({

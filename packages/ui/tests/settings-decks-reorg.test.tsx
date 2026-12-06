@@ -80,9 +80,11 @@ describe('Settings order', () => {
       for (const id of ['sources-panel', 'deck-organization-panel', 'backups-panel']) {
         expect(byTestId(m, id), id).not.toBeNull();
       }
-      expect(byTestId(m, 'about-licenses-card')).not.toBeNull();
+      expect(byTestId(m, 'about-legal-toggle')).not.toBeNull();
       expect(byTestId(m, 'check-panel')).not.toBeNull();
     });
+    await click(byTestId(m, 'about-legal-toggle'));
+    await settle(() => expect(byTestId(m, 'about-licenses-card')).not.toBeNull());
     const ids = [
       'cloud-sync-card',
       'languages-card',
@@ -103,9 +105,9 @@ describe('Settings order', () => {
     const backups = must(byTestId(m, 'backups-card'));
     expect(backups.querySelector('[data-testid="settings-open-import-export-btn"]')).not.toBeNull();
     expect(backups.querySelector('[data-testid="backups-panel"]')).not.toBeNull();
-    // Packs and Unlock come before Backups; About and Data licenses is the very last card.
+    // About & legal (collapsed by default) is the very last section.
     const section = m.container.querySelector('section');
-    expect(must(section).lastElementChild?.getAttribute('data-testid')).toBe('about-licenses-card');
+    expect(must(section).lastElementChild?.getAttribute('data-testid')).toBe('about-legal');
   });
 
   it('explains folders where they are managed', async () => {

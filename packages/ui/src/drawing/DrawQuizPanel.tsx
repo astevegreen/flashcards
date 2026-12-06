@@ -183,8 +183,11 @@ export default function DrawQuizPanel({
     if (!container || !strokeData || !activeChar) return undefined;
 
     container.innerHTML = '';
-    const isDark =
-      typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    const chosen = document.documentElement.dataset['scheme'];
+    const isDark = chosen
+      ? chosen === 'dark'
+      : typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 
     const writer = HanziWriter.create(container, activeChar, {
       width: 240,
