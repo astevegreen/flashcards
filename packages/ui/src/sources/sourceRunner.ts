@@ -510,6 +510,7 @@ export async function linkPickedGoogleFiles(
       try {
         const res = await refreshSingleGoogleSource(src, ctx, {
           force: true,
+          restoreArchived: true,
           ...(options?.columnMap && src.kind === 'google_sheets'
             ? { columnMap: options.columnMap }
             : {}),
@@ -601,8 +602,13 @@ export async function createAndLinkGoogleSheetTemplate(
  * A Sheet whose deck is archived is not refreshed (like a linked OneDrive file): the pull would
  * add and edit cards in a deck the user put away. The row says so until the deck is restored.
  */
-function skipArchivedGoogleSheet(source: LinkedGoogleSource, state: CollectionState): boolean {
-  if (source.kind !== 'google_sheets') return false;
+function skipArchivedGoogleSheet(
+  source: LinkedGoogleSource,
+  state: CollectionState,
+  /** Linking it (not a refresh): the pull restores the archived decks instead. */
+  restoreArchived = false,
+): boolean {
+  if (restoreArchived || source.kind !== 'google_sheets') return false;
   const deck = state.decks.get(source.deckId ?? sheetDeckId(source.fileId));
   if (!deck?.archived) return false;
   // Every tab its own deck: the Sheet still refreshes while one of its decks is not archived.
@@ -646,6 +652,11 @@ export async function refreshSingleGoogleSource(
     force?: boolean;
     /** A mapping just chosen for this Sheet: it replaces the one saved on the deck. */
     columnMap?: SourceColumnMapping[];
+    /**
+     * The person is linking this Sheet (the picker, not a refresh): its archived decks are
+     * restored and pulled instead of skipped (owner, 6 Dec 2026).
+     */
+    restoreArchived?: boolean;
   },
 ): Promise<{
   updated: boolean;
@@ -658,7 +669,7 @@ export async function refreshSingleGoogleSource(
     return { updated: false, notesTouched: 0, pagesTouched: 0, warnings: source.warnings ?? [] };
   }
 
-  if (skipArchivedGoogleSheet(source, ctx.getState())) {
+  if (skipArchivedGoogleSheet(source, ctx.getState(), opts?.restoreArchived)) {
     return { updated: false, notesTouched: 0, pagesTouched: 0, warnings: source.warnings ?? [] };
   }
 
@@ -726,7 +737,7 @@ export async function refreshSingleGoogleSource(
 
   // Google Sheets pull: every tab (linked since tabs became decks), else the one tab.
   const pull = source.allTabs ? pullAllSheetTabs : pullOneSheetTab;
-  return pull(source, ctx, client, opts?.columnMap, nowMs);
+  return pull(source, ctx, client, opts?.columnMap, nowMs, opts?.restoreArchived === true);
 }
 
 interface SheetPullResult {
@@ -743,14 +754,29 @@ async function pullOneSheetTab(
   client: GoogleSourcesClient,
   chosenColumnMap: SourceColumnMapping[] | undefined,
   nowMs: number,
+  restoreArchived: boolean,
 ): Promise<SheetPullResult> {
   const grid = await client.readSheet(source.fileId, source.sheetTab, source.sheetId);
+  const deckId = source.deckId ?? sheetDeckId(source.fileId);
+  const archivedDeck = restoreArchived ? ctx.getState().decks.get(deckId) : undefined;
+  if (archivedDeck?.archived) {
+    // Only a tab that still holds cards brings its deck back, as in pullAllSheetTabs; an empty
+    // tab leaves the deck archived and unread (a pull would offer to archive every note).
+    if (!sheetTabHasCards(grid)) {
+      const warning = {
+        code: 'deck_archived',
+        message: archivedDeckRefreshMessage(archivedDeck.name),
+      };
+      return { updated: false, notesTouched: 0, pagesTouched: 0, warnings: [warning] };
+    }
+    restoreArchivedDeck(ctx, deckId, nowMs);
+  }
   const pulled = await pullSheetTab({
     source,
     ctx,
     client,
     grid,
-    deckId: source.deckId ?? sheetDeckId(source.fileId),
+    deckId,
     deckName: grid.title || source.name,
     allTabs: false,
     defaults: sheetDefaults(source),
@@ -1063,6 +1089,11 @@ function sheetTabHasContent(grid: GoogleSheetGrid | undefined): boolean {
   return (grid?.values ?? []).some((row) => row.some((cell) => cell.trim() !== ''));
 }
 
+/** True when a row below the headers is filled in: linking again restores only such a tab. */
+function sheetTabHasCards(grid: GoogleSheetGrid | undefined): boolean {
+  return (grid?.values ?? []).slice(1).some((row) => row.some((cell) => cell.trim() !== ''));
+}
+
 function sameHeaders(a: GoogleSheetGrid | undefined, b: GoogleSheetGrid): boolean {
   const left = (a?.values[0] ?? []).map((h) => h.trim());
   const right = (b.values[0] ?? []).map((h) => h.trim());
@@ -1184,11 +1215,26 @@ interface AllTabsRun {
   pendingDecks: Set<string>;
   main?: SheetTabPull;
   warnings: SourceWarning[];
+  /** Linking the Sheet (not a refresh): a tab's archived deck is restored and pulled. */
+  restoreArchived: boolean;
+}
+
+/**
+ * Brings an archived deck back into study (`DeckSettingsChanged`, as the Decks screen's Restore
+ * does), so linking its Sheet again pulls into it with its review history.
+ */
+function restoreArchivedDeck(ctx: SourceRunContext, deckId: string, nowMs: number): void {
+  ctx.emitEvents([
+    ctx
+      .getEventFactory()
+      .create('DeckSettingsChanged', { deck_id: deckId, archived: false }, nowMs),
+  ]);
 }
 
 /**
  * Why a tab is not pulled: `null` to skip it quietly (an empty tab with no deck yet), a warning
  * (its deck is archived, or a new deck would pass the deck limit), or `undefined` to pull it.
+ * Linking the Sheet again restores a tab's archived deck when the tab still holds cards.
  */
 function sheetTabSkip(
   run: AllTabsRun,
@@ -1198,6 +1244,10 @@ function sheetTabSkip(
 ): SourceWarning | null | undefined {
   const state = run.ctx.getState();
   const deck = state.decks.get(deckId);
+  if (deck?.archived && run.restoreArchived && sheetTabHasCards(grid)) {
+    restoreArchivedDeck(run.ctx, deckId, run.nowMs);
+    return undefined;
+  }
   if (deck?.archived)
     return { code: 'deck_archived', message: archivedDeckRefreshMessage(deck.name) };
   if (deck) return undefined;
@@ -1263,6 +1313,7 @@ async function pullAllSheetTabs(
   client: GoogleSourcesClient,
   chosenColumnMap: SourceColumnMapping[] | undefined,
   nowMs: number,
+  restoreArchived: boolean,
 ): Promise<SheetPullResult> {
   const { first, tabs, grids } = await readAllSheetTabs(source, client);
   const mainId = mainSheetTabId(source, tabs, grids, ctx.getState());
@@ -1278,6 +1329,7 @@ async function pullAllSheetTabs(
     mainGrid: mainId === undefined ? undefined : grids.get(mainId),
     pendingDecks: new Set(),
     warnings: [],
+    restoreArchived,
   };
   let updated = false;
   let notesTouched = 0;
