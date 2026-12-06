@@ -20,6 +20,18 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
+### Open from the 5 Dec Android batch (#250–#252)
+
+- [ ] **Empty collection card (#250).** Shipped: a "No decks yet" card with "Create a deck". Recommend keeping.
+- [ ] **Create as a tab beside Import and Export (#250).** Recommend keeping.
+- [ ] **Device-language hiding (#250).** Shipped for any device language, so a Korean phone hides Korean until it has decks. Recommend keeping.
+- [ ] **Per-deck folder select says to make or rename folders in Settings (#250).** Recommend keeping.
+- [ ] **No Undo on the duplicates archive (#250).** Notes are restored from Archived, as for other archives in Library. Recommend keeping.
+- [ ] **Suggested set name format "deck · tags · preset" (#251).** Recommend keeping.
+- [ ] **Excel files linked (not imported) still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up (see the backlog under the 5 Dec section).
+- [ ] **Changing the column mapping later covers only the first tab (#252).** The other tabs keep the guessed or reused mapping. Recommend leaving it until someone asks.
+- [ ] **Clear the Google Drive sync folder before re-linking Cloud Sync (owner's call: deleting data).** Both Android devices were reset and re-linked to the curated "Korean 2 — Consolidated Flashcards" Sheet on 5 Dec, but the sync folder still holds the pre-reset collection, so re-linking Cloud Sync to it would bring the old decks back. Recommend clearing the sync folder first.
+
 ### Decided 2026-12-04 (UX batch, #229–#233)
 
 Owner in chat, 4 Dec, answering all 12: "Approve all recommended." Eleven are kept as shipped; the auto-on item was built in the follow-up PR.
@@ -664,6 +676,30 @@ Proposed scheme:
 - [x] **To build (owner, 2026-11-27): copy the Settings card order into new decks.** **New decks start with source order.** A deck created or imported after choosing "Random (all decks)" gets `new_card_order: 'source'` (the deck default) until "Apply to all" or its own deck options change it. Done in #136: a new deck copies the Settings card order.
 - [x] **Review order is collection-wide.** `study_order` orders reviews in every deck; only new-card order can differ per deck. Add a per-deck review order only if users ask for it. Kept (2026-11-27): built only if users ask.
 - [x] **"Newest first" order** (suggested in the Android review) is not built; the three orders above cover the decided scope. Kept (2026-11-27): built only if users ask.
+
+## Android test notes, 5 Dec 2026 (#250–#253)
+
+The owner gave 15 Android test notes on 5 Dec and approved all, in their words: "Approve all except for 2-- let's do C for that one, but have a notification when users go to import/link that each tab will become its own deck." Sheets linked before this change are obsolete (owner: "we don't need to worry about them"), so nothing migrates them.
+
+- [x] **Settings and Decks reorg (#250).** Settings order reset (About and Data licenses last, one Backups card); Linked sources and the folder panel moved from Decks to Settings; Create is a tab in Import / Export / Create; the device's own language is hidden unless it has decks. Squash-merged: a merge-commit conflict fix made rebase impossible.
+- [x] **Words renamed Library (#250).** "My words" is "My cards"; the tag picker has its own full-width row.
+- [x] **Bulk actions on duplicates (#250).** Per-note checkboxes, "Select extra copies", "Select none", "Archive selected" (confirm for two or more), "Tag selected". Archive only.
+- [x] **Hide rating buttons (#251).** Per-device setting, off by default; a swipe hint replaces the buttons and "Show ratings" brings them back for that card.
+- [x] **Tag search and set names (#251).** The tag picker filters by substring; "Save as set" suggests "deck · tags · preset"; saved sets show "Study ▶".
+- [x] **Filter freeze fixed (#251).** An open Filter panel owns the screen; the card, rating bar and swipe guide are removed and study keys pause.
+- [x] **Each Sheet tab and Excel sheet is its own deck (#252).** One linked source and one deck per tab; Excel imports make one deck per sheet; the "Each tab becomes its own deck" notice shows in the Drive link panel and in Bring my cards.
+- [x] **Duplicates selection limited to shown groups (#253).** "Select extra copies" no longer reaches groups beyond the 50 on screen.
+- [x] **Rating-bar focus and Filter keeps the card (#253).** Focus never lands in the hidden toolbar; opening Filter keeps a half-typed answer or drawn strokes.
+- [x] **Bring my cards notices Google sign-in (#253).** It rechecks after "Connect Google" and on window focus.
+- [x] **Link message counts every note (#253).** "22347 note(s) in 3 decks", not only the notes the link changed.
+
+### Backlog from the 5 Dec batch
+
+- [ ] **agy's notes on older Sheet code.** Columns on an archived linked Sheet reports 0 changes; a failed link leaves the in-memory sources registry stale; formula text is kept only under a "card id" header.
+- [ ] **Excel files linked from OneDrive, Dropbox, Drive or a local folder still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up.
+- [ ] **`SourcesPanel.tsx:303` passes `getState: () => state` (`packages/ui/src/components/`).** The same stale-state pattern #253 fixed in Bring my cards.
+- [ ] **`useGoogleConnected` in `BringMyCardsPanel`: the window-focus recheck has no test (#253 reviewer).**
+- [ ] **`SwipeGuideBanner.tsx:52-56` (`packages/ui/src/study/`) finds the rating bar through `parentElement.parentElement` (#253 reviewer).** Fragile if RatingBar ever wraps the hint.
 
 ## Burn-down wave 2 follow-ups (2026-11-26)
 
