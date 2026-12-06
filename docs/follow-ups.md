@@ -20,6 +20,11 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
+### Open from the 6 Dec test-notes batch (#255)
+
+- [ ] **"Mark reviewed" is now "Mark checked" (#255),** to match the "Check AI card" badge. Recommend keeping it.
+- [ ] **Starter photos (#255): cat (고양이), dog (개) and banana (바나나)** in the Korean Starter deck, CC0 photos from Wikimedia Commons. Recommend keeping them.
+
 ### Open from the 5 Dec Android batch (#250–#252)
 
 - [ ] **Empty collection card (#250).** Shipped: a "No decks yet" card with "Create a deck". Recommend keeping.
@@ -108,6 +113,24 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - [x] **Old sync snapshots stay in the cloud (#120).** Big collections upload a ~5 MiB snapshot every 500 events and never delete old ones. Recommend: delete nothing remote until a real collection shows the space matters, as already decided for segment files. Scaling the upload interval with the snapshot size needs no owner call. Decided 2026-11-27: Nothing remote is deleted; the threshold scaling stays listed under "Sync engine (#120)".
 - [x] **Dependabot alert 3 (`glib`, Linux desktop only).** No fix until Tauri moves to gtk-rs 0.20+, and app code never calls the unsound API. Recommend: dismiss it as tolerable risk with that note, and bump when Tauri does. Decided 2026-11-27: Dismissed as tolerable risk on GitHub, 2026-11-27.
 - [x] **Security jobs as required checks.** Recommend yes, once `dependency-review` tolerates being skipped outside pull requests. Decided 2026-11-27: **To build:** make `dependency-review` tolerate a skip outside pull requests, then the owner-approved ruleset change makes the Security jobs required.
+
+## 6 Dec test-notes batch: what landed (#255)
+
+- Settings: the sunset promise, licences and attributions, and device ID moved into a collapsed "About & legal" section at the bottom; the licence card, Load Sample Decks and Reset stay visible.
+- Themes: System (default), Light, Dark, Paper and Midnight, plus custom themes per device (background, surface, text, accent; live preview; contrast warning; JSON export/import). `apps/web/public/theme-boot.js` applies the theme before first paint; `data-scheme` is always set, and System follows the OS.
+- Study: the deck button always reads "Study deck ▾" with the active deck as muted text; the Filter panel shows tags at once, adds New / Learning / Due / Leech chips, offers one study action only after a choice, and keeps presets, sets and custom study under "More ways to study"; "Needs review" became "Check AI card" ("AI cards to check (N)" in the Library).
+- Boot: a splash (icon and "Flashcards") paints from `index.html` before any JS; the Android launch splash uses the same colours; boot reads go out together. First paint went from none to about 0.1 s; time to the app is unchanged within noise.
+- Starter decks: release 1.3.0 adds three photo cards to the Korean Starter deck; a user's own image edit wins.
+- Bundle: initial study-screen JS 159.56 KB before, 159.71 KB after (about 0.29 KB left).
+
+## Backlog from the 6 Dec test-notes batch
+
+- [ ] **Labels on the Study count chips (deferred by the owner, 6 Dec).** The blue/orange/green numbers are new, learning and due-review cards; only a hover tooltip explains them, so touch users can't tell. Proposed: words on the chips ("3 new · 5 learning · 12 due"). Owner, 6 Dec: "let's defer any changes to the colored numbers to a later date".
+- [ ] **Image import gaps (deferred by the owner, 6 Dec).** (a) Report images an import drops or can't find in its summary (Anki missing media is dropped silently today). (b) Save Sheets `=IMAGE("https://…")` / https image links into the collection at import, so they work offline (native through CapacitorHttp for any host; web only where the host allows CORS). (c) Flashcards Deluxe media folder / zip import. Images embedded in a Sheets cell stay unsupported. Owner, 6 Dec: "Also defer E (image import) for a later date".
+- [ ] **Shrink or restructure the local snapshot to cut boot time (#255).** On a 5,000-card collection the stored snapshot is 10.5 MB; reading it from IndexedDB (~240 ms at 4x CPU) and hydrating it (~160 ms) is most of boot, so overlapping the other reads saved nothing measurable.
+- [ ] **Core sample card text still says "verify nuance and mark reviewed" (#255).** Reword to "mark checked" in the core sample data.
+- [ ] **Core-level tests for the 1.3.0 starter upgrade (#255, agy batch note).** `packages/ui/tests/starter-upgrade.test.ts` covers 1.2.0 → 1.3.0, a cleared image surviving and `MediaAdded` after the bytes are stored; `packages/core/tests/starter-upgrade.test.ts` has no direct test of `addNewStarterFields` / the `MediaAdded` ordering.
+- [ ] **Check on the Pixel and Galaxy Tab (#255):** the "Study deck" picker over its invisible select and how TalkBack reads it; the splash hand-off in dark mode; theme export/import pickers and the status-bar colour; how the starter photos look; at 320 px the Study header's Edit button wraps to a second row.
 
 ## UX batch: what landed (2026-12-04)
 
