@@ -486,7 +486,7 @@ export function getEnabledLayoutsForDeck(state: CollectionState, deck: Deck): La
       matching.push(layout);
     }
   }
-  matching.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  matching.sort((a, b) => compareCodeUnits(a.id, b.id));
   return matching;
 }
 
@@ -570,11 +570,6 @@ export function getVariantsForNoteLayout(note: Note, layout: Layout): number[] {
   return [...found].sort((a, b) => a - b);
 }
 
-/** True when the card, in deck `deckId`, has at least one active review. */
-function hasActiveReviews(state: CollectionState, cardId: string, deckId: string): boolean {
-  return !!state.reviewsByCard.get(cardId)?.some((r) => isReviewActive(state, r, deckId));
-}
-
 interface DerivedCardSets {
   rebuiltIds: Set<string>;
   replayedCards: Set<string>;
@@ -607,7 +602,12 @@ export function planNoteCards(
     const ruleMet = layoutRuleMet(note, layout, state.noteTypes.get(layout.note_type_id));
     for (const variant of getVariantsForNoteLayout(note, layout)) {
       const cardId = deriveCardId(note.id, layout.id, variant);
-      if (!ruleMet && !hasActiveReviews(state, cardId, note.deck_id)) continue;
+      // A card with no rule met is kept only while it has an active review.
+      if (
+        !ruleMet &&
+        !state.reviewsByCard.get(cardId)?.some((r) => isReviewActive(state, r, note.deck_id))
+      )
+        continue;
       out.push({ cardId, layout, variant, empty: !ruleMet });
     }
   }

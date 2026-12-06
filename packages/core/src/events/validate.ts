@@ -74,7 +74,7 @@ export function isApplicableEvent(event: KnownEvent): boolean {
     case 'SourceLinked':
       return isObj(p['source']);
     case 'DeckDeleted':
-      return isStr(p['deck_id']) && p['deck_id'] !== '';
+      return isStr(p['deck_id']);
     case 'PreferencesChanged':
       return isObj(p['preferences']);
     default:

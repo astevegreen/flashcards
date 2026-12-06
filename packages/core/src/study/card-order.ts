@@ -19,8 +19,7 @@ export function hashString32(input: string): number {
 }
 
 function cmpId(a: Card, b: Card): number {
-  if (a.id < b.id) return -1;
-  return a.id > b.id ? 1 : 0;
+  return compareCodeUnits(a.id, b.id);
 }
 
 /**

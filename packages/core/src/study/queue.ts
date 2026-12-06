@@ -332,7 +332,7 @@ function collectEligibleCards(
 
 /** Earliest due first, then card id. */
 function compareByDue(a: Card, b: Card): number {
-  return a.schedule.due - b.schedule.due || (a.id < b.id ? -1 : 1);
+  return a.schedule.due - b.schedule.due || compareCodeUnits(a.id, b.id);
 }
 
 /** Remaining quota of one extra-new-cards raise while a queue is built. */

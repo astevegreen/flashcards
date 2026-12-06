@@ -100,9 +100,6 @@
     },
     "sonarjs/different-types-comparison": {
       "count": 1
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 1
     }
   },
   "packages/core/src/events/snapshot.ts": {
