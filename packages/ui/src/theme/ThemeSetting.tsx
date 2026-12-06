@@ -203,7 +203,7 @@ export function ThemeSetting() {
           className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
         >
           <label className="flex flex-col gap-1 text-xs font-medium">
-            Name
+            <span>Name</span>
             <input
               type="text"
               data-testid="theme-name-input"

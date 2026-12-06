@@ -147,7 +147,7 @@ describe('applyTheme', () => {
     });
     storeTheme('system', []);
     expect(root.dataset['theme']).toBeUndefined();
-    expect(root.dataset['scheme']).toBeUndefined();
+    expect(root.dataset['scheme']).toBe('light');
     expect(localStorage.getItem(THEME_BOOT_KEY)).toBeNull();
   });
   it('sets only colour variables for a custom theme and removes them after', () => {
