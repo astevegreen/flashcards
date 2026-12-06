@@ -254,7 +254,11 @@ Owner, 6 Dec 2026: Delete reaches every device, and a deck that comes back (a re
 - [ ] Restoring a backup taken before a delete brings the deck and notes back with new cards; their old reviews stay hidden (older than the tombstone) and the summary does not say so. Count them under `reviewsNotRestorable`, and add a test.
 - [ ] A note written into a deleted deck after the delete, by a device that had not seen it yet, stays as a note with no visible deck, and Browse lists it (`BrowseScreen.tsx` walks `state.notes`). Filter it out, or document it in `docs/formats/events.md`. A source runner still linked to the deck's Sheet may cause this too, and can recreate the deck.
 - [ ] The convergence property test has no delivery order that goes through a snapshot mid-stream (serialize, deserialize, then the rest).
-- [ ] The bundle is 4 B under the 160 KB budget after this change: the next change to the initial chunk must find room first.
+- [ ] The bundle is 35 B under the 160 KB budget after this change (163,805 B in a local build): the next change to the initial chunk must find room first.
+
+### Linking a file: put "Link this file" at the top (owner, 6 Dec 2026)
+
+- [ ] In the column-mapping step (`packages/ui/src/sources/LinkedFileMapping.tsx`, used by Link from Google Drive and by the OneDrive and Dropbox pickers), move **Link this file** to the top beside Skip, so it shows as soon as the file loads. On the tablet it sat below the clip and the owner saw only Close and Skip, so a picked Sheet was never linked. #261 made the panel scroll, but the button is still at the bottom. Keep the "Choose a note type" guard visible next to the button when it is disabled.
 
 ### Small code follow-ups
 
