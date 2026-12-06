@@ -31,6 +31,22 @@ replaying them. Events are what [`sync/v1`](./sync-v1.md) segments carry. Types 
 - **Derived IDs:** `note_id = uuidv5(deck_id, source_key)` and
   `card_id = uuidv5(note_id, "<layout_id>:<variant>")`, where `variant` is the cloze number or 0.
   Cards themselves are never stored as events.
+- **Deck delete (`DeckDeleted`):** the deck keeps a tombstone `T(D)`, the newest delete's `hlc`
+  (`deck:<id>:deleted`). What it hides is derived from the final registers, so any delivery order
+  agrees, and nothing is removed: every event still applies, and a hidden deck or note is kept
+  whole (`deletedDecks`, `deletedNotes`) until a later write shows it again.
+  - The **deck** is hidden while its newest `DeckCreated` (its `note_type_id` register) is older
+    than `T(D)`. A create after `T(D)` (relinking a Sheet, reimporting, re-adding a starter deck)
+    shows it again with the same id. An `archived` written before `T(D)` reads `false`; the
+    deck's other settings (name, limits, layouts, FSRS parameters, source, description) are plain
+    last-write-wins and carry over.
+  - A **note** is hidden, with its cards, while its deck is `D` and its `deck_id` register is
+    older than `T(D)`. A note moved out of `D`, or written into it after the delete (a relink
+    re-upserts each row), shows. Its other fields keep their newest value, even one written
+    before `T(D)`.
+  - A **review** counts only when it is newer than the tombstone of the deck its note is in now:
+    a note moved to another deck after the delete keeps its reviews, one that comes back to `D`
+    starts fresh.
 
 ## Types
 
@@ -41,6 +57,7 @@ replaying them. Events are what [`sync/v1`](./sync-v1.md) segments carry. Types 
 | `DeckCreated`                   | `deck_id, name, note_type_id, language, settings?, source?, created_at?`                                                                                                                                              |
 | `DeckSettingsChanged`           | `deck_id, name?, language?, archived?, settings?` (`new_cards_per_day`, `max_reviews_per_day`, `target_retention`, `new_card_order`, `enabled_layout_ids`, `day_start_hour`; `-1` means "use the collection default") |
 | `DeckFSRSParamsChanged`         | `deck_id, params_version, effective_from, params, reschedule_existing?`                                                                                                                                               |
+| `DeckDeleted`                   | `deck_id` (hides the deck, its notes, cards and review history on every device; see Replay rules)                                                                                                                     |
 | `NoteUpserted`                  | `note_id, deck_id, source_key, fields, tags?, provenance?, created_order?`                                                                                                                                            |
 | `NoteArchived` / `NoteRestored` | `note_id` (review history is kept)                                                                                                                                                                                    |
 | `NoteTypeChanged`               | `note_type`                                                                                                                                                                                                           |

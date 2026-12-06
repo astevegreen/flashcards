@@ -1,5 +1,5 @@
 import { compareHlc } from '../hlc.ts';
-import { isCardSuspended, type CollectionState } from '../events/replay.ts';
+import { isCardSuspended, isReviewActive, type CollectionState } from '../events/replay.ts';
 import type {
   PracticeRecordedPayload,
   StudySetMode,
@@ -313,7 +313,7 @@ function cardsReviewedTodayByNote(
     const dayStart = dayStartFor(state, card.deck_id, globalHour);
     const today = getStudyDayIndex(scope.nowMs, scope.tzOffsetMinutes, dayStart);
     for (const r of reviews) {
-      if (state.undoneReviewIds.has(r.review_id)) continue;
+      if (!isReviewActive(state, r, card.deck_id)) continue;
       if (getStudyDayIndex(r.reviewed_at, scope.tzOffsetMinutes, dayStart) !== today) continue;
       setFor(out, card.note_id).add(card.id);
       break;

@@ -1,5 +1,10 @@
 import { default_w } from 'ts-fsrs';
-import { isCardSuspended, resolveDeckFsrsConfig, type CollectionState } from '../events/replay.ts';
+import {
+  isCardSuspended,
+  isReviewActive,
+  resolveDeckFsrsConfig,
+  type CollectionState,
+} from '../events/replay.ts';
 import { getNextStudyDayRolloverMs, getStudyDayIndex } from '../fsrs/scheduler.ts';
 import { hasTagAddRegister } from '../events/tag-adds.ts';
 import type { NoteTagsAddedPayload, NoteUpsertedPayload } from '../events/types.ts';
@@ -383,7 +388,7 @@ function countAgain(
     firstRecentDay = getStudyDayIndex(ctx.nowMs, ctx.tzOffsetMinutes, dayStart) - (withinDays - 1);
   }
   for (const r of reviews) {
-    if (r.rating !== 1 || state.undoneReviewIds.has(r.review_id)) continue;
+    if (r.rating !== 1 || !isReviewActive(state, r, card.deck_id)) continue;
     total += 1;
     if (
       withinDays !== undefined &&

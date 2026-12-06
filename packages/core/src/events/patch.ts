@@ -34,6 +34,9 @@ export interface CollectionStatePatch {
   layouts: Layout[];
   decks: Deck[];
   notes: Note[];
+  /** Ids among `decks` / `notes` a deck delete hides (they go to `deletedDecks` / `deletedNotes`). */
+  deletedDecks?: string[];
+  deletedNotes?: string[];
   changedCards: Card[];
   removedCardIds: string[];
   reviewsByCard: Record<string, ReviewRecord[]>;
@@ -90,8 +93,11 @@ export function computeStatePatch(
   }
 
   const decks: Deck[] = [];
+  const deletedDecks: string[] = [];
+  const deletedNotes: string[] = [];
   for (const id of collector.deckIds) {
-    const d = state.decks.get(id);
+    const d = state.decks.get(id) ?? state.deletedDecks.get(id);
+    if (state.deletedDecks.has(id)) deletedDecks.push(id);
     if (d) {
       decks.push({
         ...d,
@@ -108,7 +114,8 @@ export function computeStatePatch(
 
   const notes: Note[] = [];
   for (const id of collector.noteIds) {
-    const n = state.notes.get(id);
+    const n = state.notes.get(id) ?? state.deletedNotes.get(id);
+    if (state.deletedNotes.has(id)) deletedNotes.push(id);
     if (n) {
       notes.push({
         ...n,
@@ -231,6 +238,8 @@ export function computeStatePatch(
     layouts,
     decks,
     notes,
+    ...(deletedDecks.length > 0 ? { deletedDecks } : {}),
+    ...(deletedNotes.length > 0 ? { deletedNotes } : {}),
     changedCards,
     removedCardIds: res.removedCardIds,
     reviewsByCard,
@@ -290,8 +299,11 @@ export function mergeStatePatch(
     });
   }
 
+  const hiddenDecks = new Set(patch.deletedDecks);
   for (const d of patch.decks) {
-    target.decks.set(d.id, {
+    const hidden = hiddenDecks.has(d.id);
+    (hidden ? target.decks : target.deletedDecks).delete(d.id);
+    (hidden ? target.deletedDecks : target.decks).set(d.id, {
       ...d,
       settings: {
         ...d.settings,
@@ -303,18 +315,19 @@ export function mergeStatePatch(
     });
   }
 
+  const hiddenNotes = new Set(patch.deletedNotes);
   for (const n of patch.notes) {
     const prev = target.notes.get(n.id);
-    if (prev && prev.deck_id !== n.deck_id) {
-      removeFromMapSet(target.noteIdsByDeck, prev.deck_id, n.id);
-    }
-    target.notes.set(n.id, {
+    if (prev) removeFromMapSet(target.noteIdsByDeck, prev.deck_id, n.id);
+    const hidden = hiddenNotes.has(n.id);
+    (hidden ? target.notes : target.deletedNotes).delete(n.id);
+    (hidden ? target.deletedNotes : target.notes).set(n.id, {
       ...n,
       fields: { ...n.fields },
       tags: [...n.tags],
       provenance: { ...n.provenance },
     });
-    addToMapSet(target.noteIdsByDeck, n.deck_id, n.id);
+    if (!hidden) addToMapSet(target.noteIdsByDeck, n.deck_id, n.id);
   }
 
   for (const cardId of patch.removedCardIds) {

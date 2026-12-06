@@ -37,6 +37,7 @@ import type { ImportExportTab } from '../library/ImportExportPanel.tsx';
 import DeckLanguageOffer, { type DeckLanguageChange } from '../library/DeckLanguageOffer.tsx';
 import { runPresetCatchUp } from '../library/presetCatchUp.ts';
 import { DeckLayoutControls } from '../library/DeckLayoutControls.tsx';
+import { deckCardCount } from '../library/deckCardCount.ts';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { setStudyFilter } from '../study/filterStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
@@ -62,6 +63,9 @@ const LazyAddNoteDialog = lazyWithRetry(
 );
 // A chunk that can't load offers Close, which answers Cancel (`onAnswer()` with no argument).
 const LazyUnlinkDecksDialog = lazyWithRetry(() => import('../sources/UnlinkDecksDialog.tsx'), {
+  closeWith: 'onAnswer',
+});
+const LazyDeleteDeckDialog = lazyWithRetry(() => import('../library/DeleteDeckDialog.tsx'), {
   closeWith: 'onAnswer',
 });
 
@@ -837,7 +841,8 @@ export function LibraryScreen({
     markBackupCompleted,
     meta,
   } = useApp();
-  const { setStudyDirection, toggleDeckLayout, upsertLayout, upsertPage } = useLibraryActions();
+  const { deleteDeck, setStudyDirection, toggleDeckLayout, upsertLayout, upsertPage } =
+    useLibraryActions();
   const [advanced] = useAdvancedFeatures();
   const syncState = useSyncState();
 
@@ -852,6 +857,8 @@ export function LibraryScreen({
   const [expandedDeckId, setExpandedDeckId] = useState<string | null>(null);
   // Unlinked deck whose yellow "archived" flag was tapped: asks before archiving it.
   const [archiveAskDeck, setArchiveAskDeck] = useState<Deck | null>(null);
+  // Archived deck whose Delete was tapped: asks before deleting it for good.
+  const [deleteAsk, setDeleteAsk] = useState<{ deck: Deck; cardCount: number } | null>(null);
   // Deck whose "Add card" editor is open.
   const [addingDeckId, setAddingDeckId] = useState<string | null>(null);
   // Deck whose overview (description before study) is open.
@@ -967,6 +974,12 @@ export function LibraryScreen({
     }
     updateDeckSettings(deck.id, { archived: false });
     setStatusMessage(`Restored deck "${deck.name}" with full review history.`);
+    setErrorMessage(null);
+  };
+
+  const handleDeleteDeck = (deck: Deck) => {
+    deleteDeck(deck.id);
+    setStatusMessage(`Deleted “${deck.name}”.`);
     setErrorMessage(null);
   };
 
@@ -1377,6 +1390,19 @@ export function LibraryScreen({
           />
         </Suspense>
       )}
+      {deleteAsk && (
+        <Suspense fallback={null}>
+          <LazyDeleteDeckDialog
+            name={deleteAsk.deck.name}
+            cardCount={deleteAsk.cardCount}
+            onAnswer={(answer) => {
+              const { deck } = deleteAsk;
+              setDeleteAsk(null);
+              if (answer === 'delete') handleDeleteDeck(deck);
+            }}
+          />
+        </Suspense>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Decks</h1>
@@ -1524,14 +1550,26 @@ export function LibraryScreen({
                         {deck.language}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      data-testid={`restore-deck-btn-${deck.id}`}
-                      onClick={() => handleRestoreDeck(deck)}
-                      className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
-                    >
-                      Restore Deck
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        data-testid={`restore-deck-btn-${deck.id}`}
+                        onClick={() => handleRestoreDeck(deck)}
+                        className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
+                      >
+                        Restore Deck
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`delete-deck-btn-${deck.id}`}
+                        onClick={() =>
+                          setDeleteAsk({ deck, cardCount: deckCardCount(state, deck) })
+                        }
+                        className="rounded-lg bg-rose-600 px-2.5 py-1 font-semibold text-white hover:opacity-90"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
