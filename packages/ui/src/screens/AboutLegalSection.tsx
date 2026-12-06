@@ -31,7 +31,7 @@ export function AboutLegalSection({
         className="flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-sm font-semibold hover:bg-[var(--surface-2)]"
       >
         <span>
-          About &amp; legal
+          About &amp; legal{' '}
           <span className="block text-xs font-normal text-[var(--muted)]">
             Sunset promise, data licences, device ID
           </span>

@@ -102,8 +102,8 @@ export function ThemeSetting() {
       const res = parseThemeFile(new TextDecoder().decode(picked.bytes));
       if (!res.ok) return setMessage(res.error);
       const theme: CustomTheme = { id: newThemeId(), name: res.name, colors: res.colors };
-      choose(theme.id, saveCustoms([...customs, theme]));
-      setMessage(`Imported “${res.name}”.`);
+      saveCustoms([...customs, theme]);
+      setMessage(`Added “${res.name}”. Pick it from the list to use it.`);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
     }
@@ -144,7 +144,7 @@ export function ThemeSetting() {
                     : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-2)]'
                 }`}
               >
-                {t.name}
+                {t.name}{' '}
                 <span className="block text-xs font-normal text-[var(--muted)]">{t.hint}</span>
               </button>
               {custom && (
@@ -243,7 +243,7 @@ export function ThemeSetting() {
             className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-[var(--fg)]"
           >
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm">
-              Card surface
+              Card surface{' '}
               <span className="block text-xs text-[var(--muted)]">Muted secondary text</span>
             </div>
             <span className="self-start rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white">
@@ -285,9 +285,9 @@ export function ThemeSetting() {
       )}
 
       {message && (
-        <p role="status" data-testid="theme-message" className="text-xs text-[var(--muted)]">
+        <output data-testid="theme-message" className="block text-xs text-[var(--muted)]">
           {message}
-        </p>
+        </output>
       )}
     </div>
   );

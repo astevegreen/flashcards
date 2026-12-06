@@ -64,11 +64,11 @@
 /* App themes (Settings › Theme). System = the :root rules above. A custom theme sets the vars inline.
    Dark-mode utilities follow the chosen theme: data-scheme, else the OS (see the dark variant). */
 @custom-variant dark {
-  &:where([data-scheme='dark'], [data-scheme='dark'] *) {
+  :where(:root[data-scheme='dark']) & {
     @slot;
   }
   @media (prefers-color-scheme: dark) {
-    &:where(:root:not([data-scheme]), :root:not([data-scheme]) *) {
+    :where(:root:not([data-scheme])) & {
       @slot;
     }
   }
