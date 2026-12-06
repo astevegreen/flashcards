@@ -4,21 +4,17 @@ import { putMediaListTracked } from '../state/recentMedia.ts';
 
 /** The bytes of a starter photo (embedded base64 in the lazily loaded deck module). */
 export function starterMediaBytes(media: StarterMedia): Uint8Array {
-  return Uint8Array.from(atob(media.base64), (c) => c.charCodeAt(0));
+  // `atob` yields one character per byte (0–255), so each code point is that byte.
+  return Uint8Array.from(atob(media.base64), (c) => c.codePointAt(0) ?? 0);
 }
 
 /**
  * Stores starter photos in the media store, before the caller emits the `MediaAdded` events and
- * notes that use them (a seed, or the starter-deck upgrade). Only `hashes` are stored, when given.
+ * notes that use them (a seed, or the starter-deck upgrade).
  */
-export function storeStarterMedia(
-  storage: Storage,
-  media: readonly StarterMedia[],
-  hashes?: ReadonlySet<string>,
-): Promise<void> {
-  const wanted = hashes === undefined ? media : media.filter((m) => hashes.has(m.hash));
+export function storeStarterMedia(storage: Storage, media: readonly StarterMedia[]): Promise<void> {
   return putMediaListTracked(
     storage,
-    wanted.map((m) => ({ hash: m.hash, mime: m.mime, bytes: starterMediaBytes(m) })),
+    media.map((m) => ({ hash: m.hash, mime: m.mime, bytes: starterMediaBytes(m) })),
   );
 }

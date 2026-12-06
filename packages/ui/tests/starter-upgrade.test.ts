@@ -129,6 +129,46 @@ describe('starter photos reach a deck seeded before 1.3.0', () => {
     }
   });
 
+  it('emits MediaAdded only for stored bytes when a sync lands while the photos are stored', async () => {
+    const state = await seededKo120();
+    const { emitted, stored, storedAtEmit, launch } = launchOn(state);
+    // Another device's edit of the cat's image arrives in the middle of the store.
+    const noteId = deriveNoteId(starterDeckId(KO), CAT);
+    const note = state.notes.get(noteId);
+    if (!note) throw new Error('missing cat');
+    const other = createEventFactory('dev-o', 0, createHlcState('dev-o', Date.now()));
+    const put = launch.storage.putMedia.bind(launch.storage);
+    let synced = false;
+    launch.storage.putMedia = async (m) => {
+      if (!synced) {
+        synced = true;
+        applyEvents(state, [
+          other.create(
+            'NoteUpserted',
+            { note_id: noteId, deck_id: note.deck_id, source_key: CAT, fields: { image: '' } },
+            Date.now(),
+          ),
+        ]);
+      }
+      await put(m);
+    };
+
+    await runStarterDeckUpgradeAtLaunch(launch);
+    expect(synced).toBe(true);
+    const events = emitted[0] ?? [];
+    const added = events.flatMap((e) => (e.type === 'MediaAdded' ? [e.payload.media.hash] : []));
+    expect(added.length).toBeGreaterThan(0);
+    for (const hash of added) {
+      expect(storedAtEmit[0]).toContain(hash);
+      expect(stored.has(hash)).toBe(true);
+    }
+    // The final plan saw the synced edit: the cat keeps it and its photo is not announced.
+    expect(state.notes.get(noteId)?.fields['image']).toBe('');
+    const content = await loadStarterDeck(KO);
+    const catHash = content.notes.find((n) => n.key === CAT)?.fields['image']?.slice(6);
+    expect(added).not.toContain(catHash);
+  });
+
   it('leaves an image the user set or cleared before the upgrade', async () => {
     const content = await loadStarterDeck(KO);
     const cat = content.notes.find((n) => n.key === CAT);

@@ -251,14 +251,14 @@ export async function renderStarterModules(decks) {
       renderCatalogModule(decks.map((d) => ({ ...d.info, module: d.file.replace('.ts', '') }))),
     ),
   );
-  for (const deck of decks) {
-    out.set(
-      deck.file,
-      await format(
+  const deckModules = await Promise.all(
+    decks.map((deck) =>
+      format(
         renderDeckModule({ slug: deck.info.slug, notes: deck.notes, media: deck.media ?? [] }),
       ),
-    );
-  }
+    ),
+  );
+  decks.forEach((deck, i) => out.set(deck.file, deckModules[i]));
   out.set(
     'legacy-glosses.ts',
     await format(
