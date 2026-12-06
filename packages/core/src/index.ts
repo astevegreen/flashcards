@@ -36,8 +36,6 @@ export {
   type PendingDeckPatch,
   type PendingPagePatch,
 } from './events/replay.ts';
-// `installDeckPurge` comes with ./events/snapshot.ts.
-export { deckTombstoneKey, isBeforeCardFloor, isBeforeDeckDelete } from './events/deck-purge.ts';
 export * from './events/snapshot.ts';
 export * from './events/patch.ts';
 export * from './events/media-refs.ts';

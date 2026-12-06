@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import {
   applyEvents,
   createEmptyState,
   createEventFactory,
+  getActiveReviews,
   replayAllEvents,
   type CollectionState,
   type EventFactory,
@@ -11,32 +12,25 @@ import {
 import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
 import { SERIALIZED_STATE_FORMAT_VERSION } from '../src/events/snapshot-format.ts';
 import type { FlashEvent, KnownEvent } from '../src/events/types.ts';
-import { getDeckDescription } from '../src/decks/description.ts';
 import { createHlcState } from '../src/hlc.ts';
 import { deriveCardId, deriveNoteId } from '../src/ids.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../src/model/presets.ts';
-import { replayChunked } from './helpers/delivery-orders.ts';
-import { installDeckPurge } from '../src/events/deck-purge.ts';
-
-installDeckPurge();
+import { compareCodeUnits } from '../src/compare.ts';
+import { replayChunked, shuffleWithSeed } from './helpers/delivery-orders.ts';
 
 const DECK = 'deck-del';
+const OTHER = 'deck-other';
 const LAYOUT = 'layout:vocab-ko:recognition';
 const T0 = Date.UTC(2026, 5, 1, 9, 0, 0);
 
-function noteId(key: string): string {
-  return deriveNoteId(DECK, key);
-}
+const noteId = (key: string) => deriveNoteId(DECK, key);
+const cardId = (key: string) => deriveCardId(noteId(key), LAYOUT, 0);
 
-function cardId(key: string): string {
-  return deriveCardId(noteId(key), LAYOUT, 0);
-}
-
-function created(f: EventFactory, at: number, name = 'Words'): KnownEvent {
+function created(f: EventFactory, at: number, deckId = DECK, name = 'Words'): KnownEvent {
   return f.create(
     'DeckCreated',
     {
-      deck_id: DECK,
+      deck_id: deckId,
       name,
       note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
       language: 'ko',
@@ -46,12 +40,12 @@ function created(f: EventFactory, at: number, name = 'Words'): KnownEvent {
   );
 }
 
-function upsert(f: EventFactory, key: string, at: number, word = key): KnownEvent {
+function upsert(f: EventFactory, key: string, at: number, word = key, deckId = DECK): KnownEvent {
   return f.create(
     'NoteUpserted',
     {
       note_id: noteId(key),
-      deck_id: DECK,
+      deck_id: deckId,
       source_key: key,
       fields: { word, meaning: `${word} meaning` },
     },
@@ -59,11 +53,11 @@ function upsert(f: EventFactory, key: string, at: number, word = key): KnownEven
   );
 }
 
-function review(f: EventFactory, key: string, at: number, id = `rev-${key}-${at}`): KnownEvent {
+function review(f: EventFactory, key: string, at: number): KnownEvent {
   return f.create(
     'ReviewRecorded',
     {
-      review_id: id,
+      review_id: `rev-${key}-${at}`,
       card_id: cardId(key),
       rating: 3,
       reviewed_at: at,
@@ -77,13 +71,11 @@ function review(f: EventFactory, key: string, at: number, id = `rev-${key}-${at}
   );
 }
 
-function deleted(f: EventFactory, at: number, deckId = DECK): KnownEvent {
-  return f.create('DeckDeleted', { deck_id: deckId }, at);
-}
+const deleted = (f: EventFactory, at: number, deckId = DECK): KnownEvent =>
+  f.create('DeckDeleted', { deck_id: deckId }, at);
 
-function factory(device: string, at = T0): EventFactory {
-  return createEventFactory(device, 0, createHlcState(device, at));
-}
+const factory = (device: string, at = T0): EventFactory =>
+  createEventFactory(device, 0, createHlcState(device, at));
 
 /** A deck with two notes and a review, then archived (the only state the UI deletes from). */
 function archivedDeck(f: EventFactory): KnownEvent[] {
@@ -96,212 +88,208 @@ function archivedDeck(f: EventFactory): KnownEvent[] {
   ];
 }
 
-/** What a user sees of the collection, plus everything a later event could bring back. */
+const sorted = <T>(m: ReadonlyMap<string, T>) =>
+  [...m.entries()].sort(([a], [b]) => compareCodeUnits(a, b));
+
+/** What a user sees, the reviews the UI reads, and the hidden decks and notes. */
 function view(state: CollectionState) {
-  const sorted = <T>(m: Map<string, T>) => [...m.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
   return {
     decks: sorted(state.decks),
     notes: sorted(state.notes),
+    deletedDecks: sorted(state.deletedDecks),
+    deletedNotes: sorted(state.deletedNotes),
     cards: sorted(state.cards),
-    reviews: sorted(state.reviewsByCard),
-    fsrs: sorted(state.deckFsrsParams),
-    pending: sorted(state.pendingDeckPatches),
-    archived: sorted(state.noteArchivedState),
-    registers: sorted(state.fieldHlcs).filter(([k]) => !k.endsWith(':floor')),
+    reviews: sorted(state.cards).map(([id]) => [id, getActiveReviews(state, id)]),
+    notesByDeck: sorted(state.noteIdsByDeck).map(([id, s]) => [id, [...s].sort(compareCodeUnits)]),
   };
 }
 
-function deckRegisters(state: CollectionState, id: string): string[] {
-  return [...state.fieldHlcs.keys()].filter(
-    (k) => k.startsWith(`deck:${id}:`) || k.startsWith(`note:${noteId('a')}:`),
-  );
+/** `events` replayed in one batch, reversed one at a time, and shuffled in pairs. */
+function everyOrder(events: readonly FlashEvent[]) {
+  return [
+    replayAllEvents(events),
+    replayChunked([...events].reverse(), 1),
+    replayChunked(shuffleWithSeed(events, 7), 2),
+    replayChunked(shuffleWithSeed(events, 31), 1),
+  ].map(view);
 }
 
 describe('DeckDeleted', () => {
-  it('removes the deck, its notes, cards and review history', () => {
+  it('hides the deck, its notes, cards and review history', () => {
     const f = factory('dev-a');
-    const events = [...archivedDeck(f), deleted(f, T0 + 10)];
-    const state = replayAllEvents(events);
+    const state = replayAllEvents([...archivedDeck(f), deleted(f, T0 + 10)]);
     expect(state.decks.has(DECK)).toBe(false);
     expect(state.notes.size).toBe(0);
     expect(state.cards.size).toBe(0);
-    expect(state.reviewsByCard.size).toBe(0);
-    expect(state.reviewIdToCardId.size).toBe(0);
     expect(state.noteIdsByDeck.has(DECK)).toBe(false);
-    expect(state.pendingDeckPatches.get(DECK)).toEqual({ settings: {}, created_at: T0 });
-    // Only the tombstone and the floors stay.
-    expect(deckRegisters(state, DECK)).toEqual([
-      `deck:${DECK}:deleted`,
-      `note:${noteId('a')}:floor`,
-    ]);
+    // Nothing is removed: the hidden deck and notes wait for a later move or relink.
+    expect(state.deletedDecks.get(DECK)?.name).toBe('Words');
+    expect([...state.deletedNotes.keys()].sort(compareCodeUnits)).toEqual(
+      [noteId('a'), noteId('b')].sort(compareCodeUnits),
+    );
+    expect(state.fieldHlcs.has(`deck:${DECK}:deleted`)).toBe(true);
   });
 
-  it('drops an older event that arrives after the delete', () => {
+  it('keeps an older event that arrives after the delete hidden', () => {
     const a = factory('dev-a');
     const b = factory('dev-b', T0 - 1000);
-    const late = [upsert(b, 'c', T0 + 5), review(b, 'b', T0 + 6), upsert(b, 'a', T0 + 7, 'edit')];
     const state = replayAllEvents([...archivedDeck(a), deleted(a, T0 + 10)]);
-    applyEvents(state, late);
-    expect(state.notes.size).toBe(0);
-    expect(state.reviewsByCard.size).toBe(0);
-    expect(state.decks.has(DECK)).toBe(false);
-  });
-
-  it('drops older deck settings, source links and FSRS params after the delete', () => {
-    const a = factory('dev-a');
-    const state = replayAllEvents([...archivedDeck(a), deleted(a, T0 + 10)]);
-    const b = factory('dev-b', T0 - 1000);
     applyEvents(state, [
-      b.create('DeckSettingsChanged', { deck_id: DECK, name: 'Old' }, T0 + 5),
-      b.create(
-        'SourceLinked',
-        { target_kind: 'deck', target_id: DECK, source: { kind: 'google_sheets', uri: 's' } },
-        T0 + 6,
-      ),
-      b.create(
-        'DeckFSRSParamsChanged',
-        {
-          deck_id: DECK,
-          params_version: 1,
-          effective_from: T0,
-          params: { request_retention: 0.85, enable_fuzz: false },
-        },
-        T0 + 7,
-      ),
+      upsert(b, 'c', T0 + 5),
+      review(b, 'b', T0 + 6),
+      upsert(b, 'a', T0 + 7, 'x'),
     ]);
-    expect(state.pendingDeckPatches.get(DECK)).toEqual({ settings: {}, created_at: T0 });
-    expect(state.deckFsrsParams.has(DECK)).toBe(false);
+    expect(state.notes.size).toBe(0);
+    expect(state.cards.size).toBe(0);
+    expect(state.decks.has(DECK)).toBe(false);
+    expect(state.deletedNotes.get(noteId('a'))?.fields['word']).toBe('x');
+    expect(state.deletedNotes.has(noteId('c'))).toBe(true);
   });
 
-  it('keeps events after the delete: a later create makes a fresh deck', () => {
+  it('a note moved to another deck after the delete keeps its reviews, in any order', () => {
+    const a = factory('dev-a');
+    const b = factory('dev-b', T0 - 1000);
+    // N is in D at h1 and reviewed, D is deleted at T, N is moved to E at h3 > T.
+    const events = [
+      ...archivedDeck(a),
+      created(a, T0 + 5, OTHER, 'Other'),
+      deleted(a, T0 + 10),
+      upsert(b, 'a', T0 + 20, 'a', OTHER),
+    ];
+    const views = everyOrder(events);
+    for (const v of views) expect(v).toEqual(views[0]);
+    const state = replayAllEvents(events);
+    expect(state.notes.get(noteId('a'))?.deck_id).toBe(OTHER);
+    expect(getActiveReviews(state, cardId('a')).map((r) => r.review_id)).toEqual([
+      `rev-a-${T0 + 3}`,
+    ]);
+    expect(state.cards.get(cardId('a'))?.schedule.reps).toBe(1);
+    // The note left behind stays hidden.
+    expect(state.deletedNotes.has(noteId('b'))).toBe(true);
+  });
+
+  it('a note moved into the deck before its delete is hidden with it', () => {
+    const a = factory('dev-a');
+    const events = [
+      ...archivedDeck(a),
+      created(a, T0 + 5, OTHER, 'Other'),
+      upsert(a, 'c', T0 + 6, 'c', OTHER),
+      upsert(a, 'c', T0 + 7, 'c', DECK),
+      deleted(a, T0 + 10),
+    ];
+    const views = everyOrder(events);
+    for (const v of views) expect(v).toEqual(views[0]);
+    expect(replayAllEvents(events).deletedNotes.has(noteId('c'))).toBe(true);
+  });
+
+  it('a later create makes a fresh deck: archived reads false, old reviews stay out', () => {
     const f = factory('dev-a');
     const state = replayAllEvents([
       ...archivedDeck(f),
       deleted(f, T0 + 10),
-      created(f, T0 + 20, 'Words again'),
+      created(f, T0 + 20, DECK, 'Words again'),
       upsert(f, 'a', T0 + 21, 'fresh'),
     ]);
     const deck = state.decks.get(DECK);
     expect(deck?.name).toBe('Words again');
     expect(deck?.archived).toBe(false);
-    // The earliest create's time survives, so every merge order agrees on it.
     expect(deck?.created_at).toBe(T0);
     expect([...state.notes.values()].map((n) => n.fields)).toEqual([
       { word: 'fresh', meaning: 'fresh meaning' },
     ]);
-    // The new card starts without the deleted review history.
-    expect(state.reviewsByCard.size).toBe(0);
+    expect(state.deletedNotes.has(noteId('b'))).toBe(true);
+    expect(getActiveReviews(state, cardId('a'))).toEqual([]);
     expect(state.cards.get(cardId('a'))?.schedule.reps).toBe(0);
   });
 
-  it('trims a deck recreated before the delete arrived to what came after the delete', () => {
+  it('a newer delete hides a deck recreated after an older one, in any order', () => {
     const a = factory('dev-a');
     const b = factory('dev-b', T0 - 1000);
-    const before = archivedDeck(a);
-    const del = deleted(a, T0 + 10);
-    const after = [
-      created(b, T0 + 20, 'Again'),
-      upsert(b, 'a', T0 + 21, 'new'),
+    const events = [
+      ...archivedDeck(a),
+      deleted(a, T0 + 10),
+      created(b, T0 + 20),
+      upsert(b, 'a', T0 + 21),
       review(b, 'a', T0 + 22),
+      deleted(b, T0 + 30),
     ];
-    const late = replayAllEvents([...before, ...after]);
-    applyEvents(late, [del]);
-    const inOrder = replayAllEvents([...before, del, ...after]);
-    expect(view(late)).toEqual(view(inOrder));
-    expect(late.decks.get(DECK)?.archived).toBe(false);
-    expect(late.notes.size).toBe(1);
-    expect(late.reviewsByCard.get(cardId('a'))?.map((r) => r.review_id)).toEqual([
-      `rev-a-${T0 + 22}`,
-    ]);
+    const views = everyOrder(events);
+    for (const v of views) expect(v).toEqual(views[0]);
+    expect(views[0]?.decks).toEqual([]);
+    expect(views[0]?.notes).toEqual([]);
   });
 
-  it('a newer delete raises the floors of notes the older delete already removed', () => {
+  it('a delete of a deck it never saw hides the deck once it arrives', () => {
     const a = factory('dev-a');
-    const b = factory('dev-b', T0 - 1000);
-    const first = deleted(a, T0 + 10);
-    const between = [created(b, T0 + 20), upsert(b, 'a', T0 + 21), review(b, 'a', T0 + 22)];
-    const second = deleted(b, T0 + 30);
-    const all = [...archivedDeck(a), first, ...between, second];
-    const reference = replayAllEvents(all);
-    expect(reference.notes.size).toBe(0);
-    expect(reference.reviewsByCard.size).toBe(0);
-    // The second delete first, then the rest one event at a time, then reversed.
-    expect(view(replayChunked([second, ...all], 1))).toEqual(view(reference));
-    expect(view(replayChunked([...all].reverse(), 1))).toEqual(view(reference));
-    expect(view(replayChunked([...archivedDeck(a), first, second, ...between], 2))).toEqual(
-      view(reference),
-    );
-  });
-
-  it('ignores a delete of a deck it never saw, until the deck arrives', () => {
-    const a = factory('dev-a');
-    const state = createEmptyState();
     const deck = archivedDeck(a);
-    applyEvents(state, [deleted(a, T0 + 10)]);
-    expect(state.decks.size).toBe(0);
+    const del = deleted(a, T0 + 10);
+    const state = createEmptyState();
+    applyEvents(state, [del]);
     applyEvents(state, deck);
     expect(state.decks.size).toBe(0);
     expect(state.notes.size).toBe(0);
-    expect(state.reviewsByCard.size).toBe(0);
+    expect(state.cards.size).toBe(0);
   });
 
-  it('drops a retained deck description written before the delete', () => {
+  it('matches between the Worker patch and a direct replay, both ways', () => {
     const a = factory('dev-a');
-    const describe = a.create(
-      'DeckDescriptionChanged',
-      { deck_id: DECK, description: 'Old text' },
-      T0 + 5,
-    );
-    const state = replayAllEvents([
-      ...archivedDeck(a),
-      describe,
-      deleted(a, T0 + 10),
-      created(a, T0 + 20),
-    ]);
-    expect(getDeckDescription(state, DECK)).toBe('');
-  });
-
-  it('matches between the Worker patch and a direct replay', () => {
-    const a = factory('dev-a');
-    const before = archivedDeck(a);
+    const before = [...archivedDeck(a), created(a, T0 + 5, OTHER, 'Other')];
     const del = deleted(a, T0 + 10);
-    const direct = replayAllEvents([...before, del]);
+    const move = upsert(a, 'a', T0 + 20, 'a', OTHER);
     const worker = replayAllEvents(before);
     const main = replayAllEvents(before);
-    const patch = computeStatePatch(worker, [del]);
     // The patch is what crosses the Worker boundary: it must survive structured cloning.
-    mergeStatePatch(main, structuredClone(patch));
-    expect(view(main)).toEqual(view(direct));
-    expect(main.cardIdsByNote.size).toBe(0);
-    expect(main.reviewIdToCardId.size).toBe(0);
-    expect(main.noteIdsByDeck.has(DECK)).toBe(false);
+    mergeStatePatch(main, structuredClone(computeStatePatch(worker, [del])));
+    expect(view(main)).toEqual(view(replayAllEvents([...before, del])));
+    mergeStatePatch(main, structuredClone(computeStatePatch(worker, [move])));
+    expect(view(main)).toEqual(view(replayAllEvents([...before, del, move])));
+    expect(main.notes.has(noteId('a'))).toBe(true);
   });
 
-  it('round-trips the tombstone through a snapshot', () => {
+  it('round-trips the hidden decks and notes through a snapshot', () => {
     const a = factory('dev-a');
-    const state = replayAllEvents([...archivedDeck(a), deleted(a, T0 + 10)]);
+    const state = replayAllEvents([
+      ...archivedDeck(a),
+      created(a, T0 + 5, OTHER, 'Other'),
+      deleted(a, T0 + 10),
+    ]);
     const serialized = serializeCollectionState(state);
     expect(serialized.formatVersion).toBe(SERIALIZED_STATE_FORMAT_VERSION);
+    expect(serialized.deletedDecks?.map((d) => d.id)).toEqual([DECK]);
     const hydrated = deserializeCollectionState(JSON.parse(JSON.stringify(serialized)));
     expect(view(hydrated)).toEqual(view(state));
     const b = factory('dev-b', T0 - 1000);
-    applyEvents(hydrated, [upsert(b, 'z', T0 + 5), review(b, 'a', T0 + 6)]);
-    expect(hydrated.notes.size).toBe(0);
-    expect(hydrated.reviewsByCard.size).toBe(0);
+    applyEvents(hydrated, [upsert(b, 'z', T0 + 6), upsert(b, 'a', T0 + 20, 'a', OTHER)]);
+    expect([...hydrated.notes.keys()]).toEqual([noteId('a')]);
+    expect(hydrated.cards.get(cardId('a'))?.schedule.reps).toBe(1);
   });
+});
 
-  it('applies a delete an older build kept as unknown when it hydrates the snapshot', () => {
+describe('DeckDeleted, version 5 snapshot upgrade', () => {
+  it('applies a delete an older build kept as unknown, over the events it applied after it', () => {
     const a = factory('dev-a');
-    const before = archivedDeck(a);
+    const b = factory('dev-b', T0 - 1000);
+    const before = [...archivedDeck(a), created(a, T0 + 5, OTHER, 'Other')];
     const del = deleted(a, T0 + 10);
-    // An older build: the delete sits in `unknownEvents` and the deck is all there.
+    // Older events the old build applied after the delete it did not know, and a move after it.
+    const later = [
+      upsert(b, 'c', T0 + 6),
+      review(b, 'b', T0 + 7),
+      upsert(b, 'a', T0 + 20, 'a', OTHER),
+    ];
     const old = replayAllEvents(before);
     old.unknownEvents.push(del);
-    const serialized = { ...serializeCollectionState(old), formatVersion: 5 };
+    applyEvents(old, later);
+    const watermarks = { 'dev-a': a.getSeq(), 'dev-b': b.getSeq() };
+    const serialized = { ...serializeCollectionState(old, watermarks), formatVersion: 5 };
     const hydrated = deserializeCollectionState(JSON.parse(JSON.stringify(serialized)));
-    const reference = replayAllEvents([...before, del]);
-    expect(view(hydrated)).toEqual(view(reference));
+    expect(view(hydrated)).toEqual(view(replayAllEvents([...before, del, ...later])));
     expect(hydrated.unknownEvents).toEqual([]);
+    expect(hydrated.notes.get(noteId('a'))?.deck_id).toBe(OTHER);
+    // The delete is compacted into the snapshot: delivering it again changes nothing.
+    const count = hydrated.snapshotEventCount + hydrated.appliedEventIds.size;
+    applyEvents(hydrated, [del]);
+    expect(hydrated.snapshotEventCount + hydrated.appliedEventIds.size).toBe(count);
   });
 });
 
@@ -331,7 +319,7 @@ describe('DeckDeleted, relink after delete', () => {
       a.create('DeckSettingsChanged', { deck_id: DECK, archived: true }, T0 + 4),
       deleted(a, T0 + 10),
     ];
-    const relink = link(T0 + 100);
+    const relink = [...link(T0 + 100), review(a, 'b', T0 + 110)];
     const state = replayAllEvents(before);
     applyEvents(state, relink);
     const deck = state.decks.get(DECK);
@@ -339,26 +327,12 @@ describe('DeckDeleted, relink after delete', () => {
     expect(deck?.archived).toBe(false);
     expect(state.notes.size).toBe(2);
     expect(state.cards.size).toBe(2);
-    expect(state.reviewsByCard.size).toBe(0);
-    // A device that missed all of it and gets the events newest first agrees.
-    const replayed = replayChunked([...before, ...relink].reverse(), 1);
-    expect(view(replayed)).toEqual(view(state));
-  });
-});
-
-describe('DeckDeleted, purge not installed', () => {
-  it('keeps the delete as unknown until the next hydration applies it', async () => {
-    vi.resetModules();
-    const fresh = await import('../src/events/replay.ts');
-    const f = fresh.createEventFactory('dev-a', 0, createHlcState('dev-a', T0));
-    const events = [created(f, T0), upsert(f, 'a', T0 + 1), deleted(f, T0 + 10)];
-    const state = fresh.applyEvents(fresh.createEmptyState(), events);
-    expect(state.decks.has(DECK)).toBe(true);
-    expect(state.unknownEvents.map((e) => e.type)).toEqual(['DeckDeleted']);
-    // Hydrating installs the purge and applies the retained delete, as a full replay would.
-    const snapshot = await import('../src/events/snapshot.ts');
-    const hydrated = snapshot.deserializeCollectionState(snapshot.serializeCollectionState(state));
-    expect(hydrated.unknownEvents).toEqual([]);
-    expect(view(hydrated)).toEqual(view(replayAllEvents(events)));
+    expect(getActiveReviews(state, cardId('a'))).toEqual([]);
+    expect(getActiveReviews(state, cardId('b')).map((r) => r.review_id)).toEqual([
+      `rev-b-${T0 + 110}`,
+    ]);
+    // A device that missed all of it and gets the events in any order agrees.
+    const views = everyOrder([...before, ...relink]);
+    for (const v of views) expect(v).toEqual(view(state));
   });
 });

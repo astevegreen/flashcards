@@ -24,12 +24,11 @@ import { isAtStarterSeedEpoch } from './starter-upgrades.ts';
  * holds a `starter_seed` write off the epoch has a matching `note:<id>:seedtags` or
  * `note:<id>:seeddeck` register. A version 4 snapshot has none, so a seed reads as an edit there.
  *
- * 6: `DeckDeleted` is applied, not kept in `unknownEvents`: its tombstone and the floors it set
- * live in `fieldHlcs` (`deck:<id>:deleted`, `note:<id>:floor`, `card:<id>:floor`) and its deck,
- * notes, cards and reviews are gone (`deck-purge.ts`). A build that predates it would hydrate
- * such a snapshot without the gate and let an older event bring the deck's content back, so the
- * sync engine never hands it a snapshot newer than it knows. The shape is unchanged; a version 5
- * snapshot with a `DeckDeleted` in `unknownEvents` is upgraded on hydration.
+ * 6: `DeckDeleted` is applied, not kept in `unknownEvents`: its tombstone is the
+ * `deck:<id>:deleted` register, and the decks and notes it hides move to `deletedDecks` /
+ * `deletedNotes`. A build that predates it would read such a snapshot without them, so the sync
+ * engine never hands it a snapshot newer than it knows. A version 5 snapshot with a `DeckDeleted`
+ * in `unknownEvents` applies it on hydration (`applyDeckDeletesFromUnknown`).
  */
 export const SERIALIZED_STATE_FORMAT_VERSION = 6;
 

@@ -1,4 +1,4 @@
-import type { CollectionState } from '../events/replay.ts';
+import { isReviewActive, type CollectionState } from '../events/replay.ts';
 import { listSuspendedCardIds } from '../events/suspension.ts';
 import { getNextStudyDayRolloverMs, getStudyDayIndex } from '../fsrs/scheduler.ts';
 import type { Card, Deck, StudyOrder } from '../model/types.ts';
@@ -165,15 +165,15 @@ interface TodayActivity {
 /** Active reviews of one card on study day `todayIndex`, plus whether its first ever active review was today. */
 function summarizeCardReviewsToday(
   ctx: QueueContext,
-  cardId: string,
+  card: Card,
   dayStart: number,
   todayIndex: number,
 ): { activeCountToday: number; startedToday: boolean; firstActiveReviewTime: number } {
   const { state, tzOffsetMinutes } = ctx;
   let firstActiveReviewTime = Infinity;
   let activeCountToday = 0;
-  for (const r of state.reviewsByCard.get(cardId) ?? []) {
-    if (state.undoneReviewIds.has(r.review_id)) continue;
+  for (const r of state.reviewsByCard.get(card.id) ?? []) {
+    if (!isReviewActive(state, r, card.deck_id)) continue;
     if (r.reviewed_at < firstActiveReviewTime) {
       firstActiveReviewTime = r.reviewed_at;
     }
@@ -208,7 +208,7 @@ function collectTodayActivity(ctx: QueueContext): TodayActivity {
     if (getStudyDayIndex(lastReviewedAt, ctx.tzOffsetMinutes, dayStart) < todayIndex) continue;
     const { activeCountToday, startedToday, firstActiveReviewTime } = summarizeCardReviewsToday(
       ctx,
-      card.id,
+      card,
       dayStart,
       todayIndex,
     );

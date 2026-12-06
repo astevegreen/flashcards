@@ -18,7 +18,6 @@ import {
   type PendingDeckPatch,
   type PendingPagePatch,
 } from './replay.ts';
-import { installDeckPurge } from './deck-purge.ts';
 import { recordTagAddKeys } from './tag-adds.ts';
 import type { FlashEvent, UnknownEvent } from './types.ts';
 import { addToMapSet, removeFromMapSet } from '../map-set.ts';
@@ -35,6 +34,9 @@ export interface CollectionStatePatch {
   layouts: Layout[];
   decks: Deck[];
   notes: Note[];
+  /** Ids among `decks` / `notes` a deck delete hides (they go to `deletedDecks` / `deletedNotes`). */
+  deletedDecks?: string[];
+  deletedNotes?: string[];
   changedCards: Card[];
   removedCardIds: string[];
   reviewsByCard: Record<string, ReviewRecord[]>;
@@ -53,20 +55,6 @@ export interface CollectionStatePatch {
   noteArchivedState: Record<string, boolean>;
   pendingDeckPatches: Record<string, PendingDeckPatch | null>;
   pendingPagePatches: Record<string, PendingPagePatch | null>;
-  /** What a `DeckDeleted` purge took out (`deck-purge.ts`); absent when nothing went. */
-  removed?: RemovedEntries;
-}
-
-/** Entries a batch removed from `CollectionState` (only a `DeckDeleted` purge removes these). */
-export interface RemovedEntries {
-  decks: string[];
-  notes: string[];
-  reviewCards: string[];
-  fsrsDecks: string[];
-  fieldHlcs: string[];
-  noteArchived: string[];
-  /** Ids of retained events (`unknownEvents`) the purge removed. */
-  unknownEvents: string[];
 }
 
 export interface MergePatchResult {
@@ -83,12 +71,8 @@ export function computeStatePatch(
   state: CollectionState,
   events: readonly FlashEvent[],
 ): CollectionStatePatch {
-  installDeckPurge();
   const collector = createMutationCollector();
-  const retained = state.unknownEvents;
   const res = applyEventsWithCollector(state, events, collector);
-  // A purge replaces the array without the retained events it removed (`deck-purge.ts`).
-  const kept = retained === state.unknownEvents ? undefined : new Set(state.unknownEvents);
 
   const noteTypes: NoteType[] = [];
   for (const id of collector.noteTypeIds) {
@@ -109,8 +93,11 @@ export function computeStatePatch(
   }
 
   const decks: Deck[] = [];
+  const deletedDecks: string[] = [];
+  const deletedNotes: string[] = [];
   for (const id of collector.deckIds) {
-    const d = state.decks.get(id);
+    const d = state.decks.get(id) ?? state.deletedDecks.get(id);
+    if (state.deletedDecks.has(id)) deletedDecks.push(id);
     if (d) {
       decks.push({
         ...d,
@@ -125,19 +112,10 @@ export function computeStatePatch(
     }
   }
 
-  const removed: RemovedEntries = {
-    decks: [...collector.deckIds].filter((id) => !state.decks.has(id)),
-    notes: [...collector.noteIds].filter((id) => !state.notes.has(id)),
-    reviewCards: [...collector.reviewCardIds].filter((id) => !state.reviewsByCard.has(id)),
-    fsrsDecks: [...collector.fsrsDeckIds].filter((id) => !state.deckFsrsParams.has(id)),
-    fieldHlcs: [...collector.fieldHlcKeys].filter((key) => !state.fieldHlcs.has(key)),
-    noteArchived: [...collector.noteArchivedKeys].filter((id) => !state.noteArchivedState.has(id)),
-    unknownEvents: kept ? retained.filter((ev) => !kept.has(ev)).map((ev) => ev.id) : [],
-  };
-
   const notes: Note[] = [];
   for (const id of collector.noteIds) {
-    const n = state.notes.get(id);
+    const n = state.notes.get(id) ?? state.deletedNotes.get(id);
+    if (state.deletedNotes.has(id)) deletedNotes.push(id);
     if (n) {
       notes.push({
         ...n,
@@ -260,6 +238,8 @@ export function computeStatePatch(
     layouts,
     decks,
     notes,
+    ...(deletedDecks.length > 0 ? { deletedDecks } : {}),
+    ...(deletedNotes.length > 0 ? { deletedNotes } : {}),
     changedCards,
     removedCardIds: res.removedCardIds,
     reviewsByCard,
@@ -287,42 +267,12 @@ export function computeStatePatch(
           },
         }
       : {}),
-    addedUnknownEvents: kept
-      ? collector.addedUnknownEvents.filter((ev) => kept.has(ev))
-      : collector.addedUnknownEvents,
+    addedUnknownEvents: collector.addedUnknownEvents,
     fieldHlcs,
     noteArchivedState,
     pendingDeckPatches,
     pendingPagePatches,
-    ...(Object.values(removed).some((list) => list.length > 0) ? { removed } : {}),
   };
-}
-
-/** Applies a patch's removals (before its upserts, which never name a removed entry). */
-function mergeRemovals(target: CollectionState, removed: RemovedEntries): void {
-  for (const id of removed.decks) target.decks.delete(id);
-  for (const id of removed.notes) {
-    const prev = target.notes.get(id);
-    if (prev) removeFromMapSet(target.noteIdsByDeck, prev.deck_id, id);
-    target.notes.delete(id);
-  }
-  for (const cardId of removed.reviewCards) forgetReviews(target, cardId);
-  for (const id of removed.fsrsDecks) target.deckFsrsParams.delete(id);
-  for (const key of removed.fieldHlcs) target.fieldHlcs.delete(key);
-  for (const id of removed.noteArchived) target.noteArchivedState.delete(id);
-  if (removed.unknownEvents.length > 0) {
-    const gone = new Set(removed.unknownEvents);
-    // A new array, so the folds memoized on the old one read it again.
-    target.unknownEvents = target.unknownEvents.filter((ev) => !gone.has(ev.id));
-  }
-}
-
-/** Drops a card's reviews and their `reviewIdToCardId` entries. */
-function forgetReviews(target: CollectionState, cardId: string): void {
-  for (const r of target.reviewsByCard.get(cardId) ?? []) {
-    target.reviewIdToCardId.delete(r.review_id);
-  }
-  target.reviewsByCard.delete(cardId);
 }
 
 /**
@@ -336,7 +286,6 @@ export function mergeStatePatch(
   for (const id of patch.appliedEventIds) {
     target.appliedEventIds.add(id);
   }
-  if (patch.removed) mergeRemovals(target, patch.removed);
 
   for (const nt of patch.noteTypes) {
     target.noteTypes.set(nt.id, { ...nt, fields: nt.fields.map((f) => ({ ...f })) });
@@ -350,8 +299,11 @@ export function mergeStatePatch(
     });
   }
 
+  const hiddenDecks = new Set(patch.deletedDecks);
   for (const d of patch.decks) {
-    target.decks.set(d.id, {
+    const hidden = hiddenDecks.has(d.id);
+    (hidden ? target.decks : target.deletedDecks).delete(d.id);
+    (hidden ? target.deletedDecks : target.decks).set(d.id, {
       ...d,
       settings: {
         ...d.settings,
@@ -363,18 +315,19 @@ export function mergeStatePatch(
     });
   }
 
+  const hiddenNotes = new Set(patch.deletedNotes);
   for (const n of patch.notes) {
     const prev = target.notes.get(n.id);
-    if (prev && prev.deck_id !== n.deck_id) {
-      removeFromMapSet(target.noteIdsByDeck, prev.deck_id, n.id);
-    }
-    target.notes.set(n.id, {
+    if (prev) removeFromMapSet(target.noteIdsByDeck, prev.deck_id, n.id);
+    const hidden = hiddenNotes.has(n.id);
+    (hidden ? target.notes : target.deletedNotes).delete(n.id);
+    (hidden ? target.deletedNotes : target.notes).set(n.id, {
       ...n,
       fields: { ...n.fields },
       tags: [...n.tags],
       provenance: { ...n.provenance },
     });
-    addToMapSet(target.noteIdsByDeck, n.deck_id, n.id);
+    if (!hidden) addToMapSet(target.noteIdsByDeck, n.deck_id, n.id);
   }
 
   for (const cardId of patch.removedCardIds) {
@@ -401,8 +354,6 @@ export function mergeStatePatch(
 
   for (const [cardId, list] of Object.entries(patch.reviewsByCard)) {
     const cloned = list.map((r) => ({ ...r }));
-    // A purge may have dropped some of the card's reviews (`deck-purge.ts`).
-    forgetReviews(target, cardId);
     target.reviewsByCard.set(cardId, cloned);
     for (const r of cloned) {
       target.reviewIdToCardId.set(r.review_id, cardId);

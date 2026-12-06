@@ -1,14 +1,10 @@
 import { resolve } from 'node:path';
 import * as process from 'node:process';
-import { installDeckPurge } from '@flash/core';
 import { runAudioFileEnrichment, type AudioProviderKind } from './commands/audio.ts';
 import { buildPackageFromDirectory } from './commands/build.ts';
 import { processInboxFolder } from './commands/inbox.ts';
 import { validateFile } from './commands/validate.ts';
 import { runMcpStdioServer } from './mcp.ts';
-
-// A package or log may hold a deck delete; the CLI has no bundle budget, so the purge is always on.
-installDeckPurge();
 
 export * from './commands/audio.ts';
 export * from './commands/build.ts';

@@ -3,7 +3,6 @@ import {
   deserializeCollectionState,
   formatHlc,
   getTotalAppliedEventCount,
-  installDeckPurge,
   isSyncTransportError,
   mergeStatePatch,
   receiveHlc,
@@ -33,9 +32,6 @@ import {
 } from './localSnapshotCounter.ts';
 import { snapshotWriteAllowed } from './rebuildSignal.ts';
 import { isNavigatorOnline } from './syncShell.ts';
-
-// Pulled events may hold a deck delete; its purge loads with the sync runner, not the study screen.
-installDeckPurge();
 
 function buildWatermarks(
   deviceId: string,

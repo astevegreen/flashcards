@@ -145,11 +145,11 @@ export interface MediaRemovedPayload {
 }
 
 /**
- * Deletes a deck permanently on every device: its notes, cards and review history go, and so does
- * everything written to the deck before this event, so no older event brings any of it back. The
- * deck keeps one tombstone, `deck:<id>:deleted` in `fieldHlcs` (the newest delete's HLC); events
- * after it apply as usual, so a later `DeckCreated` with the same id makes a fresh deck (relinking
- * a Sheet, re-adding a starter deck). See `docs/formats/events.md` for the rules.
+ * Deletes a deck on every device. It sets one tombstone, `deck:<id>:deleted` in `fieldHlcs` (the
+ * newest delete's HLC), and replay hides whatever was written before it: the deck until a newer
+ * `DeckCreated` (relinking a Sheet, re-adding a starter deck), each note still in it by an older
+ * `deck_id`, and every review older than it of a card whose note is in the deck now. Nothing is
+ * removed, so any delivery order shows the same. See `docs/formats/events.md` for the rules.
  */
 export interface DeckDeletedPayload {
   deck_id: string;
