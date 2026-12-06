@@ -912,7 +912,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         <div className="flex min-w-0 items-center gap-2">
           {/* A fixed "Study deck ▾" label under an invisible native select (the OS picker). */}
           <label className="relative inline-flex shrink-0 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus-within:border-[var(--accent)] pointer-coarse:min-h-11">
-            Study deck ▾
+            Study deck ▾{' '}
             <select
               aria-label="Select deck to study"
               value={activeDeckId ?? ''}

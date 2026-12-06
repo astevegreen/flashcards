@@ -207,24 +207,26 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
         inline
       />
 
-      <h3 className={SECTION_HEADING}>Cards</h3>
-      <div role="group" aria-label="Card state" className="flex flex-wrap gap-1.5">
-        {stateChips.map((kind) => {
-          const on = states.includes(kind);
-          return (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={on}
-              data-testid={`study-filter-state-${kind}`}
-              onClick={() => toggleState(kind)}
-              className={`${CHIP} ${on ? CHIP_ON : CHIP_OFF}`}
-            >
-              {stateName(kind)}
-            </button>
-          );
-        })}
-      </div>
+      <fieldset>
+        <legend className={`${SECTION_HEADING} mb-3`}>Cards</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {stateChips.map((kind) => {
+            const on = states.includes(kind);
+            return (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={on}
+                data-testid={`study-filter-state-${kind}`}
+                onClick={() => toggleState(kind)}
+                className={`${CHIP} ${on ? CHIP_ON : CHIP_OFF}`}
+              >
+                {stateName(kind)}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
       {custom && (
         <div data-testid="study-filter-actions" className="flex flex-col gap-1">
