@@ -245,6 +245,34 @@ describe('starter-deck builder', () => {
     expect(zh.info.description).toMatch(/Credits: Unicode Unihan 17\.0\.0, .*Unicode License v3/);
   });
 
+  it('attaches pinned photos to their notes and refuses a missing note or changed bytes', async () => {
+    const { attachStarterImages, commonsPhotoSource } = await import('../build-starter-decks.mjs');
+    const { createHash } = await import('node:crypto');
+    const bytes = Buffer.from('not really a jpeg');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const image = { noteKey: 'nikl:전화07:noun', sha256, bytes, title: 'Phone.jpg', author: 'A' };
+    const notes = () => build()[0].notes.map((n) => ({ ...n, fields: { ...n.fields } }));
+
+    const ko = notes();
+    const media = attachStarterImages(ko, [image]);
+    expect(media).toEqual([
+      {
+        hash: sha256,
+        ext: 'jpg',
+        mime: 'image/jpeg',
+        size: bytes.length,
+        base64: bytes.toString('base64'),
+      },
+    ]);
+    expect(ko.find((n) => n.key === image.noteKey)?.fields.image).toBe(`media:${sha256}`);
+    expect(ko.filter((n) => n.fields.image)).toHaveLength(1);
+    expect(() => attachStarterImages(notes(), [{ ...image, noteKey: 'nikl:없다:adj' }])).toThrow();
+    expect(() => attachStarterImages(notes(), [{ ...image, sha256: '0'.repeat(64) }])).toThrow();
+    const source = commonsPhotoSource([image]);
+    expect(source.licence).toBe('CC0 1.0');
+    expect(source.attribution).toContain('“Phone.jpg” by A');
+  });
+
   it('rejects a source credit in a revealed field', async () => {
     const { validateNotes } = await import('../starters/lib.mjs');
     const note = (notes) => ({

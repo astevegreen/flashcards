@@ -9,10 +9,12 @@ import type {
   StarterFieldUpgrade,
   StarterNoteUpgradedPayload,
 } from '../events/types.ts';
+import { parseMediaHashUri } from '../audio/tts.ts';
 import { isStarterSeedRegister, noteFieldRegisterKey } from '../events/starter-upgrades.ts';
 import { deriveNoteId } from '../ids.ts';
+import type { MediaEntry } from '../model/types.ts';
 import { comparePackageVersions, shouldUpgradePackage } from '../sources/package-version.ts';
-import { STARTER_DECKS, starterDeckId } from './index.ts';
+import { STARTER_DECKS, starterDeckId, starterMediaEntry } from './index.ts';
 import type {
   StarterDeckContent,
   StarterDeckInfo,
@@ -68,11 +70,18 @@ import type {
 export const STARTER_PACKAGE_ID_PREFIX = 'flash-starter:';
 
 /** The starter release the rebuilt values below are written against (see the module comment). */
-export const STARTER_UPGRADE_TARGET = '1.2.0';
+export const STARTER_UPGRADE_TARGET = '1.3.0';
 
 /** Starter releases whose generated text the upgrade recognises (each rebuilt below). */
-export type LegacyStarterVersion = '1.0.0' | '1.1.0';
-const LEGACY_VERSIONS: readonly LegacyStarterVersion[] = ['1.0.0', '1.1.0'];
+export type LegacyStarterVersion = '1.0.0' | '1.1.0' | '1.2.0';
+const LEGACY_VERSIONS: readonly LegacyStarterVersion[] = ['1.0.0', '1.1.0', '1.2.0'];
+
+/**
+ * Fields no release before 1.3.0 wrote: the photos (`image`) on a few Korean notes. The upgrade
+ * fills one only while no event ever wrote that field of the note (`planStarterNoteUpgrade`), so
+ * an image the user set, or cleared, always stays.
+ */
+const FIELDS_ADDED_IN_1_3_0: readonly string[] = ['image'];
 
 /** The per-note credit an older release put in Notes, by deck slug. */
 const LEGACY_CREDITS: Readonly<
@@ -91,7 +100,8 @@ const LEGACY_CREDITS: Readonly<
  * The fields an older starter release seeded `note` with, rebuilt from the current release's
  * note, or undefined for a deck that release did not have. 1.0.0 had no gloss overrides (every
  * meaning was the upstream gloss, and no credit said "edited"); 1.1.0 had today's meanings; both
- * put the credit in Notes (after the Mandarin "Also read: …").
+ * put the credit in Notes (after the Mandarin "Also read: …"). 1.2.0 had today's fields but no
+ * photos, and none of them had the fields 1.3.0 added.
  */
 export function legacyStarterFields(
   slug: string,
@@ -102,7 +112,10 @@ export function legacyStarterFields(
   const credit = LEGACY_CREDITS[slug];
   if (credit === undefined) return undefined;
   const edited = note.meaningEdited === true;
-  const fields = { ...note.fields };
+  const fields = Object.fromEntries(
+    Object.entries(note.fields).filter(([field]) => !FIELDS_ADDED_IN_1_3_0.includes(field)),
+  );
+  if (version === '1.2.0') return fields;
   if (version === '1.0.0') {
     if (edited) {
       const gloss = legacyGlosses[slug]?.[note.key];
@@ -250,6 +263,30 @@ export interface StarterDeckUpgradePlan {
   description?: DeckDescriptionChangedPayload;
   /** Records the new release, so the upgrade runs once per release. */
   upgraded: StarterDeckUpgradedPayload;
+  /**
+   * The photos the planned fields reference (`MediaAdded` before the notes, so a concurrent media
+   * removal never drops a file a note now uses). Store their bytes before emitting the events.
+   */
+  media: MediaEntry[];
+}
+
+/**
+ * Adds to `fields` each field 1.3.0 added (a photo) that no event ever wrote for this note: no
+ * register, so the empty `base_hlc`, which every write is newer than. Replay then shows it until
+ * any write of the field, even one the upgrading device had not seen (`events/starter-upgrades.ts`).
+ */
+function addNewStarterFields(
+  state: CollectionState,
+  note: { id: string; fields: Record<string, string> },
+  starter: StarterNote,
+  fields: Record<string, StarterFieldUpgrade>,
+): void {
+  for (const field of FIELDS_ADDED_IN_1_3_0) {
+    const next = starter.fields[field];
+    if (next === undefined || next === '' || (note.fields[field] ?? '') !== '') continue;
+    if (state.fieldHlcs.has(noteFieldRegisterKey(note.id, field))) continue;
+    fields[field] = { value: next, base_hlc: '' };
+  }
 }
 
 /** One note's fields still at an older release's text, or undefined when there are none. */
@@ -283,6 +320,7 @@ function planStarterNoteUpgrade(
       fields[field] = { value: next, base_hlc: base };
     }
   }
+  if (mode === 'release') addNewStarterFields(state, note, starter, fields);
   return Object.keys(fields).length === 0
     ? undefined
     : { note_id: note.id, fields, package_version: release };
@@ -320,10 +358,20 @@ export function planStarterDeckUpgrade(
   const seen = releaseRecords(state, deckId)
     .records.map((r) => r.id)
     .sort(compareCodeUnits);
+  // A starter photo's field is exactly `media:<sha256>`. (`forEachMediaRef` would split
+  // events/media-refs.ts into a chunk the initial bundle lists, §8.)
+  const used = new Set<string>();
+  for (const note of notes) {
+    for (const f of Object.values(note.fields)) {
+      const hash = parseMediaHashUri(f.value);
+      if (hash !== null) used.add(hash);
+    }
+  }
   const plan: StarterDeckUpgradePlan = {
     deckId,
     notes,
     upgraded: { deck_id: deckId, package_version: info.version, seen },
+    media: (content.media ?? []).filter((m) => used.has(m.hash)).map(starterMediaEntry),
   };
   // A description the user wrote (or cleared) always wins over a package one, so none is written
   // over it: such an event would only sit in the log.
@@ -338,15 +386,20 @@ export function planStarterDeckUpgrade(
   return plan;
 }
 
-/** The plan's events, all stamped `nowMs`: note fields first, the version record last. */
+/**
+ * The plan's events, all stamped `nowMs`: the photos, then note fields, the version record last.
+ */
 export function buildStarterDeckUpgradeEvents(
   eventFactory: EventFactory,
   plan: StarterDeckUpgradePlan,
   nowMs: number,
 ): KnownEvent[] {
-  const events = plan.notes.map((payload) =>
-    eventFactory.create('StarterNoteUpgraded', payload, nowMs),
+  const events: KnownEvent[] = plan.media.map((media) =>
+    eventFactory.create('MediaAdded', { media }, nowMs),
   );
+  for (const payload of plan.notes) {
+    events.push(eventFactory.create('StarterNoteUpgraded', payload, nowMs));
+  }
   if (plan.description !== undefined) {
     events.push(eventFactory.create('DeckDescriptionChanged', plan.description, nowMs));
   }

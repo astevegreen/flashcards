@@ -228,7 +228,7 @@ function layoutLabelFor(layout: Layout, card: Card): string {
 // Onboarding decks live behind one seam (`onboarding/starterDecks.ts`), loaded only on demand.
 async function startOnboardingDeck(
   slug: string,
-  app: Pick<AppContextValue, 'getEventFactory' | 'setActiveDeckId' | 'emitEvents'>,
+  app: Pick<AppContextValue, 'getEventFactory' | 'setActiveDeckId' | 'emitEvents' | 'platform'>,
 ): Promise<void> {
   const decks = await retryImport(() => import('../onboarding/starterDecks.ts'));
   await decks.startOnboardingDeck(slug, app);
@@ -892,7 +892,12 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           onOpenLibrary={onOpenLibrary}
           onOpenSettings={onOpenSettings}
           onStartWithDeck={(deck) =>
-            startOnboardingDeck(deck.slug, { getEventFactory, setActiveDeckId, emitEvents })
+            startOnboardingDeck(deck.slug, {
+              getEventFactory,
+              setActiveDeckId,
+              emitEvents,
+              platform,
+            })
           }
         />
       </Suspense>

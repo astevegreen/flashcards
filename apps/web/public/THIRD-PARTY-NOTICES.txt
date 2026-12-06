@@ -101,6 +101,23 @@ the deck description says so ("some reworded by this app").
 
 ------------------------------------------------------------------------
 
+Wikimedia Commons photos: CC0 1.0 Universal
+Source: https://commons.wikimedia.org/
+Licence: https://creativecommons.org/publicdomain/zero/1.0/
+Used in: Korean Starter: Beginner Words (the Image field of 고양이, 개 and 바나나)
+
+Each photo is its author's own work, dedicated to the public domain under CC0 on its file page.
+The app ships the 330 px thumbnail Wikimedia Commons serves, unchanged, pinned by SHA-256 in
+scripts/starters/sources.mjs (content/starters/media/):
+- "Cat at Market Market 20190605.jpg" by Ian Lopez (Ianlopez1115)
+  https://commons.wikimedia.org/wiki/File:Cat_at_Market_Market_20190605.jpg
+- "Dog in Chacachacare.jpg" by Wilfredo Rodríguez (Wilfredor)
+  https://commons.wikimedia.org/wiki/File:Dog_in_Chacachacare.jpg
+- "Bunch of bananas on sale.jpg" by Wilfredo Rodríguez (Wilfredor)
+  https://commons.wikimedia.org/wiki/File:Bunch_of_bananas_on_sale.jpg
+
+------------------------------------------------------------------------
+
 Unicode Unihan database 17.0.0: Unicode License v3
 Source: https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip
 Used in: Mandarin Basics: Common Characters (kHanyuPinlu frequency order, kMandarin pinyin,
