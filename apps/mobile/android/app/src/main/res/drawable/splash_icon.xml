@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- apps/web/public/icon.svg at 128 dp, centred in the 288 dp launch splash icon canvas (inside its
+     192 dp mask circle), where the web boot splash in apps/web/index.html draws it too. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:translateX="80"
+        android:translateY="80">
+        <path
+            android:fillColor="#0F172A"
+            android:pathData="M28,0h72a28,28 0,0 1,28 28v72a28,28 0,0 1,-28 28h-72a28,28 0,0 1,-28 -28v-72a28,28 0,0 1,28 -28z" />
+        <path
+            android:fillColor="#2563EB"
+            android:pathData="M36,34h56a12,12 0,0 1,12 12v34a12,12 0,0 1,-12 12h-56a12,12 0,0 1,-12 -12v-34a12,12 0,0 1,12 -12z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M38,48h36a4,4 0,0 1,0 8h-36a4,4 0,0 1,0 -8z" />
+        <path
+            android:fillColor="#BFDBFE"
+            android:pathData="M37,64h54a3,3 0,0 1,0 6h-54a3,3 0,0 1,0 -6z" />
+    </group>
+</vector>

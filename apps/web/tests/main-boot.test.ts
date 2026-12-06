@@ -169,6 +169,93 @@ describe('main.tsx resolves `booted` however boot ends', () => {
   });
 });
 
+/** index.html's boot splash, as React finds it in #root. */
+const SPLASH_HTML =
+  '<div id="root"><div class="boot-splash"><p>Flashcards</p><p id="boot-late">x</p></div></div>';
+
+describe('boot() reads storage in one round, under the splash', () => {
+  it('issues the four boot reads together, before any of them answers', async () => {
+    const called: string[] = [];
+    const answers: (() => void)[] = [];
+    /** A read that records its call and answers `value` only when the test says so. */
+    const held =
+      <T>(name: string, value: T) =>
+      () => {
+        called.push(name);
+        return new Promise<T>((r) => answers.push(() => r(value)));
+      };
+    let handed = false;
+    control.storage = storage({
+      getSyncConfig: held('config', undefined),
+      getSyncCursor: held('cursor', undefined),
+      getDeviceMeta: held('meta', meta),
+      getLocalSnapshot: held('snapshot', undefined),
+    });
+    control.App = () => {
+      handed = true;
+      return null;
+    };
+    await startMain();
+    await vi.waitFor(() => expect(called).toHaveLength(4));
+    expect(called).toEqual(expect.arrayContaining(['config', 'cursor', 'meta', 'snapshot']));
+    expect(handed).toBe(false);
+    for (const answer of answers) answer();
+    await vi.waitFor(() => expect(handed).toBe(true));
+  });
+
+  it('marks each boot phase for timing', async () => {
+    performance.clearMarks();
+    let handed = false;
+    control.storage = storage();
+    control.App = () => {
+      handed = true;
+      return null;
+    };
+    await startMain();
+    await vi.waitFor(() => expect(handed).toBe(true));
+    const names = performance.getEntriesByType('mark').map((m) => m.name);
+    expect(names).toEqual(['boot:start', 'boot:platform', 'boot:lock', 'boot:reads', 'boot:state']);
+  });
+
+  it("the app's first render replaces the splash", async () => {
+    document.body.innerHTML = SPLASH_HTML;
+    control.storage = storage();
+    control.App = () => createElement('p', { id: 'app' }, 'study') as never;
+    await startMain();
+    await vi.waitFor(() => expect(document.getElementById('app')).not.toBeNull());
+    expect(document.querySelector('.boot-splash')).toBeNull();
+  });
+
+  it('the other-tab screen replaces the splash while this tab waits', async () => {
+    document.body.innerHTML = SPLASH_HTML;
+    control.storage = storage();
+    control.WaitingScreen = () => createElement('p', { id: 'waiting' }, 'open elsewhere') as never;
+    control.App = () => null;
+    await startMain();
+    await vi.waitFor(() => expect(document.getElementById('waiting')).not.toBeNull());
+    expect(document.querySelector('.boot-splash')).toBeNull();
+    control.grantLock();
+  });
+
+  it('a failed boot leaves the splash up, whose reload line CSS shows later', async () => {
+    document.body.innerHTML = SPLASH_HTML;
+    const failure = new Error('storage gone');
+    control.storage = storage({ getLocalSnapshot: () => Promise.reject(failure) });
+    control.App = () => null;
+    const others = process.listeners('unhandledRejection');
+    process.removeAllListeners('unhandledRejection');
+    const unhandled = new Promise<unknown>((r) => process.once('unhandledRejection', r));
+    try {
+      await startMain();
+      expect(await unhandled).toBe(failure);
+      expect(document.getElementById('boot-late')).not.toBeNull();
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      for (const l of others) process.on('unhandledRejection', l);
+    }
+  });
+});
+
 /** The new-cards-a-day settings of the handed decks that were changed from the default (20). */
 function changedNewCardsPerDay(state: CollectionState | undefined): number[] {
   const all = [...(state?.decks.values() ?? [])].map((d) => d.settings.new_cards_per_day);
