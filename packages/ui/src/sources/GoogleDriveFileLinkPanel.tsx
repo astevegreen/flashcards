@@ -224,7 +224,9 @@ export default function GoogleDriveFileLinkPanel({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1">
+      {/* The panel only caps its height, so the body scrolls: a Sheet's tab notice and columns
+          would otherwise clip "Link this file" off the bottom (owner, 6 Dec 2026). */}
+      <div data-testid="gdrive-file-link-body" className="min-h-0 flex-1 overflow-y-auto">
         {step.kind === 'loading' && (
           <p role="status" className="text-[11px] text-[var(--muted)]">
             Reading “{file.name}” from Google Drive…
