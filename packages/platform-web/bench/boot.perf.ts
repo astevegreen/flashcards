@@ -159,7 +159,10 @@ describe('cold boot, 50k reviews over 5,000 cards (P5)', () => {
       () => storage.getLocalSnapshot(),
     ];
     const serialReads = await medianAsync(async () => {
-      for (const read of bootReads) await read();
+      await storage.getSyncConfig();
+      await storage.getSyncCursor();
+      await storage.getDeviceMeta();
+      await storage.getLocalSnapshot();
     });
     const roundReads = await medianAsync(async () => {
       await Promise.all(bootReads.map((read) => read()));
