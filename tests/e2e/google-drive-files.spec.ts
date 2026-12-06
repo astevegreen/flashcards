@@ -195,8 +195,9 @@ test.describe('Linked Google Drive files', () => {
     );
     expect(mediaDownloads).toEqual(['md5-a', 'md5-b']);
 
-    // Unlink keeps the deck and its notes.
+    // Unlink asks; Keep leaves the deck and its notes.
     await page.getByTestId(`gdrive-unlink-${FILE_ID}`).click();
+    await page.getByTestId('unlink-decks-keep').click();
     await expect(row).toHaveCount(0);
     await expect(page.getByTestId('settings-status')).toContainText('Source unlinked');
     await openLibrary(page);

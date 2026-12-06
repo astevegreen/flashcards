@@ -46,6 +46,7 @@ import { useLibraryActions } from '../state/libraryActions.ts';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { importFlashpkgBytes, type LibraryImportContext } from '../import/libraryImports.ts';
 import { useNow } from '../state/useNow.ts';
+import { wasSourceUnlinked } from '../sources/unlinkedDeck.ts';
 
 const LazyPageViewer = lazyWithRetry(() => import('../pages/PageViewer.tsx'), {
   closeWith: 'onBack',
@@ -59,6 +60,10 @@ const LazyAddNoteDialog = lazyWithRetry(
   () => import('../browse/AddNoteDialog.tsx').then((m) => ({ default: m.AddNoteDialog })),
   { closeWith: 'onClose' },
 );
+// A chunk that can't load offers Close, which answers Cancel (`onAnswer()` with no argument).
+const LazyUnlinkDecksDialog = lazyWithRetry(() => import('../sources/UnlinkDecksDialog.tsx'), {
+  closeWith: 'onAnswer',
+});
 
 /** Furigana only exists in Japanese text, so only Japanese decks hide it on the front by default. */
 function isJapaneseLanguage(language: string): boolean {
@@ -845,6 +850,8 @@ export function LibraryScreen({
   }, []);
 
   const [expandedDeckId, setExpandedDeckId] = useState<string | null>(null);
+  // Unlinked deck whose yellow "archived" flag was tapped: asks before archiving it.
+  const [archiveAskDeck, setArchiveAskDeck] = useState<Deck | null>(null);
   // Deck whose "Add card" editor is open.
   const [addingDeckId, setAddingDeckId] = useState<string | null>(null);
   // Deck whose overview (description before study) is open.
@@ -1151,6 +1158,17 @@ export function LibraryScreen({
                         : 'Package'}
                 </span>
               )}
+              {wasSourceUnlinked(state, deck) && (
+                <button
+                  type="button"
+                  data-testid={`unlinked-deck-flag-${deck.id}`}
+                  title="Its linked source was unlinked. Tap to archive this deck."
+                  onClick={() => setArchiveAskDeck(deck)}
+                  className="rounded-md bg-yellow-500/10 px-1.5 py-0.5 text-[10px] font-medium text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400"
+                >
+                  archived
+                </button>
+              )}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
               <span>{noteCount} notes</span>
@@ -1345,6 +1363,20 @@ export function LibraryScreen({
 
   return (
     <section className="flex flex-col gap-6">
+      {archiveAskDeck && (
+        <Suspense fallback={null}>
+          <LazyUnlinkDecksDialog
+            mode="archive"
+            name={archiveAskDeck.name}
+            deckNames={[archiveAskDeck.name]}
+            onAnswer={(answer) => {
+              const deck = archiveAskDeck;
+              setArchiveAskDeck(null);
+              if (answer === 'archive') handleArchiveDeck(deck);
+            }}
+          />
+        </Suspense>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Decks</h1>

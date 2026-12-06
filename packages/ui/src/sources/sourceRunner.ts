@@ -5,6 +5,7 @@ import {
   isSyncTransportError,
   uuidv5,
   type CollectionState,
+  type Deck,
   type EventFactory,
   type KnownEvent,
   type NoteType,
@@ -162,6 +163,23 @@ function planSourceUnlinkEvents(
     }
   }
   return events;
+}
+
+/**
+ * The decks a registry row made that are still in study (not archived), which Unlink offers to
+ * archive. None for local folders and catalogs, whose rows carry no synced source.
+ */
+export function activeDecksForSource(
+  registry: SourcesRegistry,
+  state: CollectionState,
+  kind: UnlinkSourceKind,
+  id: string,
+): Deck[] {
+  const matches = syncedSourceMatcher(registry, kind, id);
+  if (!matches) return [];
+  return [...state.decks.values()].filter(
+    (deck) => !deck.archived && deck.source !== undefined && matches(deck.source),
+  );
 }
 
 /**
