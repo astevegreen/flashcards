@@ -438,7 +438,7 @@ export function BrowseScreen({
                   : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
               }`}
             >
-              Needs review ({needsReviewCount})
+              AI cards to check ({needsReviewCount})
             </button>
             {(archivedNotesCount > 0 || showArchivedOnly) && (
               <button
@@ -703,7 +703,7 @@ export function BrowseScreen({
                               data-testid="browse-needs-review-badge"
                               className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
                             >
-                              Needs review
+                              Check AI card
                             </span>
                           )}
                           {suspendedCount > 0 && (
@@ -791,7 +791,7 @@ export function BrowseScreen({
                           onClick={() => markNoteReviewed(note)}
                           className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
                         >
-                          Mark reviewed
+                          Mark checked
                         </button>
                       )}
                     </div>

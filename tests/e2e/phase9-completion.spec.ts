@@ -28,9 +28,8 @@ test.describe('Phase 9 completion', () => {
 
     // Save a #hanja set.
     await openPanel(page);
-    await page.getByTestId('study-filter-category-toggle').click();
     await page.getByTestId('study-filter-category-option-hanja').locator('xpath=..').click();
-    await expect(page.getByTestId('study-filter-count-custom')).toHaveText('3 due · 3 cards');
+    await expect(page.getByTestId('study-filter-start-custom')).toHaveText('Study 3 due');
     await page.getByTestId('study-filter-save-custom').click();
     await page.getByTestId('study-set-name-input').fill('Hanja words');
     await page.getByTestId('study-set-save-confirm').click();

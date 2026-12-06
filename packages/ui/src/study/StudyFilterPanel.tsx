@@ -3,11 +3,11 @@ import {
   BUILTIN_FILTER_PRESETS,
   buildStudyQueue,
   filterCards,
-  isCardFilterEmpty,
   listCategories,
   normalizeCardFilter,
   uuidv7,
   type CardFilter,
+  type CardStateKind,
   type CategoryCriterion,
   type StudySet,
 } from '@flash/core';
@@ -23,6 +23,14 @@ import { useNow } from '../state/useNow.ts';
 
 const SMALL_BTN =
   'rounded-lg border border-[var(--border)] px-2 py-0.5 text-xs font-medium hover:bg-[var(--surface-2)]';
+const CHIP = 'rounded-full border px-2.5 py-1 text-xs';
+const CHIP_ON = 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]';
+const CHIP_OFF = 'border-[var(--border)] text-[var(--fg)] hover:bg-[var(--surface-2)]';
+const SECTION_HEADING = 'text-xs font-semibold text-[var(--muted)]';
+
+/** The card-state chips; a state chosen in Browse but not listed here gets its own chip too. */
+const STATE_CHIPS: readonly CardStateKind[] = ['new', 'learning', 'due', 'leech'];
+const stateName = (kind: CardStateKind) => kind[0]?.toUpperCase() + kind.slice(1);
 
 export interface StudyFilterPanelProps {
   /** Deck chosen in the Study header (`undefined` = all decks). */
@@ -39,12 +47,12 @@ interface FilterOption {
 }
 
 /**
- * "Study this filter" (Phase 9), lazily loaded so the study critical path stays in budget (§8).
- * Scope = the Study deck selection (or Browse's decks) plus categories, prefilled from Browse.
- * Presets layer performance criteria on top. "Study" runs on schedule: only cards that are due
- * now are queued, with the normal FSRS state, daily limits and sibling burying. "Practice" crams
- * every match without touching FSRS. Any filter can be saved as a synced Study Set, and the
- * Custom study section adds review ahead and extra new cards today.
+ * The Study "Filter" panel (Phase 9), lazily loaded so the study critical path stays in budget (§8).
+ * Scope = the Study deck selection (or Browse's decks). Tags and card states are chips shown at
+ * once; choosing any offers one action row: Study the due matches on schedule (normal FSRS state,
+ * daily limits, sibling burying), Practice every match without touching FSRS, or Save as a synced
+ * Study Set. "More ways to study" holds the performance presets (layered on the chosen tags),
+ * saved Study Sets and Custom study (review ahead, extra new cards today).
  */
 export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFilterPanelProps>) {
   const { state, stateVersion, getEventFactory, emitEvents } = useApp();
@@ -60,6 +68,10 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
   const [categories, setCategories] = useState<CategoryCriterion | undefined>(
     browseFilter.categories,
   );
+  const [states, setStates] = useState<readonly CardStateKind[]>(browseFilter.states ?? []);
+  const [stateChips] = useState(() => [...new Set([...STATE_CHIPS, ...states])]);
+  const toggleState = (kind: CardStateKind) =>
+    setStates((cur) => (cur.includes(kind) ? cur.filter((k) => k !== kind) : [...cur, kind]));
 
   const deckIds = useMemo(
     () => (deckId !== undefined ? [deckId] : [...(browseFilter.deckIds ?? [])]),
@@ -77,16 +89,24 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
     [deckIds, categories],
   );
 
+  const chosen = categories !== undefined || states.length > 0;
+  const chosenStateNames = useMemo(
+    () => stateChips.filter((k) => states.includes(k)).map(stateName),
+    [stateChips, states],
+  );
+  const chosenName = useMemo(
+    () => studySetDefaultName({ deckNames: [], categories, stateNames: chosenStateNames }),
+    [categories, chosenStateNames],
+  );
+
   const options = useMemo<FilterOption[]>(() => {
-    const base = baseFilter;
-    const custom = normalizeCardFilter({ ...base, states: browseFilter.states ?? [] });
     const list: FilterOption[] = [];
-    if (!isCardFilterEmpty(custom)) {
+    if (chosen) {
       list.push({
         id: 'custom',
-        label: 'Study this filter',
-        description: 'Due cards from the chosen decks and tags.',
-        filter: custom,
+        label: chosenName,
+        description: '',
+        filter: normalizeCardFilter({ ...baseFilter, states }),
       });
     }
     for (const preset of BUILTIN_FILTER_PRESETS) {
@@ -94,11 +114,11 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
         id: preset.id,
         label: preset.name,
         description: preset.description,
-        filter: applyFilterPreset(base, preset.id),
+        filter: applyFilterPreset(baseFilter, preset.id),
       });
     }
     return list;
-  }, [baseFilter, browseFilter.states]);
+  }, [baseFilter, states, chosen, chosenName]);
 
   const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
   const counts = useMemo(() => {
@@ -122,16 +142,48 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
       ? 'All decks'
       : deckIds.map((id) => state.decks.get(id)?.name ?? 'Unknown deck').join(', ');
 
+  const countOf = (id: string) => counts.get(id) ?? { matching: 0, dueNow: 0 };
+  const saveToggle = (opt: FilterOption) => (
+    <button
+      type="button"
+      data-testid={`study-filter-save-${opt.id}`}
+      aria-expanded={savingOptionId === opt.id}
+      onClick={() => setSavingOptionId((v) => (v === opt.id ? null : opt.id))}
+      className={SMALL_BTN}
+    >
+      Save as set
+    </button>
+  );
+  const saveForm = (opt: FilterOption) =>
+    savingOptionId === opt.id && (
+      <SaveStudySetForm
+        defaultName={studySetDefaultName({
+          deckNames: deckIds.length === 0 ? [] : [deckName],
+          categories,
+          ...(opt.id === 'custom' ? { stateNames: chosenStateNames } : { presetName: opt.label }),
+        })}
+        onCancel={() => setSavingOptionId(null)}
+        onSave={(name, mode) => {
+          if (saveStudySet(deps, { setId: uuidv7(), name, filter: opt.filter, mode })) {
+            setSavingOptionId(null);
+          }
+        }}
+      />
+    );
+
+  const custom = options[0]?.id === 'custom' ? options[0] : undefined;
+  const presets = custom ? options.slice(1) : options;
+
   return (
     <div
       role="dialog"
-      aria-label="Study this filter"
+      aria-label="Filter"
       data-testid="study-filter-panel"
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-bold">Study this filter</h2>
+          <h2 className="text-sm font-bold">Filter</h2>
           <p className="text-xs text-[var(--muted)]">
             Scope: <span data-testid="study-filter-scope">{deckName}</span>
           </p>
@@ -140,23 +192,71 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
           type="button"
           data-testid="study-filter-close"
           onClick={onClose}
-          className="rounded-lg border border-[var(--border)] px-2 py-0.5 text-xs font-medium hover:bg-[var(--surface-2)]"
+          className={SMALL_BTN}
         >
           Close
         </button>
       </div>
 
+      <h3 className={SECTION_HEADING}>Tags</h3>
       <CategoryPicker
         categories={categoryOptions}
         value={categories}
         onChange={setCategories}
         testIdPrefix="study-filter-category"
-        defaultOpen={categories !== undefined}
+        inline
       />
 
+      <h3 className={SECTION_HEADING}>Cards</h3>
+      <div role="group" aria-label="Card state" className="flex flex-wrap gap-1.5">
+        {stateChips.map((kind) => {
+          const on = states.includes(kind);
+          return (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={on}
+              data-testid={`study-filter-state-${kind}`}
+              onClick={() => toggleState(kind)}
+              className={`${CHIP} ${on ? CHIP_ON : CHIP_OFF}`}
+            >
+              {stateName(kind)}
+            </button>
+          );
+        })}
+      </div>
+
+      {custom && (
+        <div data-testid="study-filter-actions" className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="study-filter-start-custom"
+              disabled={countOf('custom').dueNow === 0}
+              onClick={() => onStart({ label: custom.label, filter: custom.filter })}
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+            >
+              Study {countOf('custom').dueNow} due
+            </button>
+            <button
+              type="button"
+              data-testid="study-filter-practice-custom"
+              disabled={countOf('custom').matching === 0}
+              onClick={() => startPractice(custom.label, custom.filter)}
+              className={`${SMALL_BTN} py-1.5 disabled:opacity-40`}
+            >
+              Practice all {countOf('custom').matching}
+            </button>
+            {saveToggle(custom)}
+          </div>
+          {saveForm(custom)}
+        </div>
+      )}
+
+      <h3 className={`${SECTION_HEADING} mt-2`}>More ways to study</h3>
       <ul className="flex flex-col gap-2">
-        {options.map((opt) => {
-          const c = counts.get(opt.id) ?? { matching: 0, dueNow: 0 };
+        {presets.map((opt) => {
+          const c = countOf(opt.id);
           return (
             <li key={opt.id}>
               <button
@@ -186,31 +286,9 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
                 >
                   Practice
                 </button>
-                <button
-                  type="button"
-                  data-testid={`study-filter-save-${opt.id}`}
-                  aria-expanded={savingOptionId === opt.id}
-                  onClick={() => setSavingOptionId((v) => (v === opt.id ? null : opt.id))}
-                  className={SMALL_BTN}
-                >
-                  Save as set
-                </button>
+                {saveToggle(opt)}
               </div>
-              {savingOptionId === opt.id && (
-                <SaveStudySetForm
-                  defaultName={studySetDefaultName({
-                    deckNames: deckIds.length === 0 ? [] : [deckName],
-                    categories,
-                    ...(opt.id === 'custom' ? {} : { presetName: opt.label }),
-                  })}
-                  onCancel={() => setSavingOptionId(null)}
-                  onSave={(name, mode) => {
-                    if (saveStudySet(deps, { setId: uuidv7(), name, filter: opt.filter, mode })) {
-                      setSavingOptionId(null);
-                    }
-                  }}
-                />
-              )}
+              {saveForm(opt)}
             </li>
           );
         })}
