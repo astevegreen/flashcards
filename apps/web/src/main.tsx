@@ -7,7 +7,7 @@ import {
   uuidv7,
   type CollectionState,
 } from '@flash/core';
-import type { PlatformServices, SyncConfig } from '@flash/platform';
+import type { PlatformServices } from '@flash/platform';
 import { createWebPlatform, resolveDeviceFromUrl } from '@flash/platform-web';
 import { FlashcardsApp } from '@flash/ui';
 import { StrictMode } from 'react';
@@ -59,7 +59,23 @@ const booted = new Promise<void>((r) => {
   markBooted = r;
 });
 
+/**
+ * A boot phase mark (`boot:<phase>`), for the dev console summary below and for timing tests that
+ * read `performance.getEntriesByType('mark')`. Dev builds only: a production build drops the marks
+ * and their calls (§8 budget). To time a production build, build with this always defined.
+ */
+const mark = import.meta.env.DEV ? (phase: string) => performance.mark(`boot:${phase}`) : undefined;
+
 async function boot(): Promise<void> {
+  mark?.('start');
+  // A returning launch (a snapshot is stored) always needs these two chunks: fetch them now,
+  // beside the native boot, the writer lock and the storage reads, not after them. A first launch
+  // leaves them unused (or uses the second for its first snapshot); they are a few KB.
+  const coldStartChunks = Promise.all([
+    import('./cold-start-replay.ts'),
+    import('@flash/core/snapshot'),
+  ]);
+  coldStartChunks.catch(() => undefined); // Awaited, so reported, only where boot needs them.
   const resolved = resolveDeviceFromUrl();
   const isDevMode = import.meta.env.DEV || Boolean(resolved.slug);
   const googleClientId = fromEnv('VITE_GOOGLE_CLIENT_ID') || DEFAULT_GOOGLE_CLIENT_ID;
@@ -127,6 +143,7 @@ async function boot(): Promise<void> {
         starterCatalogUrl,
       })
     : webPlatform;
+  mark?.('platform');
 
   // An app render that throws with no error boundary to catch it unmounts the app before its
   // effects run, so `exposeWhenSaved` never comes: boot has finished then too (a waiting tab takes
@@ -144,7 +161,8 @@ async function boot(): Promise<void> {
   // One writer per browser profile, before anything reads or writes storage. Native shells are
   // single-window, and browsers without Web Locks write as before.
   const locks = usableLocks(navigator);
-  const dbName = platform.storage.dbName;
+  const { storage } = platform;
+  const dbName = storage.dbName;
   let saved: (() => Promise<void>) | undefined;
   if (nativeRuntime === null && locks && dbName) {
     // The screen and the handoff are one lazy chunk; storage is read only after this, so a tab
@@ -153,7 +171,7 @@ async function boot(): Promise<void> {
     await holdWriter({
       locks,
       name: dbName,
-      storage: platform.storage,
+      storage,
       win: window,
       load,
       render: (node) => root.render(node),
@@ -162,12 +180,18 @@ async function boot(): Promise<void> {
     });
   }
 
-  // Zero-overhead OAuth redirect callback check (only lazy-loads GoogleAuth if `?code=` / `?error=` is present)
-  let initialOAuthError: string | undefined;
-  let syncConfig: SyncConfig | undefined = await platform.storage.getSyncConfig();
-  let syncCursor = await platform.storage.getSyncCursor();
+  mark?.('lock');
 
-  let meta = await platform.storage.getDeviceMeta();
+  // The reads boot needs, in one round: none depends on another, and nothing below writes what
+  // another reads (the OAuth step writes only the sync config, cursor and meta it is handed).
+  let initialOAuthError: string | undefined;
+  let [syncConfig, syncCursor, meta, localSnapshot] = await Promise.all([
+    storage.getSyncConfig(),
+    storage.getSyncCursor(),
+    storage.getDeviceMeta(),
+    storage.getLocalSnapshot(),
+  ]);
+  mark?.('reads');
   if (!meta) {
     // Real production installs must each receive a unique persistent device ID (§4.2 single-writer invariant).
     // Only `?device=<slug>` dev/test sessions use deterministic slug IDs (`device-a`, `device-b`).
@@ -179,15 +203,15 @@ async function boot(): Promise<void> {
       seq: 0,
       hlc: createHlcState(uniqueDeviceId, 0),
     };
-    await platform.storage.setDeviceMeta(meta);
+    await storage.setDeviceMeta(meta);
   }
   // Events are stored before the meta that counts them; a session killed in between left the meta
   // behind, and its next events would reuse those seq numbers (D11). Normally finds nothing.
-  const ownTail = await platform.storage.getDeviceEventsAfterSeq(meta.deviceId, meta.seq);
+  const ownTail = await storage.getDeviceEventsAfterSeq(meta.deviceId, meta.seq);
   if (ownTail.length > 0) {
     const { advanceClockPastOwnEvents } = await import('@flash/core/sync');
     meta = { ...meta, ...advanceClockPastOwnEvents(meta, ownTail) };
-    await platform.storage.setDeviceMeta(meta);
+    await storage.setDeviceMeta(meta);
   }
 
   if (nativeRuntime === null && (searchParams.has('code') || searchParams.has('error'))) {
@@ -204,32 +228,30 @@ async function boot(): Promise<void> {
     }
   }
 
-  // Fast cold-start hydration: load local snapshot + only incremental delta events when available
-  let initialState: CollectionState;
-  let localSnapshot = await platform.storage.getLocalSnapshot();
+  // Fast cold-start hydration: the local snapshot + only incremental delta events when available.
   // An old-format snapshot is replaced by a log replay when the log covers it, or kept and saved
   // again in the current format below (`cold-start-replay.ts`).
-  let replayedLog: Awaited<ReturnType<typeof platform.storage.getAllEvents>> | undefined;
+  let initialState: CollectionState;
+  let replayedLog: Awaited<ReturnType<typeof storage.getAllEvents>> | undefined;
   let resaveSnapshot = false;
   if (localSnapshot) {
-    const { planColdStart } = await import('./cold-start-replay.ts');
+    const [{ planColdStart }] = await coldStartChunks;
     ({
       snapshot: localSnapshot,
       replayedLog,
       resave: resaveSnapshot,
-    } = await planColdStart(localSnapshot, () => platform.storage.getAllEvents()));
+    } = await planColdStart(localSnapshot, () => storage.getAllEvents()));
   }
 
   if (localSnapshot) {
-    const { deserializeCollectionState, serializeCollectionState } =
-      await import('@flash/core/snapshot');
+    const [, { deserializeCollectionState, serializeCollectionState }] = await coldStartChunks;
     initialState = deserializeCollectionState(localSnapshot.snapshot);
-    const delta = await platform.storage.getEventsAfterLocalSeq(localSnapshot.localSeq);
+    const delta = await storage.getEventsAfterLocalSeq(localSnapshot.localSeq);
     if (delta.events.length > 0) {
       applyEventsWithDiff(initialState, delta.events);
     }
     if (resaveSnapshot) {
-      void platform.storage.setLocalSnapshot({
+      void storage.setLocalSnapshot({
         snapshot: serializeCollectionState(initialState, {
           [meta.deviceId]: meta.seq,
           ...(syncCursor?.remoteWatermarks ?? {}),
@@ -239,7 +261,7 @@ async function boot(): Promise<void> {
       });
     }
   } else {
-    let events = replayedLog ?? (await platform.storage.getAllEvents());
+    let events = replayedLog ?? (await storage.getAllEvents());
 
     // Agent-friendly no-login dev mode (§10.2): auto-seed sample decks at fixed baseline epoch
     if (events.length === 0 && isDevMode && !meta.seeded) {
@@ -253,11 +275,11 @@ async function boot(): Promise<void> {
         seeded: true,
       };
       // Together where the storage can (D11), as local edits are.
-      if (platform.storage.appendEventsWithMeta) {
-        await platform.storage.appendEventsWithMeta(seedEvents, meta);
+      if (storage.appendEventsWithMeta) {
+        await storage.appendEventsWithMeta(seedEvents, meta);
       } else {
-        await platform.storage.appendEvents(seedEvents);
-        await platform.storage.setDeviceMeta(meta);
+        await storage.appendEvents(seedEvents);
+        await storage.setDeviceMeta(meta);
       }
       events = seedEvents;
     }
@@ -268,15 +290,15 @@ async function boot(): Promise<void> {
     if (events.length > 0) {
       if (events.length >= 200 || replayedLog !== undefined) {
         // Capture maxLocalSeq synchronously before rendering so post-render mutations cannot race ahead
-        const [maxLocalSeq, { serializeCollectionState }] = await Promise.all([
-          platform.storage.getMaxLocalSeq(),
-          import('@flash/core/snapshot'),
+        const [maxLocalSeq, [, { serializeCollectionState }]] = await Promise.all([
+          storage.getMaxLocalSeq(),
+          coldStartChunks,
         ]);
         const snapPayload = serializeCollectionState(initialState, {
           [meta.deviceId]: meta.seq,
           ...(syncCursor?.remoteWatermarks ?? {}),
         });
-        void platform.storage.setLocalSnapshot({
+        void storage.setLocalSnapshot({
           snapshot: snapPayload,
           localSeq: maxLocalSeq,
           savedAt: Date.now(),
@@ -285,7 +307,17 @@ async function boot(): Promise<void> {
     }
   }
 
+  mark?.('state');
   appRendered = true;
+  if (import.meta.env.DEV) {
+    requestAnimationFrame(() => {
+      const marks = performance.getEntriesByType('mark').filter((m) => m.name.startsWith('boot:'));
+      const times = marks.map((m) => `${m.name.slice(5)} ${m.startTime.toFixed(0)}`);
+      console.info(
+        `[boot] ms since navigation: ${times.join(', ')}, painted ${performance.now().toFixed(0)}`,
+      );
+    });
+  }
   root.render(
     <StrictMode>
       <FlashcardsApp
@@ -308,5 +340,6 @@ async function boot(): Promise<void> {
 // while boot waits for the writer lock, imports from this entry chunk. An import waits for that
 // chunk to finish evaluating, so with top-level await here boot would wait on itself.
 // A writer asked to hand over during a failed boot still does (`markBooted`).
+// A failed boot renders nothing: the splash stays, and after 15 s shows its reload line (index.html).
 // prettier-ignore
 void boot().catch((err: unknown) => { markBooted(); throw err; }); // NOSONAR (S7785)

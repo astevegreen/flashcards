@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The web app's light background (bg-light in apps/web/src/styles.css and the boot
+         splash in apps/web/index.html), so the launch splash hands over to the WebView with no
+         flash. values-night/colors.xml holds the dark one. -->
+    <color name="splash_background">#F8FAFC</color>
+</resources>
