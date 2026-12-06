@@ -51,7 +51,18 @@ describe('studySetDefaultName', () => {
       'Trouble cards',
     );
     expect(studySetDefaultName({ deckNames: ['Hanja'] })).toBe('Hanja');
-    expect(studySetDefaultName({ deckNames: [] })).toBe('Study this filter');
+    expect(studySetDefaultName({ deckNames: [] })).toBe('Filtered cards');
+  });
+
+  it('puts chosen card states after the tags', () => {
+    expect(
+      studySetDefaultName({
+        deckNames: ['Hanja'],
+        categories: { mode: 'any', tags: ['economy'] },
+        stateNames: ['New', 'Due'],
+      }),
+    ).toBe('Hanja · economy · New, Due');
+    expect(studySetDefaultName({ deckNames: [], stateNames: ['Leech'] })).toBe('Leech');
   });
 
   it('never suggests a name longer than a set may have', () => {
@@ -114,6 +125,43 @@ describe('CategoryPicker search', () => {
 
     await click(byTestId(m, 'pick-option-news'));
     expect(byTestId(m, 'pick-empty')?.textContent).toBe('No tags match.');
+  }, 30_000);
+});
+
+function InlineHarness({ count }: Readonly<{ count: number }>) {
+  const [value, setValue] = useState<CategoryCriterion | undefined>(undefined);
+  return (
+    <CategoryPicker
+      categories={Array.from({ length: count }, (_, i) => tag(`t${i}`))}
+      value={value}
+      onChange={setValue}
+      testIdPrefix="pick"
+      inline
+    />
+  );
+}
+
+describe('CategoryPicker inline', () => {
+  it('shows the chips with no toggle, and Match and Clear only once a tag is chosen', async () => {
+    mounted = await mountWithApp(<InlineHarness count={3} />, { initialEvents: [] });
+    const m = mounted;
+    expect(byTestId(m, 'pick-toggle')).toBeNull();
+    expect(byTestId(m, 'pick-option-t0')).not.toBeNull();
+    // Few tags: no search box; nothing chosen: no Match row, no Clear.
+    expect(byTestId(m, 'pick-search')).toBeNull();
+    expect(byTestId(m, 'pick-mode-any')).toBeNull();
+    expect(byTestId(m, 'pick-clear')).toBeNull();
+
+    await click(byTestId(m, 'pick-option-t1'));
+    expect(byTestId(m, 'pick-mode-none')).not.toBeNull();
+    await click(byTestId(m, 'pick-clear'));
+    expect(byTestId<HTMLInputElement>(m, 'pick-option-t1')?.checked).toBe(false);
+    expect(byTestId(m, 'pick-mode-any')).toBeNull();
+  }, 30_000);
+
+  it('offers search once there are many tags', async () => {
+    mounted = await mountWithApp(<InlineHarness count={12} />, { initialEvents: [] });
+    expect(byTestId(mounted, 'pick-search')).not.toBeNull();
   }, 30_000);
 });
 

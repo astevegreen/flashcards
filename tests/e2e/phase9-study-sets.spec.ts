@@ -76,12 +76,11 @@ test.describe('Phase 9 Study Sets, custom study and leech auto-suspend', () => {
     await pageA.getByLabel('Select deck to study').selectOption({ label: KOREAN });
     await expect(pageA.getByTestId('count-new')).toHaveText('4');
 
-    // Device A: pick the #hanja category and save "Study this filter" as a set.
+    // Device A: pick the #hanja category and save it as a set.
     await openPanel(pageA);
     await expect(pageA.getByTestId('study-sets-empty')).toBeVisible();
-    await pageA.getByTestId('study-filter-category-toggle').click();
     await pageA.getByTestId('study-filter-category-option-hanja').locator('xpath=..').click();
-    await expect(pageA.getByTestId('study-filter-count-custom')).toHaveText('3 due · 3 cards');
+    await expect(pageA.getByTestId('study-filter-start-custom')).toHaveText('Study 3 due');
     await pageA.getByTestId('study-filter-save-custom').click();
     await pageA.getByTestId('study-set-name-input').fill('Hanja words');
     await pageA.getByTestId('study-set-save-confirm').click();
@@ -132,7 +131,6 @@ test.describe('Phase 9 Study Sets, custom study and leech auto-suspend', () => {
     await pageB.getByTestId('study-set-rename-input').fill('한자 단어');
     await pageB.getByTestId('study-set-rename-confirm').click();
     await expect(rowB.getByTestId('study-set-name')).toHaveText('한자 단어');
-    await pageB.getByTestId('study-filter-category-toggle').click();
     await pageB.getByTestId('study-filter-category-option-daily').locator('xpath=..').click();
     await pageB.getByTestId('study-filter-save-custom').click();
     await pageB.getByTestId('study-set-name-input').fill('Daily cram');

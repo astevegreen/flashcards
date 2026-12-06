@@ -1,7 +1,6 @@
 import {
   buildStudyQueue,
   compareCodeUnits,
-  formatIntervalLabel,
   getStudyDayIndex,
   previewIntervals,
   resolveCardAudioTarget,
@@ -84,7 +83,13 @@ const LazyNoteEditDialog = lazyWithRetry(
   () => import('../components/NoteEditDialog.tsx').then((m) => ({ default: m.NoteEditDialog })),
   { closeWith: 'onClose' },
 );
-// Phase 9 "Study this filter" panel is off the critical path (§8).
+// The "All caught up" panel shows only between sessions, so it stays off the critical path (§8);
+// its chunk is fetched after mount (below), so it is ready when the session ends.
+const importCaughtUpPanel = () => import('../study/CaughtUpPanel.tsx');
+const LazyCaughtUpPanel = lazyWithRetry(() =>
+  importCaughtUpPanel().then((m) => ({ default: m.CaughtUpPanel })),
+);
+// The Phase 9 Filter panel is off the critical path (§8).
 const LazyStudyFilterPanel = lazyWithRetry(
   () => import('../study/StudyFilterPanel.tsx').then((m) => ({ default: m.StudyFilterPanel })),
   { closeWith: 'onClose' },
@@ -111,6 +116,7 @@ function useDeferredSyncPromptModule(
   const [readyAtMount] = useState(() => loadedDeferredSyncPrompt !== undefined);
   const [mod, setMod] = useState(loadedDeferredSyncPrompt);
   useEffect(() => {
+    importCaughtUpPanel().catch(() => {}); // Warm the caught-up chunk; its own load retries.
     if (mod) return;
     let live = true;
     retryImport(() => import('../onboarding/DeferredSyncPromptSlot.tsx'))
@@ -212,88 +218,6 @@ function lastInScope(stack: readonly UndoEntry[], activeDeckId: string | undefin
 
 function layoutLabelFor(layout: Layout, card: Card): string {
   return card.variant > 0 ? `${layout.name} · c${card.variant}` : layout.name;
-}
-
-function caughtUpMessage(
-  nextLearningDueAt: number | undefined,
-  nowMs: number,
-  studyFilter: ActiveStudyFilter | undefined,
-  buriedCount: number,
-): string {
-  if (nextLearningDueAt !== undefined) {
-    return `Next learning card is due in ${formatIntervalLabel(nextLearningDueAt, nowMs)}. It will appear automatically.`;
-  }
-  if (studyFilter) return `No cards in "${studyFilter.label}" are due right now.`;
-  if (buriedCount > 0) {
-    return `${buriedCount} sibling card(s) are buried until tomorrow's study day.`;
-  }
-  return 'You have finished all scheduled cards in this selection.';
-}
-
-const PANEL_ACCENT_BUTTON_CLASS =
-  'rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white';
-
-/** Nothing to study right now: why, and where to go next. */
-function CaughtUpPanel({
-  message,
-  learningPending,
-  hasFilter,
-  canStudyAll,
-  onStudyAll,
-  onStudyMore,
-  onOpenLibrary,
-}: Readonly<{
-  message: string;
-  learningPending: boolean;
-  hasFilter: boolean;
-  canStudyAll: boolean;
-  onStudyAll: () => void;
-  /** Opens custom study (extra new cards today, review ahead, practice). */
-  onStudyMore: () => void;
-  onOpenLibrary: () => void;
-}>) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
-      <h2 className="text-xl font-bold">
-        {learningPending ? 'Learning card coming up' : 'All caught up for today!'}
-      </h2>
-      <p className="max-w-sm text-sm text-[var(--muted)]">{message}</p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {hasFilter && (
-          <button
-            type="button"
-            data-testid="study-filter-clear-empty"
-            onClick={() => setStudyFilter(undefined)}
-            className={PANEL_ACCENT_BUTTON_CLASS}
-          >
-            Clear filter
-          </button>
-        )}
-        {canStudyAll && !hasFilter && (
-          <button type="button" onClick={onStudyAll} className={PANEL_ACCENT_BUTTON_CLASS}>
-            Study All Decks
-          </button>
-        )}
-        {!hasFilter && (
-          <button
-            type="button"
-            data-testid="study-more-btn"
-            onClick={onStudyMore}
-            className={PANEL_ACCENT_BUTTON_CLASS}
-          >
-            Study more
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onOpenLibrary}
-          className="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--surface-2)]"
-        >
-          Open Decks
-        </button>
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -981,24 +905,28 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       <header className="flex flex-col gap-2">
         {/* Row 1: deck, Filter, study options, Edit. */}
         <div className="flex min-w-0 items-center gap-2">
-          <select
-            aria-label="Select deck to study"
-            value={activeDeckId ?? ''}
-            onChange={(e) => {
-              audio.stop();
-              setActiveDeckId(e.target.value || undefined);
-              setStudyFilter(undefined);
-              e.currentTarget.blur();
-            }}
-            className="min-w-0 max-w-[14rem] truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none sm:max-w-xs"
-          >
-            <option value="">All Decks</option>
-            {decks.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+          {/* A fixed "Study deck ▾" label under an invisible native select (the OS picker). */}
+          <label className="relative inline-flex shrink-0 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus-within:border-[var(--accent)] pointer-coarse:min-h-11">
+            Study deck ▾
+            <select
+              aria-label="Select deck to study"
+              value={activeDeckId ?? ''}
+              onChange={(e) => {
+                audio.stop();
+                setActiveDeckId(e.target.value || undefined);
+                setStudyFilter(undefined);
+                e.currentTarget.blur();
+              }}
+              className="absolute inset-0 opacity-0"
+            >
+              <option value="">All Decks</option>
+              {decks.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {studyFilter ? (
             <span
@@ -1022,7 +950,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               data-testid="study-filter-btn"
               aria-expanded={showFilterPanel}
               onClick={() => setShowFilterPanel((v) => !v)}
-              title="Study sets, filters and custom study (review ahead, extra new, practice)"
+              title="Filter, study sets, custom study"
               className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
             >
               Filter
@@ -1049,8 +977,14 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           <div
             aria-hidden="true"
             data-testid="study-counts"
-            className="flex items-center gap-1.5 text-xs font-semibold tabular-nums"
+            className="flex min-w-0 items-center gap-1.5 text-xs font-semibold tabular-nums"
           >
+            <span
+              data-testid="study-deck-name"
+              className="truncate font-normal text-[var(--muted)]"
+            >
+              {decks.find((d) => d.id === activeDeckId)?.name ?? 'All decks'}
+            </span>
             <span
               title="New cards"
               data-testid="count-new"
@@ -1198,20 +1132,18 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         or drawn strokes survive, and a hidden card takes no touches (the panel scrolls freely). */}
       {!(filterPanelOpen && caughtUp) &&
         (!currentCard || !currentNote || !currentLayout || !currentDeck ? (
-          <CaughtUpPanel
-            message={caughtUpMessage(
-              nextLearningDueAt,
-              nowMs,
-              studyFilter,
-              queueResult.buriedNoteIds.size,
-            )}
-            learningPending={nextLearningDueAt !== undefined}
-            hasFilter={Boolean(studyFilter)}
-            canStudyAll={activeDeckId !== undefined}
-            onStudyAll={() => setActiveDeckId(undefined)}
-            onStudyMore={() => setShowFilterPanel(true)}
-            onOpenLibrary={onOpenLibrary}
-          />
+          <Suspense fallback={null}>
+            <LazyCaughtUpPanel
+              nextLearningDueAt={nextLearningDueAt}
+              nowMs={nowMs}
+              studyFilter={studyFilter}
+              buriedCount={queueResult.buriedNoteIds.size}
+              canStudyAll={activeDeckId !== undefined}
+              onStudyAll={() => setActiveDeckId(undefined)}
+              onStudyMore={() => setShowFilterPanel(true)}
+              onOpenLibrary={onOpenLibrary}
+            />
+          </Suspense>
         ) : (
           <div
             hidden={filterPanelOpen}

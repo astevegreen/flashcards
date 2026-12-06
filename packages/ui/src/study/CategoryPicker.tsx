@@ -14,7 +14,14 @@ export interface CategoryPickerProps {
   virtualCategories?: readonly CategoryCount[];
   testIdPrefix?: string;
   defaultOpen?: boolean;
+  /**
+   * Always open, with no Tags toggle (the Study filter panel): Match and Clear show once a tag is
+   * chosen, search once there are more than {@link INLINE_SEARCH_MIN} tags.
+   */
+  inline?: boolean;
 }
+
+export const INLINE_SEARCH_MIN = 8;
 
 const MODES: ReadonlyArray<{ mode: CategoryMatchMode; label: string; hint: string }> = [
   { mode: 'any', label: 'Any', hint: 'Notes with at least one selected tag' },
@@ -53,6 +60,7 @@ export function CategoryPicker({
   virtualCategories = [],
   testIdPrefix = 'category',
   defaultOpen = false,
+  inline = false,
 }: Readonly<CategoryPickerProps>) {
   const [open, setOpen] = useState(defaultOpen);
   // Remember the chosen mode even while no tag is selected (an empty criterion is `undefined`).
@@ -77,64 +85,74 @@ export function CategoryPicker({
   const options = [...categories, ...virtualCategories];
   const [query, setQuery] = useState('');
   const shown = filterTagOptions(options, query, selected);
+  const showModes = !inline || selected.size > 0;
+  const showSearch = options.length > (inline ? INLINE_SEARCH_MIN : 0);
 
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        data-testid={`${testIdPrefix}-toggle`}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-          selected.size > 0
-            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-            : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
-        }`}
-      >
-        Tags{selected.size > 0 ? ` · ${mode} of ${selected.size}` : ''}
-      </button>
+      {!inline && (
+        <button
+          type="button"
+          data-testid={`${testIdPrefix}-toggle`}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            selected.size > 0
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
+          }`}
+        >
+          Tags{selected.size > 0 ? ` · ${mode} of ${selected.size}` : ''}
+        </button>
+      )}
 
-      {open && (
+      {(inline || open) && (
         <div
           role="group"
           aria-label="Tag filter"
           data-testid={`${testIdPrefix}-panel`}
-          className="flex w-full flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3"
+          className={
+            inline
+              ? 'flex w-full flex-col gap-2'
+              : 'flex w-full flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3'
+          }
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[var(--muted)]">Match</span>
-            <div className="inline-flex rounded-lg border border-[var(--border)] p-0.5 text-xs font-semibold">
-              {MODES.map((m) => (
+          {showModes && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-[var(--muted)]">Match</span>
+              <div className="inline-flex rounded-lg border border-[var(--border)] p-0.5 text-xs font-semibold">
+                {MODES.map((m) => (
+                  <button
+                    key={m.mode}
+                    type="button"
+                    title={m.hint}
+                    aria-pressed={mode === m.mode}
+                    data-testid={`${testIdPrefix}-mode-${m.mode}`}
+                    onClick={() => update(selected, m.mode)}
+                    className={`rounded-md px-2 py-0.5 ${
+                      mode === m.mode
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'text-[var(--muted)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              {selected.size > 0 && (
                 <button
-                  key={m.mode}
                   type="button"
-                  title={m.hint}
-                  aria-pressed={mode === m.mode}
-                  data-testid={`${testIdPrefix}-mode-${m.mode}`}
-                  onClick={() => update(selected, m.mode)}
-                  className={`rounded-md px-2 py-0.5 ${
-                    mode === m.mode
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'text-[var(--muted)] hover:text-[var(--fg)]'
-                  }`}
+                  data-testid={`${testIdPrefix}-clear`}
+                  onClick={() => onChange(undefined)}
+                  className="ml-auto text-xs font-medium text-[var(--muted)] underline hover:text-[var(--fg)]"
                 >
-                  {m.label}
+                  Clear
                 </button>
-              ))}
+              )}
             </div>
-            {selected.size > 0 && (
-              <button
-                type="button"
-                data-testid={`${testIdPrefix}-clear`}
-                onClick={() => onChange(undefined)}
-                className="ml-auto text-xs font-medium text-[var(--muted)] underline hover:text-[var(--fg)]"
-              >
-                Clear
-              </button>
-            )}
-          </div>
+          )}
 
-          {options.length > 0 && (
+          {showSearch && (
             <input
               type="search"
               aria-label="Search tags"

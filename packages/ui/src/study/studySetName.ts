@@ -5,6 +5,8 @@ export interface StudySetNameInput {
   deckNames: readonly string[];
   /** The tag criterion chosen in the filter panel. */
   categories?: CategoryCriterion | undefined;
+  /** Card states chosen in the filter panel ("New", "Due"). */
+  stateNames?: readonly string[];
   /** A built-in preset's name ("Trouble cards"); leave out for the plain filter. */
   presetName?: string;
 }
@@ -18,19 +20,23 @@ function tagLabel(categories: CategoryCriterion | undefined): string | null {
 }
 
 /**
- * The name "Save as set" suggests, from what was chosen: deck, tags, then preset, joined with
- * ` · ` (e.g. `economy`, `Korean sentences · economy`, `economy · Trouble cards`). A filter with
- * none of those (states only, from Browse) falls back to "Study this filter".
+ * The name "Save as set" suggests (and the Study header shows), from what was chosen: deck, tags,
+ * states, then preset, joined with ` · ` (e.g. `economy`, `Korean sentences · economy`,
+ * `economy · Due`, `economy · Trouble cards`). With none of those it falls back to "Filtered cards".
  */
 export function studySetDefaultName({
   deckNames,
   categories,
+  stateNames = [],
   presetName,
 }: StudySetNameInput): string {
-  const parts = [deckNames.join(', '), tagLabel(categories), presetName].filter(
-    (part): part is string => Boolean(part),
-  );
-  const name = parts.length > 0 ? parts.join(' · ') : 'Study this filter';
+  const parts = [
+    deckNames.join(', '),
+    tagLabel(categories),
+    stateNames.join(', '),
+    presetName,
+  ].filter((part): part is string => Boolean(part));
+  const name = parts.length > 0 ? parts.join(' · ') : 'Filtered cards';
   return name.length > STUDY_SET_NAME_MAX_LENGTH
     ? `${name.slice(0, STUDY_SET_NAME_MAX_LENGTH - 1)}…`
     : name;

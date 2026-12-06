@@ -48,12 +48,37 @@ async function selectValue(select: HTMLSelectElement, value: string): Promise<vo
   });
 }
 
+/** "Study 3 due" + "Practice all 5" → "3 due · 5 cards", the count a saved set shows. */
+function customCounts(m: Mounted): string {
+  const due = /\d+/.exec(text(m, 'study-filter-start-custom') ?? '')?.[0];
+  const all = /\d+/.exec(text(m, 'study-filter-practice-custom') ?? '')?.[0];
+  return `${due} due · ${all} cards`;
+}
+
+const tagChips = (m: Mounted) => [
+  ...m.container.querySelectorAll<HTMLInputElement>(
+    '[data-testid^="study-filter-category-option-"]',
+  ),
+];
+
 describe('StudyFilterPanel', () => {
-  it('scopes to the Study deck and offers "Study this filter" plus the presets', async () => {
+  it('opens on "Filter" with tags and states showing, and no study action until a choice', async () => {
     const { m, deckName, onClose } = await mount('first');
+    const panel = must(byTestId(m, 'study-filter-panel'));
+    expect(panel.getAttribute('aria-label')).toBe('Filter');
+    expect(panel.querySelector('h2')?.textContent).toBe('Filter');
     expect(text(m, 'study-filter-scope')).toBe(deckName);
-    expect(byTestId(m, 'study-filter-start-custom')).not.toBeNull();
-    expect(text(m, 'study-filter-count-custom')).toMatch(/^\d+ due · [1-9]\d* cards$/);
+    // The old duplicated "Study this filter" label is gone, and nothing offers to study yet.
+    expect(panel.textContent).not.toContain('Study this filter');
+    expect(byTestId(m, 'study-filter-actions')).toBeNull();
+    expect(byTestId(m, 'study-filter-start-custom')).toBeNull();
+    // Tags show at once: no "Tags" toggle to open first.
+    expect(byTestId(m, 'study-filter-category-toggle')).toBeNull();
+    expect(tagChips(m).length).toBeGreaterThan(0);
+    for (const kind of ['new', 'learning', 'due', 'leech']) {
+      expect(byTestId(m, `study-filter-state-${kind}`)?.getAttribute('aria-pressed')).toBe('false');
+    }
+    expect(panel.textContent).toContain('More ways to study');
     // Nothing was ever answered, so the performance presets match no card and cannot practise.
     expect(text(m, 'study-filter-count-trouble-cards')).toBe('0 due · 0 cards');
     expect(byTestId<HTMLButtonElement>(m, 'study-filter-practice-trouble-cards')?.disabled).toBe(
@@ -64,7 +89,7 @@ describe('StudyFilterPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('with no deck selected, covers all decks and offers only the presets', async () => {
+  it('with no deck selected, covers all decks and still offers the presets', async () => {
     const { m } = await mount(undefined);
     expect(text(m, 'study-filter-scope')).toBe('All decks');
     expect(byTestId(m, 'study-filter-start-custom')).toBeNull();
@@ -72,29 +97,57 @@ describe('StudyFilterPanel', () => {
     expect(byTestId(m, 'study-filter-start-failed-this-week')).not.toBeNull();
   });
 
-  it('starts the filter on schedule, or as a practice session', async () => {
+  it('a state chip filters: study its due cards on schedule, or practise all of them', async () => {
     const { m, onStart, deckId } = await mount('first');
+    await click(byTestId(m, 'study-filter-state-new'));
+    expect(byTestId(m, 'study-filter-state-new')?.getAttribute('aria-pressed')).toBe('true');
+    expect(text(m, 'study-filter-start-custom')).toMatch(/^Study [1-9]\d* due$/);
+    expect(text(m, 'study-filter-practice-custom')).toMatch(/^Practice all [1-9]\d*$/);
+
     await click(byTestId(m, 'study-filter-start-custom'));
     expect(onStart).toHaveBeenLastCalledWith({
-      label: 'Study this filter',
-      filter: { deckIds: [deckId] },
+      label: 'New',
+      filter: { deckIds: [deckId], states: ['new'] },
     });
 
     await click(byTestId(m, 'study-filter-practice-custom'));
     const practice = must(onStart.mock.lastCall?.[0]);
-    expect(practice.label).toBe('Study this filter · practice');
-    expect(practice.filter).toEqual({ deckIds: [deckId] });
+    expect(practice.label).toBe('New · practice');
+    expect(practice.filter).toEqual({ deckIds: [deckId], states: ['new'] });
     expect(practice.session?.kind).toBe('practice');
+
+    // Leech matches nothing in fresh samples: nothing to study or practise.
+    await click(byTestId(m, 'study-filter-state-new'));
+    await click(byTestId(m, 'study-filter-state-leech'));
+    expect(text(m, 'study-filter-start-custom')).toBe('Study 0 due');
+    expect(byTestId<HTMLButtonElement>(m, 'study-filter-start-custom')?.disabled).toBe(true);
+    expect(byTestId<HTMLButtonElement>(m, 'study-filter-practice-custom')?.disabled).toBe(true);
+    // Unchoosing everything hides the action row again.
+    await click(byTestId(m, 'study-filter-state-leech'));
+    expect(byTestId(m, 'study-filter-actions')).toBeNull();
+  });
+
+  it('a tag chip filters and names the session after the tag', async () => {
+    const { m, onStart, deckId } = await mount('first');
+    const chip = must(tagChips(m)[0]);
+    const tagName = chip.dataset['testid']?.replace('study-filter-category-option-', '') ?? '';
+    await click(chip);
+    await click(byTestId(m, 'study-filter-start-custom'));
+    expect(onStart).toHaveBeenLastCalledWith({
+      label: tagName,
+      filter: { deckIds: [deckId], categories: { mode: 'any', tags: [tagName] } },
+    });
   });
 
   it('saves a filter as a study set, then studies, renames and deletes it', async () => {
     const { m, onStart, deckName, deckId } = await mount('first');
+    await click(byTestId(m, 'study-filter-state-new'));
     const toggle = must(byTestId(m, 'study-filter-save-custom'));
     await click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const name = must(byTestId<HTMLInputElement>(m, 'study-set-name-input'));
-    // Named after what was chosen: here only the deck.
-    expect(name.value).toBe(deckName);
+    // Named after what was chosen: the deck, then the state.
+    expect(name.value).toBe(`${deckName} · New`);
 
     // A blank name cannot be saved.
     await typeInto(name, '   ');
@@ -107,7 +160,7 @@ describe('StudyFilterPanel', () => {
     expect(byTestId(m, 'study-set-save-form')).toBeNull();
     expect(text(m, 'study-set-name')).toBe('Evening drill');
     expect(text(m, 'study-set-mode')).toBe('Practice');
-    expect(text(m, 'study-set-count')).toBe(text(m, 'study-filter-count-custom'));
+    expect(text(m, 'study-set-count')).toBe(customCounts(m));
 
     // The row says it starts a session: a visible "Study ▶" label inside the start button.
     const start = must(byTestId(m, 'study-set-start'));
@@ -117,7 +170,7 @@ describe('StudyFilterPanel', () => {
     await click(start);
     const started = must(onStart.mock.lastCall?.[0]);
     expect(started.label).toBe('Evening drill · practice');
-    expect(started.filter).toEqual({ deckIds: [deckId] });
+    expect(started.filter).toEqual({ deckIds: [deckId], states: ['new'] });
     expect(started.session?.kind).toBe('practice');
 
     await click(byTestId(m, 'study-set-rename'));
@@ -138,6 +191,7 @@ describe('StudyFilterPanel', () => {
 
   it('studies an on-schedule set without a practice session', async () => {
     const { m, onStart } = await mount('first');
+    await click(byTestId(m, 'study-filter-state-new'));
     await click(byTestId(m, 'study-filter-save-custom'));
     await typeInto(must(byTestId<HTMLInputElement>(m, 'study-set-name-input')), 'Due today');
     await click(byTestId(m, 'study-set-save-confirm'));

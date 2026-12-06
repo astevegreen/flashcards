@@ -57,6 +57,36 @@ test.describe('Study filter panel on a phone', () => {
   });
 });
 
+test.describe('Study header and Filter panel at 320 px', () => {
+  test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
+
+  test('fixed deck label, tags and state chips at once, and no sideways overflow', async ({
+    page,
+  }) => {
+    const overflow = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+    await page.goto('/?device=filter320');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await expect(page.getByText('Study deck ▾')).toBeVisible();
+    await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
+    await expect(page.getByTestId('study-deck-name')).toHaveText('Korean Core + Hanja');
+    await expect(page.getByText('Study deck ▾')).toBeVisible();
+    expect(await overflow()).toBeLessThanOrEqual(0);
+
+    await page.getByTestId('study-filter-btn').tap();
+    const panel = page.getByTestId('study-filter-panel');
+    await expect(panel.getByRole('heading', { name: 'Filter', exact: true })).toBeVisible();
+    await expect(panel).not.toContainText('Study this filter');
+    await expect(page.getByTestId('study-filter-category-option-hanja')).toBeAttached();
+    await expect(page.getByTestId('study-filter-start-custom')).toHaveCount(0);
+    await page.getByTestId('study-filter-state-new').tap();
+    await expect(page.getByTestId('study-filter-start-custom')).toHaveText(/^Study \d+ due$/);
+    expect(await overflow()).toBeLessThanOrEqual(0);
+  });
+});
+
 test.describe('Hidden rating buttons', () => {
   test('swipes, number keys and "Show ratings" still rate when Settings hides the buttons', async ({
     page,

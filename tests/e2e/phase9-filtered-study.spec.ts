@@ -128,7 +128,7 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await expect(page.getByTestId('count-new')).toHaveText('3');
   });
 
-  test('Study this filter: Browse categories, Failed this week and Trouble cards presets', async ({
+  test('Filter panel: Browse categories, Failed this week and Trouble cards presets', async ({
     page,
   }) => {
     await page.clock.install();
@@ -195,7 +195,7 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
     await expect(page.getByTestId('study-filter-chip')).toHaveCount(0);
 
-    // Browse category selection becomes "Study this filter" in Study.
+    // Browse category selection carries into the Study Filter panel.
     await openBrowse(page);
     await page.getByTestId('browse-category-toggle').click();
     await toggleCategory(page, 'browse-category', 'places');
@@ -204,9 +204,9 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await page.getByLabel('Select deck to study').selectOption({ label: 'All Decks' });
     await page.getByTestId('study-filter-btn').click();
     await expect(page.getByTestId('study-filter-category-option-places')).toBeChecked();
-    await expect(page.getByTestId('study-filter-count-custom')).toHaveText('1 due · 1 cards');
+    await expect(page.getByTestId('study-filter-start-custom')).toHaveText('Study 1 due');
     await page.getByTestId('study-filter-start-custom').click();
-    await expect(page.getByTestId('study-filter-chip')).toContainText('Study this filter');
+    await expect(page.getByTestId('study-filter-chip')).toContainText('places');
     await expect(page.getByTestId('study-card')).toContainText('도서관');
     await expect(page.getByTestId('count-new')).toHaveText('1');
   });
