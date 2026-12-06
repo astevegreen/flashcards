@@ -2,7 +2,6 @@ import { useAdvancedFeatures } from '../library/advancedFeatures.ts';
 import {
   DEFAULT_AZURE_VOICES,
   DEFAULT_GOOGLE_VOICES,
-  getTotalAppliedEventCount,
   type DrawingMode,
   type RatingButtonMode,
 } from '@flash/core';
@@ -15,6 +14,8 @@ import { StudyRemindersSetting } from '../reminders/StudyRemindersSetting.tsx';
 import { useApp, type SyncUiStatus } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
+import { ThemeSetting } from '../theme/ThemeSetting.tsx';
+import { AboutLegalSection } from './AboutLegalSection.tsx';
 import { CardTextSizeSetting } from '../study/CardTextSizeSetting.tsx';
 import { FlipStyleSetting } from '../study/FlipStyleSetting.tsx';
 import { LeechAutoSuspendSetting } from '../study/LeechSettings.tsx';
@@ -32,9 +33,6 @@ import { describeSyncProvider } from '../sync/syncProviderLabel.ts';
 
 const LazyPackManagerPanel = lazyWithRetry(() =>
   import('../packs/PackManagerPanel.tsx').then((m) => ({ default: m.PackManagerPanel })),
-);
-const LazyAboutLicensesCard = lazyWithRetry(() =>
-  import('../packs/AboutLicensesCard.tsx').then((m) => ({ default: m.AboutLicensesCard })),
 );
 const LazyBackupsPanel = lazyWithRetry(() =>
   import('../backups/BackupsPanel.tsx').then((m) => ({ default: m.BackupsPanel })),
@@ -782,6 +780,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
 
       <CardTextSizeSetting />
 
+      <ThemeSetting />
+
       {/* Audio & TTS (Phase 5, §7) */}
       <div
         data-testid="audio-tts-card"
@@ -1106,15 +1106,6 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       {/* Device / Dev Mode panel */}
       <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <h2 className="text-sm font-semibold">Device & Data</h2>
-        <div className="text-xs text-[var(--muted)]">
-          Device ID:{' '}
-          <code data-testid="device-id-value" className="font-mono text-[var(--fg)]">
-            {meta?.deviceId ?? platform.deviceId}
-          </code>{' '}
-          · Events stored:{' '}
-          <strong className="text-[var(--fg)]">{getTotalAppliedEventCount(state)}</strong>
-        </div>
-
         {platform.isDevMode && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-[var(--muted)]">Dev device switcher:</span>
@@ -1164,10 +1155,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </div>
       </div>
 
-      {/* About & Data licenses, last */}
-      <Suspense fallback={null}>
-        <LazyAboutLicensesCard installedPacks={installedPacks} />
-      </Suspense>
+      {/* The informational content, collapsed, last */}
+      <AboutLegalSection installedPacks={installedPacks} />
     </section>
   );
 }

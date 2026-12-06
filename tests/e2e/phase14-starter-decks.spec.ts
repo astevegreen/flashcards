@@ -81,6 +81,7 @@ test.describe('Phase 14 starter decks in first-run onboarding', () => {
 
       // The deck's sources are credited in About & Open Data Licenses instead.
       await page.getByRole('button', { name: 'Settings' }).first().click();
+      await page.getByTestId('about-legal-toggle').click();
       const credits = page.getByTestId('starter-deck-credits');
       for (const source of STARTER_CATALOG.find((d) => d.slug === c.starter?.slug)?.sources ?? []) {
         await expect(credits).toContainText(source.name);

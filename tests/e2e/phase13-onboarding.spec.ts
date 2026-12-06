@@ -143,6 +143,7 @@ test.describe('Phase 13 first-run onboarding', () => {
     );
     await expect(page.getByTestId('onboarding-sync-prompt')).toHaveCount(0);
     await panel.getByRole('button', { name: 'All sync settings' }).click();
+    await page.getByTestId('about-legal-toggle').click();
     await expect(page.getByTestId('device-id-value')).toBeVisible();
 
     await page.getByRole('button', { name: 'Study', exact: true }).first().click();

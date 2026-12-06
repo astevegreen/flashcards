@@ -170,6 +170,7 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
     await jaModeSelect.selectOption('lookup');
 
     // Verify About & Data Licenses attribution entries (§6.3, ADR 0001 Spike 0.6)
+    await page.getByTestId('about-legal-toggle').click();
     const licensesCard = page.getByTestId('about-licenses-card');
     await expect(licensesCard).toBeVisible();
     await expect(licensesCard).toContainText('Unicode License v3');

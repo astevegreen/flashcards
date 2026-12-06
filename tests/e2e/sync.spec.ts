@@ -373,6 +373,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     // Trigger Sync Now to pull & replay 500 events via Web Worker
     await page.getByTestId('sync-now-btn').click();
     // Wait until all 500 remote events are reflected in "Events stored" (22 Phase 4 seed + 500 = 522)
+    await page.getByTestId('about-legal-toggle').click();
     await expect(page.getByText('522')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('sync-status-pill')).toHaveText('Synced');
 
@@ -408,6 +409,8 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     await page1.getByRole('button', { name: 'Settings' }).first().click();
     await page2.getByRole('button', { name: 'Settings' }).first().click();
 
+    await page1.getByTestId('about-legal-toggle').click();
+    await page2.getByTestId('about-legal-toggle').click();
     const id1 = (await page1.getByTestId('device-id-value').textContent())?.trim() ?? '';
     const id2 = (await page2.getByTestId('device-id-value').textContent())?.trim() ?? '';
 
@@ -420,6 +423,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     // Reloading page1 keeps the same persistent device ID
     await page1.reload();
     await page1.getByRole('button', { name: 'Settings' }).first().click();
+    await page1.getByTestId('about-legal-toggle').click();
     await expect(page1.getByTestId('device-id-value')).toHaveText(id1);
 
     // Resetting local device data assigns a brand-new unique device ID so it cannot collide with old cloud segments
