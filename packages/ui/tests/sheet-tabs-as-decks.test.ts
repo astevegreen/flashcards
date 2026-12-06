@@ -18,6 +18,7 @@ import {
   linkPickedGoogleFiles,
   loadSourcesRegistry,
   refreshSingleGoogleSource,
+  unlinkSource,
 } from '../src/sources/sourceRunner.ts';
 import {
   linkedFilesTotals,
@@ -308,6 +309,110 @@ describe('re-linking a Sheet after Unlink', () => {
     await refreshSingleGoogleSource(relinkRow(), confirming, { force: true });
     expect(asked).toEqual([1]);
     expect(liveWords(state, sheetDeckId(FILE))).not.toContain('나무');
+  });
+});
+
+describe('linking a Sheet again after Unlink archived its decks (owner, 6 Dec 2026)', () => {
+  /** Links the Sheet, then unlinks it and archives its decks, as the Unlink pop-up does. */
+  async function unlinkedAndArchived(tabs: Tab[]) {
+    const run = setup(tabs);
+    await linkPickedGoogleFiles(PICKED, run.ctx);
+    await unlinkSource('google', `gsheet:${FILE}`, run.ctx);
+    const f = run.ctx.getEventFactory();
+    run.ctx.emitEvents(
+      [sheetDeckId(FILE), sheetDeckId(FILE, 812)]
+        .filter((id) => run.state.decks.has(id))
+        .map((deck_id) => f.create('DeckSettingsChanged', { deck_id, archived: true }, 9000)),
+    );
+    return run;
+  }
+
+  it('restores every tab deck with cards and links them again', async () => {
+    const tabs = [nouns(), verbs()];
+    const { ctx, state } = await unlinkedAndArchived(tabs);
+    expect(state.decks.get(sheetDeckId(FILE, 812))?.archived).toBe(true);
+    (tabs[1] as Tab).values.push(['자다', 'to sleep', 'c-6']);
+
+    const summary = await linkPickedGoogleFiles(PICKED, ctx);
+
+    for (const id of [sheetDeckId(FILE), sheetDeckId(FILE, 812)]) {
+      expect(state.decks.get(id)?.archived).toBe(false);
+      expect(state.decks.get(id)?.source?.kind).toBe('google_sheets');
+    }
+    expect(liveWords(state, sheetDeckId(FILE, 812))).toEqual(['먹다', '자다']);
+    expect(summary.registry.googleSources.map((s) => s.fileId)).toEqual([FILE]);
+    expect(summary.registry.googleSources[0]?.skipReason).toBeUndefined();
+  });
+
+  it('restores the deck of a Sheet with one tab', async () => {
+    const { ctx, state } = await unlinkedAndArchived([nouns()]);
+    expect(state.decks.get(sheetDeckId(FILE))?.archived).toBe(true);
+    await linkPickedGoogleFiles(PICKED, ctx);
+    expect(state.decks.get(sheetDeckId(FILE))?.archived).toBe(false);
+    expect(liveWords(state, sheetDeckId(FILE))).toEqual(['나무']);
+  });
+
+  it('leaves a deck archived when its tab is now empty', async () => {
+    const tabs = [nouns(), verbs()];
+    const { ctx, state } = await unlinkedAndArchived(tabs);
+    (tabs[1] as Tab).values = [HEADERS];
+    const summary = await linkPickedGoogleFiles(PICKED, ctx);
+    expect(state.decks.get(sheetDeckId(FILE))?.archived).toBe(false);
+    expect(state.decks.get(sheetDeckId(FILE, 812))?.archived).toBe(true);
+    expect(liveWords(state, sheetDeckId(FILE, 812))).toEqual(['먹다']);
+    expect(summary.registry.googleSources[0]?.warnings?.map((w) => w.code)).toContain(
+      'deck_archived',
+    );
+  });
+
+  it('restores the deck of a Sheet linked before tabs became decks, unless its tab is empty', async () => {
+    const tabs = [nouns()];
+    const { ctx, state } = setup(tabs);
+    const legacy = (): LinkedGoogleSource => ({
+      id: `gsheet:${FILE}`,
+      kind: 'google_sheets',
+      fileId: FILE,
+      name: 'Korean',
+      uri: '',
+      sheetTab: 'Nouns',
+    });
+    await refreshSingleGoogleSource(legacy(), ctx, { force: true });
+    const archive = () =>
+      ctx.emitEvents([
+        ctx
+          .getEventFactory()
+          .create('DeckSettingsChanged', { deck_id: sheetDeckId(FILE), archived: true }, 9000),
+      ]);
+    archive();
+    (tabs[0] as Tab).values = [HEADERS];
+    const empty = await refreshSingleGoogleSource(legacy(), ctx, {
+      force: true,
+      restoreArchived: true,
+    });
+    expect(state.decks.get(sheetDeckId(FILE))?.archived).toBe(true);
+    expect(empty.warnings.map((w) => w.code)).toEqual(['deck_archived']);
+    expect(liveWords(state, sheetDeckId(FILE))).toEqual(['나무']);
+
+    (tabs[0] as Tab).values = [HEADERS, ['나무', 'tree', 'c-1'], ['물', 'water', 'c-7']];
+    await refreshSingleGoogleSource(legacy(), ctx, { force: true, restoreArchived: true });
+    expect(state.decks.get(sheetDeckId(FILE))?.archived).toBe(false);
+    expect(liveWords(state, sheetDeckId(FILE))).toEqual(['나무', '물']);
+  });
+
+  it('a refresh, unlike a link, still leaves an archived deck alone', async () => {
+    const tabs = [nouns()];
+    const run = setup(tabs);
+    const summary = await linkPickedGoogleFiles(PICKED, run.ctx);
+    const source = summary.registry.googleSources[0] as LinkedGoogleSource;
+    run.ctx.emitEvents([
+      run.ctx
+        .getEventFactory()
+        .create('DeckSettingsChanged', { deck_id: sheetDeckId(FILE), archived: true }, 9000),
+    ]);
+    tabs[0]?.values.push(['물', 'water', 'c-7']);
+    await refreshSingleGoogleSource(source, run.ctx, { force: true });
+    expect(run.state.decks.get(sheetDeckId(FILE))?.archived).toBe(true);
+    expect(liveWords(run.state, sheetDeckId(FILE))).toEqual(['나무']);
   });
 });
 
