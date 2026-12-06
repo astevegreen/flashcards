@@ -83,7 +83,7 @@ export const ONBOARDING_DECKS: readonly OnboardingDeckInfo[] = onboardingDecks(
 
 export type OnboardingDeckApp = Pick<
   AppContextValue,
-  'getEventFactory' | 'setActiveDeckId' | 'emitEvents'
+  'getEventFactory' | 'setActiveDeckId' | 'emitEvents' | 'platform'
 >;
 
 /** Seeds the picked onboarding deck and makes it the active deck. Rejects if it can't load. */
@@ -92,6 +92,11 @@ export async function startOnboardingDeck(slug: string, app: OnboardingDeckApp):
   if (starter !== undefined) {
     // The deck's notes are their own chunk, fetched only now.
     const content = await loadStarterDeck(slug);
+    // Its photos go into the media store before the events that register and use them.
+    if (content.media?.length) {
+      const { storeStarterMedia } = await import('./starterMedia.ts');
+      await storeStarterMedia(app.platform.storage, content.media);
+    }
     const events = buildStarterDeckEvents(app.getEventFactory(), starter, content);
     app.setActiveDeckId(starterDeckId(slug));
     app.emitEvents(events);

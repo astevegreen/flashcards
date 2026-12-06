@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
+import type { MediaBlob, Storage } from '@flash/platform';
 import { describe, expect, it, vi } from 'vitest';
+import { compareCodeUnits } from '../../core/src/compare.ts';
 import {
   applyEvents,
   createEmptyState,
@@ -51,15 +54,114 @@ async function seeded110(): Promise<CollectionState> {
 function launchOn(state: CollectionState) {
   const factory = newFactory();
   const emitted: (readonly KnownEvent[])[] = [];
+  /** What the media store held when each batch was emitted, and what it holds now. */
+  const stored = new Map<string, Uint8Array>();
+  const storedAtEmit: string[][] = [];
   const emit = (events: readonly KnownEvent[]) => {
     emitted.push(events);
+    storedAtEmit.push([...stored.keys()]);
     applyEvents(state, events);
   };
+  const storage = {
+    putMedia: (m: MediaBlob) => {
+      stored.set(m.hash, m.bytes);
+      return Promise.resolve();
+    },
+  } as Partial<Storage> as Storage;
   return {
     emitted,
-    launch: { getState: () => state, factory: { current: factory }, emitEvents: { current: emit } },
+    stored,
+    storedAtEmit,
+    launch: {
+      getState: () => state,
+      factory: { current: factory },
+      emitEvents: { current: emit },
+      storage,
+    },
   };
 }
+
+const KO = 'starter-ko-core';
+const CAT = 'nikl:고양이:noun';
+
+/** A collection holding the Korean starter deck as 1.2.0 seeded it (no photos). */
+async function seededKo120(): Promise<CollectionState> {
+  const info = findStarterDeck(KO);
+  if (!info) throw new Error('missing deck');
+  const content = await loadStarterDeck(KO);
+  const legacy = await loadStarterLegacyGlosses();
+  const old = content.notes.map((n) => ({
+    ...n,
+    fields: legacyStarterFields(KO, n, legacy, '1.2.0') ?? n.fields,
+  }));
+  return applyEvents(
+    createEmptyState(),
+    buildStarterDeckEvents(newFactory(), { ...info, version: '1.2.0' }, { slug: KO, notes: old }),
+  );
+}
+
+describe('starter photos reach a deck seeded before 1.3.0', () => {
+  it('stores each photo before its MediaAdded and the image fields that use it', async () => {
+    const content = await loadStarterDeck(KO);
+    const media = content.media ?? [];
+    expect(media.length).toBeGreaterThanOrEqual(2);
+    const state = await seededKo120();
+    const { emitted, stored, storedAtEmit, launch } = launchOn(state);
+
+    await runStarterDeckUpgradeAtLaunch(launch);
+    expect(emitted).toHaveLength(1);
+    const events = emitted[0] ?? [];
+    const added = events.filter((e) => e.type === 'MediaAdded').map((e) => e.payload.media.hash);
+    const sortedAdded = added.toSorted(compareCodeUnits);
+    expect(sortedAdded).toEqual(media.map((m) => m.hash).toSorted(compareCodeUnits));
+    // The bytes were in the store before the batch, and each is the file its hash names.
+    expect((storedAtEmit[0] ?? []).toSorted(compareCodeUnits)).toEqual(sortedAdded);
+    for (const [hash, bytes] of stored) {
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(hash);
+    }
+    // MediaAdded comes first; every photo's note now shows it, as the catalog deck has it.
+    const firstUpgrade = events.findIndex((e) => e.type === 'StarterNoteUpgraded');
+    expect(events.findLastIndex((e) => e.type === 'MediaAdded')).toBeLessThan(firstUpgrade);
+    for (const n of content.notes) {
+      const note = state.notes.get(deriveNoteId(starterDeckId(KO), n.key));
+      expect(note?.fields['image'] ?? '', n.key).toBe(n.fields['image'] ?? '');
+      if (n.fields['image']) expect(state.media.has(n.fields['image'].slice(6))).toBe(true);
+    }
+  });
+
+  it('leaves an image the user set or cleared before the upgrade', async () => {
+    const content = await loadStarterDeck(KO);
+    const cat = content.notes.find((n) => n.key === CAT);
+    expect(cat?.fields['image']).toMatch(/^media:[0-9a-f]{64}$/);
+    const state = await seededKo120();
+    const noteId = deriveNoteId(starterDeckId(KO), CAT);
+    const note = state.notes.get(noteId);
+    if (!note) throw new Error('missing cat');
+    const factory = createEventFactory('dev-u', 0, createHlcState('dev-u', Date.now()));
+    applyEvents(state, [
+      factory.create(
+        'NoteUpserted',
+        {
+          note_id: noteId,
+          deck_id: note.deck_id,
+          source_key: note.source_key,
+          fields: { image: '' },
+        },
+        Date.now(),
+      ),
+    ]);
+    const { emitted, launch } = launchOn(state);
+    await runStarterDeckUpgradeAtLaunch(launch);
+    const touched = (emitted[0] ?? []).some(
+      (e) =>
+        e.type === 'StarterNoteUpgraded' &&
+        'image' in e.payload.fields &&
+        e.payload.note_id === noteId,
+    );
+    expect(touched).toBe(false);
+    expect(state.notes.get(noteId)?.fields['image']).toBe('');
+  });
+});
 
 describe('starter-deck upgrade at launch', () => {
   it('upgrades a deck seeded from 1.1.0 once, through emitEvents', async () => {

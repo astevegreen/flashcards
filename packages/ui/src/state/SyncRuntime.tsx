@@ -25,6 +25,12 @@ export function SyncRuntime({ shell, syncStore, emitEventsRef, ...options }: Syn
   const syncState = useSyncExternalStore(syncStore.subscribe, syncStore.get, syncStore.get);
   const controller = useSyncController({ ...options, syncState, setSyncState: syncStore.set });
   useLayoutEffect(() => shell.attach(controller));
-  useStarterDeckUpgradeAtLaunch(syncState, options.stateRef, options.factoryRef, emitEventsRef);
+  useStarterDeckUpgradeAtLaunch(
+    syncState,
+    options.stateRef,
+    options.factoryRef,
+    emitEventsRef,
+    options.platform.storage,
+  );
   return null;
 }
