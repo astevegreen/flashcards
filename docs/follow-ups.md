@@ -246,6 +246,16 @@ Only Chromium Playwright with faked endpoints has covered these.
 - [ ] (#231) "Reset local data" leaves the `flash.advancedFeatures` choice in localStorage, and the cross-tab `storage` listener has no test.
 - [ ] (#233) A plain cloze switched to typing on the card, then revealed by tap before typing, still turns (nothing hidden, but untested).
 
+### Deleting an archived deck (reviewer notes on the DeckDeleted PR, 6 Dec 2026)
+
+Owner, 6 Dec 2026: Delete reaches every device, and a deck that comes back (a relinked Sheet, a starter deck re-added) keeps its old settings; only `archived` resets.
+
+- [ ] Backup and restore counts include the hidden reviews of deleted decks: `countReviews` / `countBackupContents` (`packages/core/src/backup/archive.ts`) and `reviewsKept` (`backup/restore.ts`). Count only `isReviewActive` reviews.
+- [ ] Restoring a backup taken before a delete brings the deck and notes back with new cards; their old reviews stay hidden (older than the tombstone) and the summary does not say so. Count them under `reviewsNotRestorable`, and add a test.
+- [ ] A note written into a deleted deck after the delete, by a device that had not seen it yet, stays as a note with no visible deck, and Browse lists it (`BrowseScreen.tsx` walks `state.notes`). Filter it out, or document it in `docs/formats/events.md`. A source runner still linked to the deck's Sheet may cause this too, and can recreate the deck.
+- [ ] The convergence property test has no delivery order that goes through a snapshot mid-stream (serialize, deserialize, then the rest).
+- [ ] The bundle is 4 B under the 160 KB budget after this change: the next change to the initial chunk must find room first.
+
 ### Small code follow-ups
 
 - [x] `tools/hooks/hookspath-ask.mjs` carries 8 baselined sonarjs findings (#170): four over-complex regexes, two with super-linear backtracking (`GIT_PLACE`, `GLOB_TARGET`, quadratic on repeated `.g` or `>` segments), one over-complex function, and a publicly writable temp dir in its test. Simplify the regexes without loosening what the hook asks about, port the change to the other repos' copies (root owns the canonical one), and drop the entries from `eslint-suppressions.json`. Done in #191: it matches in one pass and the lint baseline entries are gone. Porting the fix to the other repos is decided (see "Decisions needed (wave 1, #184)"); the heredoc `<<` loop is still quadratic (see "Left over from wave 2").
