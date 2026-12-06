@@ -130,3 +130,26 @@ describe('Settings › Theme', () => {
     expect(localStorage.getItem('flash:display:customThemes')).toBeNull();
   });
 });
+
+describe('Settings › Theme import', () => {
+  it('adds a valid theme without switching to it', async () => {
+    const colors = { bg: '#101820', surface: '#1b2733', fg: '#f2f6fa', accent: '#8ab4ff' };
+    const platform = createTestPlatform(createMemoryStorage(), {
+      files: {
+        pickFile: async () => ({
+          name: 't.json',
+          bytes: new TextEncoder().encode(
+            JSON.stringify({ format: 'flashcards-theme', version: 1, name: 'Ink', colors }),
+          ),
+        }),
+      } as never,
+    });
+    mounted = await mountWithApp(<SettingsScreen />, { platform });
+    const m = mounted;
+    await settle(() => expect(byTestId(m, 'theme-import-btn')).not.toBeNull());
+    await click(byTestId(m, 'theme-import-btn'));
+    await settle(() => expect(byTestId(m, 'theme-message')?.textContent).toContain('Added'));
+    expect(JSON.parse(localStorage.getItem('flash:display:customThemes') ?? '[]')).toHaveLength(1);
+    expect(document.documentElement.dataset['theme']).toBeUndefined();
+  });
+});

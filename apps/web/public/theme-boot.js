@@ -6,7 +6,7 @@ try {
   if (/^(light|dark)$/.test(t.scheme)) {
     for (const k in t.vars)
       if (/^#\w{6}$|^rgba[\d(), .]+$/.test(t.vars[k])) d.style.setProperty(k, t.vars[k]);
-    d.dataset.theme = t.id;
+    d.dataset.theme = /^(light|dark|paper|midnight|custom)$/.test(t.id) ? t.id : '';
     d.dataset.scheme = t.scheme;
     document.querySelector('meta[name=theme-color]').content = /^#\w{6}$/.test(t.bg) ? t.bg : '';
   }
