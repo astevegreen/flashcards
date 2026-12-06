@@ -20,10 +20,12 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
-### Open from the 6 Dec test-notes batch (#255)
+### Decided 2026-12-06 (test-notes batch, #255)
 
-- [ ] **"Mark reviewed" is now "Mark checked" (#255),** to match the "Check AI card" badge. Recommend keeping it.
-- [ ] **Starter photos (#255): cat (고양이), dog (개) and banana (바나나)** in the Korean Starter deck, CC0 photos from Wikimedia Commons. Recommend keeping them.
+Owner in chat, 6 Dec, answering both: "Keep both".
+
+- [x] **"Mark reviewed" is now "Mark checked" (#255),** to match the "Check AI card" badge. Kept.
+- [x] **Starter photos (#255): cat (고양이), dog (개) and banana (바나나)** in the Korean Starter deck, CC0 photos from Wikimedia Commons. Kept.
 
 ### Open from the 5 Dec Android batch (#250–#252)
 
