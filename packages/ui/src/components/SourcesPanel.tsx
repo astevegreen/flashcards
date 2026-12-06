@@ -1,4 +1,4 @@
-import { compareCodeUnits } from '@flash/core';
+import { compareCodeUnits, type Deck } from '@flash/core';
 import { canCreateOrImportDeck } from '@flash/core/license';
 import type {
   CatalogPackageInfo,
@@ -39,6 +39,10 @@ const LazyArchivePreviewDialog = lazyWithRetry(
     closeWith: 'onAnswer',
   },
 );
+// A chunk that can't load offers Close, which answers Cancel (`onAnswer()` with no argument).
+const LazyUnlinkDecksDialog = lazyWithRetry(() => import('../sources/UnlinkDecksDialog.tsx'), {
+  closeWith: 'onAnswer',
+});
 const LazyDropboxPickerPanel = lazyWithRetry(() => import('../sources/DropboxPickerPanel.tsx'), {
   closeWith: 'onClose',
 });
@@ -157,7 +161,15 @@ function refreshAllStatusMessage(summary: {
 }
 
 export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<SourcesPanelProps>) {
-  const { platform, state, stateVersion, entitlement, emitEvents, getEventFactory } = useApp();
+  const {
+    platform,
+    state,
+    stateVersion,
+    entitlement,
+    emitEvents,
+    getEventFactory,
+    updateDeckSettings,
+  } = useApp();
 
   const activeDeckCount = useMemo(
     () => [...state.decks.values()].filter((d) => !d.archived).length,
@@ -285,6 +297,13 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
   const [archivePreview, setArchivePreview] = useState<{
     request: ArchivePreviewRequest;
     resolve: (proceed: boolean) => void;
+  } | null>(null);
+  /** A source whose Unlink waits on the keep-or-archive question for the decks it made. */
+  const [pendingUnlink, setPendingUnlink] = useState<{
+    kind: SourceRunner.UnlinkSourceKind;
+    id: string;
+    name: string;
+    decks: Deck[];
   } | null>(null);
   const confirmArchive = useCallback(
     (request: ArchivePreviewRequest) =>
@@ -746,16 +765,38 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       }
     });
 
-  const handleUnlink = async (kind: SourceRunner.UnlinkSourceKind, id: string) => {
+  const runUnlink = async (
+    kind: SourceRunner.UnlinkSourceKind,
+    id: string,
+    archiveDecks: readonly Deck[],
+  ) => {
     onErrorMessage(null);
     try {
       const { unlinkSource } = await import('../sources/sourceRunner.ts');
       // Synced sources are unlinked on every device (SourceUnlinked), not just here.
       setRegistry(await unlinkSource(kind, id, makeRunnerCtx()));
-      onStatusMessage('Source unlinked. Local decks and review history remain intact.');
+      // Archiving goes the Decks screen's way (DeckSettingsChanged), so Restore brings a deck back.
+      for (const deck of archiveDecks) updateDeckSettings(deck.id, { archived: true });
+      const archivedCount = archiveDecks.length === 1 ? '1 deck' : `${archiveDecks.length} decks`;
+      onStatusMessage(
+        archiveDecks.length > 0
+          ? `Source unlinked and ${archivedCount} archived.`
+          : 'Source unlinked. Local decks and review history remain intact.',
+      );
     } catch (err) {
       onErrorMessage(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  /** Unlink asks first whether the decks the source made go too; a source with none unlinks at once. */
+  const handleUnlink = async (kind: SourceRunner.UnlinkSourceKind, id: string, name?: string) => {
+    const { activeDecksForSource } = await import('../sources/sourceRunner.ts');
+    const decks = activeDecksForSource(registry, state, kind, id);
+    if (decks.length === 0) {
+      await runUnlink(kind, id, []);
+      return;
+    }
+    setPendingUnlink({ kind, id, name: name ?? decks[0]?.name ?? '', decks });
   };
 
   const dropPendingReconciliation = (rec: PendingXlsxReconciliation) => {
@@ -1027,6 +1068,23 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             onAnswer={(proceed) => {
               archivePreview.resolve(proceed === true);
               setArchivePreview(null);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Unlink: keep the source's decks or archive them too, before anything is written (lazy). */}
+      {pendingUnlink && (
+        <Suspense fallback={null}>
+          <LazyUnlinkDecksDialog
+            mode="unlink"
+            name={pendingUnlink.name}
+            deckNames={pendingUnlink.decks.map((d) => d.name)}
+            onAnswer={(answer) => {
+              const { kind, id, decks } = pendingUnlink;
+              setPendingUnlink(null);
+              if (answer === 'keep') void runUnlink(kind, id, []);
+              else if (answer === 'archive') void runUnlink(kind, id, decks);
             }}
           />
         </Suspense>
@@ -1341,7 +1399,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleUnlink('google', src.id)}
+                    onClick={() => void handleUnlink('google', src.id, src.name)}
                     className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:text-rose-600"
                   >
                     Unlink
@@ -1356,7 +1414,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             sources={registry.googleDriveFiles ?? []}
             busy={busy}
             onRefresh={(src) => void handleRefreshDriveFileOne(src)}
-            onUnlink={(src) => void handleUnlink('gdrive_file', src.id)}
+            onUnlink={(src) => void handleUnlink('gdrive_file', src.id, src.name)}
             pillLabel={rowPillLabel}
             pillClass={rowPillClass}
             renderWarnings={(src) => <WarningsDisclosure warnings={src.warnings} />}
@@ -1418,7 +1476,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleUnlink('onedrive', src.id)}
+                    onClick={() => void handleUnlink('onedrive', src.id, src.name)}
                     className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:text-rose-600"
                   >
                     Unlink
@@ -1485,7 +1543,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleUnlink('dropbox', src.id)}
+                    onClick={() => void handleUnlink('dropbox', src.id, src.name)}
                     className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:text-rose-600"
                   >
                     Unlink
@@ -1611,7 +1669,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleUnlink('package', sub.id)}
+                    onClick={() => void handleUnlink('package', sub.id, sub.title)}
                     className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:text-rose-600"
                   >
                     Unlink
