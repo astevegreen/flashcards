@@ -14,7 +14,9 @@ import {
  * old generated text, once per release. Lazy-loaded only when the collection holds a starter
  * deck (§8); the deck content and the 1.0.0 gloss table load only when a deck is due. The factory
  * and `emitEvents` are read through refs after the awaits, so a reset meanwhile is respected.
- * Photos the upgrade adds are stored in `storage` before their events are emitted.
+ * Every photo of a due deck is stored in `storage` before any planning, so whatever the final
+ * plan emits `MediaAdded` for (a sync may land during the awaits) already has its bytes. A photo
+ * no note ends up using stays an unreferenced blob, as an unused import's would.
  */
 export async function runStarterDeckUpgrade(
   getState: () => CollectionState,
@@ -24,20 +26,22 @@ export async function runStarterDeckUpgrade(
 ): Promise<void> {
   const due = starterDecksDueForUpgrade(getState());
   if (due.length === 0) return;
-  const legacy = await loadStarterLegacyGlosses();
-  for (const info of due) {
-    const content = await loadStarterDeck(info.slug);
-    const media = content.media ?? [];
-    if (media.length > 0) {
-      const planned = planStarterDeckUpgrade(getState(), info, content, legacy);
-      // Loaded on demand, not statically: a chunk two lazy chunks share would add its name to the
-      // initial chunk's preload lists (§8).
-      const { storeStarterMedia } = await import('./starterMedia.ts');
-      await storeStarterMedia(storage, media, new Set(planned?.media.map((m) => m.hash)));
-    }
-    // Planned against the state after the awaits, so nothing applied meanwhile is overwritten.
-    const plan = planStarterDeckUpgrade(getState(), info, content, legacy);
-    if (plan === undefined) continue;
-    emitEvents.current(buildStarterDeckUpgradeEvents(factory.current, plan, Date.now()));
+  const [legacy, contents] = await Promise.all([
+    loadStarterLegacyGlosses(),
+    Promise.all(due.map((info) => loadStarterDeck(info.slug))),
+  ]);
+  const media = contents.flatMap((content) => content.media ?? []);
+  if (media.length > 0) {
+    // Loaded on demand, not statically: a chunk two lazy chunks share would add its name to the
+    // initial chunk's preload lists (§8).
+    const { storeStarterMedia } = await import('./starterMedia.ts');
+    await storeStarterMedia(storage, media);
   }
+  // Planned against the state after the last await, so nothing applied meanwhile is overwritten.
+  due.forEach((info, i) => {
+    const content = contents[i];
+    const plan = content && planStarterDeckUpgrade(getState(), info, content, legacy);
+    if (plan === undefined) return;
+    emitEvents.current(buildStarterDeckUpgradeEvents(factory.current, plan, Date.now()));
+  });
 }

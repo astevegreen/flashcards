@@ -81,7 +81,7 @@ const LEGACY_VERSIONS: readonly LegacyStarterVersion[] = ['1.0.0', '1.1.0', '1.2
  * fills one only while no event ever wrote that field of the note (`planStarterNoteUpgrade`), so
  * an image the user set, or cleared, always stays.
  */
-const FIELDS_ADDED_IN_1_3_0: readonly string[] = ['image'];
+const FIELDS_ADDED_IN_1_3_0: ReadonlySet<string> = new Set(['image']);
 
 /** The per-note credit an older release put in Notes, by deck slug. */
 const LEGACY_CREDITS: Readonly<
@@ -113,7 +113,7 @@ export function legacyStarterFields(
   if (credit === undefined) return undefined;
   const edited = note.meaningEdited === true;
   const fields = Object.fromEntries(
-    Object.entries(note.fields).filter(([field]) => !FIELDS_ADDED_IN_1_3_0.includes(field)),
+    Object.entries(note.fields).filter(([field]) => !FIELDS_ADDED_IN_1_3_0.has(field)),
   );
   if (version === '1.2.0') return fields;
   if (version === '1.0.0') {
