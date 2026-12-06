@@ -2,6 +2,7 @@ import {
   FLASH_NAMESPACE_UUID,
   getActiveFsrsParamsVersion,
   getEnabledLayoutsForDeck,
+  installDeckPurge,
   resolveDeckFsrsConfig,
   uuidv5,
   uuidv7,
@@ -43,6 +44,13 @@ export interface LibraryActions {
   setStudyDirection: (deckId: string, direction: StudyDirection) => void;
   /** Re-applies the deck's current FSRS params to every past review (§4.1 explicit reschedule). */
   rescheduleDeck: (deckId: string) => void;
+  /**
+   * Deletes the deck for good (`DeckDeleted`): its notes, cards and review history go on every
+   * device, and no older event brings them back. Linking the same Sheet again or reimporting
+   * makes a fresh deck. A sibling of AppContext's `updateDeckSettings`, kept here so the purge
+   * it loads stays out of the study screen (§8).
+   */
+  deleteDeck: (deckId: string) => void;
 }
 
 type LibraryActionsApp = Pick<
@@ -184,6 +192,13 @@ function createLibraryActions(app: LibraryActionsApp): LibraryActions {
         nowMs,
       );
       emitEvents([ev]);
+    },
+
+    deleteDeck(deckId) {
+      if (!getState().decks.has(deckId)) return;
+      // Replay keeps a delete in `unknownEvents` until the purge is installed (deck-tombstone.ts).
+      installDeckPurge();
+      emitEvents([getEventFactory().create('DeckDeleted', { deck_id: deckId }, Date.now())]);
     },
   };
 }

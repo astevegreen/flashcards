@@ -4,6 +4,7 @@ import {
   getTotalAppliedEventCount,
   type CollectionState,
 } from '../events/replay.ts';
+import { installDeckPurge } from '../events/deck-purge.ts';
 import { serializeCollectionState, type SerializedCollectionState } from '../events/snapshot.ts';
 import type { FlashEvent } from '../events/types.ts';
 import { compareHlc } from '../hlc.ts';
@@ -252,6 +253,7 @@ export async function rebuildFromEventsAsync(
   pause: Pause = noPause,
   chunk = REBUILD_CHUNK,
 ): Promise<CollectionState> {
+  installDeckPurge();
   const sorted = [...events].sort(byHlcThenId);
   const state = createEmptyState();
   for (let i = 0; i < sorted.length; i += chunk) {

@@ -53,6 +53,7 @@ import {
   type UnknownEvent,
 } from './types.ts';
 import { isApplicableEvent } from './validate.ts';
+import { deckDeleteReplay } from './deck-tombstone.ts';
 import { compareCodeUnits } from '../compare.ts';
 import { addToMapSet, removeFromMapSet } from '../map-set.ts';
 
@@ -62,6 +63,8 @@ export interface PendingDeckPatch {
   archived?: boolean;
   settings: Partial<DeckSettings>;
   source?: SourceRef;
+  /** The earliest `created_at` of a deleted deck's creates, kept for a later create (`deck-purge.ts`). */
+  created_at?: number;
 }
 
 export interface PendingPagePatch {
@@ -599,7 +602,8 @@ function findNotesOfRuleSkippedCards(
   return noteIds;
 }
 
-function rebuildCardsForDeck(
+/** @internal snapshot-upgrade only (`snapshot-upgrade.ts`); otherwise called only inside replay. */
+export function rebuildCardsForDeck(
   state: CollectionState,
   deckId: string,
   changedCards: Set<string>,
@@ -693,7 +697,7 @@ const DECK_SETTING_FIELDS: Record<keyof DeckSettings, true> = {
 export const DECK_SETTING_KEYS = Object.keys(DECK_SETTING_FIELDS) as (keyof DeckSettings)[];
 
 /** Copies one present setting (a fresh array for `enabled_layout_ids`). */
-function copyDeckSetting<K extends keyof DeckSettings>(
+export function copyDeckSetting<K extends keyof DeckSettings>(
   target: Partial<DeckSettings>,
   source: Partial<DeckSettings>,
   key: K,
@@ -734,7 +738,11 @@ function applyDeckSettingsPatchTarget(
   return layoutsChanged;
 }
 
-function getOrCreatePendingDeckPatch(state: CollectionState, deckId: string): PendingDeckPatch {
+/** @internal The deck's pending patch, created when missing (`deck-purge.ts` uses it). */
+export function getOrCreatePendingDeckPatch(
+  state: CollectionState,
+  deckId: string,
+): PendingDeckPatch {
   let pending = state.pendingDeckPatches.get(deckId);
   if (!pending) {
     pending = { settings: {} };
@@ -881,7 +889,7 @@ function createDeckFromPending(
     settings: mergedSettings,
     initial_retention: initialRet,
     archived: pending?.archived ?? false,
-    created_at: 0,
+    created_at: pending?.created_at ?? 0,
   };
   if (pending?.source !== undefined) {
     deck.source = { ...pending.source };
@@ -1620,6 +1628,9 @@ function applyKnownEvent(
   dirtyNotes: Set<string>,
   collector?: ApplyMutationCollector,
 ): void {
+  // Unset until a path that can bring a delete in installs it (./deck-tombstone.ts).
+  const deckDelete = deckDeleteReplay;
+  if (deckDelete?.drop(state, event, collector)) return;
   const ctx: ApplyEventContext = {
     state,
     hlc: event.hlc,
@@ -1629,6 +1640,10 @@ function applyKnownEvent(
     collector,
   };
   switch (event.type) {
+    case 'DeckDeleted':
+      // Set here: without it the delete waits in `unknownEvents` (see `applyEventsWithCollector`).
+      deckDelete?.apply(state, event.payload.deck_id, event.hlc, collector);
+      break;
     case 'NoteTypeChanged':
       applyNoteTypeChanged(ctx, event.payload);
       break;
@@ -1743,7 +1758,6 @@ export function applyEventsWithCollector(
   if (events.length === 0) {
     return { state, appliedCount: 0, changedCardIds: [], removedCardIds: [] };
   }
-
   // Sort incoming events by (hlc, id) so entity creation before updates works even if chunks arrive out of order
   const sorted = [...events].sort((a, b) => {
     const hlcCmp = compareHlc(a.hlc, b.hlc);
@@ -1766,14 +1780,22 @@ export function applyEventsWithCollector(
       maxHlc = event.hlc;
     }
 
-    if (isKnownEventType(event.type) && isApplicableEvent(event as KnownEvent)) {
-      applyKnownEvent(state, event as KnownEvent, dirtyCards, dirtyDecks, dirtyNotes, collector);
-    } else {
+    // Without its purge (./deck-tombstone.ts) a delete waits in `unknownEvents`, as on a build that
+    // predates it, and the next snapshot hydration applies it.
+    if (
+      isKnownEventType(event.type) &&
+      isApplicableEvent(event as KnownEvent) &&
+      (event.type !== 'DeckDeleted' || deckDeleteReplay)
+    ) {
+      const known = event as KnownEvent;
+      applyKnownEvent(state, known, dirtyCards, dirtyDecks, dirtyNotes, collector);
+    } else if (!deckDeleteReplay?.dropRetained(state, event)) {
       state.unknownEvents.push(event);
       collector?.addedUnknownEvents.push(event);
       applyRetainedStarterUpgrade(state, event, dirtyNotes, collector);
     }
   }
+  deckDeleteReplay?.purge(state, dirtyDecks, dirtyNotes, collector);
 
   const changedCards = new Set<string>();
   const removedCards = new Set<string>();

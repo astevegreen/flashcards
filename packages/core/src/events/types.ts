@@ -144,6 +144,17 @@ export interface MediaRemovedPayload {
   hash: string;
 }
 
+/**
+ * Deletes a deck permanently on every device: its notes, cards and review history go, and so does
+ * everything written to the deck before this event, so no older event brings any of it back. The
+ * deck keeps one tombstone, `deck:<id>:deleted` in `fieldHlcs` (the newest delete's HLC); events
+ * after it apply as usual, so a later `DeckCreated` with the same id makes a fresh deck (relinking
+ * a Sheet, re-adding a starter deck). See `docs/formats/events.md` for the rules.
+ */
+export interface DeckDeletedPayload {
+  deck_id: string;
+}
+
 export interface SourceLinkedPayload {
   target_kind: 'deck' | 'page';
   target_id: string;
@@ -391,6 +402,7 @@ export interface EventPayloadMap {
   DeckCreated: DeckCreatedPayload;
   DeckSettingsChanged: DeckSettingsChangedPayload;
   DeckFSRSParamsChanged: DeckFSRSParamsChangedPayload;
+  DeckDeleted: DeckDeletedPayload;
   DeckDescriptionChanged: DeckDescriptionChangedPayload;
   NoteUpserted: NoteUpsertedPayload;
   NoteArchived: NoteArchivedPayload;
@@ -456,6 +468,7 @@ export function isKnownEventType(type: string): type is KnownEventType {
     type === 'DeckCreated' ||
     type === 'DeckSettingsChanged' ||
     type === 'DeckFSRSParamsChanged' ||
+    type === 'DeckDeleted' ||
     type === 'NoteUpserted' ||
     type === 'NoteArchived' ||
     type === 'NoteRestored' ||

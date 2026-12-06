@@ -21,6 +21,7 @@ import {
   canonicalizeAllStarterUpgradeNotes,
   canonicalizeAllTagAddNotes,
   canonicalizeOptionalCards,
+  foldDeckDeletedFromUnknown,
   foldMediaRemovedFromUnknown,
   foldSourceUnlinkedFromUnknown,
   foldSuspensionEventsFromUnknown,
@@ -40,6 +41,8 @@ export {
   snapshotLacksStarterSeedRecords,
   snapshotNeedsLogReplay,
 } from './snapshot-format.ts';
+// Cold start loads this chunk anyway: a log with a deck delete installs the purge from it.
+export { installDeckPurge } from './deck-purge.ts';
 
 /**
  * Gives each media entry of a version 1 snapshot an add register at the newest register HLC the
@@ -544,10 +547,14 @@ export function deserializeCollectionState(serialized: SerializedCollectionState
   // Snapshots from builds that predate `NoteTagsAdded` carry those events as unknown.
   // The retained events are copies: the same serialized snapshot can hydrate twice (a backup read
   // returns both, a storage stub hands out one object), and no live state may alias it.
-  state.unknownEvents = foldMediaRemovedFromUnknown(
+  const folded = foldMediaRemovedFromUnknown(
     state,
     foldSourceUnlinkedFromUnknown(state, foldTagAddEventsFromUnknown(state, unknownEvents)),
-  ).map((ev) => cloneJsonValue(ev));
+  );
+  // ...and those that predate `DeckDeleted` kept it, with the deck still there: last, so the
+  // purge also drops what the folds above wrote before the delete.
+  state.unknownEvents = folded.map((ev) => cloneJsonValue(ev));
+  foldDeckDeletedFromUnknown(state);
   // ...and those that hydrated a newer snapshot keep the add registers but may have rewritten
   // `note.tags` without the adds: re-derive every such note so hydration equals a full replay.
   canonicalizeAllTagAddNotes(state);

@@ -31,6 +31,15 @@ replaying them. Events are what [`sync/v1`](./sync-v1.md) segments carry. Types 
 - **Derived IDs:** `note_id = uuidv5(deck_id, source_key)` and
   `card_id = uuidv5(note_id, "<layout_id>:<variant>")`, where `variant` is the cloze number or 0.
   Cards themselves are never stored as events.
+- **Deck delete (`DeckDeleted`):** the deck keeps a tombstone `T`, the newest delete's `hlc`
+  (`deck:<id>:deleted`). Every note in the deck, or that lands in it later, gets the floor `T`
+  (`note:<id>:floor`), and so does every card it can derive (`card:<id>:floor`). Everything of the
+  deck, its notes and cards written before its tombstone or floor is gone: registers, reviews and
+  retained events (a payload's `deck_id`, `note_id` or `card_id`), and a later-arriving older event
+  is dropped. A note survives only through a field write after `T`, and the deck only through a
+  `DeckCreated` after `T`, so relinking a Sheet or re-adding a starter deck makes a fresh deck with
+  the same ids. Any delivery order ends in the same state. The raw event log still holds the
+  deleted content.
 
 ## Types
 
@@ -41,6 +50,7 @@ replaying them. Events are what [`sync/v1`](./sync-v1.md) segments carry. Types 
 | `DeckCreated`                   | `deck_id, name, note_type_id, language, settings?, source?, created_at?`                                                                                                                                              |
 | `DeckSettingsChanged`           | `deck_id, name?, language?, archived?, settings?` (`new_cards_per_day`, `max_reviews_per_day`, `target_retention`, `new_card_order`, `enabled_layout_ids`, `day_start_hour`; `-1` means "use the collection default") |
 | `DeckFSRSParamsChanged`         | `deck_id, params_version, effective_from, params, reschedule_existing?`                                                                                                                                               |
+| `DeckDeleted`                   | `deck_id` (deletes the deck, its notes, cards and review history on every device; see Replay rules)                                                                                                                   |
 | `NoteUpserted`                  | `note_id, deck_id, source_key, fields, tags?, provenance?, created_order?`                                                                                                                                            |
 | `NoteArchived` / `NoteRestored` | `note_id` (review history is kept)                                                                                                                                                                                    |
 | `NoteTypeChanged`               | `note_type`                                                                                                                                                                                                           |

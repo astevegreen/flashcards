@@ -284,6 +284,8 @@ async function boot(): Promise<void> {
       events = seedEvents;
     }
 
+    // A deck delete's purge stays out of the initial chunk (§8): it comes with the snapshot chunk.
+    if (events.some((e) => e.type === 'DeckDeleted')) (await coldStartChunks)[1].installDeckPurge();
     initialState = applyEvents(createEmptyState(), events);
 
     // Save a local snapshot so later cold starts replay only the events after it

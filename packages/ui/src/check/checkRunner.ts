@@ -11,7 +11,7 @@ import {
   type MediaCheckReport,
 } from '@flash/core/check';
 import { deserializeCollectionState, serializeCollectionState } from '@flash/core/snapshot';
-import { applyEvents, createEmptyState } from '@flash/core';
+import { applyEvents, createEmptyState, installDeckPurge } from '@flash/core';
 import type { PlatformServices } from '@flash/platform';
 import { openBackupStore } from '../backups/backupRunner.ts';
 import { storedMediaEntries } from '../state/storedMedia.ts';
@@ -175,6 +175,7 @@ async function rebuildOnce(
   const saved = await storage.getLocalSnapshot();
   const state = saved ? deserializeCollectionState(saved.snapshot) : createEmptyState();
   const delta = saved ? await storage.getEventsAfterLocalSeq(saved.localSeq) : { events };
+  installDeckPurge();
   applyEvents(state, delta.events);
   await pauseForHost();
   return {

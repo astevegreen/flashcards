@@ -1,4 +1,10 @@
 import type { EventPayloadMap, UnknownEvent } from './types.ts';
+import {
+  applyDeckDeleted,
+  createDeckPurgeWork,
+  installDeckPurge,
+  purgeDeletedDecks,
+} from './deck-purge.ts';
 import { hasOptionalCardRules } from '../model/optional-cards.ts';
 import {
   applyMediaRemoved,
@@ -6,6 +12,7 @@ import {
   DECK_SETTING_KEYS,
   getEnabledLayoutsForDeck,
   planNoteCards,
+  rebuildCardsForDeck,
   rebuildCardsForNote,
   ruleLayoutsForDeck,
   type CollectionState,
@@ -110,6 +117,35 @@ export function foldMediaRemovedFromUnknown(
     }
   }
   return remaining;
+}
+
+/**
+ * Applies the `DeckDeleted` events in `state.unknownEvents` (kept by a build that predates them,
+ * or by this one before the purge was installed): raises each tombstone, purges what lies below it
+ * (including older events that build applied after the delete, and retained ones) and re-derives
+ * the cards it touched, as a full replay would (`deck-purge.ts`). Installs the purge, so the
+ * hydrated state replays later deletes too.
+ */
+export function foldDeckDeletedFromUnknown(state: CollectionState): void {
+  installDeckPurge();
+  const work = createDeckPurgeWork();
+  const remaining: UnknownEvent[] = [];
+  for (const ev of state.unknownEvents) {
+    const deckId = (ev.payload as { deck_id?: unknown } | null)?.deck_id;
+    if (ev.type === 'DeckDeleted' && ev.v <= 1 && typeof deckId === 'string' && deckId !== '') {
+      applyDeckDeleted(state, deckId, ev.hlc, work);
+    } else {
+      remaining.push(ev);
+    }
+  }
+  if (work.decks.size === 0) return;
+  state.unknownEvents = remaining;
+  const dirtyDecks = new Set<string>();
+  const dirtyNotes = new Set<string>();
+  purgeDeletedDecks(state, work, dirtyDecks, dirtyNotes);
+  const sets = [new Set<string>(), new Set<string>(), new Set<string>()] as const;
+  for (const deckId of dirtyDecks) rebuildCardsForDeck(state, deckId, ...sets);
+  for (const noteId of dirtyNotes) rebuildCardsForNote(state, noteId, ...sets);
 }
 
 /**
