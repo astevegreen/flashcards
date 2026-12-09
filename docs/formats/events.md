@@ -48,7 +48,9 @@ replaying them. Events are what [`sync/v1`](./sync-v1.md) segments carry. Types 
     a note moved to another deck after the delete keeps its reviews, one that comes back to `D`
     starts fresh. Backup counts and the restore summary count only these reviews; restoring a
     backup taken before the delete brings the deck and its notes back with new cards, and counts
-    their older reviews under `reviewsNotRestorable` (the tombstone keeps hiding them).
+    their older reviews under `reviewsNotRestorable` (the tombstone keeps hiding them). Such a review
+    is never recorded again, even on a device that never received it: a new event would pass the
+    tombstone there while devices holding the original keep it hidden.
   - A note **written into `D` after the delete by a device that had not seen it** is newer than
     `T(D)`, so it shows in `notes`, but `D` itself stays hidden (only a `DeckCreated` shows it), so
     the note has no deck and no cards. Browse, its category list and counts, and MCP

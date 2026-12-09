@@ -44,5 +44,27 @@ No events, snapshots or settings are touched. The cache rows were derived from e
 
 ## Not measured
 
-- A real browser's IndexedDB, or a phone. The phone figures above are scaled estimates.
+- A real browser's IndexedDB, or a phone. The phone figures above are scaled estimates. `pnpm bench:browser` (below) now covers a real Chromium.
 - Collections well past 50k reviews. Replay is linear in events, so 200k reviews would take about 0.5 s of replay on this desktop for a full boot only.
+
+## Real-browser bench (`pnpm bench:browser`)
+
+`pnpm bench:browser` (`scripts/bench-browser.mjs`, `tests/bench/`) times the same boots in a real Chromium, so a change to the snapshot format or the storage layer can show its gain in the pull request. It is not part of `pnpm verify`, `pnpm test:e2e` or CI. Set your own `E2E_PORT`: it serves the bench build with `vite preview` on that port.
+
+- **Build:** `.cache/bench-browser/dist` (gitignored), a production build with `VITE_BOOT_BENCH=1`. It keeps the `boot:*` marks of `apps/web/src/main.tsx` and puts the app's storage on `window.__flashBenchStorage`. The plain build drops both: its initial chunk is byte-identical with or without them. `--no-build` reuses the last bench build.
+- **Collection:** the shape `pnpm bench` uses (5 decks, 10 reviews per card a day apart), from another device, written through the app's own storage into the page's own `?device=perf` database in Playwright's throwaway profile. 5,000 cards by default (55,005 events); `--cards 20000` for 20k.
+- **Boots:** under `Emulation.setCPUThrottlingRate` (`--cpu`, default 4), one warm-up and then `--runs` (default 5) reloads each: **full boot** with the local snapshot deleted first, then **snapshot boot**. It prints each mark in ms since navigation, median (min–max). `reads` is after the storage reads (the snapshot's structured clone included), `state` after hydration, `ready` when the app's first effects ran.
+- **Snapshot save:** it rates cards until the app saves its local snapshot (every 200 events, `AppContext.tsx`), and reports the time from that rating's key press to the stored snapshot, and the long tasks in between (the serialize on the rating, then IndexedDB's clone).
+- **Output:** the table, and JSON with every run in `.cache/bench-browser/results/` (gitignored).
+
+Baseline on 8 Dec 2026 (`main` at 4884000), i7-12700K, Windows 11, Playwright's Chromium, CPU 4x, 5,000 cards / 50,000 reviews, 5 runs:
+
+| Mark (ms since navigation) | Full boot        | Snapshot boot |
+| -------------------------- | ---------------- | ------------- |
+| `lock`                     | 133 (127–167)    | 189 (140–205) |
+| `reads`                    | 153 (140–184)    | 502 (429–532) |
+| `state`                    | 4431 (4218–4843) | 805 (752–841) |
+| `ready`                    | 4554 (4310–4937) | 944 (847–963) |
+| `reads` → `state`          | 4286 (4051–4689) | 309 (303–374) |
+
+The snapshot save on rating 201 took 1,314 ms from key press to stored, 1,205 ms of it long tasks (the longest 1,076 ms). At `--cards 20000 --runs 3` (220,005 events): full boot `ready` 21.3 s (15.3–23.3), snapshot boot `ready` 5.5 s (5.1–5.8, of which `reads` 2.0 s and hydration 2.9 s), snapshot save 2,203 ms with a 1,799 ms longest task. Other agents shared the machine, so compare medians from runs on the same machine and day.
