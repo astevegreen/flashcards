@@ -46,7 +46,7 @@ Approved work and owner actions:
 - [ ] **Owner action: clear the Google Drive sync folder before re-linking Cloud Sync (deleting data).** Approved as recommended. The folder still holds the pre-reset collection, so re-linking Cloud Sync to it would bring the old decks back. The owner clears it, or tells an agent to, before re-linking.
 - [x] **To build: words on the Study count chips on touch devices** ("3 new · 5 learning · 12 due"), where the hover tooltip never shows; fine-pointer devices keep the coloured numbers with the tooltip. Done in #275 (9 Dec).
 - [x] **Image import gaps** stay deferred (owner, 8 Dec); see the backlog under the 6 Dec batch.
-- [ ] **To build, UX review (4 Dec), as recommended:** Built 9 Dec in #273-#277: one ask per session, plain words, the phone header, Settings sections, the dictionary empty state, "More options", Hide from study, the Reveal more hint, Stats wording and the locked-language reason. Left: the Words toolbar labels (#284, open).
+- [x] **To build, UX review (4 Dec), as recommended:** Built 9 Dec in #273-#277: one ask per session, plain words, the phone header, Settings sections, the dictionary empty state, "More options", Hide from study, the Reveal more hint, Stats wording and the locked-language reason; the Words toolbar labels in #284.
   - After a session, at most one ask, in the order sync prompt, swipe guide, language offer; the "caught up" toast waits until the ask is closed.
   - First-run screens use plain words (FSRS → "smart scheduling", layouts → "card types", reveal steps → "hints", Linked Sources → "Linked files"); the technical terms stay in Advanced with a short "?" explainer.
   - Phone Study header: below 400 px, Edit moves into the ⋯ menu.
@@ -283,7 +283,7 @@ The owner decided each item on 8 Dec (see "Decided 2026-12-08" at the top): all 
 - [x] Bottom navigation is icon-only on some widths: not built (owner, 8 Dec: icons only on narrow widths stays).
 - [x] Deck options is a wall of controls (partly eased by the Advanced switch). Done in #276.
 - [x] Study "Filter" is mislabelled (it picks decks). Confirmed fixed by #255 (9 Dec).
-- [x] Words: "Suspend" and the toolbar are unclear. Done in #274 ("Hide from study"; the toolbar labels are in #284, open).
+- [x] Words: "Suspend" and the toolbar are unclear. Done in #274 ("Hide from study"; the toolbar's "Deck" and "State" labels in #284).
 - [x] The Courses card layout breaks on phones. Done in #276.
 - [x] "Reveal more" is unexplained on first use. Done in #275.
 - [x] Landscape phone study card alignment. Done in #275.
@@ -780,7 +780,7 @@ The owner gave 15 Android test notes on 5 Dec and approved all, in their words: 
 ### Backlog from the 5 Dec batch
 
 - [ ] **agy's notes on older Sheet code (still open 9 Dec).** Columns on an archived linked Sheet report 0 changes (`sourceRunner.ts:675-677`); `SourcesPanel`'s catch blocks never call `setRegistry`, so a failed link can leave the in-memory sources registry stale; formula text is checked only under the "card id" header (`google-sheets-docs.ts:81-111`).
-- [x] **Excel files linked from OneDrive, Dropbox, Drive or a local folder still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up. Owner, 8 Dec: approved (see "Decided 2026-12-08"). Done in #278 (9 Dec).
+- [x] **Excel files linked from OneDrive, Dropbox, Drive or a local folder still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up. Owner, 8 Dec: approved (see "Decided 2026-12-08"). Done in #278 (9 Dec); the desktop app reads them too, one deck per sheet, in #284 (9 Dec).
 - [ ] **Linked Excel link preview throws "has no column names" when the first sheet is empty (9 Dec run),** although refresh picks the first sheet with headers (`CloudFilePickerPanel.tsx:254`, `GoogleDriveFileLinkPanel.tsx:59`). Make the preview pick the same sheet. `readXlsxGrid` in `cloudFileImport.ts:64` is dead in product code only: `packages/ui/tests/cloud-file-import.test.ts` still imports and tests it, so removing it means changing that test too.
 - [x] **`SourcesPanel.tsx:303` passes `getState: () => state` (`packages/ui/src/components/`).** The same stale-state pattern #253 fixed in Bring my cards. Done in 2ed6b7c (9 Dec): Sources runs read the live collection.
 - [ ] **`useGoogleConnected` in `BringMyCardsPanel`: the window-focus recheck has no test (#253 reviewer).**
