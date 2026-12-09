@@ -335,16 +335,17 @@ test.describe('Phase 14 Sync my devices', () => {
     await page.getByRole('button', { name: 'Load Sample Decks' }).click();
     await page.getByRole('button', { name: 'Study', exact: true }).first().click();
     await page.getByLabel('Select deck to study').selectOption({ label: 'Mandarin Basics (ZH)' });
-    const caughtUp = page.getByRole('heading', { name: 'All caught up for today!' });
+    // The session's one ask, the sync prompt, stands in for "All caught up" until answered.
+    const prompt = page.getByTestId('onboarding-sync-prompt');
     const card = page.getByTestId('study-card');
     for (let i = 0; i < 40; i++) {
-      // The caught-up panel is a lazy chunk: wait for the card or the panel, then check which.
-      await expect(caughtUp.or(card)).toBeVisible();
-      if (await caughtUp.isVisible()) break;
+      // The prompt is a lazy chunk: wait for the card or the prompt, then check which.
+      await expect(prompt.or(card).first()).toBeVisible();
+      if (await prompt.isVisible()) break;
       await page.keyboard.press('Space');
       await page.getByTestId('rate-easy').click();
     }
-    await expect(caughtUp).toBeVisible();
-    await expect(page.getByTestId('onboarding-sync-prompt')).toBeVisible();
+    await expect(prompt).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'All caught up for today!' })).toHaveCount(0);
   });
 });

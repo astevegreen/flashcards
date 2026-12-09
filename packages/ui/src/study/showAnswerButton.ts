@@ -4,7 +4,7 @@ export const SHOW_ANSWER_BUTTON_KEY = 'flash.showAnswerButton';
  * True when the device's primary pointer is coarse (a phone, a tablet, the mobile app). A
  * touchscreen laptop keeps a fine primary pointer, so it counts as a PC here.
  */
-function primaryPointerIsCoarse(): boolean {
+export function primaryPointerIsCoarse(): boolean {
   if (typeof window === 'undefined') return false;
   try {
     return window.matchMedia?.('(pointer: coarse)').matches ?? false;

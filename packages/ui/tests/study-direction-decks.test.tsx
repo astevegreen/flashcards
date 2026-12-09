@@ -78,12 +78,12 @@ describe('Decks screen: Study direction', () => {
     expect(select(m).value).toBe('recognition');
   });
 
-  it('keeps other layout toggles, and offers "other layouts only" once one is on', async () => {
+  it('keeps other layout toggles, and offers "other card types only" once one is on', async () => {
     const m = await mountDeck(BUILTIN_NOTE_TYPE_IDS.VOCAB_JA, 'ja');
     expect(optionLabels(m)).toEqual(['Japanese → English', 'English → Japanese', 'Both ways']);
     await click(byTestId(m, `layout-toggle-${DECK}-draw`));
     expect(enabled(m)).toContain(DRAW_LAYOUT);
-    expect(optionLabels(m)).toContain('Other layouts only');
+    expect(optionLabels(m)).toContain('Other card types only');
 
     await pick(m, 'other');
     expect(enabled(m)).toEqual([DRAW_LAYOUT]);

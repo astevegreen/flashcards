@@ -1,5 +1,6 @@
 import { deckLanguageOfferEvents, type Deck } from '@flash/core';
 import { useApp } from '../state/AppContext.tsx';
+import { useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
 import { languageName } from './languageName.ts';
 
 /** What the Library remembers after the user took an offer, so it can show Undo. */
@@ -31,7 +32,12 @@ export default function DeckLanguageOffer({
   onChanged: (change: DeckLanguageChange) => void;
   onClose: () => void;
 }>) {
-  const { emitEvents, getEventFactory } = useApp();
+  const { emitEvents, getEventFactory, platform } = useApp();
+  // The offer is the last of the session's asks (`state/sessionAsks.ts`): with the sync prompt or
+  // the swipe guide still waiting, or shown this session, it waits for a later session.
+  const askFree = useMayShowAsk(platform.storage, 'language');
+  const offerShown = !change && Boolean(offer) && askFree;
+  useMarkAskShown(platform.storage, 'language', offerShown);
   const buttonClass =
     'rounded-lg border border-[var(--border)] px-2.5 py-1 font-medium hover:bg-[var(--surface-2)]';
 
@@ -68,7 +74,7 @@ export default function DeckLanguageOffer({
       </output>
     );
   }
-  if (!offer) return null;
+  if (!offer || !offerShown) return null;
 
   const answer = (accepted: boolean) => {
     // Read before emitting: applying the events updates the deck in place.

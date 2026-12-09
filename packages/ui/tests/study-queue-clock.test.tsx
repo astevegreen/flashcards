@@ -13,7 +13,15 @@ import {
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StudyScreen } from '../src/screens/StudyScreen.tsx';
-import { advance, flush, mountWithApp, type Mounted } from './helpers/app-harness.tsx';
+import { ONBOARDING_KV_KEY } from '../src/onboarding/onboardingState.ts';
+import {
+  advance,
+  createMemoryStorage,
+  createTestPlatform,
+  flush,
+  mountWithApp,
+  type Mounted,
+} from './helpers/app-harness.tsx';
 import { byTestId, click, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
 const T0 = Date.UTC(2026, 4, 1, 9, 0, 0);
@@ -63,7 +71,11 @@ afterEach(async () => {
 });
 
 async function mountDeck(words: readonly string[]): Promise<Mounted> {
+  // The sync prompt was answered already, so a caught-up screen shows "All caught up" itself.
+  const storage = createMemoryStorage();
+  storage.kv.set(ONBOARDING_KV_KEY, { status: 'completed', at: T0, syncPrompt: 'dismissed' });
   mounted = await mountWithApp(<StudyScreen onOpenLibrary={() => {}} />, {
+    platform: createTestPlatform(storage),
     initialEvents: deckEvents(words),
   });
   const m = mounted;

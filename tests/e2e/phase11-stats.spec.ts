@@ -34,6 +34,13 @@ test.describe('Phase 11 Stats screen', () => {
     await expect(page.getByTestId('stats-heatmap')).toBeVisible();
     await expect(page.getByTestId('stats-heatmap').locator('rect[data-count="2"]')).toHaveCount(1);
     await expect(page.getByTestId('stats-maturity-learning')).toHaveText('2');
+    // Plain words on screen; the precise term in the tooltip and for screen readers.
+    const remembered = page.getByRole('region', { name: 'Remembered (True retention)' });
+    await expect(remembered.getByRole('heading')).toContainText('Remembered');
+    await expect(remembered.getByTitle('True retention')).toBeVisible();
+    await expect(page.getByTestId('stats-hardest-card').getByTitle('stability')).toContainText(
+      'memory strength',
+    );
     // The two studied cards are learning and due again today.
     await expect(page.getByTestId('stats-forecast-summary')).toContainText('2 cards due');
 

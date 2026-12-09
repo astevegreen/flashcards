@@ -29,7 +29,7 @@ type Phase = 'idle' | 'reading' | 'converting' | 'ready' | 'saving' | 'done' | '
 const PHASE_TEXT: Record<Phase, string> = {
   idle: 'Choose an .apkg file exported from Anki.',
   reading: 'Reading the Anki package…',
-  converting: 'Converting notes and layouts…',
+  converting: 'Converting notes and card types…',
   ready: '',
   saving: 'Saving media and notes…',
   done: '',
@@ -72,7 +72,7 @@ function describeAnkiImport(result: AnkiImportResult, includeHistory: boolean): 
     `Imported ${plural(summary.notes, 'note')} into ${plural(summary.decks, 'deck')} (${summary.newDecks} new): ${summary.changedNotes} added or updated, ${plural(summary.noteTypes, 'new note type')}, ${plural(summary.media, 'media file')}.`,
   ];
   if (summary.suspended > 0) {
-    lines.push(`Suspended ${plural(summary.suspended, 'card')}, as in Anki.`);
+    lines.push(`Hid ${plural(summary.suspended, 'card')} from study, as suspended in Anki.`);
   }
   if (includeHistory) {
     const skipped = describeSkipped(summary.skippedReviews);
@@ -109,7 +109,7 @@ function describeAnkiPreview(result: AnkiImportResult, state: CollectionState): 
   ];
   if (names.length > 0) lines.push(`Decks: ${shown}${more}.`);
   if (summary.suspended > 0) {
-    lines.push(`${plural(summary.suspended, 'card')} suspended in Anki will stay suspended.`);
+    lines.push(`${plural(summary.suspended, 'card')} suspended in Anki will be hidden from study.`);
   }
   lines.push(
     summary.reviews > 0

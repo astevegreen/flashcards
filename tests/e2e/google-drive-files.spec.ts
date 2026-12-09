@@ -182,7 +182,7 @@ test.describe('Linked Google Drive files', () => {
     // Refresh Sources again: the md5Checksum is unchanged, so nothing is downloaded.
     await page.getByTestId('refresh-sources-btn').click();
     await expect(page.getByTestId('settings-status')).toContainText(
-      'All linked sources are up to date.',
+      'All linked files are up to date.',
     );
     expect(mediaDownloads).toEqual(['md5-a']);
 

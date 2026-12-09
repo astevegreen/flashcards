@@ -28,6 +28,7 @@ import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from '
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useAdvancedFeatures } from '../library/advancedFeatures.ts';
 import { CoursesPanel } from '../components/CoursesPanel.tsx';
+import { Explain } from '../components/Explain.tsx';
 import { describeImportError } from '../components/describeImportError.ts';
 import { LayoutRequiredFieldList } from '../library/LayoutRequiredFieldList.tsx';
 import { RubyDisplaySelect } from '../library/RubyDisplaySelect.tsx';
@@ -613,8 +614,12 @@ function DeckOptionsPanel({
             data-testid={`add-layout-form-${deck.id}`}
             className="flex flex-wrap items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
           >
-            <div className="w-full text-xs font-semibold text-[var(--fg)]">
+            <div className="flex w-full flex-wrap items-center gap-2 text-xs font-semibold text-[var(--fg)]">
               Add Answer Mode Layout
+              <Explain term="Layout">
+                A layout is a card type: which fields show on the front, which hints and answer
+                follow, and how you answer (flip, type, choose, draw or listen).
+              </Explain>
             </div>
             <label className="flex flex-col gap-1 text-[11px] text-[var(--muted)]">
               <span>Mode</span>
@@ -1185,7 +1190,7 @@ export function LibraryScreen({
                 <button
                   type="button"
                   data-testid={`unlinked-deck-flag-${deck.id}`}
-                  title="Its linked source was unlinked. Tap to archive this deck."
+                  title="Its linked file was unlinked. Tap to archive this deck."
                   onClick={() => setArchiveAskDeck(deck)}
                   className="rounded-md bg-yellow-500/10 px-1.5 py-0.5 text-[10px] font-medium text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400"
                 >

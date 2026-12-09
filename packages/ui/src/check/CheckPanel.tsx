@@ -36,7 +36,7 @@ const AREA_LABELS: Record<CollectionArea, string> = {
   undoneReviews: 'Undone reviews',
   fsrsParams: 'Scheduler settings',
   noteTypes: 'Note types',
-  layouts: 'Card layouts',
+  layouts: 'Card types',
   pages: 'Pages',
   courses: 'Courses',
   media: 'Media list',
@@ -167,7 +167,7 @@ export function CheckPanel() {
       parts.push(plural(noteIds.length, 'note') + where);
     }
     if (pageIds.length > 0) parts.push(plural(pageIds.length, 'page'));
-    if (elsewhere) parts.push('a deck or layout');
+    if (elsewhere) parts.push('a deck or card type');
     return `Used by ${parts.join(', ')}`;
   };
 

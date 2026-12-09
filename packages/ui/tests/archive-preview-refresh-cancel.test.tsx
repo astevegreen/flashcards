@@ -197,7 +197,7 @@ describe('Cancel on the archive preview during a manual refresh', () => {
     await waitFor(() => (onStatus.mock.calls.length > 0 ? true : null), 'the status line');
 
     const status = String(onStatus.mock.calls.at(-1)?.[0]);
-    expect(status).toMatch(/^The other linked sources are up to date\. Not updated: you cancelled/);
+    expect(status).toMatch(/^The other linked files are up to date\. Not updated: you cancelled/);
     expect(onError.mock.calls.filter(([msg]) => msg !== null)).toEqual([]);
     const row = await savedRow();
     expect(row.lastStatus).toBe('synced');
