@@ -60,6 +60,17 @@ const opArb = fc.oneof(
       minute: fc.integer({ min: 0, max: 1439 }),
     }),
   },
+  {
+    // Plain reviews rarely leave a review card due today; this makes due reviews (and the daily
+    // review limit) common.
+    weight: 3,
+    arbitrary: fc.record({
+      kind: fc.constant('graduate' as const),
+      card: fc.nat(),
+      day: fc.integer({ min: 0, max: 11 }),
+      minute: fc.integer({ min: 0, max: 1400 }),
+    }),
+  },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant('undo' as const), review: fc.nat() }) },
   { weight: 3, arbitrary: fc.record({ kind: fc.constant('suspend' as const), card: fc.nat() }) },
   { weight: 2, arbitrary: fc.record({ kind: fc.constant('unsuspend' as const), card: fc.nat() }) },
@@ -186,11 +197,10 @@ function pushDeck(log: LogBuilder, deckId: string, d: DeckSpec): void {
   }
 }
 
-function pushReview(log: LogBuilder, op: Extract<Op, { kind: 'review' }>, seq: number): void {
+function pushReview(log: LogBuilder, op: Extract<Op, { kind: 'review' }>, reviewId: string): void {
   const card = pick(log.cards, op.card);
   if (card === undefined) return;
   const reviewedAt = T0 + op.day * DAY + op.minute * 60_000;
-  const reviewId = `review-${seq}`;
   log.reviewIds.push(reviewId);
   log.events.push(
     log.factory.create(
@@ -231,7 +241,13 @@ function pushRaise(log: LogBuilder, op: Extract<Op, { kind: 'raise' }>, seq: num
 function pushOp(log: LogBuilder, op: Op, seq: number): void {
   const at = T0 + seq * 1000;
   const { factory, events } = log;
-  if (op.kind === 'review') return pushReview(log, op, seq);
+  if (op.kind === 'review') return pushReview(log, op, `review-${seq}`);
+  if (op.kind === 'graduate') {
+    // Good, then Good after the learning step: a review card due a few days later.
+    const first = { ...op, kind: 'review' as const, rating: 3 };
+    pushReview(log, first, `review-${seq}`);
+    return pushReview(log, { ...first, minute: op.minute + 15 }, `review-${seq}b`);
+  }
   if (op.kind === 'raise') return pushRaise(log, op, seq, at);
   if (op.kind === 'suspend' || op.kind === 'unsuspend') {
     const card = pick(log.cards, op.card);
