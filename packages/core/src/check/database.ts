@@ -1,5 +1,6 @@
 import {
   applyEvents,
+  compareReviewRecords,
   createEmptyState,
   getTotalAppliedEventCount,
   type CollectionState,
@@ -97,7 +98,16 @@ function areaMaps(s: SerializedCollectionState): Record<CollectionArea, Keyed> {
     decks: new Map([...byId(s.decks, (x) => x.id), ...byId(s.deletedDecks ?? [], hiddenKey)]),
     notes: new Map([...byId(s.notes, (x) => x.id), ...byId(s.deletedNotes ?? [], hiddenKey)]),
     cards: byId(s.cards, (x) => x.id),
-    reviews: byRecord(s.reviewsByCard),
+    // A card's list is in arrival order, which differs by how events were batched (a review
+    // synced after a later local one); replay reads it sorted, so compare it sorted.
+    reviews: byRecord(
+      Object.fromEntries(
+        Object.entries(s.reviewsByCard).map(([id, list]) => [
+          id,
+          list.toSorted(compareReviewRecords),
+        ]),
+      ),
+    ),
     undoneReviews: new Map(s.undoneReviewIds.map((id) => [id, '1'])),
     fsrsParams: byRecord(s.deckFsrsParams),
     pages: byId(s.pages, (x) => x.id),
