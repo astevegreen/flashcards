@@ -64,15 +64,29 @@ export function isCardSuspendedIn(fieldHlcs: ReadonlyMap<string, string>, cardId
 }
 
 /**
- * Every suspended card id, in one pass over the registers (P2). Checking each card of a whole
- * collection with {@link isCardSuspendedIn} builds and hashes two fresh keys per card, which was
- * most of a 20k-card study queue build.
+ * Per `fieldHlcs` map: its size when last scanned and the card ids with a `suspend` register
+ * then. A new register (from replay, a Worker patch, hydration or a hand-built state) is a new
+ * key and changes the size, so the next read rescans; keys are only ever added (the one delete,
+ * a snapshot upgrade's deck register move, runs at hydration before any read). Only the
+ * candidates are cached: whether each is suspended is read from the registers on every call, so
+ * an unsuspend or a newer suspend of a known card needs no bookkeeping.
+ */
+const suspendCandidates = new WeakMap<ReadonlyMap<string, string>, [number, string[]]>();
+
+/**
+ * Every suspended card id (P2), in register insertion order. The scan for suspend registers is
+ * cached per map (see `suspendCandidates`), so the study queue rebuilt after each rating, which
+ * adds no register, no longer scans the whole registry (~120k keys at 20k cards).
  */
 export function listSuspendedCardIds(fieldHlcs: ReadonlyMap<string, string>): Set<string> {
-  const out = new Set<string>();
-  for (const key of fieldHlcs.keys()) {
-    const cardId = /^card:(.+):suspend$/.exec(key)?.[1];
-    if (cardId !== undefined && isCardSuspendedIn(fieldHlcs, cardId)) out.add(cardId);
+  let cached = suspendCandidates.get(fieldHlcs);
+  if (cached?.[0] !== fieldHlcs.size) {
+    cached = [fieldHlcs.size, []];
+    suspendCandidates.set(fieldHlcs, cached);
+    for (const key of fieldHlcs.keys()) {
+      const cardId = /^card:(.+):suspend$/.exec(key)?.[1];
+      if (cardId !== undefined) cached[1].push(cardId);
+    }
   }
-  return out;
+  return new Set(cached[1].filter((cardId) => isCardSuspendedIn(fieldHlcs, cardId)));
 }

@@ -5,6 +5,7 @@ import type { Card, Deck, StudyOrder } from '../model/types.ts';
 import {
   compareSeededRandom,
   compareSourceOrder,
+  hashString32,
   resolveReviewOrder,
   studyOrderToNewCardOrder,
 } from './card-order.ts';
@@ -323,8 +324,15 @@ function collectEligibleCards(
     newCardsByDeck: new Map(),
     buriedNoteIds: new Set(),
   };
-  for (const card of ctx.state.cards.values()) {
-    const deck = eligibleDeckOf(ctx, card, deckId, allowedCardIds);
+  const { state } = ctx;
+  // One deck's cards from `cardIdsByDeck` instead of walking every card. The walk order never
+  // shows in a queue: every list is sorted by a total order.
+  const cards =
+    deckId === undefined
+      ? state.cards.values()
+      : [...(state.cardIdsByDeck.get(deckId) ?? [])].map((id) => state.cards.get(id));
+  for (const card of cards) {
+    const deck = card && eligibleDeckOf(ctx, card, deckId, allowedCardIds);
     if (deck) placeEligibleCard(ctx, card, deck, reviewedNoteIdsToday, out);
   }
   return out;
@@ -464,14 +472,40 @@ function selectNewCards(
     const todayIndex = getStudyDayIndex(ctx.nowMs, ctx.tzOffsetMinutes, deckDayStart(ctx, deck));
     const newCardOrder =
       ctx.order === undefined ? deck.settings.new_card_order : studyOrderToNewCardOrder(ctx.order);
-    candidates.sort(
-      newCardOrder === 'random'
-        ? compareSeededRandom(String(todayIndex))
-        : compareSourceOrder(state),
+    const seed = newCardOrder === 'random' ? String(todayIndex) : undefined;
+    takeNewCards(
+      ctx,
+      sortNewCards(state, candidates, seed),
+      { baseQuota, pools },
+      selection,
+      finalNew,
     );
-    takeNewCards(ctx, candidates, { baseQuota, pools }, selection, finalNew);
   }
   return finalNew;
+}
+
+/**
+ * New-card candidates in `compareSourceOrder`'s order, or `compareSeededRandom(seed)`'s with a
+ * seed (`card-order.ts`), with each card's first key (note `created_order`, or the seeded hash)
+ * read once (decorate-sort-undecorate) instead of two `notes` lookups or two hashes per
+ * comparison. Only cards whose first keys tie (siblings of one note) fall back to the full
+ * comparator, whose first step then ties too: the same total order, so an identical result.
+ */
+function sortNewCards(
+  state: CollectionState,
+  candidates: readonly Card[],
+  seed: string | undefined,
+): Card[] {
+  const tie = seed === undefined ? compareSourceOrder(state) : compareSeededRandom(seed);
+  return candidates
+    .map((card): [number, Card] => [
+      seed === undefined
+        ? (state.notes.get(card.note_id)?.created_order ?? 0)
+        : hashString32(`${seed}:${card.id}`),
+      card,
+    ])
+    .sort((x, y) => x[0] - y[0] || tie(x[1], y[1]))
+    .map((x) => x[1]);
 }
 
 /**
@@ -498,6 +532,39 @@ function takeNewCards(
 }
 
 /**
+ * What every queue of one build pass shares: computed once, whatever the scope.
+ * @internal `queues-by-deck.ts` only (kept out of this module, which ships in the initial chunk).
+ */
+export interface SharedQueueInputs {
+  ctx: QueueContext;
+  /** The filter's allowed card ids and `hardest` cap (see {@link resolveAllowedCardIds}). */
+  allowed: Set<string> | undefined;
+  hardest: number | undefined;
+  /**
+   * Which notes already had a card reviewed today (sibling burying) and the per-deck new/review
+   * quotas consumed today. Global by design: it never depends on the scope. (Raise pools depend
+   * only on the log too, but each queue spends its own, so `selectNewCards` opens them.)
+   */
+  activity: TodayActivity;
+}
+
+/** @internal `queues-by-deck.ts` only. */
+export function prepareQueueInputs(
+  state: CollectionState,
+  options: Omit<StudyQueueOptions, 'deckId'>,
+): SharedQueueInputs {
+  const ctx: QueueContext = {
+    state,
+    nowMs: options.nowMs,
+    tzOffsetMinutes: options.tzOffsetMinutes,
+    globalDayStart: options.dayStartHour ?? state.preferences.day_start_hour,
+    order: options.order,
+    suspended: listSuspendedCardIds(state.fieldHlcs),
+  };
+  return { ctx, ...resolveAllowedCardIds(state, options), activity: collectTodayActivity(ctx) };
+}
+
+/**
  * Builds today's study queue for a deck or the whole collection.
  * Enforces:
  * - Study-day rollover (default 04:00 local time)
@@ -511,37 +578,25 @@ function takeNewCards(
  * - Optional Phase 9 `filter`: restricts which cards are eligible. Its `hardest` cap ranks the
  *   cards that are due (after the due check and burying), not the whole selection, and counts
  *   the selection's cards reviewed today, so it caps the day's session at N cards.
+ *
+ * `shared` is internal (`queues-by-deck.ts`): inputs from {@link prepareQueueInputs} with the
+ * same `options`, reused across scopes. (One parameter rather than a second export keeps the
+ * initial chunk's export list unchanged.)
  */
 export function buildStudyQueue(
   state: CollectionState,
   options: StudyQueueOptions,
+  { ctx, allowed: allowedCardIds, hardest, activity } = prepareQueueInputs(state, options),
 ): StudyQueueResult {
-  const ctx: QueueContext = {
-    state,
-    nowMs: options.nowMs,
-    tzOffsetMinutes: options.tzOffsetMinutes,
-    globalDayStart: options.dayStartHour ?? state.preferences.day_start_hour,
-    order: options.order,
-    suspended: listSuspendedCardIds(state.fieldHlcs),
-  };
-  const { allowed: allowedCardIds, hardest } = resolveAllowedCardIds(state, options);
-
-  // Which notes already had a card reviewed today (sibling burying) and the per-deck
-  // new/review quotas consumed today.
-  const activity = collectTodayActivity(ctx);
+  const { deckId } = options;
 
   // Group eligible cards into learning, due, new per deck.
-  const eligible = collectEligibleCards(
-    ctx,
-    options.deckId,
-    allowedCardIds,
-    activity.reviewedNoteIdsToday,
-  );
+  const eligible = collectEligibleCards(ctx, deckId, allowedCardIds, activity.reviewedNoteIdsToday);
   if (hardest !== undefined) {
     keepHardestDue(
       eligible,
       hardest,
-      selectionReviewedToday(ctx, activity, options.deckId, allowedCardIds),
+      selectionReviewedToday(ctx, activity, deckId, allowedCardIds),
     );
   }
   eligible.learningCards.sort(compareByDue);
@@ -556,7 +611,7 @@ export function buildStudyQueue(
   for (const card of eligible.learningCards) tryQueue(selection, card, finalLearning);
   const finalDue = selectDueCards(state, eligible.dueCards, activity.reviewsTodayByDeck, selection);
   // Daily review limits picked the most overdue cards above; a random order only reshuffles them.
-  if (resolveReviewOrder(state, options.order) === 'random') {
+  if (resolveReviewOrder(state, ctx.order) === 'random') {
     const todayIndex = getStudyDayIndex(ctx.nowMs, ctx.tzOffsetMinutes, ctx.globalDayStart);
     finalDue.sort(compareSeededRandom(`review:${todayIndex}`));
   }
