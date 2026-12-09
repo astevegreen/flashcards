@@ -359,15 +359,26 @@ describe('connections and ordering', () => {
   it('retries a Dexie chunk that failed to load', async () => {
     const slug = freshSlug('retry');
     let attempts = 0;
+    // The boot-time load fails only once the first call is waiting on it.
+    let failFirst!: (err: Error) => void;
+    const firstLoad = new Promise<never>((_, reject) => {
+      failFirst = reject;
+    });
     const lazy = new LazyWebStorage(slug, {
       loadDexie: async () => {
         attempts++;
-        if (attempts === 1) throw new Error('chunk failed');
+        if (attempts === 1) return firstLoad;
         return import('../src/storage/dexie-storage.ts');
       },
     });
-    // The boot-time load failed. A call that shares it fails with it; a later one loads again.
-    await lazy.setKv('k', 'v').catch(() => lazy.setKv('k', 'v'));
+    const first = lazy.setKv('k', 'v');
+    // Let the call reach the shared load before it fails.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attempts).toBe(1);
+    failFirst(new Error('chunk failed'));
+    // A call that shares the failed load fails with it; the next one loads again.
+    await expect(first).rejects.toThrow('chunk failed');
+    await lazy.setKv('k', 'v');
     expect(await lazy.getKv('k')).toBe('v');
     expect(attempts).toBe(2);
     lazy.close();
