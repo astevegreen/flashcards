@@ -67,7 +67,8 @@ import { primaryPointerIsCoarse, readShowAnswerButton } from '../study/showAnswe
 import { hasRatingSwipe, readHideRatingButtons } from '../study/hideRatingButtons.ts';
 import { readRevealMoreHintDone, storeRevealMoreHintDone } from '../study/revealMoreHint.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
-import { useAskWanted, useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
+import { putAskFirst, useAskWanted, useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
+import { isFirstStudySession } from '../study/firstStudySession.ts';
 
 const LazySwipeGuideBanner = lazyWithRetry(() =>
   import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.SwipeGuideBanner })),
@@ -921,9 +922,16 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   // own claim once its module is in; while the module loads, the prompt counts as wanted.
   const syncAskPending =
     hasDecks && syncProvider === 'none' && !deferredSyncPrompt.mod && !deferredSyncPrompt.failed;
+  // A phone's very first study session puts the swipe guide first; the sync prompt then waits for
+  // a later session (owner, 9 Dec 2026).
+  const firstSession = showSwipeGuide && hasDecks && isFirstStudySession(platform.storage, state);
+  useLayoutEffect(() => {
+    if (firstSession) putAskFirst(platform.storage, 'swipe');
+  }, [firstSession, platform.storage]);
   useAskWanted(platform.storage, 'sync', deferredSyncPrompt.mod ? undefined : syncAskPending);
   useAskWanted(platform.storage, 'swipe', showSwipeGuide && !caughtUp);
-  const swipeAskFree = useMayShowAsk(platform.storage, 'swipe') && !syncAskPending;
+  const swipeAskFree =
+    useMayShowAsk(platform.storage, 'swipe') && (firstSession || !syncAskPending);
   const swipeGuideVisible = showSwipeGuide && swipeAskFree && !caughtUp && !filterPanelOpen;
   useMarkAskShown(platform.storage, 'swipe', swipeGuideVisible);
 
