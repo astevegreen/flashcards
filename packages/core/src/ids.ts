@@ -23,16 +23,20 @@ function bytesToUuid(bytes: Uint8Array): string {
   );
 }
 
-function uuidToBytes(uuid: string): Uint8Array {
-  const clean = uuid.replace(/-/g, '').toLowerCase();
-  if (clean.length !== 32 || !/^[0-9a-f]{32}$/.test(clean)) {
-    throw new Error(`Invalid UUID: ${uuid}`);
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Hex digit value of an already-validated `[0-9a-fA-F]` char code. */
+function hexNibble(code: number): number {
+  return code <= 57 ? code - 48 : (code | 0x20) - 87;
+}
+
+/** Writes a canonical (regex-checked) UUID's 16 bytes into `out` at 0, skipping the dashes. */
+function parseUuidInto(uuid: string, out: Uint8Array): void {
+  let at = 0;
+  for (let i = 0; i < 36; i += 2) {
+    if (uuid.charCodeAt(i) === 45) i++; // '-' sits at 8, 13, 18 and 23
+    out[at++] = (hexNibble(uuid.charCodeAt(i)) << 4) | hexNibble(uuid.charCodeAt(i + 1));
   }
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) {
-    bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
 }
 
 /**
@@ -80,16 +84,32 @@ function rotl(n: number, bits: number): number {
   return (n << bits) | (n >>> (32 - bits));
 }
 
-/** Pure-TS SHA-1 implementation for RFC 4122 UUIDv5 (not used for cryptographic secrecy). */
-function sha1(input: Uint8Array): Uint8Array {
-  const len = input.length;
+/*
+ * Scratch state for `uuidv5`, reused across calls: a full replay derives one card id per card, and
+ * allocating a message, a schedule and a digest each time showed up in the profile. Replay is
+ * synchronous and nothing here yields, so one set of buffers is enough.
+ */
+let msg = new Uint8Array(128);
+let msgView = new DataView(msg.buffer);
+const schedule = new Int32Array(80);
+const digest = new Uint8Array(20);
+const digestView = new DataView(digest.buffer);
+
+/** UTF-8 bytes of `layout:variant` names; a collection has few layouts, so this stays small. */
+const cardNameBytes = new Map<string, Uint8Array>();
+const CARD_NAME_CACHE_MAX = 4096;
+
+/**
+ * Pure-TS SHA-1 for RFC 4122 UUIDv5 (not used for cryptographic secrecy), over the first `len`
+ * bytes of `msg`; it pads `msg` in place and leaves the hash in `digest`.
+ */
+function sha1Scratch(len: number): void {
   const bitLen = len * 8;
   const paddedLen = Math.ceil((len + 9) / 64) * 64;
-  const msg = new Uint8Array(paddedLen);
-  msg.set(input);
+  msg.fill(0, len, paddedLen);
   msg[len] = 0x80;
 
-  const view = new DataView(msg.buffer);
+  const view = msgView;
   view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
   view.setUint32(paddedLen - 4, bitLen >>> 0, false);
 
@@ -99,7 +119,7 @@ function sha1(input: Uint8Array): Uint8Array {
   let h3 = 0x10325476;
   let h4 = 0xc3d2e1f0;
 
-  const w = new Int32Array(80);
+  const w = schedule;
 
   for (let offset = 0; offset < paddedLen; offset += 64) {
     for (let i = 0; i < 16; i++) {
@@ -147,14 +167,29 @@ function sha1(input: Uint8Array): Uint8Array {
     h4 = (h4 + e) | 0;
   }
 
-  const out = new Uint8Array(20);
-  const outView = new DataView(out.buffer);
-  outView.setInt32(0, h0, false);
-  outView.setInt32(4, h1, false);
-  outView.setInt32(8, h2, false);
-  outView.setInt32(12, h3, false);
-  outView.setInt32(16, h4, false);
-  return out;
+  digestView.setInt32(0, h0, false);
+  digestView.setInt32(4, h1, false);
+  digestView.setInt32(8, h2, false);
+  digestView.setInt32(12, h3, false);
+  digestView.setInt32(16, h4, false);
+}
+
+function uuidv5Bytes(namespace: string, nameBytes: Uint8Array): string {
+  // A non-UUID namespace is first hashed; that inner call finishes with the scratch before we start.
+  const ns = CANONICAL_UUID.test(namespace) ? namespace : uuidv5(FLASH_NAMESPACE_UUID, namespace);
+  const len = 16 + nameBytes.length;
+  const paddedLen = Math.ceil((len + 9) / 64) * 64;
+  if (msg.length < paddedLen) {
+    msg = new Uint8Array(paddedLen);
+    msgView = new DataView(msg.buffer);
+  }
+  parseUuidInto(ns, msg);
+  msg.set(nameBytes, 16);
+  sha1Scratch(len);
+  // Set version 5 (0101) and variant RFC 4122 (10xx).
+  digest[6] = ((digest[6] ?? 0) & 0x0f) | 0x50;
+  digest[8] = ((digest[8] ?? 0) & 0x3f) | 0x80;
+  return bytesToUuid(digest);
 }
 
 /**
@@ -162,26 +197,19 @@ function sha1(input: Uint8Array): Uint8Array {
  * If `namespace` is not a valid UUID string, it is first hashed under `FLASH_NAMESPACE_UUID`.
  */
 export function uuidv5(namespace: string, name: string): string {
-  const nsBytes = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(namespace)
-    ? uuidToBytes(namespace)
-    : uuidToBytes(uuidv5(FLASH_NAMESPACE_UUID, namespace));
-  const nameBytes = encodeUtf8(name);
-  const combined = new Uint8Array(nsBytes.length + nameBytes.length);
-  combined.set(nsBytes, 0);
-  combined.set(nameBytes, nsBytes.length);
-
-  const hash = sha1(combined);
-  const bytes = hash.slice(0, 16);
-  // Set version 5 (0101)
-  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
-  // Set variant RFC 4122 (10xx)
-  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
-  return bytesToUuid(bytes);
+  return uuidv5Bytes(namespace, encodeUtf8(name));
 }
 
 /** Deterministic card ID per blueprint §2.1: uuidv5(note_id, layout_id, variant). */
 export function deriveCardId(noteId: string, layoutId: string, variant = 0): string {
-  return uuidv5(noteId, `${layoutId}:${variant}`);
+  const name = `${layoutId}:${variant}`;
+  let nameBytes = cardNameBytes.get(name);
+  if (nameBytes === undefined) {
+    if (cardNameBytes.size >= CARD_NAME_CACHE_MAX) cardNameBytes.clear();
+    nameBytes = encodeUtf8(name);
+    cardNameBytes.set(name, nameBytes);
+  }
+  return uuidv5Bytes(noteId, nameBytes);
 }
 
 /** Deterministic note ID per blueprint §3.1: uuidv5(deck_id, source_key). */
