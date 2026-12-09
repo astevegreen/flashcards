@@ -4,10 +4,12 @@ import { WebAudioPlayer } from './audio/web-audio-player.ts';
 import { WebFiles } from './files/web-files.ts';
 import type { LazyWebServices } from './lazy-services.ts';
 import { loadOnceUntilFailure } from './load-once.ts';
-import { DexieStorage } from './storage/dexie-storage.ts';
+import { LazyWebStorage } from './storage/lazy-storage.ts';
 import { webSyncSnapshotLimits } from './sync/snapshot-limits.ts';
 
+// Tests and tools only: the app's storage is `LazyWebStorage`, which loads Dexie lazily (§8).
 export { DexieStorage } from './storage/dexie-storage.ts';
+export { LazyWebStorage } from './storage/lazy-storage.ts';
 export { WebFiles } from './files/web-files.ts';
 export { WebAudioPlayer } from './audio/web-audio-player.ts';
 export { WebDeviceSpeechPlayer, getMissingVoiceInstructions } from './audio/device-speech.ts';
@@ -72,7 +74,8 @@ function lazySyncTransport(load: () => Promise<SyncTransport>): SyncTransport {
 export function createWebPlatform(options?: CreateWebPlatformOptions): PlatformServices {
   const resolved = resolveDeviceFromUrl();
   const isDevMode = options?.isDevMode ?? Boolean(resolved.slug);
-  const storage = new DexieStorage(resolved.slug);
+  // Dexie loads beside boot's first reads, which a plain IndexedDB reader serves (§8).
+  const storage = new LazyWebStorage(resolved.slug);
   const files = new WebFiles();
   const audioPlayer = new WebAudioPlayer();
   const deviceSpeech = new WebDeviceSpeechPlayer();

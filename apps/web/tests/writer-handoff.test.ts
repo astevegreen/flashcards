@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import type { StoredBackupInfo } from '@flash/platform';
-import { DexieStorage } from '@flash/platform-web';
+import { DexieStorage, LazyWebStorage } from '@flash/platform-web';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BLOCKED_MESSAGE,
@@ -87,6 +87,27 @@ describe('blockWrites', () => {
     }
     expect(await storage.getKv('k')).toBe('before');
     expect(await storage.getAllEvents()).toEqual([]);
+  });
+
+  it('blocks every LazyWebStorage (the app’s storage) write and keeps its reads working', async () => {
+    const storage = new LazyWebStorage(freshSlug());
+    await storage.setKv('k', 'before');
+    const writes = methodNames(storage).filter((name) => !READS.includes(name) && name !== 'close');
+    expect(writes).toEqual(
+      expect.arrayContaining(['appendEvents', 'setDeviceMeta', 'openBackupStore', 'clearAll']),
+    );
+
+    blockWrites(storage);
+
+    const target = storage as unknown as Record<string, () => Promise<unknown>>;
+    for (const name of writes) {
+      await expect(target[name]?.(), name).rejects.toThrow(BLOCKED_MESSAGE);
+    }
+    expect(await storage.getKv('k')).toBe('before');
+    expect(await storage.getAllEvents()).toEqual([]);
+    expect(await storage.getDeviceMeta()).toBeUndefined();
+    expect(await storage.getMaxLocalSeq()).toBe(0);
+    storage.close();
   });
 
   it('blocks own-property methods of a wrapped or adapter storage', async () => {

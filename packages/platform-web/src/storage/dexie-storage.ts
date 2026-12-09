@@ -8,20 +8,16 @@ import type {
   SyncConfig,
 } from '@flash/platform';
 import Dexie, { type Table } from 'dexie';
-
-interface StoredEventRow {
-  id: string;
-  device: string;
-  seq: number;
-  hlc: string;
-  type: string;
-  v: number;
-  card_id?: string;
-  local_seq?: number;
-  payload: unknown;
-  /** Any extra unknown top-level envelope fields preserved verbatim for forward compatibility (§4.2). */
-  extra_fields?: Record<string, unknown>;
-}
+import {
+  collectionDbName,
+  DEVICE_META_KEY,
+  LATEST_SNAPSHOT_KEY,
+  LOCAL_SEQ_COUNTER_KEY,
+  rowToFlashEvent,
+  SYNC_CONFIG_KEY,
+  SYNC_CURSOR_KEY,
+  type StoredEventRow,
+} from './rows.ts';
 
 interface StoredMetaRow {
   key: string;
@@ -45,10 +41,6 @@ interface StoredKvRow {
 }
 
 const KNOWN_ENVELOPE_KEYS = new Set(['id', 'device', 'seq', 'hlc', 'type', 'v', 'payload']);
-const LOCAL_SEQ_COUNTER_KEY = '__local_seq_counter';
-const SYNC_CURSOR_KEY = 'sync_cursor';
-const SYNC_CONFIG_KEY = 'sync_config';
-const LATEST_SNAPSHOT_KEY = 'latest';
 
 export class FlashcardsDexieDb extends Dexie {
   events!: Table<StoredEventRow, string>;
@@ -137,26 +129,12 @@ function extractExtraFields(event: FlashEvent): Record<string, unknown> | undefi
   return extras;
 }
 
-function rowToFlashEvent(r: StoredEventRow): FlashEvent {
-  const base: Record<string, unknown> = {
-    ...(r.extra_fields ?? {}),
-    id: r.id,
-    device: r.device,
-    seq: r.seq,
-    hlc: r.hlc,
-    type: r.type,
-    v: r.v,
-    payload: r.payload,
-  };
-  return base as unknown as FlashEvent;
-}
-
 export class DexieStorage implements Storage {
   private readonly db: FlashcardsDexieDb;
   readonly dbName: string;
 
   constructor(deviceSlug?: string) {
-    this.dbName = deviceSlug ? `flashcards-db-${deviceSlug}` : 'flashcards-db';
+    this.dbName = collectionDbName(deviceSlug);
     this.db = new FlashcardsDexieDb(this.dbName);
   }
 
@@ -169,7 +147,7 @@ export class DexieStorage implements Storage {
   async appendEventsWithMeta(events: readonly FlashEvent[], meta: DeviceMeta): Promise<void> {
     await this.db.transaction('rw', this.db.events, this.db.kv, this.db.meta, async () => {
       await this.insertEvents(events);
-      await this.db.meta.put({ key: 'device', value: meta });
+      await this.db.meta.put({ key: DEVICE_META_KEY, value: meta });
     });
   }
 
@@ -270,12 +248,12 @@ export class DexieStorage implements Storage {
   }
 
   async getDeviceMeta(): Promise<DeviceMeta | undefined> {
-    const row = await this.db.meta.get('device');
+    const row = await this.db.meta.get(DEVICE_META_KEY);
     return row?.value;
   }
 
   async setDeviceMeta(meta: DeviceMeta): Promise<void> {
-    await this.db.meta.put({ key: 'device', value: meta });
+    await this.db.meta.put({ key: DEVICE_META_KEY, value: meta });
   }
 
   async ensureDeviceMeta(defaultDeviceId?: string): Promise<DeviceMeta> {

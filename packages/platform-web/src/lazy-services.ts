@@ -18,13 +18,13 @@ import type {
   SyncTransport,
 } from '@flash/platform';
 import { loadOnceUntilFailure } from './load-once.ts';
-import type { DexieStorage } from './storage/dexie-storage.ts';
+import type { LazyWebStorage } from './storage/lazy-storage.ts';
 
 /** What `createWebPlatform` resolved at boot that the on-demand services need. */
 export interface LazyWebServicesContext {
   slug: string | undefined;
   isDevMode: boolean;
-  storage: DexieStorage;
+  storage: LazyWebStorage;
   googleClientId: string;
   tokenHelperUrl: string;
   googleApiKey: string;
