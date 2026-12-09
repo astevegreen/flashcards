@@ -42,8 +42,7 @@ Kept as shipped:
 
 Approved work and owner actions:
 
-- [ ] **To build: Excel files linked (not imported) get one deck per sheet (#252),** as imports do. In progress (round 2 of the 8 Dec batch), with the next item.
-- [ ] **To build: a still-linked Sheet must not bring a deleted deck back (#260 fallout).** The source runner skips a source whose deck was deleted, as it skips an archived deck, until it is linked again.
+- [ ] **To build: Excel files linked (not imported) get one deck per sheet (#252),** as imports do. In progress (round 2 of the 8 Dec batch). The same work makes a still-linked Sheet skip a deleted deck until it is linked again (#260 fallout; an agent's technical fix, not an owner decision).
 - [ ] **Owner action: clear the Google Drive sync folder before re-linking Cloud Sync (deleting data).** Approved as recommended. The folder still holds the pre-reset collection, so re-linking Cloud Sync to it would bring the old decks back. The owner clears it, or tells an agent to, before re-linking.
 - [ ] **To build: words on the Study count chips on touch devices** ("3 new · 5 learning · 12 due"), where the hover tooltip never shows; fine-pointer devices keep the coloured numbers with the tooltip.
 - [x] **Image import gaps** stay deferred (owner, 8 Dec); see the backlog under the 6 Dec batch.
@@ -279,7 +278,7 @@ The owner decided each item on 8 Dec (see "Decided 2026-12-08" at the top): all 
 - [ ] The phone study header is crowded at 320–390 px.
 - [ ] Settings is one page of about 6,000 px: group it into sections or sub-pages.
 - [ ] The dictionary is empty until packs are installed: say so and offer the install inline.
-- [ ] Bottom navigation is icon-only on some widths: add labels.
+- [x] Bottom navigation is icon-only on some widths: not built (owner, 8 Dec: icons only on narrow widths stays).
 - [ ] Deck options is a wall of controls (partly eased by the Advanced switch).
 - [ ] Study "Filter" is mislabelled (it picks decks).
 - [ ] Words: "Suspend" and the toolbar are unclear.
@@ -779,7 +778,7 @@ The owner gave 15 Android test notes on 5 Dec and approved all, in their words: 
 ### Backlog from the 5 Dec batch
 
 - [ ] **agy's notes on older Sheet code.** Columns on an archived linked Sheet reports 0 changes; a failed link leaves the in-memory sources registry stale; formula text is kept only under a "card id" header.
-- [ ] **Excel files linked from OneDrive, Dropbox, Drive or a local folder still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up.
+- [ ] **Excel files linked from OneDrive, Dropbox, Drive or a local folder still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up. Owner, 8 Dec: approved (see "Decided 2026-12-08").
 - [ ] **`SourcesPanel.tsx:303` passes `getState: () => state` (`packages/ui/src/components/`).** The same stale-state pattern #253 fixed in Bring my cards.
 - [ ] **`useGoogleConnected` in `BringMyCardsPanel`: the window-focus recheck has no test (#253 reviewer).**
 - [ ] **`SwipeGuideBanner.tsx:52-56` (`packages/ui/src/study/`) finds the rating bar through `parentElement.parentElement` (#253 reviewer).** Fragile if RatingBar ever wraps the hint.
