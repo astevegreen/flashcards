@@ -1,7 +1,7 @@
 import type { Storage, SyncProviderKind } from '@flash/platform';
 import { Suspense, useLayoutEffect, useState } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
-import { useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
+import { useAskWanted, useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
 import {
   isOnboardingRecordSettled,
   onboardingRecordResource,
@@ -27,16 +27,6 @@ const LazySyncMyDevicesPanel = lazyWithRetry(() =>
  */
 export async function preloadDeferredSyncPrompt(storage: KvStore): Promise<void> {
   await onboardingRecordResource(storage);
-}
-
-/**
- * Whether this device still has the sync prompt to offer (so the session's one ask is kept for it,
- * `state/sessionAsks.ts`): no provider, and the prompt not yet answered. Before the record read
- * settles the answer is yes, so a lower ask never slips in first.
- */
-export function syncPromptWanted(storage: KvStore, provider: SyncProviderKind): boolean {
-  if (provider !== 'none') return false;
-  return !isOnboardingRecordSettled(storage) || wantsSyncPrompt(peekOnboardingRecord(storage));
 }
 
 /**
@@ -79,15 +69,18 @@ export function DeferredSyncPromptSlot({
   // otherwise a device that already answered could be asked again in a narrow race.
   const recordKnown = answered !== undefined || isOnboardingRecordSettled(storage);
 
-  const visible =
+  // Whether the prompt could still show this session: it then holds the session's one ask
+  // (`state/sessionAsks.ts`), so the swipe guide and the language offer wait. A record not read yet
+  // counts as unanswered, so a lower ask never slips in first. No card on screen and none rated
+  // this session (opened with nothing due) means no finished session to follow, so no hold.
+  const couldShow =
     !panelOpen &&
     armed &&
-    askFree &&
-    caughtUp &&
-    sessionReviewed &&
     provider === 'none' &&
-    recordKnown &&
-    wantsSyncPrompt(record);
+    (!recordKnown || wantsSyncPrompt(record)) &&
+    (sessionReviewed || !caughtUp);
+  useAskWanted(storage, 'sync', couldShow);
+  const visible = couldShow && askFree && caughtUp && sessionReviewed && recordKnown;
   useMarkAskShown(storage, 'sync', visible);
   useLayoutEffect(() => {
     if (!visible) return;

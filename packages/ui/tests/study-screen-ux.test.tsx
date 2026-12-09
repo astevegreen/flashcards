@@ -8,6 +8,7 @@ import {
   createEventFactory,
   createHlcState,
   deriveNoteId,
+  replayAllEvents,
   type FlashEvent,
 } from '@flash/core';
 import { act, createElement } from 'react';
@@ -15,7 +16,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ONBOARDING_KV_KEY } from '../src/onboarding/onboardingState.ts';
 import { LibraryScreen } from '../src/screens/LibraryScreen.tsx';
 import { StudyScreen } from '../src/screens/StudyScreen.tsx';
-import { canShowAsk, markAskShown, mayShowAsk, setAskWanted } from '../src/state/sessionAsks.ts';
+import {
+  canShowAsk,
+  markAskShown,
+  mayShowAsk,
+  releaseAsk,
+  setAskWanted,
+} from '../src/state/sessionAsks.ts';
 import { listenAnswerMode } from '../src/study/answerModes/ListenMode.tsx';
 import { RatingBar } from '../src/study/RatingBar.tsx';
 import { REVEAL_MORE_HINT_KEY } from '../src/study/revealMoreHint.ts';
@@ -169,6 +176,16 @@ describe('one ask per app session', () => {
     expect(canShowAsk({ wanted: {} }, 'language')).toBe(true);
   });
 
+  it('a released ask holds the session no more, but may still show if it stays free', () => {
+    const key = {};
+    setAskWanted(key, 'sync', true);
+    releaseAsk(key, 'sync');
+    expect(mayShowAsk(key, 'swipe')).toBe(true);
+    setAskWanted(key, 'sync', true);
+    expect(mayShowAsk(key, 'language')).toBe(true);
+    expect(mayShowAsk(key, 'sync')).toBe(true);
+  });
+
   it('touch: the swipe guide waits while the sync prompt still wants the session', async () => {
     setPointer(true);
     const m = await mountStudy(createMemoryStorage());
@@ -222,6 +239,45 @@ describe('one ask per app session', () => {
     expect(byTestId(m, 'deck-language-offer-sentences')).not.toBeNull();
     expect(mayShowAsk(storage, 'sync')).toBe(false);
   }, 30_000);
+
+  it('opened with nothing to study, the sync prompt holds nothing: the language offer shows', async () => {
+    setPointer(false);
+    const deck = mislabelledSentenceDeck();
+    const f = createEventFactory('suspend', 0, createHlcState('suspend', T0 + 10));
+    const suspended = [...replayAllEvents(deck).cards.values()].map((c) =>
+      f.create('CardSuspended', { card_id: c.id }, T0 + 10),
+    );
+    const storage = createMemoryStorage();
+    mounted = await mountWithApp(
+      <>
+        <StudyScreen onOpenLibrary={() => {}} />
+        <LibraryScreen onStudyDeck={() => undefined} />
+      </>,
+      { platform: createTestPlatform(storage), initialEvents: [...deck, ...suspended] },
+    );
+    const m = mounted;
+    expect(byTestId(m, 'study-card')).toBeNull();
+    await waitForId(m, 'deck-language-offer-sentences');
+    expect(byTestId(m, 'onboarding-sync-prompt')).toBeNull();
+    expect(mayShowAsk(storage, 'sync')).toBe(false);
+  }, 30_000);
+
+  it('touch: a study session left before "All caught up" releases the session for the swipe guide', async () => {
+    setPointer(true);
+    const storage = createMemoryStorage();
+    const m = await mountStudy(storage, sampleEvents());
+    await flush(5);
+    expect(byTestId(m, 'study-card')).not.toBeNull();
+    expect(byTestId(m, 'swipe-guide')).toBeNull();
+
+    // Off to another tab with cards still due: the prompt cannot come this time.
+    await m.rerender(<div />);
+    await flush();
+    expect(mayShowAsk(storage, 'swipe')).toBe(true);
+    await m.rerender(<StudyScreen onOpenLibrary={() => {}} />);
+    await waitForId(m, 'swipe-guide');
+    expect(mayShowAsk(storage, 'sync')).toBe(false);
+  }, 30_000);
 });
 
 describe('Study header below 400 px', () => {
@@ -233,7 +289,7 @@ describe('Study header below 400 px', () => {
     const edit = must(byTestId(m, 'study-edit'));
     const more = must(byTestId(m, 'study-more-menu-btn'));
     expect(edit.className).toContain('max-[399px]:hidden');
-    expect(more.className).toContain('min-[400px]:hidden');
+    expect(more.parentElement?.className).toContain('min-[400px]:hidden');
     expect(more.getAttribute('aria-label')).toBe('More actions');
 
     await click(more);
@@ -242,6 +298,34 @@ describe('Study header below 400 px', () => {
       await flush(1);
       expect(m.container.querySelector('dialog')).not.toBeNull();
     });
+  }, 30_000);
+
+  it('without the Popover API the menu drops below ⋯ and closes on Escape or a tap outside', async () => {
+    setPointer(false);
+    const storage = createMemoryStorage();
+    syncAnswered(storage);
+    const m = await mountStudy(storage);
+    const more = must(byTestId(m, 'study-more-menu-btn'));
+    const menu = must(byTestId<HTMLElement>(m, 'study-more-menu'));
+    expect(menu.hidden).toBe(true);
+    // Out of the header's flow, so opening it never pushes the row.
+    expect(menu.className).toContain('absolute');
+
+    await click(more);
+    expect(menu.hidden).toBe(false);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(more);
+
+    await click(more);
+    expect(menu.hidden).toBe(false);
+    await act(async () => {
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    expect(menu.hidden).toBe(true);
   }, 30_000);
 });
 
@@ -382,6 +466,6 @@ describe('Listen prompt on small cards', () => {
     const icon = must(prompt.firstElementChild);
     expect(icon.className).toContain('h-14');
     expect(icon.className).toContain('sm:h-20');
-    expect(icon.className).toContain('short:h-12');
+    expect(icon.className).toContain('[@media(max-height:640px)]:hidden');
   }, 30_000);
 });

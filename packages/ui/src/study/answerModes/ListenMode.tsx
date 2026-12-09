@@ -25,8 +25,12 @@ function ListenModeView(props: Readonly<AnswerModeRenderProps>) {
         onPointerDown={(e) => e.stopPropagation()}
         onPointerUp={(e) => e.stopPropagation()}
       >
-        {/* Compact on small phones and landscape, so the buttons stay inside the card. */}
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-soft)] text-2xl text-[var(--accent)] sm:h-20 sm:w-20 sm:text-3xl short:h-12 short:w-12 short:text-xl">
+        {/* Compact on small phones; on short screens (640 px tall or less, landscape included)
+            the decorative icon goes, so the buttons stay inside the card whatever the font. */}
+        <div
+          aria-hidden="true"
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-soft)] text-2xl text-[var(--accent)] sm:h-20 sm:w-20 sm:text-3xl [@media(max-height:640px)]:hidden"
+        >
           🔊
         </div>
         <div className="text-sm font-medium text-[var(--muted)]">Listen and recall the meaning</div>

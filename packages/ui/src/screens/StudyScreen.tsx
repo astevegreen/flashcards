@@ -67,7 +67,7 @@ import { primaryPointerIsCoarse, readShowAnswerButton } from '../study/showAnswe
 import { hasRatingSwipe, readHideRatingButtons } from '../study/hideRatingButtons.ts';
 import { readRevealMoreHintDone, storeRevealMoreHintDone } from '../study/revealMoreHint.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
-import { setAskWanted, useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
+import { useAskWanted, useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
 
 const LazySwipeGuideBanner = lazyWithRetry(() =>
   import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.SwipeGuideBanner })),
@@ -118,7 +118,9 @@ function useDeferredSyncPromptModule(
 ): { mod: DeferredSyncPromptModule | undefined; readyAtMount: boolean; failed: boolean } {
   const [readyAtMount] = useState(() => loadedDeferredSyncPrompt !== undefined);
   const [mod, setMod] = useState(loadedDeferredSyncPrompt);
-  const [failed, setFailed] = useState(false);
+  // A failed load is remembered per storage, like the record read: a new storage tries again.
+  const [failedFor, setFailedFor] = useState<object>();
+  const failed = failedFor === storage;
   // Renders again once this storage's onboarding record is read, so the session's asks see it
   // (the module may already be loaded, from an earlier mount, when the storage is new).
   const [, setRecordReadFor] = useState<object>();
@@ -139,7 +141,7 @@ function useDeferredSyncPromptModule(
       .catch(() => {
         // Optional prompt: a failed chunk load just means it is not offered this time, and the
         // session's one ask goes to the next in line.
-        if (live) setFailed(true);
+        if (live) setFailedFor(storage);
       });
     return () => {
       live = false;
@@ -914,20 +916,14 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
   const caughtUp = !currentCard || !currentNote || !currentLayout || !currentDeck;
 
-  // One ask per app session (`state/sessionAsks.ts`): the sync prompt first, then the swipe guide.
-  // Until the sync prompt's module and record are in, the sync prompt counts as wanted.
-  const syncAskWanted =
-    hasDecks &&
-    (deferredSyncPrompt.mod
-      ? deferredSyncPrompt.mod.syncPromptWanted(platform.storage, syncProvider)
-      : !deferredSyncPrompt.failed);
-  useEffect(() => {
-    setAskWanted(platform.storage, 'sync', syncAskWanted);
-  }, [platform.storage, syncAskWanted]);
-  useEffect(() => {
-    setAskWanted(platform.storage, 'swipe', showSwipeGuide);
-  }, [platform.storage, showSwipeGuide]);
-  const swipeAskFree = useMayShowAsk(platform.storage, 'swipe') && !syncAskWanted;
+  // One ask per app session (`state/sessionAsks.ts`): the sync prompt first, then the swipe guide,
+  // each holding the session only while it could still show. The sync prompt's slot decides its
+  // own claim once its module is in; while the module loads, the prompt counts as wanted.
+  const syncAskPending =
+    hasDecks && syncProvider === 'none' && !deferredSyncPrompt.mod && !deferredSyncPrompt.failed;
+  useAskWanted(platform.storage, 'sync', deferredSyncPrompt.mod ? undefined : syncAskPending);
+  useAskWanted(platform.storage, 'swipe', showSwipeGuide && !caughtUp);
+  const swipeAskFree = useMayShowAsk(platform.storage, 'swipe') && !syncAskPending;
   const swipeGuideVisible = showSwipeGuide && swipeAskFree && !caughtUp && !filterPanelOpen;
   useMarkAskShown(platform.storage, 'swipe', swipeGuideVisible);
 

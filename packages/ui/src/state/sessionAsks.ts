@@ -22,6 +22,10 @@ interface AskState {
 interface AskStore {
   state: AskState;
   listeners: Set<() => void>;
+  /** Asks whose screen closed before they showed: they hold the session no more this session. */
+  released: Set<SessionAsk>;
+  /** Releases waiting a tick, so a remount (React StrictMode) cancels them. */
+  pendingRelease: Map<SessionAsk, ReturnType<typeof setTimeout>>;
 }
 
 const stores = new WeakMap<object, AskStore>();
@@ -29,7 +33,12 @@ const stores = new WeakMap<object, AskStore>();
 function storeFor(key: object): AskStore {
   let store = stores.get(key);
   if (!store) {
-    store = { state: { wanted: {} }, listeners: new Set() };
+    store = {
+      state: { wanted: {} },
+      listeners: new Set(),
+      released: new Set(),
+      pendingRelease: new Map(),
+    };
     stores.set(key, store);
   }
   return store;
@@ -55,11 +64,51 @@ export function mayShowAsk(key: object, ask: SessionAsk): boolean {
   return canShowAsk(storeFor(key).state, ask);
 }
 
-/** Records whether `ask` wants a session (a higher ask that wants one makes the lower ones wait). */
+/**
+ * Records whether `ask` wants a session (a higher ask that wants one makes the lower ones wait).
+ * An ask wants one only while it could still show this session; once released it wants none.
+ */
 export function setAskWanted(key: object, ask: SessionAsk, wanted: boolean): void {
   const store = storeFor(key);
-  if (Boolean(store.state.wanted[ask]) === wanted) return;
-  update(store, { ...store.state, wanted: { ...store.state.wanted, [ask]: wanted } });
+  const next = wanted && !store.released.has(ask);
+  if (Boolean(store.state.wanted[ask]) === next) return;
+  update(store, { ...store.state, wanted: { ...store.state.wanted, [ask]: next } });
+}
+
+/**
+ * The screen that shows `ask` closed before it showed (the study session ended without reaching
+ * its moment): it holds the session no more, so the next ask in line may take it. It can still
+ * show this session if no other ask took it.
+ */
+export function releaseAsk(key: object, ask: SessionAsk): void {
+  const store = storeFor(key);
+  store.released.add(ask);
+  setAskWanted(key, ask, false);
+}
+
+/**
+ * Keeps `ask`'s claim on the session in step with `wanted` (`undefined` leaves it as it is), and
+ * releases it when the component unmounts (`releaseAsk`).
+ */
+export function useAskWanted(key: object, ask: SessionAsk, wanted: boolean | undefined): void {
+  useLayoutEffect(() => {
+    if (wanted !== undefined) setAskWanted(key, ask, wanted);
+  }, [key, ask, wanted]);
+  useLayoutEffect(() => {
+    const store = storeFor(key);
+    clearTimeout(store.pendingRelease.get(ask));
+    store.pendingRelease.delete(ask);
+    return () => {
+      clearTimeout(store.pendingRelease.get(ask));
+      store.pendingRelease.set(
+        ask,
+        setTimeout(() => {
+          store.pendingRelease.delete(ask);
+          releaseAsk(key, ask);
+        }, 0),
+      );
+    };
+  }, [key, ask]);
 }
 
 /** Claims the session for `ask` once it is on screen. No-op when it may not show. */

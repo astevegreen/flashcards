@@ -51,6 +51,28 @@ for (const width of [320, 360, 390]) {
   });
 }
 
+test.describe('The ⋯ menu by keyboard (360 px)', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('Tab reaches ⋯, Enter opens it, Tab reaches Edit note, Escape closes it', async ({
+    page,
+  }) => {
+    await page.goto('/?device=morekeys');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    const more = page.getByTestId('study-more-menu-btn');
+    const menu = page.getByTestId('study-more-menu');
+    await page.getByTestId('study-options-btn').focus();
+    await page.keyboard.press('Tab');
+    await expect(more).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('study-more-edit')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  });
+});
+
 test.describe('Study header on a PC', () => {
   test('keeps Edit in the header and the bare coloured counts', async ({ page }) => {
     await page.goto('/?device=headerpc');
@@ -134,10 +156,19 @@ test.describe('Listen prompt at 320 px', () => {
     await row.getByRole('button', { name: 'Study' }).click();
     await expect(page.getByTestId('listen-prompt')).toBeVisible();
 
+    // As the card first shows (its body not scrolled), the Slow button is inside the card's
+    // visible body, clear of the card's bottom border. Relative positions only: CI's Linux fonts
+    // are taller than Windows'.
+    const body = page.getByTestId('study-card-body');
+    expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
     const slow = await page.getByTestId('listen-slow-btn').boundingBox();
+    const bodyBox = await body.boundingBox();
     const card = await page.getByTestId('study-card').boundingBox();
-    if (!slow || !card) throw new Error('listen prompt not laid out');
-    expect(slow.y + slow.height).toBeLessThanOrEqual(card.y + card.height - 8);
+    if (!slow || !bodyBox || !card) throw new Error('listen prompt not laid out');
+    const slowBottom = slow.y + slow.height;
+    expect(slow.y).toBeGreaterThanOrEqual(bodyBox.y);
+    expect(slowBottom).toBeLessThanOrEqual(bodyBox.y + bodyBox.height);
+    expect(card.y + card.height - slowBottom).toBeGreaterThanOrEqual(8);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 });
