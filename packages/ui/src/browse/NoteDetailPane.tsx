@@ -10,6 +10,7 @@ import {
   deckNoteType,
   noteField,
 } from '@flash/core';
+import { PlainTerm } from '../components/Explain.tsx';
 import { RichText } from '../components/RichText.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { useNow } from '../state/useNow.ts';
@@ -174,9 +175,15 @@ export function NoteDetailPane({ note, onEdit }: Readonly<NoteDetailPaneProps>) 
                   {!kinds.has('empty') && <span>{learningStateLabel(kinds)}</span>}
                   {!kinds.has('empty') && <span>{dueLabel(card, kinds, nowMs)}</span>}
                   <span>
-                    {card.schedule.reps} reviews · {card.schedule.lapses} lapses
+                    {card.schedule.reps} reviews ·{' '}
+                    <PlainTerm
+                      plain={`forgotten ${card.schedule.lapses} ${card.schedule.lapses === 1 ? 'time' : 'times'}`}
+                      precise={`${card.schedule.lapses} ${card.schedule.lapses === 1 ? 'lapse' : 'lapses'}`}
+                    />
                   </span>
-                  {kinds.has('suspended') && <span className="font-semibold">Suspended</span>}
+                  {kinds.has('suspended') && (
+                    <span className="font-semibold">Hidden from study</span>
+                  )}
                   {kinds.has('empty') && (
                     <span
                       data-testid="browse-detail-card-empty"

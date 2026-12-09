@@ -769,7 +769,7 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
       const notes = Math.max(totals.notes, summary.importedNotes);
       const inDecks = totals.decks > 1 ? ` in ${totals.decks} decks` : '';
       setMessage(
-        `Linked ${files.length} Google file(s): ${notes} note(s)${inDecks}. It stays linked: Settings › Linked sources refreshes it (with Advanced features on).`,
+        `Linked ${files.length} Google file(s): ${notes} note(s)${inDecks}. It stays linked: Settings › Linked files refreshes it (with Advanced features on).`,
       );
     } catch (err) {
       setPhase('error');

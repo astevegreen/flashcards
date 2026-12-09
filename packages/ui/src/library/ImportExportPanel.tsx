@@ -324,7 +324,7 @@ function ImportExportPanel({
             <div className="min-w-0 flex-1">
               <h3 className="text-xs font-semibold">Full backup (.flashpkg)</h3>
               <p className="text-[11px] text-[var(--muted)]">
-                All decks, notes, layouts, courses, lesson pages, and review history in one file.
+                All decks, notes, card types, courses, lesson pages, and review history in one file.
               </p>
             </div>
             <button

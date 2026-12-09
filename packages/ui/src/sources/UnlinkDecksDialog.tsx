@@ -55,7 +55,7 @@ export default function UnlinkDecksDialog({
   const body =
     mode === 'unlink'
       ? `It made the ${madeWhat} below. Archive ${them} as well, or keep ${them} with ${their} review history?`
-      : 'Its linked source was unlinked, so it no longer updates.';
+      : 'Its linked file was unlinked, so it no longer updates.';
 
   return (
     <dialog

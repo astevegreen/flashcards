@@ -143,8 +143,8 @@ test.describe('Phase 9 organizing: tag manager, bulk edit, Due today, CSV export
 
     // Suspend both.
     await page.getByTestId('bulk-suspend').click();
-    await expect(row(page, '학교').getByTestId('browse-suspended-badge')).toHaveText('Suspended');
-    await expect(row(page, '약속').getByTestId('browse-suspended-badge')).toHaveText('Suspended');
+    await expect(row(page, '학교').getByTestId('browse-suspended-badge')).toHaveText('Hidden');
+    await expect(row(page, '약속').getByTestId('browse-suspended-badge')).toHaveText('Hidden');
     await expect(row(page, '도서관').getByTestId('browse-suspended-badge')).toHaveCount(0);
 
     // Export the selection as CSV with its categories.
@@ -193,7 +193,7 @@ test.describe('Phase 9 organizing: tag manager, bulk edit, Due today, CSV export
     await expect(browseHeading(page)).toContainText('(2)');
     await expect(row(page, '학교')).toBeVisible();
     // Suspension follows the cards (same card ids in the new deck).
-    await expect(row(page, '학교').getByTestId('browse-suspended-badge')).toHaveText('Suspended');
+    await expect(row(page, '학교').getByTestId('browse-suspended-badge')).toHaveText('Hidden');
   });
 
   test('Browse "Due today" leaves suspended cards out', async ({ page }) => {

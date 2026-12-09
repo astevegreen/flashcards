@@ -672,7 +672,7 @@ export function NoteEditDialog({
             />
             <span className="text-[11px] text-[var(--muted)]">
               Overrides which text is spoken by TTS (useful for Japanese Kanji or Korean Hanja
-              disambiguation). Leave blank to use the layout&apos;s default speak field.
+              disambiguation). Leave blank to use the card type&apos;s default speak field.
             </span>
           </label>
 
