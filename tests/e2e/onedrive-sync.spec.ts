@@ -1,4 +1,5 @@
 import { openLinkedSources } from './helpers/library.ts';
+import { newContextKeepingSettingsOpen } from './helpers/settings.ts';
 import { expect, test, type Page } from '@playwright/test';
 import {
   FakeGraphServer,
@@ -28,8 +29,8 @@ test.describe('Phase 12 OneDrive storage connector (fake Graph)', () => {
     const fakes: MicrosoftFakes = { graph: new FakeGraphServer(), exchanges: [] };
 
     // Separate contexts: no shared BroadcastChannel, so OneDrive is the only path between them.
-    const contextA = await browser.newContext();
-    const contextB = await browser.newContext();
+    const contextA = await newContextKeepingSettingsOpen(browser);
+    const contextB = await newContextKeepingSettingsOpen(browser);
     await installMicrosoftFakes(contextA, fakes, () => `device=oda`);
     await installMicrosoftFakes(contextB, fakes, () => `device=odb`);
     const pageA = await contextA.newPage();
@@ -78,7 +79,7 @@ test.describe('Phase 12 OneDrive storage connector (fake Graph)', () => {
     );
     fakes.graph.drive.put('Decks/notes.txt', new TextEncoder().encode('ignored'), Date.now());
 
-    const context = await browser.newContext();
+    const context = await newContextKeepingSettingsOpen(browser);
     await installMicrosoftFakes(context, fakes, () => `device=odpick`);
     const page = await context.newPage();
     await page.goto(`/?device=odpick`);
@@ -121,7 +122,7 @@ test.describe('Phase 12 OneDrive storage connector (fake Graph)', () => {
       1,
     );
 
-    const context = await browser.newContext();
+    const context = await newContextKeepingSettingsOpen(browser);
     await installMicrosoftFakes(context, fakes, () => `device=odlink`);
     const page = await context.newPage();
     await page.goto(`/?device=odlink`);
@@ -180,7 +181,9 @@ test.describe('Phase 12 OneDrive storage connector (fake Graph)', () => {
     for (let i = 0; i < 30; i++) {
       fakes.graph.drive.put(`Folder ${String(i).padStart(2, '0')}/a.csv`, new Uint8Array(), 0);
     }
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const context = await newContextKeepingSettingsOpen(browser, {
+      viewport: { width: 390, height: 844 },
+    });
     await installMicrosoftFakes(context, fakes, () => `device=odlayout`);
     const page = await context.newPage();
     await page.goto(`/?device=odlayout`);

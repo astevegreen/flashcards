@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Review §11: a sync that lands mid-question must not rebuild a Choice card's options. Device B
@@ -51,6 +52,7 @@ async function hasStoredText(page: Page, text: string): Promise<boolean> {
 
 test('a sync mid-question keeps the Choice options as they were (§11)', async ({ browser }) => {
   const context = await browser.newContext();
+  await keepSettingsOpen(context);
   // The distractor ranking is hashed by study day: pin the day so it can't differ between runs.
   await context.clock.setFixedTime(new Date('2026-03-10T12:00:00Z'));
   const pageA = await context.newPage();

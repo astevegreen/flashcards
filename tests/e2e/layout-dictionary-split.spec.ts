@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /** Phase 13: dictionary list + detail split view on tablets, wider content on large monitors. */
 
@@ -23,6 +24,8 @@ async function openKoreanDictionary(page: Page): Promise<void> {
   await page.getByTestId('browse-tab-dictionary').click();
   await expect(page.getByTestId('dictionary-panel')).toBeVisible();
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 13 dictionary split view', () => {
   test('tablet portrait shows the result list beside a detail pane', async ({ page }) => {

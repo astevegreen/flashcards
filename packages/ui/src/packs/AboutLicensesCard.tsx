@@ -22,9 +22,9 @@ export function AboutLicensesCard({ installedPacks = [] }: Readonly<AboutLicense
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div>
-        <h2 id="about-licenses-heading" className="text-sm font-semibold">
+        <h3 id="about-licenses-heading" className="text-sm font-semibold">
           About &amp; Open Data Licenses
-        </h2>
+        </h3>
         <p className="text-xs text-[var(--muted)]">
           Offline dictionaries and stroke-order datasets are distributed as separate downloadable
           data packs. Share-alike and font licenses apply to their respective data packs, not to the
@@ -86,7 +86,7 @@ export function AboutLicensesCard({ installedPacks = [] }: Readonly<AboutLicense
       </div>
 
       <div className="flex flex-col gap-2" data-testid="starter-deck-credits">
-        <h3 className="text-xs font-semibold">Starter decks</h3>
+        <h4 className="text-xs font-semibold">Starter decks</h4>
         {starterSourceCredits().map(({ source, decks }) => (
           <details
             key={source.name}
@@ -132,7 +132,7 @@ export function AboutLicensesCard({ installedPacks = [] }: Readonly<AboutLicense
       </div>
 
       <div className="flex flex-col gap-2" data-testid="third-party-notices">
-        <h3 className="text-xs font-semibold">Third-party software</h3>
+        <h4 className="text-xs font-semibold">Third-party software</h4>
         {THIRD_PARTY_NOTICES.map((notice) => (
           <details
             key={notice.id}

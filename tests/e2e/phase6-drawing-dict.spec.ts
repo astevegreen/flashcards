@@ -9,6 +9,7 @@ import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
 import { openLibrary, openLinkedSources } from './helpers/library.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 import { addTestOverrides } from './helpers/test-overrides.ts';
 
 async function waitForOfflinePrecacheReady(page: Page): Promise<void> {
@@ -70,6 +71,8 @@ function buildStarterDeckFlashpkg(): Buffer {
     }),
   );
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog E2E', () => {
   test('Graded draw mode (ja KanjiVG & zh-Hans MMAH): per-deck pre-cache, offline study, canvas controls, FSRS suggestion & override', async ({

@@ -8,6 +8,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
+import { newContextKeepingSettingsOpen } from './helpers/settings.ts';
 
 // Minimal valid 1x1 red PNG for image upload & 2-device media sync tests
 const ONE_PX_PNG_BUFFER = Buffer.from(
@@ -210,7 +211,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
   test('Image upload in NoteEditDialog, 2-device media sync (?device=mediaa <-> ?device=mediab), and offline display', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 
@@ -827,7 +828,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
   test('Course edits converge across 2-device live sync (?device=coursea <-> ?device=courseb)', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 

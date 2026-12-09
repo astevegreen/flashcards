@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
+import { requestSettingsSection } from '../settings/sectionRequest.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { applyCardTextSize, readCardTextSize } from '../study/cardTextSize.ts';
@@ -135,6 +136,8 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
 
   const handleBadgeClick = () => {
     if (sidebarBadgeOpensSettings(syncState)) {
+      // The badge is about sync, so Settings opens on Sync & devices (it is closed by default).
+      requestSettingsSection('sync');
       onSelectTab('settings');
     } else {
       void syncNow();

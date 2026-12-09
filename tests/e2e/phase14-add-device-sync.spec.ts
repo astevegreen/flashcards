@@ -4,6 +4,7 @@ import {
   installMicrosoftFakes,
   type MicrosoftFakes,
 } from './helpers/microsoft-fakes.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Phase 14 "Sync my devices" and "Add another device". A device that syncs shows a QR code and a
@@ -47,6 +48,7 @@ async function syncingDeviceA(
   fakes: MicrosoftFakes,
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext();
+  await keepSettingsOpen(context);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await installMicrosoftFakes(context, fakes, () => 'device=ada');
   const page = await context.newPage();
@@ -87,6 +89,8 @@ async function storedAddDeviceLink(page: Page, dbName: string): Promise<boolean>
     dbName,
   );
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 14 Sync my devices', () => {
   test('a new device opened from the link gets Sync my devices with that provider, and the link leaves the address bar', async ({
@@ -180,6 +184,7 @@ test.describe('Phase 14 Sync my devices', () => {
 
     // Device B opens the link (plus its own dev slug), signs in by itself, and reaches A's collection.
     const contextB = await browser.newContext();
+    await keepSettingsOpen(contextB);
     await installMicrosoftFakes(contextB, fakes, () => 'device=adb');
     const pageB = await contextB.newPage();
     await pageB.goto(`${url.pathname}${url.search}&device=adb`);
@@ -198,6 +203,7 @@ test.describe('Phase 14 Sync my devices', () => {
     // Device C opens a link to a collection this account does not hold: it is asked first, and
     // nothing is joined, pulled or pushed until it answers.
     const contextC = await browser.newContext();
+    await keepSettingsOpen(contextC);
     await installMicrosoftFakes(contextC, fakes, () => 'device=adc');
     const pageC = await contextC.newPage();
     await pageC.goto(`/?sync=onedrive&col=${OTHER_COLLECTION}&device=adc`);
@@ -223,6 +229,7 @@ test.describe('Phase 14 Sync my devices', () => {
 
     // Device D opens the same kind of link and chooses the synced collection: it joins it.
     const contextD = await browser.newContext();
+    await keepSettingsOpen(contextD);
     await installMicrosoftFakes(contextD, fakes, () => 'device=add');
     const pageD = await contextD.newPage();
     await pageD.goto(`/?sync=onedrive&col=${OTHER_COLLECTION}&device=add`);
@@ -248,6 +255,7 @@ test.describe('Phase 14 Sync my devices', () => {
 
     // Device B is a fresh install: no dev slug, so no seeded cards, and an empty collection.
     const contextB = await browser.newContext();
+    await keepSettingsOpen(contextB);
     await installMicrosoftFakes(contextB, fakes, () => '');
     // Records whether onboarding is ever in the page, across the sign-in redirect's reload.
     await contextB.addInitScript(() => {

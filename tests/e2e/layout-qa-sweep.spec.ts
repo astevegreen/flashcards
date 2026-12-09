@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Layout bugs found by the viewport QA sweep (320 to 1920 px, wave 6 follow-up):
@@ -101,6 +102,8 @@ for (const width of [320, 390, 486, 768]) {
     });
   });
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('320 px phone', () => {
   test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
