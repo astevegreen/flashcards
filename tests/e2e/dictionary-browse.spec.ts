@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 async function installPacks(page: Page, packIds: readonly string[]): Promise<void> {
   await page.getByRole('button', { name: 'Settings' }).first().click();
@@ -8,6 +9,8 @@ async function installPacks(page: Page, packIds: readonly string[]): Promise<voi
     await expect(page.getByTestId(`pack-installed-badge-${id}`)).toBeVisible({ timeout: 10_000 });
   }
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Dictionary browse without typing', () => {
   test('home groups, level list with 초성 jump and POS filter, topics, Hanja links, direction, recents', async ({

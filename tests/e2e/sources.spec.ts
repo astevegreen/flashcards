@@ -9,6 +9,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 function buildTestFlashpkg(
   version: string,
@@ -53,6 +54,8 @@ function buildTestFlashpkg(
     }),
   );
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 3 Sources — Google Sheets/Docs & Family Library Package Subscriptions E2E', () => {
   test('mocked Google Sheet template creation, race-guarded Card ID batchUpdate, soft-archive/restore preserving reviews, Sheet edit link, and Google Docs HTML sanitization', async ({

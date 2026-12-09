@@ -9,6 +9,7 @@ import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
 import { deckRow, openLibrary, openLinkedSources } from './helpers/library.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Linked Google Drive FILES (§3.1): a `.csv` picked with Google Picker (`drive.file`) refreshes
@@ -120,6 +121,8 @@ async function seedDriveFileSource(
     { dbName: `flashcards-db-${device}`, row },
   );
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Linked Google Drive files', () => {
   test('refreshes a linked Drive .csv by md5Checksum, then unlinks it', async ({ page }) => {

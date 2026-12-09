@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Themes', () => {
   test('a picked theme is applied before the app boots and survives a reload', async ({ page }) => {

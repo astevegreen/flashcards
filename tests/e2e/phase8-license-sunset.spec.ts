@@ -5,11 +5,14 @@ import {
   encodeLicenseKey,
 } from '../../packages/core/src/license/index.ts';
 import { createDeck } from './helpers/library.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 import { addTestOverrides } from './helpers/test-overrides.ts';
 
 function bytesToHex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§11, §12)', () => {
   test('Personal build displays Unlocked status & Sunset Promise in Settings', async ({ page }) => {

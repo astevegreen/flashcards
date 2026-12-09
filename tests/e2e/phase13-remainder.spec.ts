@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Phase 13 remainder: study reminders (PWA badge), "Reveal more" arrow keys, pull-to-refresh in
@@ -17,6 +18,8 @@ async function studyCounts(page: Page): Promise<string[]> {
 async function openTab(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name, exact: true }).first().click();
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 13 study reminders (PWA)', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

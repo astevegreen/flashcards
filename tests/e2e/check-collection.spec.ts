@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Check collection: Check media finds a stored file nothing uses and removes it after a
@@ -31,6 +32,8 @@ async function mediaHashes(page: Page, put?: string): Promise<string[]> {
     { dbName: dbNameFor(page), hash: put },
   );
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Check collection', () => {
   test('removes an unused media file and finds no database drift', async ({ page }) => {

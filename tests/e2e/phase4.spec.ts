@@ -8,6 +8,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 // Minimal valid 1x1 red PNG for image upload & 2-device media sync tests
 const ONE_PX_PNG_BUFFER = Buffer.from(
@@ -211,6 +212,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     browser,
   }) => {
     const context = await browser.newContext();
+    await keepSettingsOpen(context);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 
@@ -828,6 +830,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     browser,
   }) => {
     const context = await browser.newContext();
+    await keepSettingsOpen(context);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 
