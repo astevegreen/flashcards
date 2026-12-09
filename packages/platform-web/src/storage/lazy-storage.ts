@@ -32,6 +32,12 @@ import {
  * The single-writer lock (`writer-lock.ts`) is taken before boot reads, so no other tab writes
  * meanwhile.
  *
+ * Calls keep their issue order, as with Dexie alone: a read sees every write asked for before it
+ * and none asked for after it. The boot reader takes its snapshot only once its connection is
+ * open, so a write waits until every boot-reader read issued before it has answered (from the
+ * reader, or from Dexie when the reader declines); every call issued after a write queues behind
+ * it. Boot awaits its reads before it writes, so in practice nothing waits.
+ *
  * All logic sits in module functions over `state`: `blockWrites` (`writer-handoff.ts`) replaces
  * every non-read method of this object, so a helper method here would block the reads too.
  */
@@ -43,25 +49,41 @@ interface LazyState {
   /** A write was asked for: later reads must see it, so they go to Dexie. */
   wrote: boolean;
   closed: boolean;
+  /** Boot-reader reads not answered yet (a write issued now waits for them). */
+  pending: Set<Promise<unknown>>;
+  /** Settles once every call that must come before the next Dexie call has gone to Dexie. */
+  order: Promise<unknown>;
 }
 
+/** Dexie, for a call issued now: after the writes issued earlier (and, for a write, the reads). */
 function dexie(state: LazyState, write: boolean): Promise<DexieStorage> {
-  if (write) state.wrote = true;
-  return state.load();
+  if (write) {
+    state.wrote = true;
+    state.order = Promise.allSettled([state.order, ...state.pending]);
+  }
+  return state.order.then(() => state.load());
 }
 
 /** Answers from the boot reader while it may, else from Dexie. */
-async function bootRead<R, T>(
+function bootRead<R, T>(
   state: LazyState,
   viaReader: (r: BootReader) => Promise<BootRead<R>>,
   answer: (raw: R) => T,
   viaDexie: (d: DexieStorage) => Promise<T>,
 ): Promise<T> {
-  if (!state.ready && !state.wrote && !state.closed) {
+  if (state.ready || state.wrote || state.closed) {
+    return dexie(state, false).then(viaDexie);
+  }
+  const read = (async () => {
     const got = await viaReader(state.reader);
     if (got) return answer(got.value);
-  }
-  return viaDexie(await dexie(state, false));
+    // Straight to Dexie, not behind `order`: a write issued since waits for this read.
+    return viaDexie(await state.load());
+  })();
+  state.pending.add(read);
+  const done = () => state.pending.delete(read);
+  read.then(done, done);
+  return read;
 }
 
 /** What the Dexie chunk must provide. */
@@ -88,6 +110,8 @@ function startState(
     reader,
     wrote: false,
     closed: false,
+    pending: new Set(),
+    order: Promise.resolve(),
   };
   state.load = loadOnceUntilFailure(() =>
     loadDexie().then((m) => {
@@ -201,21 +225,21 @@ export class LazyWebStorage implements Storage {
     );
   }
 
-  async getMaxLocalSeq(): Promise<number> {
-    const counter = await bootRead(
-      this.state,
-      (r) => r.get('kv', LOCAL_SEQ_COUNTER_KEY),
-      (row) => valueOf<unknown>(row),
-      async () => undefined,
-    );
-    if (typeof counter === 'number') return counter;
+  getMaxLocalSeq(): Promise<number> {
+    // One read (counter, else the last event), so a write issued meanwhile waits for both parts.
     return bootRead(
       this.state,
-      (r) => r.lastEvent('local_seq'),
-      (row) => {
-        const seq = (row as StoredEventRow | undefined)?.local_seq;
-        return typeof seq === 'number' ? seq : 0;
+      async (r): Promise<BootRead<number>> => {
+        const counter = await r.get('kv', LOCAL_SEQ_COUNTER_KEY);
+        if (!counter) return undefined;
+        const value = valueOf<unknown>(counter.value);
+        if (typeof value === 'number') return { value };
+        const last = await r.lastEvent('local_seq');
+        if (!last) return undefined;
+        const seq = (last.value as StoredEventRow | undefined)?.local_seq;
+        return { value: typeof seq === 'number' ? seq : 0 };
       },
+      (seq) => seq,
       (d) => d.getMaxLocalSeq(),
     );
   }
