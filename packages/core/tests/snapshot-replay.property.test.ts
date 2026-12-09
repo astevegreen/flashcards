@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { compareCodeUnits } from '../src/compare.ts';
 import {
   applyEvents,
+  compareReviewRecords,
   createEmptyState,
   createEventFactory,
   type CollectionState,
@@ -206,16 +207,70 @@ function replayInChunks(
   return start;
 }
 
+/** The exact bytes a snapshot of `state` stores. */
 function json(state: CollectionState): string {
   return JSON.stringify(serializeCollectionState(state));
 }
 
+/** Object keys sorted at every level; arrays keep their order. */
+function sortedKeys(_key: string, value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+  const entries = Object.entries(value as Record<string, unknown>);
+  return Object.fromEntries(entries.toSorted(([a], [b]) => compareCodeUnits(a, b)));
+}
+
 /**
- * The whole snapshot but its `totalEvents` counter: a snapshot keeps no event ids, so an event
+ * The snapshot with object keys sorted, as Check compares states (`check/database.ts`
+ * `canonical`). Key order is not state: a note's `fields` keep the order their keys were first
+ * written in, which follows how events were batched into `applyEvents` calls (a batch applies in
+ * HLC order, batches in delivery order), so a replay cut at a snapshot can list them differently.
+ * With `counted: false` it also drops `totalEvents`: a snapshot keeps no event ids, so an event
  * redelivered after it (past the watermarks) is counted a second time, though it changes nothing.
  */
-function jsonOfState(state: CollectionState): string {
-  return JSON.stringify({ ...serializeCollectionState(state), totalEvents: 0 });
+function canonicalJson(state: CollectionState, counted = true): string {
+  const s = serializeCollectionState(state);
+  // A card's review list is in arrival order, which batching changes too; replay and Check read
+  // it in `compareReviewRecords` order.
+  const reviewsByCard = Object.fromEntries(
+    Object.entries(s.reviewsByCard).map(([id, list]) => [id, list.toSorted(compareReviewRecords)]),
+  );
+  return JSON.stringify(
+    { ...s, reviewsByCard, ...(counted ? {} : { totalEvents: 0 }) },
+    sortedKeys,
+  );
+}
+
+/**
+ * Replays each delivery order of `actions` through a snapshot taken `cutAt` of the way in, on both
+ * hydration paths: copied, which must leave the snapshot object as it was, and owned (boot's path).
+ */
+function expectRoundTrip(actions: Action[], seed: number, cutAt: number, chunk: number): void {
+  const log = buildLog(actions);
+  // In order, shuffled, and shuffled with a few duplicates redelivered at the end.
+  const orders = [
+    log,
+    shuffled(log, seed),
+    [...shuffled(log, seed + 1), ...shuffled(log, seed + 2).slice(0, 4)],
+  ];
+  const reference = converged(replayInChunks(createEmptyState(), log, log.length));
+  for (const [i, order] of orders.entries()) {
+    const cut = Math.floor(cutAt * order.length);
+    const direct = replayInChunks(createEmptyState(), order, chunk);
+
+    const before = replayInChunks(createEmptyState(), order.slice(0, cut), chunk);
+    const stored = json(before);
+    for (const owned of [false, true]) {
+      const read = JSON.parse(stored) as SerializedCollectionState;
+      const hydrated = deserializeCollectionState(read, { owned });
+      // A snapshot re-serializes byte for byte.
+      expect(json(hydrated)).toBe(stored);
+      const after = replayInChunks(hydrated, order.slice(cut), chunk);
+
+      expect(canonicalJson(after, i < 2)).toBe(canonicalJson(direct, i < 2));
+      expect(converged(after)).toEqual(reference);
+      if (!owned) expect(JSON.stringify(read)).toBe(stored);
+    }
+  }
 }
 
 /** What every delivery order must agree on: notes, decks, cards and the review log. */
@@ -243,37 +298,35 @@ describe('snapshot round trip mid-stream (fast-check)', () => {
         fc.double({ min: 0, max: 1, noNaN: true }),
         fc.integer({ min: 1, max: 5 }),
         (actions, seed, cutAt, chunk) => {
-          const log = buildLog(actions);
-          // In order, shuffled, and shuffled with a few duplicates redelivered at the end.
-          const orders = [
-            log,
-            shuffled(log, seed),
-            [...shuffled(log, seed + 1), ...shuffled(log, seed + 2).slice(0, 4)],
-          ];
-          const reference = converged(replayInChunks(createEmptyState(), log, log.length));
-          for (const [i, order] of orders.entries()) {
-            const cut = Math.floor(cutAt * order.length);
-            const direct = replayInChunks(createEmptyState(), order, chunk);
-
-            const before = replayInChunks(createEmptyState(), order.slice(0, cut), chunk);
-            const stored = json(before);
-            // Copied: the object stays the caller's and must not change. Owned: boot's path.
-            for (const owned of [false, true]) {
-              const read = JSON.parse(stored) as SerializedCollectionState;
-              const hydrated = deserializeCollectionState(read, { owned });
-              // A snapshot re-serializes byte for byte.
-              expect(json(hydrated)).toBe(stored);
-              const after = replayInChunks(hydrated, order.slice(cut), chunk);
-
-              expect(jsonOfState(after)).toBe(jsonOfState(direct));
-              if (i < 2) expect(json(after)).toBe(json(direct));
-              expect(converged(after)).toEqual(reference);
-              if (!owned) expect(JSON.stringify(read)).toBe(stored);
-            }
-          }
+          expectRoundTrip(actions, seed, cutAt, chunk);
+          expect.hasAssertions();
         },
       ),
       { numRuns: 80 },
     );
+  });
+
+  // CI run 48322998398 (seed -636926771): a note's field edit delivered before its creation, both
+  // after a deck delete. Straight replay batched them together (HLC order: word, meaning); the
+  // snapshot path applied the creation alone after (meaning, word). Same values, other key order.
+  it('allows a different field key order when the snapshot splits a batch', () => {
+    const actions: Action[] = [
+      { kind: 'edit', dev: 0, note: 1, value: ' ', dt: 1 },
+      { kind: 'move', dev: 0, note: 0, deck: 0, dt: 1 },
+      { kind: 'deleteDeck', dev: 0, deck: 0, dt: 1 },
+      { kind: 'createDeck', dev: 0, deck: 0, dt: 1 },
+    ];
+    expect(() => expectRoundTrip(actions, 657011, 0.8888888888888888, 3)).not.toThrow();
+  });
+
+  // Found locally at 5000 runs (seed -1818618273): two reviews of one card, split by the snapshot,
+  // land in the card's list in the other order. Replay and Check read the list sorted.
+  it('allows a different review arrival order when the snapshot splits a batch', () => {
+    const actions: Action[] = [
+      { kind: 'review', dev: 0, note: 0, rating: 1, typed: undefined, dt: 1 },
+      { kind: 'review', dev: 0, note: 0, rating: 1, typed: undefined, dt: 1 },
+      { kind: 'createDeck', dev: 0, deck: 0, dt: 1 },
+    ];
+    expect(() => expectRoundTrip(actions, 872848, 0.25, 4)).not.toThrow();
   });
 });
