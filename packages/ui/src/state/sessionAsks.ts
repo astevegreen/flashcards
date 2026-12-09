@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react';
  * One ask per app session (owner, 8 Dec 2026): the sync prompt, the swipe guide and the deck
  * language offer each wait for a session of their own, in that order of priority. The first ask
  * that shows keeps the session; while a higher ask still wants a session, a lower one waits.
+ * A phone's very first study session puts the swipe guide first (owner, 9 Dec 2026; `putAskFirst`).
  *
  * A session is one run of the app on one storage object (a page load, an app launch), so the
  * state is kept per `platform.storage`, like the onboarding record read.
@@ -17,6 +18,8 @@ interface AskState {
   readonly wanted: Readonly<Partial<Record<SessionAsk, boolean>>>;
   /** The ask this session showed. */
   readonly shown?: SessionAsk | undefined;
+  /** This session's order, when it is not the usual one. */
+  readonly order?: readonly SessionAsk[] | undefined;
 }
 
 interface AskStore {
@@ -52,7 +55,7 @@ function update(store: AskStore, next: AskState): void {
 /** Whether `ask` may show now: the session is free (no higher ask wants it) or already its own. */
 export function canShowAsk(state: AskState, ask: SessionAsk): boolean {
   if (state.shown !== undefined) return state.shown === ask;
-  for (const higher of ASK_ORDER) {
+  for (const higher of state.order ?? ASK_ORDER) {
     if (higher === ask) return true;
     if (state.wanted[higher]) return false;
   }
@@ -62,6 +65,16 @@ export function canShowAsk(state: AskState, ask: SessionAsk): boolean {
 /** Whether `ask` may show now in the session kept for `key`. */
 export function mayShowAsk(key: object, ask: SessionAsk): boolean {
   return canShowAsk(storeFor(key).state, ask);
+}
+
+/**
+ * Puts `ask` ahead of the others for the rest of this session (the others keep their order).
+ * Only before any ask showed; later sessions start from the usual order again.
+ */
+export function putAskFirst(key: object, ask: SessionAsk): void {
+  const store = storeFor(key);
+  if (store.state.shown !== undefined || store.state.order?.[0] === ask) return;
+  update(store, { ...store.state, order: [ask, ...ASK_ORDER.filter((a) => a !== ask)] });
 }
 
 /**
