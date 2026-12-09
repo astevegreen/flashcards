@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Bring my cards › a pasted Google Sheets link (owner's Android tests, 5 Dec 2026): after
-// "Connect Google" signs in, "Read the Sheet" turns on without leaving the panel; and the done
+// "Connect Google" signs in (or a sign-in finished elsewhere and the window gets focus back),
+// "Read the Sheet" turns on without leaving the panel; and the done
 // line counts every note the Sheet's decks hold, one deck per tab.
 import type { Auth, GoogleSheetGrid, PlatformServices } from '@flash/platform';
 import { act } from 'react';
@@ -93,7 +94,12 @@ async function mountSignedOut() {
   } as Partial<PlatformServices>);
   mounted = await mountWithApp(<BringMyCardsPanel />, { platform });
   await flush(6);
-  return mounted;
+  return Object.assign(mounted, {
+    /** A sign-in that finishes outside the panel (a native or popup flow). */
+    signInElsewhere: () => {
+      connected = true;
+    },
+  });
 }
 
 async function pasteSheetLink(m: Mounted): Promise<void> {
@@ -138,5 +144,29 @@ describe('Bring my cards › Google Sheets link', () => {
       'the done line',
     );
     expect(status).toContain('Linked 1 Google file(s): 3 note(s) in 2 decks.');
+  }, 20_000);
+
+  it('reads the sign-in again when the window gets focus back', async () => {
+    const m = await mountSignedOut();
+    await pasteSheetLink(m);
+    await waitFor(() => button(m, 'bring-sheets-connect-btn'), 'Connect Google');
+
+    // Signed in outside the panel: nothing tells it until the window is focused again.
+    m.signInElsewhere();
+    await flush(8);
+    expect(button(m, 'bring-sheets-read-btn')?.disabled).toBe(true);
+    expect(button(m, 'bring-sheets-connect-btn')).not.toBeNull();
+
+    await act(async () => {
+      globalThis.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(
+      () =>
+        m.container.querySelector<HTMLButtonElement>(
+          '[data-testid="bring-sheets-read-btn"]:not([disabled])',
+        ),
+      'Read the Sheet, enabled after the focus recheck',
+    );
+    expect(button(m, 'bring-sheets-connect-btn')).toBeNull();
   }, 20_000);
 });

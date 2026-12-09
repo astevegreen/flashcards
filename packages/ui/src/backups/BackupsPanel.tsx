@@ -442,8 +442,8 @@ export function BackupsPanel() {
           )}
           {summary.reviewsNotRestorable > 0 && (
             <p>
-              {plural(summary.reviewsNotRestorable, 'review')} in the backup were undone since and
-              stay undone.
+              {plural(summary.reviewsNotRestorable, 'review')} in the backup were undone, or their
+              deck deleted, since; they can&apos;t come back.
             </p>
           )}
           {summary.reviewsKept > 0 && (

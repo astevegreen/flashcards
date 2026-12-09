@@ -1,5 +1,6 @@
 import type { CollectionState, EventFactory } from '../events/replay.ts';
-import { isCardSuspended } from '../events/replay.ts';
+import { isCardSuspended, isReviewActive } from '../events/replay.ts';
+import { activeReviewTest, reviewDeckOf } from './active-reviews.ts';
 import type { EventPayloadMap, KnownEvent, KnownEventType } from '../events/types.ts';
 import type {
   Course,
@@ -39,7 +40,9 @@ import { ownField } from '../model/note-fields.ts';
  * - reviews made after the backup are kept (undoing them could not be reverted, so a restore
  *   never does it).
  *
- * Not restorable this way: a review that was undone after the backup (an undo is final), pages
+ * Not restorable this way: a review that was undone after the backup (an undo is final), a review
+ * older than a delete of its deck since (the restored deck gets new cards; the tombstone keeps hiding
+ * it, and the summary counts it under `reviewsNotRestorable`), pages
  * the backup lacks (pages have no archive), presets and folders the backup lacks (they stay),
  * Study Sets and practice sessions (log-retained events), and deck fields added after this module
  * that no step here covers (they are carried by their own events).
@@ -59,9 +62,9 @@ export interface RestoreSummary {
   notesRestored: number;
   reviewsAdded: number;
   reviewsUndone: number;
-  /** Reviews made after the backup, which stay. */
+  /** Reviews made after the backup that the collection shows, which stay. */
   reviewsKept: number;
-  /** Backup reviews that were undone since; an undo cannot be reverted. */
+  /** Backup reviews undone since, or hidden by a delete of their deck since; neither can be reverted. */
   reviewsNotRestorable: number;
   noteTypesChanged: number;
   layoutsChanged: number;
@@ -393,18 +396,33 @@ function allReviews(state: CollectionState): ReviewRecord[] {
   return out;
 }
 
-/** One review the backup holds: record it again, undo it, or note that it can't come back. */
-function planBackupReview(ctx: PlanContext, r: ReviewRecord, currentIds: Set<string>): void {
+interface ReviewLookups {
+  currentIds: Set<string>;
+  /** The deck a backup card's reviews count under (its note's deck, which the restore brings back). */
+  backupDeckOf: (cardId: string) => string;
+}
+
+/**
+ * One review the backup holds: record it again, undo it, or note that it can't come back (undone
+ * since, or older than a delete of its deck since: the restored deck gets new cards).
+ */
+function planBackupReview(ctx: PlanContext, r: ReviewRecord, lookups: ReviewLookups): void {
   const { backup, current, steps, summary } = ctx;
   const undoneNow = current.undoneReviewIds.has(r.review_id);
+  const known = lookups.currentIds.has(r.review_id);
   if (backup.undoneReviewIds.has(r.review_id)) {
-    if (currentIds.has(r.review_id) && !undoneNow) {
+    if (known && !undoneNow) {
       steps.push({ type: 'ReviewUndone', payload: { review_id: r.review_id } });
       summary.reviewsUndone += 1;
     }
-  } else if (undoneNow) {
+    return;
+  }
+  const deckId = lookups.backupDeckOf(r.card_id);
+  // A review the backup hides too (taken after a delete of its deck) stays hidden.
+  if (!isReviewActive(backup, r, deckId)) return;
+  if (undoneNow || (known && !isReviewActive(current, r, deckId))) {
     summary.reviewsNotRestorable += 1;
-  } else if (!currentIds.has(r.review_id)) {
+  } else if (!known) {
     steps.push({ type: 'ReviewRecorded', payload: reviewPayload(r) });
     summary.reviewsAdded += 1;
   }
@@ -417,9 +435,11 @@ function planReviews(ctx: PlanContext): void {
   for (const r of currentReviews) currentIds.add(r.review_id);
   const backupReviews = allReviews(backup);
   const backupIds = new Set(backupReviews.map((r) => r.review_id));
-  for (const r of backupReviews) planBackupReview(ctx, r, currentIds);
+  const lookups = { currentIds, backupDeckOf: reviewDeckOf(backup) };
+  for (const r of backupReviews) planBackupReview(ctx, r, lookups);
+  const shownNow = activeReviewTest(current);
   for (const r of currentReviews) {
-    if (backupIds.has(r.review_id) || current.undoneReviewIds.has(r.review_id)) continue;
+    if (backupIds.has(r.review_id) || !shownNow(r)) continue;
     summary.reviewsKept += 1;
   }
 }

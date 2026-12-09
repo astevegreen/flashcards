@@ -9,6 +9,7 @@ import {
   type SerializedCollectionState,
 } from '../events/snapshot.ts';
 import { encodeUtf8 } from '../ids.ts';
+import { activeReviewTest } from './active-reviews.ts';
 import { decodeUtf8 } from '../utf8-decode.ts';
 import { exportFlashpkgFiles } from '../import/flashpkg.ts';
 import { safeMediaMimeForExt } from '../import/media-types.ts';
@@ -120,10 +121,12 @@ export const BACKUP_ARCHIVE_LIMITS: ArchiveLimits = {
   maxCompressedBytes: 300 * 1024 * 1024,
 };
 
+/** Reviews the collection shows: not undone, and not hidden by a deck delete. */
 function countReviews(state: CollectionState): number {
+  const active = activeReviewTest(state);
   let n = 0;
   for (const list of state.reviewsByCard.values()) {
-    for (const r of list) if (!state.undoneReviewIds.has(r.review_id)) n += 1;
+    for (const r of list) if (active(r)) n += 1;
   }
   return n;
 }

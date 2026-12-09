@@ -118,7 +118,7 @@ export default function GoogleDriveFileLinkPanel({
    */
   confirmArchive?: SourceRunContext['confirmArchive'];
 }>) {
-  const { platform, state, entitlement, getEventFactory, emitEvents } = useApp();
+  const { platform, state, getState, entitlement, getEventFactory, emitEvents } = useApp();
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const file = files[index];
@@ -170,7 +170,7 @@ export default function GoogleDriveFileLinkPanel({
     onErrorMessage(null);
     const ctx: SourceRunContext = {
       platform,
-      getState: () => state,
+      getState,
       getEventFactory,
       emitEvents,
       entitlement,

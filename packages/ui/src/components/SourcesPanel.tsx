@@ -165,6 +165,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
     platform,
     state,
     stateVersion,
+    getState,
     entitlement,
     emitEvents,
     getEventFactory,
@@ -319,13 +320,15 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
   const makeRunnerCtx = useCallback(
     () => ({
       platform,
-      getState: () => state,
+      // The live collection, not the state this render captured: sync or another device may
+      // replace it while a refresh or link runs (as #253 fixed in Bring my cards).
+      getState,
       getEventFactory,
       emitEvents,
       entitlement,
       confirmArchive,
     }),
-    [emitEvents, getEventFactory, platform, state, entitlement, confirmArchive],
+    [emitEvents, getEventFactory, platform, getState, entitlement, confirmArchive],
   );
 
   // Load persisted source registry & check Google auth state on mount

@@ -91,6 +91,24 @@ test("pre-push hands the branch's changed files since origin/main to the fast ch
   assert.match(blocked.stderr, /the checks above failed/);
 });
 
+test('pre-push hands both paths of a moved file to the fast checks, so the package it left is checked too', () => {
+  const dir = repoWithRemote();
+  writeFiles(dir, { 'packages/a/src/moved.ts': 'export const moved = 1;\n' });
+  sh('git', ['add', 'packages/a/src/moved.ts'], dir);
+  sh('git', ['commit', '-q', '-m', 'base'], dir);
+  sh('git', ['push', '-q', '--no-verify', 'origin', 'main'], dir);
+  writeFiles(dir, { 'node_modules/.keep': '', 'tools/hooks/push-check.mjs': STAND_IN });
+  sh('git', ['switch', '-q', '-c', 'feat/mv'], dir);
+  sh('git', ['mv', 'packages/a/src/moved.ts', 'moved.ts'], dir);
+  sh('git', ['commit', '-q', '-m', 'mv'], dir);
+  // Even with rename detection switched on for this repository, the hook lists both sides.
+  sh('git', ['config', 'diff.renames', 'true'], dir);
+  const r = git(['push', '-q', '-u', 'origin', 'feat/mv'], dir);
+  assert.equal(r.status, 0, r.stderr);
+  const seen = JSON.parse(readFileSync(path.join(dir, 'push-check.json'), 'utf8'));
+  assert.deepEqual(seen.files.sort(), ['moved.ts', 'packages/a/src/moved.ts']);
+});
+
 test('pre-push falls back to pnpm gate when there is no origin/main to compare with', () => {
   const dir = repoWithRemote();
   writeFiles(dir, { 'node_modules/.keep': '' });

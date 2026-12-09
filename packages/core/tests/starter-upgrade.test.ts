@@ -1152,3 +1152,100 @@ describe('seed markers order a seed by release, not by the device clock', () => 
     );
   }, 30_000);
 });
+
+describe('fields 1.3.0 added (photos) reach an older deck', () => {
+  const slug = 'starter-ko-core';
+  const CAT = 'nikl:고양이:noun';
+  const catId = deriveNoteId(starterDeckId(slug), CAT);
+
+  async function plan(state: CollectionState) {
+    const { info, content, legacy } = await deck(slug);
+    return must(planStarterDeckUpgrade(state, info, content, legacy), 'plan');
+  }
+
+  /** The notes the catalog gives a photo, with the `media:<sha256>` each one holds. */
+  async function photos(): Promise<Map<string, string>> {
+    const { content } = await deck(slug);
+    const out = new Map<string, string>();
+    for (const n of content.notes) {
+      const image = n.fields['image'];
+      if (image) out.set(deriveNoteId(starterDeckId(slug), n.key), image);
+    }
+    expect(out.size).toBeGreaterThanOrEqual(2);
+    expect(out.has(catId)).toBe(true);
+    return out;
+  }
+
+  const imagesOf = (upgrade: Awaited<ReturnType<typeof plan>>) =>
+    new Map(
+      upgrade.notes.flatMap((n) =>
+        n.fields['image'] ? [[n.note_id, n.fields['image']] as const] : [],
+      ),
+    );
+
+  it('plans each photo with an empty base_hlc, and the media for exactly those files', async () => {
+    const expected = await photos();
+    const upgrade = await plan(replay(await legacySeed(device('dev-a'), slug, '1.2.0')));
+    expect(imagesOf(upgrade)).toEqual(
+      new Map([...expected].map(([id, value]) => [id, { value, base_hlc: '' }])),
+    );
+    expect(upgrade.media.map((m) => `media:${m.hash}`).sort(compareCodeUnits)).toEqual(
+      [...new Set(expected.values())].sort(compareCodeUnits),
+    );
+  });
+
+  it('writes every MediaAdded before the first note, and the release record last', async () => {
+    const factory = device('dev-a');
+    const upgrade = await plan(replay(await legacySeed(factory, slug, '1.2.0')));
+    const events = buildStarterDeckUpgradeEvents(factory, upgrade, tick());
+    const types = events.map((e) => e.type);
+    expect(types.slice(0, upgrade.media.length)).toEqual(upgrade.media.map(() => 'MediaAdded'));
+    expect(types.lastIndexOf('MediaAdded')).toBeLessThan(types.indexOf('StarterNoteUpgraded'));
+    expect(types.at(-1)).toBe('StarterDeckUpgraded');
+    // The HLCs keep that order wherever the batch is replayed.
+    const hlcs = events.map((e) => e.hlc);
+    expect(hlcs).toEqual([...hlcs].sort(compareCodeUnits));
+  });
+
+  it.each([
+    ['set', 'media:' + 'a'.repeat(64)],
+    ['cleared', ''],
+  ])('leaves an image the user %s, and announces no photo for it', async (_name, image) => {
+    const factory = device('dev-a');
+    const seed = await legacySeed(factory, slug, '1.2.0');
+    const own = edit(factory, replay(seed), slug, CAT, { image });
+    const upgrade = await plan(replay(seed, [own]));
+    const expected = await photos();
+    expect(imagesOf(upgrade).has(catId)).toBe(false);
+    expect(imagesOf(upgrade).size).toBe(expected.size - 1);
+    const catHash = must(expected.get(catId), 'cat photo').slice('media:'.length);
+    expect(upgrade.media.map((m) => m.hash)).not.toContain(catHash);
+  });
+
+  it('a clear the upgrading device had not seen wins in every delivery order', async () => {
+    const a = device('dev-a');
+    const seed = await legacySeed(a, slug, '1.2.0');
+    const cleared = edit(device('dev-b'), replay(seed), slug, CAT, { image: '' });
+    const upgrade = await plan(replay(seed));
+    const upA = buildStarterDeckUpgradeEvents(a, upgrade, tick());
+    for (const order of everyOrder([seed, [cleared], upA])) {
+      expect(replayInTurn(...order).notes.get(catId)?.fields['image']).toBe('');
+    }
+  });
+
+  it('a recheck of a deck already at 1.3.0 adds no photo', async () => {
+    const factory = device('dev-a');
+    const seed = await markedSeed(factory, slug, '1.2.0');
+    // Recorded as 1.3.0 by an upgrade that never saw the 1.2.0 marker: the recheck case.
+    const record = factory.create(
+      'StarterDeckUpgraded',
+      { deck_id: starterDeckId(slug), package_version: STARTER_UPGRADE_TARGET },
+      tick(),
+    );
+    const state = replay(seed, [record]);
+    expect(starterDecksDueForUpgrade(state).map((d) => d.slug)).toEqual([slug]);
+    const upgrade = await plan(state);
+    expect(imagesOf(upgrade).size).toBe(0);
+    expect(upgrade.media).toEqual([]);
+  });
+});

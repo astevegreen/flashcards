@@ -15,6 +15,8 @@ import type { FlashEvent, KnownEvent } from '../src/events/types.ts';
 import { createHlcState } from '../src/hlc.ts';
 import { deriveCardId, deriveNoteId } from '../src/ids.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../src/model/presets.ts';
+import { filterNoteIds, isNoteInShownDeck, listCategories } from '../src/study/filter-lists.ts';
+import { searchNotes } from '../src/tags/browse.ts';
 import { compareCodeUnits } from '../src/compare.ts';
 import { replayChunked, shuffleWithSeed } from './helpers/delivery-orders.ts';
 
@@ -166,6 +168,32 @@ describe('DeckDeleted', () => {
     expect(state.cards.get(cardId('a'))?.schedule.reps).toBe(1);
     // The note left behind stays hidden.
     expect(state.deletedNotes.has(noteId('b'))).toBe(true);
+  });
+
+  it('a note written into the deck after its delete, by a device that missed it, is left out of the note views', () => {
+    const a = factory('dev-a');
+    const b = factory('dev-b', T0 + 1000);
+    const state = replayAllEvents([
+      ...archivedDeck(a),
+      created(a, T0 + 5, OTHER, 'Other'),
+      upsert(a, 'live', T0 + 6, 'live', OTHER),
+      deleted(a, T0 + 10),
+      // Device b had not seen the delete: its note is newer than the tombstone, so replay keeps it.
+      upsert(b, 'late', T0 + 1001, 'late'),
+      b.create('NoteTagsAdded', { note_id: noteId('late'), tags: ['orphan'] }, T0 + 1002),
+    ]);
+    const late = state.notes.get(noteId('late'));
+    expect(late?.deck_id).toBe(DECK);
+    expect(state.decks.has(DECK)).toBe(false);
+    expect(state.cardIdsByNote.get(noteId('late'))?.size ?? 0).toBe(0);
+    if (!late) throw new Error('replay dropped the late note');
+    expect(isNoteInShownDeck(state, late)).toBe(false);
+
+    const ctx = { nowMs: T0 + 2000, tzOffsetMinutes: 0 };
+    expect([...filterNoteIds(state, {}, ctx)]).toEqual([noteId('live')]);
+    expect([...filterNoteIds(state, { deckIds: [DECK] }, ctx)]).toEqual([]);
+    expect(searchNotes(state, {}, ctx, { query: 'late' }).total).toBe(0);
+    expect(listCategories(state).map((c) => c.tag)).not.toContain('orphan');
   });
 
   it('a note moved into the deck before its delete is hidden with it', () => {

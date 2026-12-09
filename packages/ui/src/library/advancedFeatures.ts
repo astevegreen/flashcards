@@ -65,6 +65,21 @@ export function setAdvancedFeatures(on: boolean): void {
   notify();
 }
 
+/**
+ * "Reset Local Device Data": drops the saved choice, so the switch behaves as on a fresh install.
+ * Call it once the empty collection is in place, or auto-detection saves "on" again.
+ */
+export function forgetAdvancedFeatures(): void {
+  try {
+    globalThis.localStorage?.removeItem(ADVANCED_FEATURES_KEY);
+  } catch {
+    // Storage blocked: nothing was saved to begin with.
+  }
+  current = undefined;
+  loaded = true;
+  notify();
+}
+
 /** Tests: forget the cached choice so the next read goes to storage again. */
 export function resetAdvancedFeaturesCache(): void {
   loaded = false;
