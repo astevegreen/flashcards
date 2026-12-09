@@ -20,22 +20,47 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
-### Open from the 6 Dec test-notes batch (#255)
+- None open. The 8 Dec answers are below.
 
-- [ ] **"Mark reviewed" is now "Mark checked" (#255),** to match the "Check AI card" badge. Recommend keeping it.
-- [ ] **Starter photos (#255): cat (고양이), dog (개) and banana (바나나)** in the Korean Starter deck, CC0 photos from Wikimedia Commons. Recommend keeping them.
+### Decided 2026-12-08 (owner in chat)
 
-### Open from the 5 Dec Android batch (#250–#252)
+Owner, 8 Dec: "I approve your recommendations for items 1-14. Let's keep 15 deferred for now. For 16-27 I approve your recommendations except 21-- let's leave just icons for narrow widths." **To build** items are approved work for the next batches; tick each once merged.
 
-- [ ] **Empty collection card (#250).** Shipped: a "No decks yet" card with "Create a deck". Recommend keeping.
-- [ ] **Create as a tab beside Import and Export (#250).** Recommend keeping.
-- [ ] **Device-language hiding (#250).** Shipped for any device language, so a Korean phone hides Korean until it has decks. Recommend keeping.
-- [ ] **Per-deck folder select says to make or rename folders in Settings (#250).** Recommend keeping.
-- [ ] **No Undo on the duplicates archive (#250).** Notes are restored from Archived, as for other archives in Library. Recommend keeping.
-- [ ] **Suggested set name format "deck · tags · preset" (#251).** Recommend keeping.
-- [ ] **Excel files linked (not imported) still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up (see the backlog under the 5 Dec section).
-- [ ] **Changing the column mapping later covers only the first tab (#252).** The other tabs keep the guessed or reused mapping. Recommend leaving it until someone asks.
-- [ ] **Clear the Google Drive sync folder before re-linking Cloud Sync (owner's call: deleting data).** Both Android devices were reset and re-linked to the curated "Korean 2 — Consolidated Flashcards" Sheet on 5 Dec, but the sync folder still holds the pre-reset collection, so re-linking Cloud Sync to it would bring the old decks back. Recommend clearing the sync folder first.
+Kept as shipped:
+
+- [x] **"Mark reviewed" is now "Mark checked" (#255).** Kept.
+- [x] **Starter photos (#255): cat (고양이), dog (개) and banana (바나나)** in the Korean Starter deck, CC0 photos from Wikimedia Commons. Kept.
+- [x] **Empty collection card (#250):** "No decks yet" with "Create a deck". Kept.
+- [x] **Create as a tab beside Import and Export (#250).** Kept.
+- [x] **Device-language hiding (#250),** for any device language. Kept.
+- [x] **Per-deck folder select says to make or rename folders in Settings (#250).** Kept.
+- [x] **No Undo on the duplicates archive (#250);** notes are restored from Archived. Kept.
+- [x] **Suggested set name format "deck · tags · preset" (#251).** Kept.
+- [x] **Changing the column mapping later covers only the first tab (#252).** Left until someone asks.
+- [x] **Pages-viewer warnings (#147).** Left until Pages gets its own warning display.
+- [x] **Tauri licence keys off by default (#157).** Kept; set the flag (and reword the keys-off message) in the direct-download release build when one exists.
+
+Approved work and owner actions:
+
+- [ ] **To build: Excel files linked (not imported) get one deck per sheet (#252),** as imports do. In progress (round 2 of the 8 Dec batch), with the next item.
+- [ ] **To build: a still-linked Sheet must not bring a deleted deck back (#260 fallout).** The source runner skips a source whose deck was deleted, as it skips an archived deck, until it is linked again.
+- [ ] **Owner action: clear the Google Drive sync folder before re-linking Cloud Sync (deleting data).** Approved as recommended. The folder still holds the pre-reset collection, so re-linking Cloud Sync to it would bring the old decks back. The owner clears it, or tells an agent to, before re-linking.
+- [ ] **To build: words on the Study count chips on touch devices** ("3 new · 5 learning · 12 due"), where the hover tooltip never shows; fine-pointer devices keep the coloured numbers with the tooltip.
+- [x] **Image import gaps** stay deferred (owner, 8 Dec); see the backlog under the 6 Dec batch.
+- [ ] **To build, UX review (4 Dec), as recommended:**
+  - After a session, at most one ask, in the order sync prompt, swipe guide, language offer; the "caught up" toast waits until the ask is closed.
+  - First-run screens use plain words (FSRS → "smart scheduling", layouts → "card types", reveal steps → "hints", Linked Sources → "Linked files"); the technical terms stay in Advanced with a short "?" explainer.
+  - Phone Study header: below 400 px, Edit moves into the ⋯ menu.
+  - Settings in collapsible sections (Study, Appearance, Sync & devices, Languages & audio, Your data, Advanced, About & legal) with a short jump list at the top; no sub-pages.
+  - The dictionary's empty state offers "Install the Korean dictionary (size)" in place.
+  - Deck options: the basics (daily limits, study direction, card order) visible, the rest under a collapsed "More options".
+  - Study "Filter": confirm #255 fixed the label (Filter now covers tags and states) and close it.
+  - Words: "Suspend" becomes "Hide from study", and the toolbar's icons get text labels.
+  - "Reveal more": a one-line hint under it the first time ("Shows the next part of the card").
+  - A language that can't be unticked keeps its box ticked with a short reason beside it ("has 3 decks"), not a dimmed control.
+  - Stats: retention → "remembered", stability → "memory strength", lapses → "times forgotten"; the precise term in a tooltip.
+  - Bugs, no decision needed: the Courses card layout on phones, landscape phone study card alignment, the Import screen's empty space, and the 320 px cosmetic issues (dictionary `keep-all`, the Slow 0.75× button padding, the Words filters' alignment).
+- [x] **Bottom navigation labels: not built.** Owner, 8 Dec: icons only on narrow widths stays.
 
 ### Decided 2026-12-04 (UX batch, #229–#233)
 
@@ -67,8 +92,8 @@ Owner in chat, 4 Dec, answering all 12: "Approve all recommended." Eleven are ke
 
 ### Decisions needed (overnight 2026-11-28)
 
-- [ ] **Pages-viewer warnings (#147).** `speakText` warnings from the Pages viewer no longer reach the Study banner, and Pages has no warning display of its own. Recommend leaving it until Pages gets its own warning display.
-- [ ] **Tauri licence keys are off by default (#157).** Desktop builds refuse licence keys unless built with `VITE_STORE_LICENSE_KEYS=true`, and the keys-off message says "unlock it through the store" though Tauri has no in-app purchase. No release workflow sets the flag today. Recommend keeping keys off by default and setting the flag in the direct-download release build when one exists (reword the message then).
+- [x] **Pages-viewer warnings (#147).** Decided 8 Dec: left as recommended. `speakText` warnings from the Pages viewer no longer reach the Study banner, and Pages has no warning display of its own. Recommend leaving it until Pages gets its own warning display.
+- [x] **Tauri licence keys are off by default (#157).** Decided 8 Dec: kept as recommended. Desktop builds refuse licence keys unless built with `VITE_STORE_LICENSE_KEYS=true`, and the keys-off message says "unlock it through the store" though Tauri has no in-app purchase. No release workflow sets the flag today. Recommend keeping keys off by default and setting the flag in the direct-download release build when one exists (reword the message then).
 
 ### Decisions needed (section 4 follow-ups, #205)
 
@@ -125,7 +150,7 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 
 ## Backlog from the 6 Dec test-notes batch
 
-- [ ] **Labels on the Study count chips (deferred by the owner, 6 Dec).** The blue/orange/green numbers are new, learning and due-review cards; only a hover tooltip explains them, so touch users can't tell. Proposed: words on the chips ("3 new · 5 learning · 12 due"). Owner, 6 Dec: "let's defer any changes to the colored numbers to a later date".
+- [ ] **Labels on the Study count chips (deferred by the owner, 6 Dec).** The blue/orange/green numbers are new, learning and due-review cards; only a hover tooltip explains them, so touch users can't tell. Proposed: words on the chips ("3 new · 5 learning · 12 due"). Owner, 6 Dec: "let's defer any changes to the colored numbers to a later date". Owner, 8 Dec: approved for touch devices (see "Decided 2026-12-08").
 - [ ] **Image import gaps (deferred by the owner, 6 Dec).** (a) Report images an import drops or can't find in its summary (Anki missing media is dropped silently today). (b) Save Sheets `=IMAGE("https://…")` / https image links into the collection at import, so they work offline (native through CapacitorHttp for any host; web only where the host allows CORS). (c) Flashcards Deluxe media folder / zip import. Images embedded in a Sheets cell stay unsupported. Owner, 6 Dec: "Also defer E (image import) for a later date".
 - [ ] **Shrink or restructure the local snapshot to cut boot time (#255).** On a 5,000-card collection the stored snapshot is 10.5 MB; reading it from IndexedDB (~240 ms at 4x CPU) and hydrating it (~160 ms) is most of boot, so overlapping the other reads saved nothing measurable. Researched 8 Dec 2026: built as perf plan items 1a and 1b under "Performance plan (8 Dec 2026)" in "Still open"; tick this when 1b lands.
 - [ ] **Core sample card text still says "verify nuance and mark reviewed" (#255).** Reword to "mark checked" in the core sample data.
@@ -246,6 +271,8 @@ A research pass measured snapshot size, boot, bundle and the study hot paths on 
 - Not planned: Preact/compat for react-dom (−55 KB gz, but React 19 APIs, act-based UI tests and a full device re-check), a hand-written IndexedDB `Storage` replacing Dexie (same bytes as item 2, ~400 lines and Dexie's v1–v4 upgrades to carry), and the native chunk reads that reopen the file per chunk (#193/#201: a correctness guard on rare cloud reads, no payoff). The 40 `NOSONAR` lines are all deliberate and hide no perf work.
 
 ### UX review backlog (2026-12-04 review, not yet built)
+
+The owner decided each item on 8 Dec (see "Decided 2026-12-08" at the top): all approved as recommended except bottom-navigation labels (not built).
 
 - [ ] After the first session three asks stack up, and the "caught up" toast covers the sync prompt.
 - [ ] Jargon on first-run screens (FSRS, layouts, reveal steps, "Linked Sources"): use plain words or a short explainer.
