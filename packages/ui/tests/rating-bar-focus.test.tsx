@@ -132,4 +132,52 @@ describe('RatingBar focus with the rating buttons hidden', () => {
     await flush();
     expect(focusedTestId()).toBe('show-ratings');
   });
+
+  it('still takes focus from the bar when the hint is wrapped in more elements', async () => {
+    let load: (() => void) | undefined;
+    const LazyHint = lazy(
+      () =>
+        new Promise<{ default: () => ReactNode }>((resolve) => {
+          load = () =>
+            resolve({
+              default: () => (
+                <div>
+                  <section>{hint()}</section>
+                </div>
+              ),
+            });
+        }),
+    );
+    mounted = await mountWithApp(
+      <Harness
+        steps={[
+          { isRevealed: false, isFullyRevealed: false, revealStep: 0 },
+          { isRevealed: true, isFullyRevealed: true, revealStep: 2 },
+        ]}
+        ratingsHint={() => (
+          <Suspense fallback={null}>
+            <LazyHint />
+          </Suspense>
+        )}
+      />,
+      { initialEvents: [] },
+    );
+    await keyboardPress(mounted, 'reveal-button');
+    expect(document.activeElement).toBe(mounted.container.firstElementChild);
+
+    must(load, 'the lazy hint to start loading')();
+    await flush();
+    expect(focusedTestId()).toBe('show-ratings');
+  });
+
+  it('leaves focus alone when it is not parked on the bar', async () => {
+    mounted = await mountWithApp(
+      <Harness
+        steps={[{ isRevealed: true, isFullyRevealed: true, revealStep: 2 }]}
+        ratingsHint={() => hint()}
+      />,
+      { initialEvents: [] },
+    );
+    expect(document.activeElement).toBe(document.body);
+  });
 });
