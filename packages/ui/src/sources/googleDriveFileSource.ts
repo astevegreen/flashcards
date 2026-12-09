@@ -32,6 +32,7 @@ import {
 import { deckLimitReason, newDeckIds } from './deckLimit.ts';
 import {
   archivePreviewRequest,
+  LINKED_FILE_PREFIX,
   throwIfArchiveHeld,
   type SourceRunContext,
 } from './sourcesRegistry.ts';
@@ -51,7 +52,7 @@ const GOOGLE_DOC_MIME = 'application/vnd.google-apps.document';
 const SOURCE_KIND = 'google_drive_file' as const;
 
 /** Prefix of `PendingXlsxReconciliation.folderId` for a linked Drive file (then the file id). */
-export const GDRIVE_RECONCILE_PREFIX = 'gdrive:';
+export const GDRIVE_RECONCILE_PREFIX = LINKED_FILE_PREFIX.google_drive_file;
 
 const TABLE_EXTENSION = /\.(csv|tsv|xlsx)$/i;
 const PACKAGE_EXTENSION = /\.flashpkg$/i;
@@ -366,7 +367,7 @@ export function markGoogleDriveFilesDisconnected(
 export function refreshGoogleDriveFileRow(
   id: string,
   ctx: SourceRunContext,
-  opts?: Pick<CloudFileRefreshOptions, 'renameMap'>,
+  opts?: Pick<CloudFileRefreshOptions, 'renameMap' | 'renameDeckId'>,
 ): Promise<{ registry: SourcesRegistry; outcome: CloudFileRowOutcome } | null> {
   return refreshCloudFileRow(GOOGLE_DRIVE_FILES, id, ctx, opts);
 }

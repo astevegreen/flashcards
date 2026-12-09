@@ -39,7 +39,13 @@ replaying them. Events are what [`sync/v1`](./sync-v1.md) segments carry. Types 
     than `T(D)`. A create after `T(D)` (relinking a Sheet, reimporting, re-adding a starter deck)
     shows it again with the same id. An `archived` written before `T(D)` reads `false`; the
     deck's other settings (name, limits, layouts, FSRS parameters, source, description) are plain
-    last-write-wins and carry over.
+    last-write-wins and carry over. A refresh of a source still linked to `D` (a Google Sheet or
+    one of its tabs, a linked file or one of its sheets, a local-folder file) never writes that
+    create: the source runner leaves a deleted deck alone, as it leaves an archived one, and the
+    row says "Deck deleted" until the user links the source again. That relink writes the create
+    and brings `D` back with its old settings. A local folder comes back this way only on desktop,
+    where the folder's id is its path: on the web each pick gives the folder a new id, so linking
+    it again makes new decks and the deleted ones stay deleted.
   - A **note** is hidden, with its cards, while its deck is `D` and its `deck_id` register is
     older than `T(D)`. A note moved out of `D`, or written into it after the delete (a relink
     re-upserts each row), shows. Its other fields keep their newest value, even one written
