@@ -225,7 +225,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">Offline Dictionaries &amp; Stroke Packs</h2>
+          <h3 className="text-sm font-semibold">Offline Dictionaries &amp; Stroke Packs</h3>
           <p className="text-xs text-[var(--muted)]">
             Downloaded once and cached locally in IndexedDB. Japanese (KanjiVG) and Chinese/Hanja
             (Make Me a Hanzi) stroke data stay separate with full upstream license attribution.

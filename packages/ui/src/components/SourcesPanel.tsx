@@ -873,7 +873,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">Linked Sources & Subscriptions</h2>
+          <h3 className="text-sm font-semibold">Linked Sources & Subscriptions</h3>
           <p data-testid="sources-description" className="text-xs text-[var(--muted)]">
             {linkedSourcesDescription(platform)}
           </p>

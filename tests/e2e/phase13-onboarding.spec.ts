@@ -145,6 +145,9 @@ test.describe('Phase 13 first-run onboarding', () => {
     );
     await expect(page.getByTestId('onboarding-sync-prompt')).toHaveCount(0);
     await panel.getByRole('button', { name: 'All sync settings' }).click();
+    // Settings opens on its Sync & devices section, which is closed by default.
+    await expect(page.getByTestId('settings-toggle-sync')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('cloud-sync-card')).toBeVisible();
     await page.getByTestId('about-legal-toggle').click();
     await expect(page.getByTestId('device-id-value')).toBeVisible();
 

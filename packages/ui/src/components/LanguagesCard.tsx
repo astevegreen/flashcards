@@ -54,7 +54,7 @@ export function LanguagesCard({
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div>
-        <h2 className="text-sm font-semibold">Languages</h2>
+        <h3 className="text-sm font-semibold">Languages</h3>
         <p className="text-xs text-[var(--muted)]">
           Ticked languages show their options. A language with decks stays ticked.
         </p>

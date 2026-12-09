@@ -48,12 +48,13 @@ export function useSettingsSections(syncNeedsAttention: boolean): SettingsSectio
   const [forced, setForced] = useState<SettingsSectionId | undefined>(
     syncNeedsAttention ? 'sync' : undefined,
   );
+  // Only an explicit request scrolls and moves focus; attention just opens the section.
   const [target, setTarget] = useState<{ id: SettingsSectionId } | undefined>(() => {
-    const id = pendingSettingsSection() ?? (syncNeedsAttention ? 'sync' : undefined);
+    const id = pendingSettingsSection();
     return id ? { id } : undefined;
   });
 
-  // Attention that arrives later opens the section in the same render, without scrolling.
+  // Attention opens the section in the same render, without scrolling.
   const [seenAttention, setSeenAttention] = useState(syncNeedsAttention);
   if (seenAttention !== syncNeedsAttention) {
     setSeenAttention(syncNeedsAttention);

@@ -108,6 +108,28 @@ describe('Settings sections', () => {
     await click(byTestId(m, 't'));
     expect(byTestId(m, 't')?.textContent).toBe('false');
   });
+
+  it('opens Sync for a waiting question without scrolling or taking focus; a request still does', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    function Probe({ attention }: Readonly<{ attention: boolean }>) {
+      const sections = useSettingsSections(attention);
+      return (
+        <section id="settings-sync">
+          <button type="button" data-testid="t" onClick={() => sections.jumpTo('sync')}>
+            {String(sections.isOpen('sync'))}
+          </button>
+        </section>
+      );
+    }
+    mounted = await mountWithApp(<Probe attention />, {});
+    const m = mounted;
+    expect(byTestId(m, 't')?.textContent).toBe('true');
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(byTestId(m, 't'));
+    await click(byTestId(m, 't'));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
 });
 
 const koreanDecks = (count: number) => {

@@ -178,7 +178,7 @@ export function CheckPanel() {
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Check collection</h2>
+          <h3 className="text-sm font-semibold">Check collection</h3>
           <p className="text-xs text-[var(--muted)]">
             Find media files nothing uses or that are missing, and make sure the collection matches
             its history of changes.
@@ -216,7 +216,7 @@ export function CheckPanel() {
 
       {report && (
         <section data-testid="media-check-result" className="flex flex-col gap-2 text-xs">
-          <h3 className="text-sm font-semibold">Media</h3>
+          <h4 className="text-sm font-semibold">Media</h4>
           <p>
             {plural(report.usedCount, 'file')} in use
             {report.spokenAudio > 0 ? `, ${plural(report.spokenAudio, 'spoken audio clip')}` : ''}.
@@ -367,7 +367,7 @@ export function CheckPanel() {
 
       {database && comparison && (
         <section data-testid="database-check-result" className="flex flex-col gap-2 text-xs">
-          <h3 className="text-sm font-semibold">Database</h3>
+          <h4 className="text-sm font-semibold">Database</h4>
           {comparison.total === 0 ? (
             <p>
               No problems found: the collection matches its history of{' '}

@@ -260,7 +260,7 @@ function FolderRows() {
   };
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold text-[var(--fg)]">Folders</h3>
+      <h4 className="text-xs font-semibold text-[var(--fg)]">Folders</h4>
       {folders.map((folder) => (
         <div
           key={folder.id}
@@ -331,7 +331,7 @@ function PresetRows() {
   };
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold text-[var(--fg)]">Option presets</h3>
+      <h4 className="text-xs font-semibold text-[var(--fg)]">Option presets</h4>
       <p className="text-xs text-[var(--muted)]">
         A preset shares daily limits, target retention and FSRS weights across decks. Each deck
         still counts its own daily limit. The optimizer pools the reviews of all the preset’s decks.
@@ -374,9 +374,9 @@ export function DeckOrganizationPanel() {
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 id="deck-organization-heading" className="text-sm font-semibold">
+          <h3 id="deck-organization-heading" className="text-sm font-semibold">
             Folders and option presets
-          </h2>
+          </h3>
           <p data-testid="folders-settings-explainer" className="text-xs text-[var(--muted)]">
             {FOLDERS_EXPLAINER_SETTINGS}
           </p>

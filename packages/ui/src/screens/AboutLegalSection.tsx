@@ -34,7 +34,7 @@ export function AboutLegalSection({
         <LazySunsetPromise />
       </Suspense>
       <div className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-        <h2 className="text-sm font-semibold">Device</h2>
+        <h3 className="text-sm font-semibold">Device</h3>
         <div className="text-xs text-[var(--muted)]">
           Device ID:{' '}
           <code data-testid="device-id-value" className="font-mono text-[var(--fg)]">

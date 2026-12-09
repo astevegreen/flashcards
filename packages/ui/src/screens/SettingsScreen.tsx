@@ -429,7 +429,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       {/* The pill's text changes while syncing; it must not wrap onto its own line and shift the page. */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Cloud Sync</h2>
+          <h3 className="text-sm font-semibold">Cloud Sync</h3>
           <p className="text-xs text-[var(--muted)]">
             Provider: <strong className="text-[var(--fg)]">{providerLabel}</strong>
           </p>
@@ -626,7 +626,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
 
   const studyPreferencesCard = (
     <div className="flex flex-col gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <h2 className="text-sm font-semibold">Study Preferences</h2>
+      <h3 className="text-sm font-semibold">Study Preferences</h3>
 
       <StudyRemindersSetting />
 
@@ -744,7 +744,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       className="flex flex-col gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div>
-        <h2 className="text-sm font-semibold">Audio &amp; TTS</h2>
+        <h3 className="text-sm font-semibold">Audio &amp; TTS</h3>
         <p className="text-xs text-[var(--muted)]">
           Resolution order: attached clip → cached/synced TTS → optional BYO cloud TTS → offline
           device voice.
@@ -958,7 +958,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div>
-        <h2 className="text-sm font-semibold">Drawing &amp; Handwriting</h2>
+        <h3 className="text-sm font-semibold">Drawing &amp; Handwriting</h3>
         <p className="text-xs text-[var(--muted)]">
           Choose per-language behavior for Draw card types: <strong>Graded</strong> (stroke-order
           quiz via Hanzi Writer), <strong>Lookup</strong> (freehand draw-to-lookup, Hanja default),
@@ -1025,12 +1025,12 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       aria-labelledby="backups-card-heading"
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
-      <h2 id="backups-card-heading" className="text-sm font-semibold">
+      <h3 id="backups-card-heading" className="text-sm font-semibold">
         Backups
-      </h2>
+      </h3>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold">Local Backup (.flashpkg)</h3>
+          <h4 className="text-sm font-semibold">Local Backup (.flashpkg)</h4>
           <p className="text-xs text-[var(--muted)]">
             Last backup:{' '}
             {meta?.lastBackupAt ? new Date(meta.lastBackupAt).toLocaleString() : 'Never'} · Export
