@@ -1,4 +1,5 @@
 import { openLinkedSources } from './helpers/library.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 import { expect, test } from '@playwright/test';
 import {
   FakeDropboxServer,
@@ -24,6 +25,7 @@ test.describe('Dropbox App Folder linked sources (fake Dropbox)', () => {
     fakes.server.put('Decks/notes.txt', enc.encode('ignored'), 1);
 
     const context = await browser.newContext();
+    await keepSettingsOpen(context);
     await installDropboxFakes(context, fakes, () => 'device=dbxsrc');
     const page = await context.newPage();
     await page.goto('/?device=dbxsrc');

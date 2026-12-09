@@ -60,7 +60,7 @@ function order(m: Mounted, ids: readonly string[]): number[] {
 }
 
 describe('Settings order', () => {
-  it('runs Sync, Languages, Study, ... Folders, Packs, Backups, Check, Device, About', async () => {
+  it('runs Study, Appearance, Sync, Languages & audio, Your data, Advanced, About', async () => {
     localStorage.setItem(ADVANCED_FEATURES_KEY, '1');
     // An empty backup store, so the automatic backups panel renders.
     const storage = Object.assign(createMemoryStorage(), {
@@ -86,13 +86,14 @@ describe('Settings order', () => {
     await click(byTestId(m, 'about-legal-toggle'));
     await settle(() => expect(byTestId(m, 'about-licenses-card')).not.toBeNull());
     const ids = [
+      'deck-organization-panel',
+      'theme-card',
       'cloud-sync-card',
       'languages-card',
-      'advanced-features-switch',
       'audio-tts-card',
-      'sources-panel',
-      'deck-organization-panel',
       'backups-card',
+      'sources-panel',
+      'advanced-features-switch',
       'check-panel',
       'device-id-value',
       'about-licenses-card',
@@ -230,7 +231,16 @@ describe('Languages: the device language', () => {
     mounted = await mountWithApp(<LanguagesProbe device="ko" />, { initialEvents: koDeck() });
     const m = mounted;
     await settle(() => expect(byTestId(m, 'language-toggle-ko')).not.toBeNull());
-    expect(must(byTestId<HTMLInputElement>(m, 'language-toggle-ko')).disabled).toBe(true);
+    // Locked, but not `disabled` (a greyed tick reads as broken); the reason describes it.
+    const ko = must(byTestId<HTMLInputElement>(m, 'language-toggle-ko'));
+    expect(ko.disabled).toBe(false);
+    expect(ko.getAttribute('aria-disabled')).toBe('true');
+    const reason = must(ko.getAttribute('aria-describedby'));
+    expect(m.container.querySelector(`#${reason}`)?.textContent).toBe('has 1 deck');
+    await click(ko);
+    await flush();
+    expect(ko.checked).toBe(true);
+    expect(m.app().state.preferences.languages?.['ko']).toBeUndefined();
     expect(byTestId(m, 'language-toggle-en')).not.toBeNull();
   });
 });

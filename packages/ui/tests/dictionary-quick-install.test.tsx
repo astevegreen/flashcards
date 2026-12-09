@@ -132,6 +132,20 @@ const byTestId = (m: Mounted, id: string) =>
   m.container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 describe('Dictionary empty state quick install', () => {
+  it('sends the "more dictionaries" button to the Languages section of Settings', async () => {
+    sessionStorage.clear();
+    const { m } = await mountPanel();
+    await vi.waitFor(async () => {
+      await flush(1);
+      expect(byTestId(m, 'dict-go-settings-btn')).not.toBeNull();
+    });
+    await act(async () => {
+      must(byTestId(m, 'dict-go-settings-btn')).click();
+    });
+    expect(sessionStorage.getItem('flash:settings:jump')).toBe('languages');
+    sessionStorage.clear();
+  });
+
   it('offers the Korean dictionaries in one tap and switches to the installed one', async () => {
     const { m, installPackFromCatalog } = await mountPanel();
     await vi.waitFor(async () => {

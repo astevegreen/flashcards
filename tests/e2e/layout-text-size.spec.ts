@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /** Phase 13: in-app card text size, auto-fit card text and prefers-reduced-motion. */
 
@@ -12,6 +13,8 @@ async function openKoreanDeck(page: Page): Promise<void> {
   await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
   await expect(page.getByTestId('front-field-word')).toBeVisible();
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 13 card text size and auto-fit', () => {
   test('Settings card text size scales study text, persists on this device', async ({ page }) => {

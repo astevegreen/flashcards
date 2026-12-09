@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 async function dragCard(
   page: Page,
@@ -29,6 +30,8 @@ async function dragCard(
 async function setSwipeAction(page: Page, direction: string, action: string) {
   await page.getByLabel(`Swipe ${direction}`, { exact: true }).selectOption(action);
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Study gestures, reveal cycling, and third-side layout', () => {
   test('swipe directions (left=Good, down=Again, up=Easy, right=Undo) work from front and back', async ({
@@ -242,6 +245,7 @@ test.describe('Study gestures, reveal cycling, and third-side layout', () => {
       isMobile: true,
       hasTouch: true,
     });
+    await keepSettingsOpen(context);
     const page = await context.newPage();
     await page.goto('/?device=gesturesguide2');
     await expect(page.getByTestId('swipe-guide')).toBeVisible();
@@ -254,7 +258,8 @@ test.describe('Study gestures, reveal cycling, and third-side layout', () => {
       () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
     );
     expect(overflow, 'Settings must not scroll sideways on a small phone').toBeLessThanOrEqual(1);
-    await page.getByRole('button', { name: 'Study' }).first().click();
+    // Exact: the Settings "Study" section header is a button too, and starts with the same word.
+    await page.getByRole('button', { name: 'Study', exact: true }).first().click();
 
     const guide = page.getByTestId('swipe-guide');
     await expect(guide).toBeVisible();

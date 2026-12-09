@@ -118,7 +118,7 @@ export function ThemeSetting() {
       className="touch-scope flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div>
-        <h2 className="text-sm font-semibold">Theme</h2>
+        <h3 className="text-sm font-semibold">Theme</h3>
         <p className="text-xs text-[var(--muted)]">
           Colours for this device only. Custom themes are not synced; export one to move it.
         </p>

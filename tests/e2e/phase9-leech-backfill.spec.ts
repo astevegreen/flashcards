@@ -5,6 +5,7 @@ import {
   FLASH_NAMESPACE_UUID,
   uuidv5,
 } from '../../packages/core/src/index.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Leech backfill: a card that already has 8+ lapses from before leech tagging existed (here: a
@@ -134,6 +135,8 @@ async function syncNow(page: Page): Promise<void> {
 
 const backfills = (events: EventRow[]) =>
   events.filter((e) => e.type === 'NoteTagsAdded' && e.payload['reason'] === 'leech-backfill');
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 9 leech backfill', () => {
   test('tags an existing 8-lapse leech once, after the first sync of the launch', async ({

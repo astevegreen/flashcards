@@ -875,7 +875,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold">Linked files & subscriptions</h2>
+            <h3 className="text-sm font-semibold">Linked files & subscriptions</h3>
             <Explain term="Linked files">
               Also called linked sources: files, folders and subscriptions this app reads again, so
               their decks and pages stay up to date.
