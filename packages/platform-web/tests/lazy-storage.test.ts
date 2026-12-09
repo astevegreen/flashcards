@@ -1,0 +1,343 @@
+import 'fake-indexeddb/auto';
+import {
+  applyEvents,
+  createEmptyState,
+  createEventFactory,
+  createHlcState,
+  createInitialSyncCursor,
+  serializeCollectionState,
+  type FlashEvent,
+  type UnknownEvent,
+} from '@flash/core';
+import type { Storage } from '@flash/platform';
+import Dexie from 'dexie';
+import { afterEach, describe, expect, it } from 'vitest';
+import { DexieStorage } from '../src/storage/dexie-storage.ts';
+import { LazyWebStorage } from '../src/storage/lazy-storage.ts';
+import { COLLECTION_IDB_VERSION } from '../src/storage/rows.ts';
+
+const createdDbs: string[] = [];
+let count = 0;
+const freshSlug = (tag: string) => {
+  const slug = `lazy-${tag}-${++count}-${Math.random().toString(36).slice(2, 7)}`;
+  createdDbs.push(`flashcards-db-${slug}`);
+  return slug;
+};
+
+afterEach(async () => {
+  while (createdDbs.length > 0) {
+    const name = createdDbs.pop();
+    if (name) await Dexie.delete(name);
+  }
+});
+
+/** A Dexie chunk held back until `release`, so every read before it goes to the boot reader. */
+function heldDexie() {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  let loads = 0;
+  return {
+    release: () => release(),
+    get loaded() {
+      return loads;
+    },
+    loadDexie: async () => {
+      await gate;
+      loads++;
+      return import('../src/storage/dexie-storage.ts');
+    },
+  };
+}
+
+/** `indexedDB` without `databases()`, as in browsers that can't list databases. */
+function withoutDatabases(idb: IDBFactory): IDBFactory {
+  return {
+    open: (name: string, version?: number) => idb.open(name, version),
+    deleteDatabase: (name: string) => idb.deleteDatabase(name),
+    cmp: (a: unknown, b: unknown) => idb.cmp(a, b),
+  } as IDBFactory;
+}
+
+async function dbNames(): Promise<string[]> {
+  return (await indexedDB.databases()).map((d) => d.name ?? '');
+}
+
+/** Every read boot makes before first paint (and the cold-start ones after it). */
+async function bootReads(s: Storage, devices: string[], afters: number[]) {
+  const out: Record<string, unknown> = {
+    syncConfig: await s.getSyncConfig(),
+    syncCursor: await s.getSyncCursor(),
+    meta: await s.getDeviceMeta(),
+    snapshot: await s.getLocalSnapshot(),
+    all: await s.getAllEvents(),
+    maxLocalSeq: await s.getMaxLocalSeq(),
+  };
+  for (const device of devices) {
+    for (const after of afters) {
+      out[`dev:${device}:${after}`] = await s.getDeviceEventsAfterSeq(device, after);
+    }
+  }
+  for (const after of afters) out[`local:${after}`] = await s.getEventsAfterLocalSeq(after);
+  return out;
+}
+
+/** A collection with two devices, an unknown event with an extra envelope field, kv and snapshot. */
+async function seedCollection(slug: string): Promise<void> {
+  const storage = new DexieStorage(slug);
+  const fA = createEventFactory('dev-a', 0, createHlcState('dev-a', 1_750_000_000_000));
+  const fB = createEventFactory('dev-b', 0, createHlcState('dev-b', 1_750_000_000_000));
+  const a = [1, 2, 3, 4].map((i) =>
+    fA.create('PreferencesChanged', { preferences: { day_start_hour: i } }, 1_750_000_000_000 + i),
+  );
+  const future: UnknownEvent & { future_flag: string } = {
+    id: fB.create('PreferencesChanged', { preferences: {} }, 1_750_000_000_050).id,
+    device: 'dev-b',
+    seq: 1,
+    hlc: '019500000000-0001-dev-b',
+    type: 'FutureEvent',
+    v: 2,
+    payload: { hello: 'world' },
+    future_flag: 'keep-me',
+  };
+  // Out of seq order across appends, so the [device+seq] sort and local_seq order differ.
+  await storage.appendEvents([a[2] as FlashEvent, future, a[0] as FlashEvent]);
+  await storage.appendEvents([a[1] as FlashEvent, a[3] as FlashEvent, a[0] as FlashEvent]);
+  const hlc = createHlcState('dev-a', 1_750_000_000_004);
+  await storage.setDeviceMeta({ deviceId: 'dev-a', seq: 2, hlc, seeded: true });
+  await storage.setSyncCursor({ ...createInitialSyncCursor('col-1'), lastPushedSeq: 2 });
+  await storage.setSyncConfig({ provider: 'google_drive', connectedAt: 12345 });
+  const snapshot = serializeCollectionState(applyEvents(createEmptyState(), a.slice(0, 2)), {
+    'dev-a': 2,
+  });
+  await storage.setLocalSnapshot({ snapshot, localSeq: 2, savedAt: 9999 });
+  storage.close();
+}
+
+describe('LazyWebStorage boot reads (plain IndexedDB) match DexieStorage', () => {
+  it('answers every boot read as Dexie does, without loading Dexie', async () => {
+    const slug = freshSlug('parity');
+    await seedCollection(slug);
+
+    const dexie = new DexieStorage(slug);
+    const expected = await bootReads(dexie, ['dev-a', 'dev-b', 'dev-x'], [0, 1, 2, 3, 99]);
+    dexie.close();
+
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, { loadDexie: held.loadDexie });
+    const actual = await bootReads(lazy, ['dev-a', 'dev-b', 'dev-x'], [0, 1, 2, 3, 99]);
+    expect(held.loaded).toBe(0);
+    expect(actual).toEqual(expected);
+    expect((actual['dev:dev-b:0'] as { future_flag?: string }[])[0]?.future_flag).toBe('keep-me');
+    expect((actual['dev:dev-a:1'] as FlashEvent[]).map((e) => e.seq)).toEqual([2, 3, 4]);
+
+    // Once Dexie is up it answers, the same again.
+    held.release();
+    await lazy.setKv('unrelated', 1);
+    expect(held.loaded).toBe(1);
+    expect(await bootReads(lazy, ['dev-a', 'dev-b', 'dev-x'], [0, 1, 2, 3, 99])).toEqual(expected);
+    lazy.close();
+  });
+
+  it('falls back to the event log for the max local seq when the counter row is missing', async () => {
+    const slug = freshSlug('no-counter');
+    await seedCollection(slug);
+    const raw = await new Dexie(`flashcards-db-${slug}`).open();
+    await raw.table('kv').delete('__local_seq_counter');
+    raw.close();
+
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, { loadDexie: held.loadDexie });
+    expect(await lazy.getMaxLocalSeq()).toBe(5);
+    expect(held.loaded).toBe(0);
+    held.release();
+    lazy.close();
+  });
+
+  it('reads Dexie’s IndexedDB version as the one the reader accepts', async () => {
+    const slug = freshSlug('version');
+    const storage = new DexieStorage(slug);
+    await storage.setKv('k', 1);
+    storage.close();
+    const raw = await new Dexie(`flashcards-db-${slug}`).open();
+    expect(raw.backendDB().version).toBe(COLLECTION_IDB_VERSION);
+    raw.close();
+  });
+});
+
+describe('fresh install: the boot reader creates nothing', () => {
+  for (const [label, idb] of [
+    ['with indexedDB.databases()', () => indexedDB],
+    ['without it (open, then abort the upgrade)', () => withoutDatabases(indexedDB)],
+  ] as const) {
+    it(`answers every boot read empty and leaves no database, ${label}`, async () => {
+      const slug = freshSlug('fresh');
+      const held = heldDexie();
+      const lazy = new LazyWebStorage(slug, { idb: idb(), loadDexie: held.loadDexie });
+      expect(await bootReads(lazy, ['device-a'], [0])).toEqual({
+        syncConfig: undefined,
+        syncCursor: undefined,
+        meta: undefined,
+        snapshot: undefined,
+        all: [],
+        maxLocalSeq: 0,
+        'dev:device-a:0': [],
+        'local:0': { events: [], maxLocalSeq: 0 },
+      });
+      expect(held.loaded).toBe(0);
+      expect(await dbNames()).not.toContain(lazy.dbName);
+
+      // The first write goes through Dexie, which creates the database at its own version.
+      held.release();
+      const hlc = createHlcState('device-a', 1);
+      await lazy.setDeviceMeta({ deviceId: 'device-a', seq: 0, hlc });
+      expect(await lazy.getDeviceMeta()).toEqual({ deviceId: 'device-a', seq: 0, hlc });
+      lazy.close();
+      const raw = await new Dexie(lazy.dbName).open();
+      expect(raw.backendDB().version).toBe(COLLECTION_IDB_VERSION);
+      raw.close();
+    });
+  }
+});
+
+describe('an older database is left to Dexie', () => {
+  it('defers a v3 database (below the current version) to Dexie, which upgrades it', async () => {
+    const slug = freshSlug('v3');
+    const name = `flashcards-db-${slug}`;
+    const v3 = new Dexie(name);
+    v3.version(3).stores({
+      events: 'id, [device+seq], hlc, type, card_id, local_seq',
+      cards_cache: 'id, deck_id, due',
+      meta: 'key',
+      media: 'hash',
+      snapshots: 'key',
+      kv: 'key',
+      backups: 'backup_id, created_at',
+      backup_blobs: 'id',
+    });
+    const hlc = createHlcState('dev-a', 1);
+    await v3.table('meta').put({ key: 'device', value: { deviceId: 'dev-a', seq: 7, hlc } });
+    await v3.table('cards_cache').put({ id: 'c1', deck_id: 'd1', due: 1 });
+    v3.close();
+
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, { loadDexie: held.loadDexie });
+    let answered = false;
+    const meta = lazy.getDeviceMeta().then((m) => {
+      answered = true;
+      return m;
+    });
+    // The reader declined: the read waits for Dexie.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(answered).toBe(false);
+    held.release();
+    expect((await meta)?.seq).toBe(7);
+    lazy.close();
+
+    const raw = await new Dexie(name).open();
+    expect(raw.verno).toBe(4);
+    expect(await raw.table('cards_cache').count()).toBe(0);
+    raw.close();
+  });
+
+  it('defers a database missing a store the reads use', async () => {
+    const slug = freshSlug('odd');
+    const name = `flashcards-db-${slug}`;
+    // Right version number, wrong shape: never read by the boot reader.
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(name, COLLECTION_IDB_VERSION);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv', { keyPath: 'key' });
+      req.onsuccess = () => {
+        req.result.close();
+        resolve();
+      };
+      req.onerror = () => reject(req.error ?? new Error('open failed'));
+    });
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, { loadDexie: held.loadDexie });
+    let answered = false;
+    void lazy.getLocalSnapshot().then(
+      () => (answered = true),
+      () => (answered = true),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(answered).toBe(false);
+    held.release();
+    lazy.close();
+  });
+});
+
+describe('connections and ordering', () => {
+  it('closes the reader’s connection on a version change from elsewhere, then leaves reads to Dexie', async () => {
+    const slug = freshSlug('vchange');
+    await seedCollection(slug);
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, { loadDexie: held.loadDexie });
+    expect((await lazy.getDeviceMeta())?.seq).toBe(2);
+
+    // Another connection upgrading is not blocked by the reader's open connection.
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(lazy.dbName, COLLECTION_IDB_VERSION + 10);
+      req.onblocked = () => reject(new Error('blocked by the boot reader'));
+      req.onsuccess = () => {
+        req.result.close();
+        resolve();
+      };
+      req.onerror = () => reject(req.error ?? new Error('open failed'));
+    });
+
+    let answered = false;
+    void lazy.getSyncConfig().then(
+      () => (answered = true),
+      () => (answered = true),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(answered).toBe(false);
+    held.release();
+    lazy.close();
+  });
+
+  it('reads after a write come from Dexie, so they see it', async () => {
+    const slug = freshSlug('ryw');
+    await seedCollection(slug);
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, { loadDexie: held.loadDexie });
+    const hlc = createHlcState('dev-a', 5);
+    const write = lazy.setDeviceMeta({ deviceId: 'dev-a', seq: 9, hlc });
+    const read = lazy.getDeviceMeta();
+    held.release();
+    await write;
+    expect((await read)?.seq).toBe(9);
+    lazy.close();
+  });
+
+  it('closes for good: a Dexie that loads after close is closed too', async () => {
+    const slug = freshSlug('closed');
+    await seedCollection(slug);
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, { loadDexie: held.loadDexie });
+    lazy.close();
+    held.release();
+    await expect(lazy.getDeviceMeta()).rejects.toThrow();
+    await expect(lazy.setKv('k', 1)).rejects.toThrow();
+  });
+
+  it('retries a Dexie chunk that failed to load', async () => {
+    const slug = freshSlug('retry');
+    let attempts = 0;
+    const lazy = new LazyWebStorage(slug, {
+      loadDexie: async () => {
+        attempts++;
+        if (attempts === 1) throw new Error('chunk failed');
+        return import('../src/storage/dexie-storage.ts');
+      },
+    });
+    // A call during the failed load fails with it; the next one loads again.
+    await expect(lazy.setKv('k', 'v')).rejects.toThrow('chunk failed');
+    await lazy.setKv('k', 'v');
+    expect(await lazy.getKv('k')).toBe('v');
+    expect(attempts).toBe(2);
+    lazy.close();
+  });
+});

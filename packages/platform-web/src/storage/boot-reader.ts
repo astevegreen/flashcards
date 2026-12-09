@@ -1,0 +1,153 @@
+import { COLLECTION_IDB_VERSION } from './rows.ts';
+
+/**
+ * Reads the collection database with plain IndexedDB, for the reads boot makes before first paint,
+ * so Dexie (~27 KB gz) can load beside them instead of in the initial chunk (`lazy-storage.ts`).
+ *
+ * It never creates, upgrades or writes a database. It opens without a version: when there is no
+ * database (a fresh install), the upgrade that would create one is aborted, and every read answers
+ * empty. A database at any version other than the one Dexie's current schema has, or missing a
+ * store or index the reads use, is left to Dexie: each read answers `undefined` ("ask Dexie"),
+ * and Dexie opens and upgrades it as before. Its connection closes when another connection asks
+ * for a version change, and when `close` is called (once Dexie is up).
+ */
+
+/** The answer of a read, or `undefined` when Dexie must answer it. */
+export type BootRead<T> = { value: T } | undefined;
+
+export interface BootReader {
+  /** The row at `key` in `store` (`meta`, `kv` or `snapshots`). */
+  get(store: string, key: string): Promise<BootRead<unknown>>;
+  /**
+   * The `events` rows in `index`'s order within `range` (all rows of the index without one). The
+   * range is built only once the database is open, so a bad bound leaves the read to Dexie.
+   */
+  events(index: string, range?: () => IDBKeyRange): Promise<BootRead<unknown[]>>;
+  /** The `events` row last in `index`'s order. */
+  lastEvent(index: string): Promise<BootRead<unknown>>;
+  /** Closes the connection for good; every later read answers `undefined`. */
+  close(): void;
+}
+
+const STORES = ['events', 'meta', 'kv', 'snapshots'];
+const EVENT_INDEXES = ['hlc', 'local_seq', '[device+seq]'];
+
+/** No database (fresh install): every read answers empty. */
+const ABSENT = 'absent';
+type Opened = IDBDatabase | typeof ABSENT | undefined;
+
+/** Has the stores and indexes the reads use (a readonly transaction, no request). */
+function usable(db: IDBDatabase): boolean {
+  if (db.version !== COLLECTION_IDB_VERSION) return false;
+  if (!STORES.every((s) => db.objectStoreNames.contains(s))) return false;
+  const indexes = db.transaction('events', 'readonly').objectStore('events').indexNames;
+  return EVENT_INDEXES.every((i) => indexes.contains(i));
+}
+
+function request<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
+/** Opens the database as it is: `ABSENT` when there is none, `undefined` to leave it to Dexie. */
+async function openExisting(idb: IDBFactory, name: string): Promise<Opened> {
+  // Where the browser can list databases, a missing one is never opened at all.
+  if (typeof idb.databases === 'function') {
+    try {
+      const list = await idb.databases();
+      if (!list.some((d) => d.name === name)) return ABSENT;
+    } catch {
+      // Fall through to the open below.
+    }
+  }
+  return new Promise<Opened>((resolve) => {
+    let req: IDBOpenDBRequest;
+    try {
+      req = idb.open(name);
+    } catch {
+      return resolve(undefined);
+    }
+    let fresh = false;
+    req.onupgradeneeded = () => {
+      // Only a database that doesn't exist yet gets an upgrade from an open without a version.
+      // Aborting it leaves nothing created; Dexie creates the database on the first write.
+      fresh = true;
+      req.transaction?.abort();
+    };
+    req.onerror = (e) => {
+      e.preventDefault();
+      resolve(fresh ? ABSENT : undefined);
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      let ok: boolean;
+      try {
+        ok = usable(db);
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        db.close();
+        return resolve(undefined);
+      }
+      resolve(db);
+    };
+  });
+}
+
+export function createBootReader(idb: IDBFactory | undefined, name: string): BootReader {
+  let closed = false;
+  let opening: Promise<Opened> | undefined;
+  const open = (): Promise<Opened> => {
+    opening ??= (idb ? openExisting(idb, name) : Promise.resolve(undefined)).then((db) => {
+      if (db && db !== ABSENT) {
+        // Another tab or Dexie upgrading: step aside at once, and leave every later read to Dexie.
+        db.onversionchange = () => {
+          closed = true;
+          db.close();
+        };
+        if (closed) db.close();
+      }
+      return db;
+    });
+    return opening;
+  };
+
+  /** Runs `read` on the `events` or another store, or answers `empty` when there's no database. */
+  async function run<T>(
+    store: string,
+    empty: T,
+    read: (s: IDBObjectStore) => Promise<T>,
+  ): Promise<BootRead<T>> {
+    if (closed) return undefined;
+    const db = await open();
+    if (db === undefined || closed) return undefined;
+    if (db === ABSENT) return { value: empty };
+    try {
+      return { value: await read(db.transaction(store, 'readonly').objectStore(store)) };
+    } catch {
+      // Closed under it, or any other failure: Dexie answers instead.
+      return undefined;
+    }
+  }
+
+  return {
+    get: (store, key) =>
+      run<unknown>(store, undefined, (s) => request(s.get(key) as IDBRequest<unknown>)),
+    events: (index, range) =>
+      run<unknown[]>('events', [], (s) => request(s.index(index).getAll(range ? range() : null))),
+    lastEvent: (index) =>
+      run<unknown>('events', undefined, async (s) => {
+        const cursor = await request(s.index(index).openCursor(null, 'prev'));
+        return cursor?.value as unknown;
+      }),
+    close: () => {
+      closed = true;
+      void opening?.then((db) => {
+        if (db && db !== ABSENT) db.close();
+      });
+    },
+  };
+}
