@@ -46,19 +46,19 @@ Approved work and owner actions:
 - [ ] **Owner action: clear the Google Drive sync folder before re-linking Cloud Sync (deleting data).** Approved as recommended. The folder still holds the pre-reset collection, so re-linking Cloud Sync to it would bring the old decks back. The owner clears it, or tells an agent to, before re-linking.
 - [x] **To build: words on the Study count chips on touch devices** ("3 new · 5 learning · 12 due"), where the hover tooltip never shows; fine-pointer devices keep the coloured numbers with the tooltip. Done in #275 (9 Dec).
 - [x] **Image import gaps** stay deferred (owner, 8 Dec); see the backlog under the 6 Dec batch.
-- [ ] **To build, UX review (4 Dec), as recommended:** Built 9 Dec in #273-#277: one ask per session, plain words, the phone header, Settings sections, the dictionary empty state, "More options", Hide from study, the Reveal more hint, Stats wording and the locked-language reason. Left: confirm the Study "Filter" label, the Slow 0.75× padding, and the Words toolbar labels (#284, open).
+- [ ] **To build, UX review (4 Dec), as recommended:** Built 9 Dec in #273-#277: one ask per session, plain words, the phone header, Settings sections, the dictionary empty state, "More options", Hide from study, the Reveal more hint, Stats wording and the locked-language reason. Left: the Words toolbar labels (#284, open).
   - After a session, at most one ask, in the order sync prompt, swipe guide, language offer; the "caught up" toast waits until the ask is closed.
   - First-run screens use plain words (FSRS → "smart scheduling", layouts → "card types", reveal steps → "hints", Linked Sources → "Linked files"); the technical terms stay in Advanced with a short "?" explainer.
   - Phone Study header: below 400 px, Edit moves into the ⋯ menu.
   - Settings in collapsible sections (Study, Appearance, Sync & devices, Languages & audio, Your data, Advanced, About & legal) with a short jump list at the top; no sub-pages.
   - The dictionary's empty state offers "Install the Korean dictionary (size)" in place.
   - Deck options: the basics (daily limits, study direction, card order) visible, the rest under a collapsed "More options".
-  - Study "Filter": confirm #255 fixed the label (Filter now covers tags and states) and close it.
+  - Study "Filter": confirm #255 fixed the label (Filter now covers tags and states) and close it. Confirmed fixed by #255 (9 Dec).
   - Words: "Suspend" becomes "Hide from study", and the toolbar's icons get text labels.
   - "Reveal more": a one-line hint under it the first time ("Shows the next part of the card").
   - A language that can't be unticked keeps its box ticked with a short reason beside it ("has 3 decks"), not a dimmed control.
   - Stats: retention → "remembered", stability → "memory strength", lapses → "times forgotten"; the precise term in a tooltip.
-  - Bugs, no decision needed: the Courses card layout on phones, landscape phone study card alignment, the Import screen's empty space, and the 320 px cosmetic issues (dictionary `keep-all`, the Slow 0.75× button padding, the Words filters' alignment).
+  - Bugs, no decision needed: the Courses card layout on phones, landscape phone study card alignment, the Import screen's empty space, and the 320 px cosmetic issues (dictionary `keep-all`, the Words filters' alignment), all built (#275, #276, #281).
 - [x] **Bottom navigation labels: not built.** Owner, 8 Dec: icons only on narrow widths stays.
 
 ### Decided 2026-12-04 (UX batch, #229–#233)
@@ -282,7 +282,7 @@ The owner decided each item on 8 Dec (see "Decided 2026-12-08" at the top): all 
 - [x] The dictionary is empty until packs are installed: say so and offer the install inline. Done (9 Dec): `DictionaryQuickInstall` offers the install in place.
 - [x] Bottom navigation is icon-only on some widths: not built (owner, 8 Dec: icons only on narrow widths stays).
 - [x] Deck options is a wall of controls (partly eased by the Advanced switch). Done in #276.
-- [ ] Study "Filter" is mislabelled (it picks decks).
+- [x] Study "Filter" is mislabelled (it picks decks). Confirmed fixed by #255 (9 Dec).
 - [x] Words: "Suspend" and the toolbar are unclear. Done in #274 ("Hide from study"; the toolbar labels are in #284, open).
 - [x] The Courses card layout breaks on phones. Done in #276.
 - [x] "Reveal more" is unexplained on first use. Done in #275.
@@ -1249,7 +1249,7 @@ Backlog:
 - [x] Study, choice mode on a 320x640 phone: the fourth option sits under the card's lower edge. It is reachable by scrolling inside the card and by the 4 key, but it is not visible. Done (decision 1 below): on screens up to 700 px tall the options use the 2x2 grid that wide screens use, with compact rows that keep the 44 px touch target. All four now fit at 320x640 and 360x640, and at 320x568 once the first-run swipe tip is dismissed (with the tip showing, two rows show and the card scrolls).
 - [x] Choice mode, short phones: a meaning much longer than the sample deck's wraps to 3 or more lines in the 2x2 grid, and the fourth option can drop below the card edge again. The card still scrolls and the 4 key still works. Clamp option text to 2 lines on short screens, or fall back to one column when an option is long. On a desktop window under 700 px tall the compact rows also apply; that is acceptable, or add `max-sm:` to keep them to phones. Done in e29fe4b and ea09736 (#281, 9 Dec): option text clamps to two lines, and the tooltip shows the card text.
 - [x] Dictionary split view (about 1024 px): in the narrow list column, a three-syllable headword such as 한국어 breaks mid-word ("한국" / "어") beside the Details and Add buttons. Cosmetic; `word-break: keep-all` on the headline plus letting the buttons wrap below would fix it. Done in b296603 (#281, 9 Dec).
-- [ ] Study, listen mode at 320 px: the "Slow 0.75×" button sits on the card's bottom border with no padding. Cosmetic.
+- [x] Study, listen mode at 320 px: the "Slow 0.75×" button sits on the card's bottom border with no padding. Cosmetic. Done in #275 (8b51810, 9 Dec).
 - [x] Words at 320 px: the deck and state filters sit right-aligned with empty space on their left. Cosmetic. Done in #276 (9 Dec).
 
 ## Decisions (QA sweep)
