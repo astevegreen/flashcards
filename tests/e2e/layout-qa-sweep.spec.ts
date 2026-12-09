@@ -26,6 +26,7 @@ async function openKoreanOptions(page: Page) {
 }
 
 const TOOLBAR_SIZES = [
+  { width: 320, height: 640 },
   { width: 390, height: 844 },
   { width: 640, height: 900 },
   { width: 768, height: 1024 },
@@ -46,6 +47,13 @@ for (const viewport of TOOLBAR_SIZES) {
         () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
       );
       expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(1);
+
+      // The two filters are named in words, and the words fit on screen.
+      for (const id of ['browse-deck-filter-label', 'browse-state-filter-label']) {
+        await expect(page.getByTestId(id)).toBeVisible();
+        const label = await page.getByTestId(id).boundingBox();
+        expect((label?.x ?? 0) + (label?.width ?? 0)).toBeLessThanOrEqual(viewport.width + 1);
+      }
 
       for (const control of [
         page.getByLabel('Search notes by text or tag'),
