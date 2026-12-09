@@ -62,9 +62,14 @@ const booted = new Promise<void>((r) => {
 /**
  * A boot phase mark (`boot:<phase>`), for the dev console summary below and for timing tests that
  * read `performance.getEntriesByType('mark')`. Dev builds only: a production build drops the marks
- * and their calls (§8 budget). To time a production build, build with this always defined.
+ * and their calls (§8 budget), except the browser bench's build (`VITE_BOOT_BENCH=1`,
+ * `scripts/bench-browser.mjs`), which keeps them.
  */
-const mark = import.meta.env.DEV ? (phase: string) => performance.mark(`boot:${phase}`) : undefined;
+const bootBench = import.meta.env.VITE_BOOT_BENCH === '1';
+const mark =
+  import.meta.env.DEV || bootBench
+    ? (phase: string) => performance.mark(`boot:${phase}`)
+    : undefined;
 
 async function boot(): Promise<void> {
   mark?.('start');
@@ -162,6 +167,8 @@ async function boot(): Promise<void> {
   // single-window, and browsers without Web Locks write as before.
   const locks = usableLocks(navigator);
   const { storage } = platform;
+  // The browser bench seeds its collection through the app's own storage (`pnpm bench:browser`).
+  if (bootBench) Object.assign(window, { __flashBenchStorage: storage });
   const dbName = storage.dbName;
   let saved: (() => Promise<void>) | undefined;
   if (nativeRuntime === null && locks && dbName) {
@@ -328,6 +335,8 @@ async function boot(): Promise<void> {
         {...(syncCursor !== undefined ? { initialSyncCursor: syncCursor } : {})}
         {...(initialOAuthError !== undefined ? { initialOAuthError } : {})}
         exposeWhenSaved={(whenSaved) => {
+          // The app's first effects ran, so its first render was committed (and usually painted).
+          mark?.('ready');
           saved = whenSaved;
           markBooted();
         }}
