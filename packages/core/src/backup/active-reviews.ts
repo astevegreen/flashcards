@@ -4,22 +4,44 @@ import {
   type CollectionState,
 } from '../events/replay.ts';
 import { deriveCardId } from '../ids.ts';
-import type { ReviewRecord } from '../model/types.ts';
+import type { Layout, Note, ReviewRecord } from '../model/types.ts';
 
 /**
- * The deck each card's reviews count under: the card's deck, or, for a card of a note a
- * `DeckDeleted` hides (which has no card), that note's deck.
+ * Cloze numbers tried beyond a note's current ones, so a review of a variant removed from the
+ * text (whose card is gone) still finds its note. A higher removed number is not found.
+ */
+const CLOZE_VARIANTS_PROBED = 20;
+
+/** The note's card variants for `layout`: its current ones, and for cloze 1..20 as well. */
+function probedVariants(note: Note, layout: Layout): Set<number> {
+  const variants = new Set(getVariantsForNoteLayout(note, layout));
+  if (layout.answer_mode === 'cloze') {
+    for (let n = 1; n <= CLOZE_VARIANTS_PROBED; n++) variants.add(n);
+  }
+  return variants;
+}
+
+/**
+ * The deck each card's reviews count under: the card's deck, or, for a card the collection does
+ * not hold, its note's deck when that deck has a tombstone. That covers the notes a `DeckDeleted`
+ * hides, a note another device wrote into a deleted deck before the delete reached it (kept, but
+ * without cards), and removed cloze variants or layouts in either. A card of a deck with no
+ * tombstone gets `''`, which `isReviewActive` reads the same as its deck.
  */
 export function reviewDeckOf(state: CollectionState): (cardId: string) => string {
-  const hidden = new Map<string, string>();
-  for (const note of state.deletedNotes.values()) {
-    for (const layout of state.layouts.values()) {
-      for (const variant of getVariantsForNoteLayout(note, layout)) {
-        hidden.set(deriveCardId(note.id, layout.id, variant), note.deck_id);
+  const byCard = new Map<string, string>();
+  const tombstoned = (deckId: string) => state.fieldHlcs.has(`deck:${deckId}:deleted`);
+  for (const notes of [state.notes, state.deletedNotes]) {
+    for (const note of notes.values()) {
+      if (!tombstoned(note.deck_id)) continue;
+      for (const layout of state.layouts.values()) {
+        for (const variant of probedVariants(note, layout)) {
+          byCard.set(deriveCardId(note.id, layout.id, variant), note.deck_id);
+        }
       }
     }
   }
-  return (cardId) => state.cards.get(cardId)?.deck_id ?? hidden.get(cardId) ?? '';
+  return (cardId) => state.cards.get(cardId)?.deck_id ?? byCard.get(cardId) ?? '';
 }
 
 /**

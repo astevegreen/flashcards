@@ -135,7 +135,9 @@ export function countBackupContents(state: CollectionState): BackupCounts {
   let decks = 0;
   for (const d of state.decks.values()) if (!d.archived) decks += 1;
   let notes = 0;
-  for (const n of state.notes.values()) if (!n.archived) notes += 1;
+  // As Browse counts (`isNoteInShownDeck`): a note another device wrote into a deleted deck before
+  // the delete reached it has no deck to show in.
+  for (const n of state.notes.values()) if (!n.archived && state.decks.has(n.deck_id)) notes += 1;
   return {
     decks,
     notes,

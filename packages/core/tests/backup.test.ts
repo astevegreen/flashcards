@@ -30,6 +30,8 @@ import {
   type EventFactory,
 } from '../src/events/replay.ts';
 import type { FlashEvent, KnownEvent } from '../src/events/types.ts';
+import { activeReviewTest } from '../src/backup/active-reviews.ts';
+import { compareCodeUnits } from '../src/compare.ts';
 import { createHlcState } from '../src/hlc.ts';
 import type { Note } from '../src/model/types.ts';
 import { encodeUtf8 } from '../src/ids.ts';
@@ -570,6 +572,101 @@ describe('backup counts and restore after a deck delete', () => {
     const { hidden } = deleteReviewedDeck(state, factory, T0 + DAY);
     expect(hidden).toBeGreaterThan(0);
     expect(countBackupContents(state).reviews).toBe(4 - hidden);
+  });
+
+  it('a note written into the deleted deck by a device that missed the delete adds no note and no review', () => {
+    const { state, factory } = buildCollection();
+    const cardId = [...state.reviewsByCard.keys()][0] ?? '';
+    const note = state.notes.get(state.cards.get(cardId)?.note_id ?? '');
+    if (!note) throw new Error('sample data changed');
+    const before = countBackupContents(state);
+    const { hidden } = deleteReviewedDeck(state, factory, T0 + DAY);
+    const afterDelete = countBackupContents(state);
+    // Device b had not seen the delete: it edits the reviewed note, newer than the tombstone.
+    const b = createEventFactory('dev-b', 0, createHlcState('dev-b', T0 + 2 * DAY));
+    applyEvents(state, [
+      b.create(
+        'NoteUpserted',
+        {
+          note_id: note.id,
+          deck_id: note.deck_id,
+          source_key: note.source_key,
+          fields: { ...note.fields },
+        },
+        T0 + 2 * DAY,
+      ),
+    ]);
+    expect(state.notes.has(note.id)).toBe(true);
+    expect(state.decks.has(note.deck_id)).toBe(false);
+    expect(countBackupContents(state)).toEqual(afterDelete);
+    expect(afterDelete.reviews).toBe(before.reviews - hidden);
+  });
+
+  it('a review of a cloze variant removed before the delete stays hidden', () => {
+    const { state, factory } = buildCollection();
+    const card = [...state.cards.values()].find((c) => c.variant > 0);
+    const note = card ? state.notes.get(card.note_id) : undefined;
+    if (!card || !note) throw new Error('sample data changed: no cloze card');
+    applyEvents(state, [review(factory, card.id, T0 + 10_000)]);
+    const reviews = countBackupContents(state).reviews;
+    // Clearing the cloze marks removes the variant's card; its review still counts (no delete yet).
+    const plain = Object.fromEntries(Object.keys(note.fields).map((k) => [k, 'plain text']));
+    applyEvents(state, [
+      factory.create(
+        'NoteUpserted',
+        { note_id: note.id, deck_id: note.deck_id, source_key: note.source_key, fields: plain },
+        T0 + 20_000,
+      ),
+    ]);
+    expect(state.cards.has(card.id)).toBe(false);
+    expect(countBackupContents(state).reviews).toBe(reviews);
+    applyEvents(state, [
+      factory.create('DeckSettingsChanged', { deck_id: note.deck_id, archived: true }, T0 + DAY),
+      factory.create('DeckDeleted', { deck_id: note.deck_id }, T0 + DAY + 1),
+    ]);
+    expect(countBackupContents(state).reviews).toBe(reviews - 1);
+  });
+
+  it('a backup review this device never got, older than its delete, is not recorded again: devices agree', async () => {
+    const { events, factory } = buildCollection();
+    const a = applyEvents(createEmptyState(), events);
+    const read = readBackupArchive((await backupOf(a)).bytes);
+    const cardId = [...a.reviewsByCard.keys()][0] ?? '';
+    const deckId = a.cards.get(cardId)?.deck_id ?? '';
+    const missed = events.find(
+      (e) => e.type === 'ReviewRecorded' && (e.payload as { card_id?: string }).card_id === cardId,
+    );
+    if (!missed) throw new Error('sample data changed');
+    const deletes = [
+      factory.create('DeckSettingsChanged', { deck_id: deckId, archived: true }, T0 + DAY),
+      factory.create('DeckDeleted', { deck_id: deckId }, T0 + DAY + 1),
+    ];
+    // Device b has everything but that review, and the delete.
+    const b = applyEvents(
+      createEmptyState(),
+      events.filter((e) => e !== missed),
+    );
+    applyEvents(b, deletes);
+
+    const plan = planBackupRestore(b, read.state, { nowMs: T0 + 10 * DAY });
+    // Every review of the deck, the one b never got included, stays hidden; none is recorded again.
+    const inDeck = [...a.reviewsByCard.keys()].filter((id) => a.cards.get(id)?.deck_id === deckId);
+    expect(plan.summary.reviewsNotRestorable).toBe(inDeck.length);
+    expect(plan.summary.reviewsAdded).toBe(0);
+    expect(plan.steps.some((s) => s.type === 'ReviewRecorded')).toBe(false);
+
+    const restored = restoreStepsToEvents(plan.steps, factoryFor('dev-b'), T0 + 10 * DAY);
+    applyEvents(b, [...restored, missed]);
+    applyEvents(a, [...deletes, ...restored]);
+    const active = (s: CollectionState) =>
+      [...s.reviewsByCard.values()]
+        .flat()
+        .filter(activeReviewTest(s))
+        .map((r) => r.review_id)
+        .sort(compareCodeUnits);
+    expect(active(b)).toEqual(active(a));
+    expect(active(a)).not.toContain((missed.payload as { review_id: string }).review_id);
+    expect(countBackupContents(b)).toEqual(countBackupContents(a));
   });
 
   it('a review made after the backup in a deck deleted since is not among the reviews kept', async () => {
