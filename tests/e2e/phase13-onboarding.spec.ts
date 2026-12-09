@@ -9,18 +9,23 @@ import { expect, test, type Page } from '@playwright/test';
 /** The Korean starter deck onboarding offers (packages/core/src/starters). */
 const DECK_NAME = 'Korean Starter: Beginner Words';
 
-/** Reveals and rates Easy until the day's queue is empty (the first session is finished). */
+/**
+ * Reveals and rates Easy until the day's queue is empty (the first session is finished). The
+ * session's one ask, the sync prompt, then stands in for "All caught up" until it is answered.
+ */
 async function finishSession(page: Page): Promise<void> {
-  const caughtUp = page.getByRole('heading', { name: 'All caught up for today!' });
+  const done = page
+    .getByRole('heading', { name: 'All caught up for today!' })
+    .or(page.getByTestId('onboarding-sync-prompt'));
   const card = page.getByTestId('study-card');
   for (let i = 0; i < 40; i++) {
-    // The caught-up panel is a lazy chunk: wait for the card or the panel, then check which.
-    await expect(caughtUp.or(card)).toBeVisible();
-    if (await caughtUp.isVisible()) return;
+    // Both are lazy chunks: wait for the card or the end of the session, then check which.
+    await expect(done.or(card).first()).toBeVisible();
+    if (await done.first().isVisible()) return;
     await page.keyboard.press('Space');
     await page.getByTestId('rate-easy').click();
   }
-  await expect(caughtUp).toBeVisible();
+  await expect(done.first()).toBeVisible();
 }
 
 /**
@@ -160,28 +165,26 @@ test.describe('Phase 13 first-run onboarding', () => {
   });
 
   for (const width of [320, 390]) {
-    test(`the sync prompt paints with the caught-up panel, nothing moves after (${width}px)`, async ({
+    test(`the sync prompt stands in for "All caught up", nothing moves after (${width}px)`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto('/');
       await page.getByTestId('onboarding-language-ko').click();
       await expect(page.getByTestId('study-card')).toBeVisible();
-      // Sample the caught-up buttons every frame, from before the panel first paints.
+      // Sample every frame from before the session ends: where the prompt is, and whether
+      // "All caught up" painted with it.
       await page.evaluate(() => {
         const samples: string[] = [];
-        (window as unknown as { __caughtUpSamples: string[] }).__caughtUpSamples = samples;
+        (window as unknown as { __promptSamples: string[] }).__promptSamples = samples;
         const tick = () => {
-          const buttons = [...document.querySelectorAll('button')].filter(
-            (b) => b.textContent === 'Open Library' || b.textContent === 'Study All Decks',
+          const prompt = document.querySelector('[data-testid="onboarding-sync-prompt"]');
+          const caughtUp = [...document.querySelectorAll('h1, h2, h3')].some(
+            (h) => h.textContent === 'All caught up for today!',
           );
-          if (buttons.length > 0) {
-            const prompt = document.querySelector('[data-testid="onboarding-sync-prompt"]');
-            samples.push(
-              `${prompt ? 'prompt' : 'none'}:${buttons
-                .map((b) => Math.round(b.getBoundingClientRect().top))
-                .join(',')}`,
-            );
+          if (prompt || caughtUp) {
+            const top = prompt ? Math.round(prompt.getBoundingClientRect().top) : 'none';
+            samples.push(`${caughtUp ? 'caught-up' : 'alone'}:${top}`);
           }
           requestAnimationFrame(tick);
         };
@@ -192,14 +195,12 @@ test.describe('Phase 13 first-run onboarding', () => {
       await expect(page.getByTestId('onboarding-sync-prompt')).toBeVisible();
       await page.waitForLoadState('networkidle');
       const read = () =>
-        page.evaluate(
-          () => (window as unknown as { __caughtUpSamples: string[] }).__caughtUpSamples,
-        );
+        page.evaluate(() => (window as unknown as { __promptSamples: string[] }).__promptSamples);
       await expect.poll(async () => (await read()).length).toBeGreaterThan(30);
       const samples = await read();
-      // Every frame since the panel appeared shows the prompt and the same button positions.
+      // Every frame since the session ended shows the prompt alone, in the same place.
       expect(new Set(samples).size).toBe(1);
-      expect(samples[0]).toMatch(/^prompt:/);
+      expect(samples[0]).toMatch(/^alone:\d+$/);
     });
   }
 
@@ -207,8 +208,11 @@ test.describe('Phase 13 first-run onboarding', () => {
     await page.goto('/');
     await page.getByTestId('onboarding-language-zh-Hans').click();
     await finishSession(page);
+    await expect(page.getByRole('heading', { name: 'All caught up for today!' })).toHaveCount(0);
     await page.getByTestId('onboarding-sync-dismiss').click();
     await expect(page.getByTestId('onboarding-sync-prompt')).toHaveCount(0);
+    // Answered, the prompt gives its place to "All caught up".
+    await expect(page.getByRole('heading', { name: 'All caught up for today!' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'All caught up for today!' })).toBeVisible();
     await expect(page.getByTestId('onboarding-sync-prompt')).toHaveCount(0);

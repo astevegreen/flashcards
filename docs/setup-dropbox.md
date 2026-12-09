@@ -1,4 +1,4 @@
-# Dropbox Setup Guide (App Folder Sync & Linked Sources)
+# Dropbox Setup Guide (App Folder Sync & Linked files)
 
 Dropbox is a **storage connector**, not an app account (see §4.3 & §12 in
 [`design_blueprint.md`](./design_blueprint.md)). The app never creates a Dropbox-backed user
@@ -7,7 +7,7 @@ profile. One Dropbox sign-in grants access only to the app's own **App Folder**
 
 - **Cloud Sync** (`Settings › Cloud Sync`): stores append-only event segments, snapshots, and media
   inside `sync/` and `media/` in the App Folder.
-- **Linked Sources & Imports** (`Library › Linked Sources › Dropbox file…`): browses spreadsheets
+- **Linked files & imports** (`Settings › Linked files › Dropbox file…`): browses spreadsheets
   (`.csv`, `.tsv`, `.xlsx`) and `.flashpkg` files you place in `Dropbox › Apps › <your app name>`,
   hiding the internal `sync/` and `media/` folders.
 
@@ -83,11 +83,11 @@ and preview builds ignore the query parameter.
 
 ---
 
-## 5. Using Dropbox Linked Sources
+## 5. Using Dropbox linked files
 
 1. Put your `.csv`, `.tsv`, `.xlsx`, or `.flashpkg` files inside **`Dropbox › Apps › <your app name>`**
    (subfolders like `Decks/` work too).
-2. In the app, open **Library › Linked Sources › Dropbox file…** and connect Dropbox (reuses the
+2. In the app, open **Settings › Linked files › Dropbox file…** and connect Dropbox (reuses the
    same sign-in if you already connected Dropbox Sync; connecting from Sources does not overwrite
    an existing sync provider).
 3. Tap a file for a one-shot import, or tap **Link** on a `.csv` / `.tsv` / `.xlsx` file to map

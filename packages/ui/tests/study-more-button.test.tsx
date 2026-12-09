@@ -80,6 +80,12 @@ describe('caught-up Study more', () => {
       for (let s = 0; s < 15; s += 1) await advance(60_000);
       await flush();
     }
+    // The session's one ask (the sync prompt) comes first; "All caught up" follows its answer.
+    await vi.waitFor(async () => {
+      await flush(1);
+      expect(byTestId(m, 'onboarding-sync-prompt')).not.toBeNull();
+    });
+    await pressId(m, 'onboarding-sync-dismiss');
     // The caught-up panel is lazily loaded.
     await vi.waitFor(async () => {
       await flush(1);

@@ -16,6 +16,11 @@ export interface RatingBarProps {
   intervals: Readonly<Record<ReviewRating, { label: string }>> | null;
   /** Settings › Hide rating buttons: shown after the reveal in place of the buttons. */
   ratingsHint?: ReactNode;
+  /**
+   * Set while this device has not used "Reveal more" yet: a one-line hint shows under the button,
+   * and this dismisses it for good.
+   */
+  onDismissRevealMoreHint?: (() => void) | undefined;
   onRevealNext: () => void;
   onRate: (rating: ReviewRating) => void;
 }
@@ -92,6 +97,45 @@ const ARROW_STEP: Record<string, number> = {
 };
 
 /**
+ * Landscape phones put the bar beside the card. Before the reveal with Show Answer turned off
+ * (phones by default) it holds only the visually hidden reveal button, so it takes no width (its
+ * negative margin cancels the study row's `gap-3`; it clips that button, whose 44 px touch minimum
+ * would otherwise reach past the screen) and the card spans the screen's width.
+ */
+function barClass(isRevealed: boolean, showRevealButton: boolean): string {
+  const base = 'relative outline-none flex shrink-0 flex-col gap-2 short:justify-end';
+  return isRevealed || showRevealButton
+    ? `${base} short:w-44`
+    : `${base} short:-ml-3 short:overflow-hidden`;
+}
+
+/** The first-use line under "Reveal more", until this device uses it or dismisses the line. */
+function RevealMoreHint({
+  shown,
+  onDismiss,
+}: Readonly<{ shown: boolean; onDismiss: (() => void) | undefined }>) {
+  if (!shown || !onDismiss) return null;
+  return (
+    <p
+      data-testid="reveal-more-hint"
+      // Not in short landscape: the column beside the card has no room for it there.
+      className="flex items-center justify-center gap-1 text-xs text-[var(--muted)] short:hidden"
+    >
+      <span className="min-w-0">Shows the next part of the card</span>
+      <button
+        type="button"
+        data-testid="reveal-more-hint-dismiss"
+        aria-label="Dismiss hint"
+        onClick={onDismiss}
+        className="shrink-0 rounded-md px-1.5 text-sm leading-none hover:text-[var(--fg)]"
+      >
+        ×
+      </button>
+    </p>
+  );
+}
+
+/**
  * Show Answer / Reveal more / rating buttons (Phase 13).
  *
  * Keyboard & D-pad: buttons are in DOM (= tab) order; while a rating button has focus the
@@ -110,6 +154,7 @@ export function RatingBar({
   suggestedRating,
   intervals,
   ratingsHint,
+  onDismissRevealMoreHint,
   onRevealNext,
   onRate,
 }: Readonly<RatingBarProps>) {
@@ -157,11 +202,7 @@ export function RatingBar({
       : 3;
 
   return (
-    <div
-      ref={barRef}
-      tabIndex={-1}
-      className="relative outline-none flex shrink-0 flex-col gap-2 short:w-44 short:justify-end"
-    >
+    <div ref={barRef} tabIndex={-1} className={barClass(isRevealed, showRevealButton)}>
       {!isRevealed ? (
         // With the button turned off (phones by default) it stays for screen readers and keyboard
         // users, visually hidden: the card surface itself is not an accessible control (§10).
@@ -207,6 +248,10 @@ export function RatingBar({
               Space
             </button>
           )}
+          <RevealMoreHint
+            shown={revealStep > 0 && !isFullyRevealed}
+            onDismiss={onDismissRevealMoreHint}
+          />
 
           {ratingsHint}
           {/* Not rendered (rather than hidden) with the hint, so focus can never land in it. */}

@@ -31,39 +31,33 @@ export function RichTextToolbar({ fieldKey, onApply }: Readonly<RichTextToolbarP
       <button
         type="button"
         title="Bold (Ctrl+B)"
-        aria-label="Bold"
         data-testid={`rich-b-${fieldKey}`}
         onMouseDown={keepFocus}
         onClick={() => onApply('b')}
         className={`${btn} font-bold`}
       >
-        B
+        Bold
       </button>
       <button
         type="button"
         title="Italic (Ctrl+I)"
-        aria-label="Italic"
         data-testid={`rich-i-${fieldKey}`}
         onMouseDown={keepFocus}
         onClick={() => onApply('i')}
         className={`${btn} italic`}
       >
-        I
+        Italic
       </button>
       {RICH_TEXT_COLORS.map((color) => (
         <button
           key={color}
           type="button"
-          title={COLOR_LABELS[color]}
-          aria-label={COLOR_LABELS[color]}
           data-testid={`rich-${color}-${fieldKey}`}
           onMouseDown={keepFocus}
           onClick={() => onApply(color)}
           className={btn}
         >
-          <span aria-hidden="true" className={`rich-${color} text-sm font-bold`}>
-            A
-          </span>
+          <span className={`rich-${color} font-bold`}>{COLOR_LABELS[color]}</span>
         </button>
       ))}
     </div>

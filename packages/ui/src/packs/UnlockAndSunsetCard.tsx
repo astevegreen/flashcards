@@ -195,7 +195,7 @@ export function SunsetPromise() {
       <div className="font-semibold text-[var(--fg)]">Sunset Promise (§12.2)</div>
       <ul className="mt-1 list-disc space-y-1 pl-4">
         <li>
-          Your collection, FSRS schedules, and media stay 100% local and keep working offline
+          Your collection, smart scheduling, and media stay 100% local and keep working offline
           forever with zero developer servers.
         </li>
         <li>

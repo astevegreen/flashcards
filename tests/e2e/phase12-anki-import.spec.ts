@@ -180,12 +180,12 @@ test.describe('Phase 14 Anki follow-ups', () => {
     await pickApkg(page, 'suspended.apkg');
     const status = page.getByTestId('anki-import-status');
     await expect(status).toHaveAttribute('data-phase', 'done', { timeout: 30_000 });
-    await expect(status).toContainText('Suspended 2 cards, as in Anki.');
+    await expect(status).toContainText('Hid 2 cards from study, as suspended in Anki.');
 
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const row = (text: string) => page.locator('[data-testid^="browse-row-"]', { hasText: text });
-    await expect(row('사과').getByTestId('browse-suspended-badge')).toHaveText('1 suspended');
-    await expect(row('포도').getByTestId('browse-suspended-badge')).toHaveText('1 suspended');
+    await expect(row('사과').getByTestId('browse-suspended-badge')).toHaveText('1 hidden');
+    await expect(row('포도').getByTestId('browse-suspended-badge')).toHaveText('1 hidden');
     await expect(row('바나나')).toBeVisible();
     await expect(row('바나나').getByTestId('browse-suspended-badge')).toHaveCount(0);
 

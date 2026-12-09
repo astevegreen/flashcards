@@ -88,7 +88,7 @@ export function emptyLinkedSourcesHint(platform: ProviderPlatform): string {
     .filter((p) => p.available)
     .map((p) => p.linkHint);
   const linkPart = parts.length > 0 ? `Link ${joinList(parts)}, or subscribe` : 'Subscribe';
-  return `No external sources linked yet. ${linkPart} to a Family Library URL above.`;
+  return `No linked files yet. ${linkPart} to a Family Library URL above.`;
 }
 
 export interface UnconfiguredSourceHint {

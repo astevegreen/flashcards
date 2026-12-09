@@ -106,7 +106,8 @@ test.describe('Study header on a touch screen (§10)', () => {
       page.getByLabel('Select deck to study'),
       page.getByTestId('study-filter-btn'),
       page.getByTestId('study-options-btn'),
-      page.getByRole('button', { name: 'Edit', exact: true }),
+      // Below 400 px Edit sits in the ⋯ menu.
+      page.getByTestId('study-more-menu-btn'),
     ];
     for (const control of controls) {
       const box = await control.boundingBox();

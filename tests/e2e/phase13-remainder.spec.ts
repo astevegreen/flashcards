@@ -322,7 +322,7 @@ test.describe('Phase 13 Browse split view', () => {
       await page
         .getByTestId(`browse-row-${first}`)
         .getByRole('button')
-        .filter({ hasNotText: /^(Suspend|Unsuspend|Details|Restore|Mark checked)$/ })
+        .filter({ hasNotText: /^(Hide from study|Show in study|Details|Restore|Mark checked)$/ })
         .first()
         .click();
       await expect(page.locator('dialog[open]')).toBeVisible();

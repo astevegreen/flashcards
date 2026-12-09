@@ -284,7 +284,7 @@ test.describe('Phase 3 Sources — Google Sheets/Docs & Family Library Package S
 
     await openLinkedSources(page);
     await page.getByTestId('refresh-sources-btn').click();
-    await expect(page.getByTestId('settings-status')).toContainText('Refreshed sources');
+    await expect(page.getByTestId('settings-status')).toContainText('Refreshed linked files');
 
     // Verify Browse shows edited 강아지 and NOT archived 고양이
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();

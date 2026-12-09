@@ -37,7 +37,7 @@ describe('Linked Sources provider list', () => {
     expect(text).not.toContain('OneDrive');
     expect(text).not.toContain('local folders');
     expect(emptyLinkedSourcesHint(phone)).toBe(
-      'No external sources linked yet. Link a Google Sheet, Doc or Drive file, or subscribe to a Family Library URL above.',
+      'No linked files yet. Link a Google Sheet, Doc or Drive file, or subscribe to a Family Library URL above.',
     );
 
     const nothing = platform({ googleOAuthConfigured: false, supportsLocalFolderSync: false });
@@ -45,7 +45,7 @@ describe('Linked Sources provider list', () => {
       'Pull updates from subscribed .flashpkg URLs. Everything stays cached offline.',
     );
     expect(emptyLinkedSourcesHint(nothing)).toBe(
-      'No external sources linked yet. Subscribe to a Family Library URL above.',
+      'No linked files yet. Subscribe to a Family Library URL above.',
     );
   });
 

@@ -30,7 +30,9 @@ const SECTION_HEADING = 'text-xs font-semibold text-[var(--muted)]';
 
 /** The card-state chips; a state chosen in Browse but not listed here gets its own chip too. */
 const STATE_CHIPS: readonly CardStateKind[] = ['new', 'learning', 'due', 'leech'];
-const stateName = (kind: CardStateKind) => kind[0]?.toUpperCase() + kind.slice(1);
+// `suspended` only arrives carried over from Browse, which calls it "Hidden from study".
+const stateName = (kind: CardStateKind) =>
+  kind === 'suspended' ? 'Hidden' : kind[0]?.toUpperCase() + kind.slice(1);
 
 export interface StudyFilterPanelProps {
   /** Deck chosen in the Study header (`undefined` = all decks). */
