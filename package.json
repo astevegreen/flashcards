@@ -20,6 +20,7 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "bench": "vitest run --config vitest.bench.config.ts",
+    "bench:browser": "node scripts/bench-browser.mjs",
     "test:e2e": "playwright test",
     "test:tools": "node --test \"tools/hooks/*.test.mjs\" \"tools/gemini/*.test.mjs\" \"tools/*.test.mjs\"",
     "size": "size-limit && node scripts/check-no-fonts.mjs",
