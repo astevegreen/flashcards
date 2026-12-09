@@ -36,6 +36,7 @@ import {
   FIRST_SHEET_ONLY_NOTICE,
   linkedFileSkip,
   planWorkbookSheets,
+  namedSheets,
   readXlsxSheets,
   removedSheetDecks,
   sameHeaderRow,
@@ -154,7 +155,10 @@ async function readFolderSheets(run: FileRun, bytes: Uint8Array): Promise<XlsxSh
         file: run.file.relativePath,
       });
     }
-    return sheets.filter((s) => s.rows.length > 0);
+    // Like a linked cloud file: a sheet with no column names is dropped, with a warning.
+    const named = namedSheets(sheets);
+    for (const w of named.warnings) run.scan.warnings.push({ ...w, file: run.file.relativePath });
+    return named.sheets;
   }
   const parsed = parseDelimitedText(decodeUtf8(bytes), { delimiter: run.delimiter });
   run.delimiter = parsed.delimiter;

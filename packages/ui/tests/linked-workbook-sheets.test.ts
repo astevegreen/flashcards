@@ -8,6 +8,8 @@ import {
   createEventFactory,
   createHlcState,
   encodeUtf8,
+  type CollectionState,
+  type EventFactory,
   type KnownEvent,
 } from '@flash/core';
 import type {
@@ -23,6 +25,7 @@ import { GraphOneDriveFilePicker } from '../../platform-web/src/sources/onedrive
 import { FakeGraphServer } from '../../platform-web/tests/fakes/fake-graph.ts';
 import {
   linkOneDriveFile,
+  loadSourcesRegistry,
   refreshAllSources,
   refreshSingleOneDriveSource,
   scanSingleLocalFolder,
@@ -70,7 +73,8 @@ function oneDrive(initial: Sheet[]) {
   let version = 1;
   const touch = () => graph.drive.put('Decks/words.xlsx', encodeUtf8(`v${version++}`), version);
   touch();
-  const book = { sheets: initial };
+  /** `legacyReader`: a reader that gives only the first sheet, as before this change. */
+  const book = { sheets: initial, legacyReader: false, failWith: '' };
   const auth = {
     isConfigured: () => true,
     getValidAccessToken: async () => 'graph-token-1',
@@ -90,11 +94,18 @@ function oneDrive(initial: Sheet[]) {
     storage: memoryStorage(),
     oneDriveConfigured: true,
     getOneDrivePicker: async () => picker,
-    getLocalFolderSources: async () => ({
-      canParseXlsx: () => true,
-      parseXlsxBytes: async () => book.sheets[0]?.rows ?? [],
-      parseXlsxSheets: async () => structuredClone(book.sheets),
-    }),
+    getLocalFolderSources: async () => {
+      const parseXlsxBytes = async () => book.sheets[0]?.rows ?? [];
+      if (book.legacyReader) return { parseXlsxBytes };
+      return {
+        canParseXlsx: () => true,
+        parseXlsxBytes,
+        parseXlsxSheets: async () => {
+          if (book.failWith) throw new Error(book.failWith);
+          return structuredClone(book.sheets);
+        },
+      };
+    },
   } as unknown as PlatformServices;
   const ctx = {
     platform,
@@ -127,6 +138,34 @@ function oneDrive(initial: Sheet[]) {
   const deleteDeck = (deckId: string) =>
     ctx.emitEvents([factory.create('DeckDeleted', { deck_id: deckId }, 2000)]);
   return { book, touch, ctx, state, emitted, confirmed, file, decks, liveNotes, deleteDeck };
+}
+
+/** Rates one card of a deck Good; returns the card's id. */
+function recordReview(
+  ctx: { emitEvents: (e: readonly KnownEvent[]) => void; getEventFactory: () => EventFactory },
+  state: CollectionState,
+  deckId: string,
+): string {
+  const [cardId] = state.cardIdsByDeck.get(deckId) ?? [];
+  if (!cardId) throw new Error('no card');
+  ctx.emitEvents([
+    ctx.getEventFactory().create(
+      'ReviewRecorded',
+      {
+        review_id: `r-${cardId}`,
+        card_id: cardId,
+        rating: 3,
+        reviewed_at: 2500,
+        tz_offset: 0,
+        duration_ms: 1000,
+        answer_mode: 'flip',
+        fsrs_params_version: 0,
+        resulting_due_at: 90_000_000,
+      },
+      2500,
+    ),
+  ]);
+  return cardId;
 }
 
 const link = (od: ReturnType<typeof oneDrive>) =>
@@ -233,14 +272,136 @@ describe('linked Excel files: one deck per sheet', () => {
 
   it('keeps a reader that gives only the first sheet on one deck, and says so', async () => {
     const od = oneDrive([NOUNS, VERBS]);
-    const platform = od.ctx.platform as unknown as Record<string, unknown>;
-    platform['getLocalFolderSources'] = async () => ({
-      parseXlsxBytes: async () => NOUNS.rows,
-    });
+    od.book.legacyReader = true;
     const { source } = await link(od);
     expect(od.decks()).toEqual([{ name: 'words', tab: undefined, archived: false }]);
     expect(source.warnings?.map((w) => w.code)).toContain('first_sheet_only');
   });
+
+  it('keeps a file linked before sheets became decks on its deck, review history and all', async () => {
+    const od = oneDrive([NOUNS, VERBS]);
+    od.book.legacyReader = true;
+    const { source } = await link(od);
+    const mainId = source.deckId ?? '';
+    expect(od.state.decks.get(mainId)?.source?.sheet_tab).toBeUndefined();
+    const noteIds = [...od.state.notes.keys()].sort(compareCodeUnits);
+    const cardId = recordReview(od.ctx, od.state, mainId);
+
+    // This build reads every sheet.
+    od.book.legacyReader = false;
+    od.touch();
+    od.emitted.length = 0;
+    await refreshSingleOneDriveSource(source, od.ctx);
+    expect(od.emitted.filter((e) => e.type === 'NoteArchived')).toEqual([]);
+    expect(od.confirmed).toEqual([]);
+    // An existing deck keeps its name (the user may have chosen it); new sheets are named by sheet.
+    expect(od.decks()).toEqual([
+      { name: 'words', tab: 'Nouns', archived: false },
+      { name: 'words – Verbs', tab: 'Verbs', archived: false },
+    ]);
+    expect(source.deckId).toBe(mainId);
+    const nouns = [...od.state.notes.values()].filter((n) => n.deck_id === mainId);
+    expect(nouns.map((n) => n.id).sort(compareCodeUnits)).toEqual(noteIds);
+    expect(od.state.reviewsByCard.get(cardId)).toHaveLength(1);
+    expect(od.liveNotes('words – Verbs')).toEqual(['가다']);
+  });
+
+  it('follows a renamed first sheet to the first sheet with no deck of its own', async () => {
+    const od = oneDrive([NOUNS, VERBS]);
+    const { source } = await link(od);
+    const mainId = source.deckId ?? '';
+    const cardId = recordReview(od.ctx, od.state, mainId);
+    od.book.sheets = [{ ...NOUNS, name: 'Things' }, VERBS];
+    od.touch();
+    await refreshSingleOneDriveSource(source, od.ctx);
+    expect(od.confirmed).toEqual([]);
+    expect(od.decks()).toEqual([
+      { name: 'words – Nouns', tab: 'Things', archived: false },
+      { name: 'words – Verbs', tab: 'Verbs', archived: false },
+    ]);
+    expect(od.liveNotes('words – Nouns')).toHaveLength(2);
+    expect(od.state.reviewsByCard.get(cardId)).toHaveLength(1);
+
+    // A row rebuilt on another device still names the file, not the main deck's old sheet.
+    const fresh = { ...od.ctx.platform, storage: memoryStorage() } as PlatformServices;
+    const registry = await loadSourcesRegistry(fresh, od.state);
+    expect(registry.oneDriveSources?.[0]).toMatchObject({ deckId: mainId, name: 'words' });
+  });
+
+  it("archives the first sheet's notes through the preview when every sheet left has a deck", async () => {
+    const od = oneDrive([NOUNS, VERBS]);
+    const { source } = await link(od);
+    const mainId = source.deckId ?? '';
+    od.book.sheets = [VERBS];
+    od.touch();
+    await refreshSingleOneDriveSource(source, od.ctx);
+    expect(od.confirmed).toEqual([{ sourceName: 'words – Nouns', notesArchived: 2 }]);
+    const live = [...od.state.notes.values()].filter((n) => n.deck_id === mainId && !n.archived);
+    expect(live).toEqual([]);
+    // The row keeps the file's main deck, and the Verbs deck its notes.
+    expect(source.deckId).toBe(mainId);
+    const verbs = [...od.state.decks.values()].find((d) => d.source?.sheet_tab === 'Verbs');
+    expect([...od.state.notes.values()].filter((n) => n.deck_id === verbs?.id)).toHaveLength(1);
+  });
+
+  it('keeps a mapping chosen at link time while the first sheet is held and another lands', async () => {
+    const od = oneDrive([NOUNS, VERBS]);
+    await link(od);
+    // Swapped columns change every first-sheet row, so that sheet is held; Verbs gains a row.
+    const swapped = [
+      { header: 'definition', target: 'field:word' },
+      { header: 'word', target: 'field:meaning' },
+    ];
+    od.book.sheets = [NOUNS, { name: 'Verbs', rows: [...VERBS.rows, ['오다', 'to come']] }];
+    od.touch();
+    const relinked = await linkOneDriveFile(od.file(), od.ctx, { columnMap: swapped });
+    expect(relinked.pending).toBeDefined();
+    expect(od.liveNotes('words – Verbs')).toHaveLength(2);
+    expect(relinked.source).toMatchObject({ columnMap: swapped, columnMapUnsaved: true });
+  });
+
+  it('says a workbook could not be parsed, not that the device cannot read Excel', async () => {
+    const od = oneDrive([NOUNS]);
+    od.book.failWith = 'Corrupt zip';
+    await expect(link(od)).rejects.toThrow(/could not be read as an Excel file\. Corrupt zip/);
+  });
+});
+
+describe('a registry row rebuilt from synced decks (another device, a reinstall)', () => {
+  async function rebuilt(od: ReturnType<typeof oneDrive>) {
+    const fresh = { ...od.ctx.platform, storage: memoryStorage() } as PlatformServices;
+    const registry = await loadSourcesRegistry(fresh, od.state);
+    const [row] = registry.oneDriveSources ?? [];
+    if (!row) throw new Error('no row');
+    return row;
+  }
+
+  for (const how of ['deleted', 'archived'] as const) {
+    it(`takes the file's main deck even when it is ${how}`, async () => {
+      const od = oneDrive([NOUNS, VERBS]);
+      const { source } = await link(od);
+      const mainId = source.deckId ?? '';
+      const f = od.ctx.getEventFactory();
+      od.ctx.emitEvents([
+        how === 'deleted'
+          ? f.create('DeckDeleted', { deck_id: mainId }, 3000)
+          : f.create('DeckSettingsChanged', { deck_id: mainId, archived: true }, 3000),
+      ]);
+      const row = await rebuilt(od);
+      expect(row).toMatchObject({ deckId: mainId, name: 'words' });
+
+      const before = od.state.decks.size;
+      od.book.sheets = [NOUNS, { name: 'Verbs', rows: [...VERBS.rows, ['오다', 'to come']] }];
+      od.touch();
+      await refreshSingleOneDriveSource(row, od.ctx);
+      expect(od.state.decks.size).toBe(before);
+      expect(od.state.decks.get(mainId)?.archived ?? 'gone').toBe(
+        how === 'deleted' ? 'gone' : true,
+      );
+      expect(od.decks().map((d) => d.name)).not.toContainEqual(expect.stringMatching(/– .* – /));
+      expect(od.liveNotes('words – Verbs')).toHaveLength(2);
+    });
+  }
 });
 
 describe('a linked source leaves a deleted deck deleted', () => {
@@ -295,7 +456,7 @@ describe('linked folder workbooks', () => {
   function folderSetup(sheets: Sheet[]) {
     const state = createEmptyState();
     const factory = createEventFactory('dev-pc', 0, createHlcState('dev-pc', 1000));
-    const book = { sheets, modified: 1000 };
+    const book = { sheets, modified: 1000, legacyReader: false };
     const xlsx = (): ScannedLocalFileDescriptor => ({
       relativePath: 'words.xlsx',
       name: 'words.xlsx',
@@ -315,7 +476,10 @@ describe('linked folder workbooks', () => {
       parseXlsxSheets: async () => structuredClone(book.sheets),
     } as unknown as LocalFolderSourcesAdapter;
     const ctx = {
-      platform: { getLocalFolderSources: async () => adapter } as unknown as PlatformServices,
+      platform: {
+        getLocalFolderSources: async () =>
+          book.legacyReader ? { ...adapter, parseXlsxSheets: undefined } : adapter,
+      } as unknown as PlatformServices,
       getState: () => state,
       getEventFactory: () => factory,
       emitEvents: (events: readonly KnownEvent[]) => applyEvents(state, events),
@@ -363,6 +527,52 @@ describe('linked folder workbooks', () => {
     expect(f.decks().map((d) => d.tab)).toEqual(['Nouns', 'Verbs', 'Adjectives']);
     expect(f.liveCount('Adjectives')).toBe(1);
     expect(f.liveCount('Verbs')).toBe(0);
+  });
+
+  it('keeps a file scanned before sheets became decks on its deck, review history and all', async () => {
+    const f = folderSetup([NOUNS, VERBS]);
+    f.book.legacyReader = true;
+    await scanSingleLocalFolder(f.folder, f.ctx);
+    const mainId = f.folder.files['words.xlsx']?.deckId ?? '';
+    expect(f.decks()).toEqual([{ name: 'words', tab: undefined }]);
+    const noteIds = [...f.state.notes.keys()].sort(compareCodeUnits);
+    const cardId = recordReview(f.ctx, f.state, mainId);
+
+    f.book.legacyReader = false;
+    f.book.modified = 2000;
+    let archived = 0;
+    await scanSingleLocalFolder(f.folder, {
+      ...f.ctx,
+      confirmArchive: async () => {
+        archived++;
+        return true;
+      },
+    });
+    expect(archived).toBe(0);
+    expect(f.decks()).toEqual([
+      { name: 'words', tab: 'Nouns' },
+      { name: 'words – Verbs', tab: 'Verbs' },
+    ]);
+    const nouns = [...f.state.notes.values()].filter((n) => n.deck_id === mainId && !n.archived);
+    expect(nouns.map((n) => n.id).sort(compareCodeUnits)).toEqual(noteIds);
+    expect(f.state.reviewsByCard.get(cardId)).toHaveLength(1);
+    expect(f.liveCount('Verbs')).toBe(1);
+  });
+
+  it('drops a sheet with no column names, with a warning, like a linked cloud file', async () => {
+    const blank: Sheet = {
+      name: 'Scratch',
+      rows: [
+        ['', ''],
+        ['x', 'y'],
+      ],
+    };
+    const f = folderSetup([NOUNS, blank]);
+    await scanSingleLocalFolder(f.folder, f.ctx);
+    expect(f.decks()).toEqual([{ name: 'words', tab: 'Nouns' }]);
+    expect(f.folder.warnings).toContainEqual(
+      expect.objectContaining({ code: 'sheet_no_headers', file: 'words.xlsx' }),
+    );
   });
 
   it('skips a deleted deck on a scan, and linking the folder again brings it back', async () => {

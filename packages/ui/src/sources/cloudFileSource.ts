@@ -42,7 +42,8 @@ import {
   linkedFileSkip,
   planWorkbookSheets,
   prefixSheetWarnings,
-  readXlsxSheets,
+  namedSheets,
+  readLinkedWorkbook,
   removedSheetDecks,
   sameHeaderRow,
   workbookDeckName,
@@ -416,21 +417,14 @@ async function readCloudSheets<
       warnings: [],
     };
   }
-  let sheets: XlsxSheet[];
-  try {
-    sheets = await readXlsxSheets(ctx.platform, picked.name, picked.bytes, 'link');
-  } catch {
-    // Native shells have no Excel reader (the phone folder adapter is PC-only, Tauri has no parser).
-    throw new Error(excelUnreadableMessage(info.name));
-  }
-  const named = sheets.filter((s) => (s.rows[0] ?? []).some((cell) => cell.trim() !== ''));
+  const sheets = await readLinkedWorkbook(
+    ctx.platform,
+    picked.name,
+    picked.bytes,
+    excelUnreadableMessage(info.name),
+  );
+  const { sheets: named, warnings } = namedSheets(sheets);
   if (named.length === 0) throw new Error(`"${info.name}" has no column names in its first row.`);
-  const warnings: SourceWarning[] = sheets
-    .filter((s) => !named.includes(s))
-    .map((s) => ({
-      code: 'sheet_no_headers',
-      message: `"${s.name}" has no column names in its first row.`,
-    }));
   if (sheets[0]?.firstSheetOnly)
     warnings.push({ code: 'first_sheet_only', message: FIRST_SHEET_ONLY_NOTICE });
   return { sheets: named, xlsx: true, warnings };
@@ -573,14 +567,7 @@ function pullCloudSheet<S extends CloudFileRow>(
   }
 
   if (existingDeck && diff.reconciliationCandidates && !renameMap) {
-    run.held.push({
-      folderId: `${run.prefix}${run.fileId}`,
-      relativePath: run.fileName,
-      deckId: plan.deckId,
-      deckName: existingDeck.name,
-      missingNotes: diff.reconciliationCandidates.missingNotes,
-      addedRows: diff.reconciliationCandidates.addedRows,
-    });
+    holdCloudSheet(run, plan, existingDeck, diff.reconciliationCandidates);
     return;
   }
 
@@ -608,6 +595,31 @@ function pullCloudSheet<S extends CloudFileRow>(
   run.updated ||= !existingDeck || notesTouched > 0;
   run.notesTouched += notesTouched;
   if (plan.isMain) recordMainSheet(source, plan.deckId, noteType.id, language, columnMap);
+}
+
+/**
+ * Holds a sheet with likely renames for the reconciliation prompt. A mapping chosen at link time
+ * for the main sheet is kept on the row meanwhile, even when other sheets land.
+ */
+function holdCloudSheet<S extends CloudFileRow>(
+  run: CloudTableRun<S>,
+  plan: WorkbookSheetPlan,
+  existingDeck: Deck,
+  candidates: Pick<PendingXlsxReconciliation, 'missingNotes' | 'addedRows'>,
+): void {
+  run.held.push({
+    folderId: `${run.prefix}${run.fileId}`,
+    relativePath: run.fileName,
+    deckId: plan.deckId,
+    deckName: existingDeck.name,
+    missingNotes: candidates.missingNotes,
+    addedRows: candidates.addedRows,
+  });
+  const chosen = run.opts?.columnMap;
+  if (plan.isMain && chosen) {
+    run.source.columnMap = [...chosen];
+    run.source.columnMapUnsaved = true;
+  }
 }
 
 /** Another sheet's mapping: its deck's synced one, else the main sheet's for the same headers. */

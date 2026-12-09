@@ -19,12 +19,12 @@ import {
   type CloudFileRefreshOptions,
   type CloudFileRefreshResult,
 } from './cloudFileSource.ts';
-import type { SourceRunContext } from './sourcesRegistry.ts';
+import { LINKED_FILE_PREFIX, type SourceRunContext } from './sourcesRegistry.ts';
 
 /** Prefix of `PendingXlsxReconciliation.folderId` for a linked OneDrive file (then the item id). */
-export const ONEDRIVE_RECONCILE_PREFIX = 'onedrive:';
+export const ONEDRIVE_RECONCILE_PREFIX = LINKED_FILE_PREFIX.onedrive_file;
 /** Prefix of `PendingXlsxReconciliation.folderId` for a linked Dropbox file (then the file id). */
-export const DROPBOX_RECONCILE_PREFIX = 'dropbox:';
+export const DROPBOX_RECONCILE_PREFIX = LINKED_FILE_PREFIX.dropbox_file;
 
 const isXlsxName = (info: { name: string }): boolean => info.name.toLowerCase().endsWith('.xlsx');
 

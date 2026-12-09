@@ -32,10 +32,42 @@ function sheetHasCells(rows: readonly (readonly string[])[]): boolean {
 }
 
 /** Thrown where this device has no Excel reader (the phone shells). */
+export class ExcelUnreadableError extends Error {
+  constructor(name: string, verb: 'import' | 'link') {
+    super(
+      `Excel files can't be read on this device. Save "${name}" as CSV in Excel and ${verb} that instead.`,
+    );
+    this.name = 'ExcelUnreadableError';
+  }
+}
+
 export function excelUnreadableError(name: string, verb: 'import' | 'link'): Error {
-  return new Error(
-    `Excel files can't be read on this device. Save "${name}" as CSV in Excel and ${verb} that instead.`,
-  );
+  return new ExcelUnreadableError(name, verb);
+}
+
+/**
+ * Reads a linked workbook's sheets. A device with no Excel reader (no folder adapter, or one that
+ * says it can't parse) gets `unreadable`; a file that fails to parse says so and why.
+ */
+export async function readLinkedWorkbook(
+  platform: PlatformServices,
+  name: string,
+  bytes: Uint8Array,
+  unreadable: string,
+): Promise<XlsxSheet[]> {
+  try {
+    await platform.getLocalFolderSources();
+  } catch (err) {
+    // The phone shells have no folder adapter, so no Excel reader.
+    throw new Error(unreadable, { cause: err });
+  }
+  try {
+    return await readXlsxSheets(platform, name, bytes, 'link');
+  } catch (err) {
+    if (err instanceof ExcelUnreadableError) throw new Error(unreadable, { cause: err });
+    const why = err instanceof Error && err.message ? ` ${err.message}` : '';
+    throw new Error(`"${name}" could not be read as an Excel file.${why}`, { cause: err });
+  }
 }
 
 /**
@@ -54,6 +86,24 @@ export async function readXlsxSheets(
     return [{ name: 'Sheet1', rows: await adapter.parseXlsxBytes(bytes), firstSheetOnly: true }];
   }
   return (await adapter.parseXlsxSheets(bytes)).filter((s) => sheetHasCells(s.rows));
+}
+
+/**
+ * A linked workbook's sheets that have column names in their first row, and a `sheet_no_headers`
+ * warning for each one dropped. Linked cloud files and folder files both read workbooks this way.
+ */
+export function namedSheets(sheets: readonly XlsxSheet[]): {
+  sheets: XlsxSheet[];
+  warnings: SourceWarning[];
+} {
+  const named = sheets.filter((s) => (s.rows[0] ?? []).some((cell) => cell.trim() !== ''));
+  const warnings = sheets
+    .filter((s) => !named.includes(s))
+    .map((s) => ({
+      code: 'sheet_no_headers',
+      message: `"${s.name}" has no column names in its first row.`,
+    }));
+  return { sheets: named, warnings };
 }
 
 /** `words.xlsx` + sheet "Verbs" -> "words – Verbs"; a one-sheet workbook keeps the file's name. */
