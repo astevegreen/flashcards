@@ -10,6 +10,7 @@ import type {
   FileSystemFileHandleLike,
   FsPermissionState,
 } from '../sync/local-folder-transport.ts';
+import { readXlsxFirstSheet, readXlsxWorkbook } from './xlsx-reader.ts';
 
 const FOLDER_HANDLE_PREFIX = 'local_source_folder_handle:';
 const MAX_SCANNED_FILES = 2_000;
@@ -106,16 +107,6 @@ async function checkOrRequestHandlePermission(
     return false;
   }
   return true;
-}
-
-function xlsxCellToString(cell: unknown): string {
-  if (cell === null || cell === undefined) return '';
-  if (typeof cell === 'string') return cell;
-  if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell);
-  if (cell instanceof Date) {
-    return Number.isNaN(cell.getTime()) ? '' : cell.toISOString().slice(0, 10);
-  }
-  return String(cell);
 }
 
 /**
@@ -342,20 +333,11 @@ export class WebLocalFolderSources implements LocalFolderSourcesAdapter {
   }
 
   async parseXlsxBytes(bytes: Uint8Array): Promise<string[][]> {
-    // Strictly lazy-loaded so `read-excel-file` never enters the initial study-screen bundle (§8)
-    const { readSheet } = await import('read-excel-file/universal');
-    const rows = await readSheet(bytes);
-    return rows.map((row) => row.map(xlsxCellToString));
+    return readXlsxFirstSheet(bytes);
   }
 
   async parseXlsxSheets(bytes: Uint8Array): Promise<Array<{ name: string; rows: string[][] }>> {
-    // Lazy like `parseXlsxBytes` (§8).
-    const { default: readXlsxFile } = await import('read-excel-file/universal');
-    const sheets = await readXlsxFile(bytes);
-    return sheets.map(({ sheet, data }) => ({
-      name: sheet,
-      rows: data.map((row) => row.map(xlsxCellToString)),
-    }));
+    return readXlsxWorkbook(bytes);
   }
 
   async readRelativeMedia(

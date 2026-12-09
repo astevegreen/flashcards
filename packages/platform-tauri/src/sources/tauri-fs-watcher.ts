@@ -12,6 +12,11 @@ import type {
   SyncFileInfo,
   SyncTransport,
 } from '@flash/platform';
+import {
+  readXlsxFirstSheet,
+  readXlsxWorkbook,
+  type XlsxWorkbookSheet,
+} from '@flash/platform-web/xlsx';
 
 export interface TauriFsDirEntry {
   relativePath: string;
@@ -107,16 +112,10 @@ function guessMediaMime(ext: string): string | null {
 export class TauriLocalFolderWatcher implements LocalFolderSourcesAdapter {
   private readonly bridge?: TauriFsBridge;
   private readonly storage: Storage;
-  private readonly xlsxParser?: (bytes: Uint8Array) => Promise<string[][]>;
 
-  constructor(options: {
-    storage: Storage;
-    bridge?: TauriFsBridge;
-    xlsxParser?: (bytes: Uint8Array) => Promise<string[][]>;
-  }) {
+  constructor(options: { storage: Storage; bridge?: TauriFsBridge }) {
     this.storage = options.storage;
     if (options.bridge) this.bridge = options.bridge;
-    if (options.xlsxParser) this.xlsxParser = options.xlsxParser;
   }
 
   isSupported(): boolean {
@@ -191,13 +190,14 @@ export class TauriLocalFolderWatcher implements LocalFolderSourcesAdapter {
     return this.bridge.readFileBytes(joinSafeRelative(entry.path, relativePath), maxBytes);
   }
 
-  canParseXlsx(): boolean {
-    return this.xlsxParser !== undefined;
+  /** The web reader, which the desktop webview runs as-is; loaded on first use (§8). */
+  async parseXlsxBytes(bytes: Uint8Array): Promise<string[][]> {
+    return readXlsxFirstSheet(bytes);
   }
 
-  async parseXlsxBytes(bytes: Uint8Array): Promise<string[][]> {
-    if (this.xlsxParser) return this.xlsxParser(bytes);
-    throw new Error('Inject an XLSX parser for desktop Excel sheets.');
+  /** Every sheet, so a linked workbook gives one deck per sheet (owner, 8 Dec 2026). */
+  async parseXlsxSheets(bytes: Uint8Array): Promise<XlsxWorkbookSheet[]> {
+    return readXlsxWorkbook(bytes);
   }
 
   async readRelativeMedia(
