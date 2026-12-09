@@ -33,8 +33,9 @@ if ! base=$(git merge-base "$pushed" origin/main 2>/dev/null); then
   }
   exit 0
 fi
-# Deleted files are listed too: the checks typecheck the package they left.
-git diff --name-only --diff-filter=ACMRD -z "$base" "$pushed" | node tools/hooks/push-check.mjs || {
+# Deleted files are listed too: the checks typecheck the package they left. --no-renames lists a moved file as its
+# old path (deleted) and its new one (added), so a file moved out of a package still typechecks the package it left.
+git diff --name-only --no-renames --diff-filter=ACMRD -z "$base" "$pushed" | node tools/hooks/push-check.mjs || {
   echo "pre-push: the checks above failed; fix them before pushing." >&2
   exit 1
 }
