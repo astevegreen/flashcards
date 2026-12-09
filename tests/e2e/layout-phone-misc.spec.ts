@@ -50,9 +50,21 @@ for (const width of SIZES) {
         path: `${process.env['SHOT_DIR'] ?? 'test-results'}/words-${width}.png`,
       });
       // No empty gutter on the left, and no select squeezed to a sliver beside the search box.
+      // The "Deck" word and its select form one label group; the group starts at the left edge.
+      const group = await page
+        .locator('label:has(select[aria-label="Filter by deck"])')
+        .boundingBox();
+      expect(group?.x ?? 999).toBeLessThanOrEqual(24);
       const deck = await page.getByLabel('Filter by deck').boundingBox();
-      expect(deck?.x ?? 999).toBeLessThanOrEqual(24);
       expect(deck?.width ?? 0).toBeGreaterThanOrEqual(120);
+      // The State group fits too (no sideways scroll was checked above).
+      const state = await page
+        .locator('label:has(select[data-testid="browse-state-filter"])')
+        .boundingBox();
+      expect((state?.x ?? 999) + (state?.width ?? 999)).toBeLessThanOrEqual(width + 1);
+      expect(
+        (await page.getByTestId('browse-state-filter').boundingBox())?.width ?? 0,
+      ).toBeGreaterThanOrEqual(120);
     });
 
     test('Deck options show the basics and keep the rest under More options', async ({ page }) => {
