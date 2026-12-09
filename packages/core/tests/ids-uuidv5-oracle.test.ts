@@ -1,46 +1,14 @@
-import { createHash } from 'node:crypto';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { deriveCardId, deriveNoteId, FLASH_NAMESPACE_UUID, uuidv5 } from '../src/ids.ts';
+import { referenceDeriveCardId, referenceUuidv5 } from './helpers/uuidv5-reference.ts';
 
 /*
  * Card and note ids are stored in every event, so the scratch-buffer uuidv5 must give exactly the
- * ids the allocating version gave. This oracle is that version's logic (regex namespace check,
- * non-UUID namespaces hashed first, UTF-8 with lone surrogates as 3 bytes) over Node's SHA-1.
+ * ids the allocating version gave. The oracle is that version, copied verbatim into the helper.
  */
-function oracleUtf8(str: string): Uint8Array {
-  const out: number[] = [];
-  for (let i = 0; i < str.length; i++) {
-    const c = str.codePointAt(i) ?? 0;
-    if (c < 0x80) out.push(c);
-    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
-    else if (c > 0xffff) {
-      i++;
-      out.push(
-        0xf0 | (c >> 18),
-        0x80 | ((c >> 12) & 0x3f),
-        0x80 | ((c >> 6) & 0x3f),
-        0x80 | (c & 0x3f),
-      );
-    } else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
-  }
-  return Uint8Array.from(out);
-}
-
-function oracleUuidv5(namespace: string, name: string): string {
-  const ns = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(namespace)
-    ? namespace
-    : oracleUuidv5(FLASH_NAMESPACE_UUID, namespace);
-  const nsBytes = Buffer.from(ns.replace(/-/g, ''), 'hex');
-  // eslint-disable-next-line sonarjs/hashing -- RFC 4122 defines UUIDv5 over SHA-1; no secrecy here
-  const sha1 = createHash('sha1'); // NOSONAR
-  const hash = sha1.update(nsBytes).update(oracleUtf8(name)).digest();
-  const b = hash.subarray(0, 16);
-  b[6] = ((b[6] ?? 0) & 0x0f) | 0x50;
-  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80;
-  const hex = b.toString('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
+const RFC_DNS_NAMESPACE = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
+const RFC_EXAMPLE_ID = '2ed6657d-e927-568b-95e1-2665a8aea6a2';
 
 const uuidArb = fc
   .uuid()
@@ -56,20 +24,20 @@ const nameArb = fc.oneof(
 
 describe('uuidv5 matches the allocating implementation', () => {
   it('pins known card and note ids', () => {
+    // RFC 4122 known answer, for both the oracle and the current code.
+    expect(referenceUuidv5(RFC_DNS_NAMESPACE, 'www.example.com')).toBe(RFC_EXAMPLE_ID);
+    expect(uuidv5(RFC_DNS_NAMESPACE, 'www.example.com')).toBe(RFC_EXAMPLE_ID);
     const noteId = deriveNoteId(FLASH_NAMESPACE_UUID, 'row-1');
-    expect(noteId).toBe(oracleUuidv5(FLASH_NAMESPACE_UUID, 'row-1'));
+    expect(noteId).toBe(referenceUuidv5(FLASH_NAMESPACE_UUID, 'row-1'));
     expect(deriveCardId(noteId, 'layout:vocab-ko:recognition', 0)).toBe(
-      oracleUuidv5(noteId, 'layout:vocab-ko:recognition:0'),
-    );
-    expect(uuidv5('6ba7b810-9dad-11d1-80b4-00c04fd430c8', 'www.example.com')).toBe(
-      '2ed6657d-e927-568b-95e1-2665a8aea6a2',
+      referenceDeriveCardId(noteId, 'layout:vocab-ko:recognition', 0),
     );
   });
 
   it('uuidv5 equals the oracle for random namespaces and names', () => {
     fc.assert(
       fc.property(namespaceArb, nameArb, (ns, name) => {
-        expect(uuidv5(ns, name)).toBe(oracleUuidv5(ns, name));
+        expect(uuidv5(ns, name)).toBe(referenceUuidv5(ns, name));
       }),
       { numRuns: 2000 },
     );
@@ -85,11 +53,11 @@ describe('uuidv5 matches the allocating implementation', () => {
         (calls) => {
           for (const [noteId, layoutId, variant] of calls) {
             expect(deriveCardId(noteId, layoutId, variant)).toBe(
-              oracleUuidv5(noteId, `${layoutId}:${variant}`),
+              referenceDeriveCardId(noteId, layoutId, variant),
             );
             // A long uuidv5 in between must not disturb the next card id.
             expect(uuidv5(noteId, layoutId.repeat(3))).toBe(
-              oracleUuidv5(noteId, layoutId.repeat(3)),
+              referenceUuidv5(noteId, layoutId.repeat(3)),
             );
           }
         },
