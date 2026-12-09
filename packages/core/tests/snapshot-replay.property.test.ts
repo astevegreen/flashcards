@@ -22,7 +22,8 @@ import type { ReviewRating } from '../src/model/types.ts';
  * Hydrating a snapshot and replaying on must give the same state as replaying straight through,
  * whatever the delivery order and wherever the snapshot falls in it (perf plan item 1a: the
  * `ReviewLog` the snapshot round-trips, and the open convergence follow-up with no delivery order
- * through a snapshot mid-stream).
+ * through a snapshot mid-stream). Both hydration paths: copied, which must leave the snapshot
+ * object as it was, and owned (item 7), which boot and the replay worker take.
  */
 
 const T0 = Date.UTC(2026, 0, 1, 10, 0, 0);
@@ -205,12 +206,6 @@ function replayInChunks(
   return start;
 }
 
-/** A stored snapshot, as boot reads it back: through JSON, so nothing is shared with the state. */
-function viaStorage(state: CollectionState): CollectionState {
-  const stored = JSON.stringify(serializeCollectionState(state));
-  return deserializeCollectionState(JSON.parse(stored) as SerializedCollectionState);
-}
-
 function json(state: CollectionState): string {
   return JSON.stringify(serializeCollectionState(state));
 }
@@ -261,14 +256,20 @@ describe('snapshot round trip mid-stream (fast-check)', () => {
             const direct = replayInChunks(createEmptyState(), order, chunk);
 
             const before = replayInChunks(createEmptyState(), order.slice(0, cut), chunk);
-            const hydrated = viaStorage(before);
-            // A snapshot re-serializes byte for byte.
-            expect(json(hydrated)).toBe(json(before));
-            const after = replayInChunks(hydrated, order.slice(cut), chunk);
+            const stored = json(before);
+            // Copied: the object stays the caller's and must not change. Owned: boot's path.
+            for (const owned of [false, true]) {
+              const read = JSON.parse(stored) as SerializedCollectionState;
+              const hydrated = deserializeCollectionState(read, { owned });
+              // A snapshot re-serializes byte for byte.
+              expect(json(hydrated)).toBe(stored);
+              const after = replayInChunks(hydrated, order.slice(cut), chunk);
 
-            expect(jsonOfState(after)).toBe(jsonOfState(direct));
-            if (i < 2) expect(json(after)).toBe(json(direct));
-            expect(converged(after)).toEqual(reference);
+              expect(jsonOfState(after)).toBe(jsonOfState(direct));
+              if (i < 2) expect(json(after)).toBe(json(direct));
+              expect(converged(after)).toEqual(reference);
+              if (!owned) expect(JSON.stringify(read)).toBe(stored);
+            }
           }
         },
       ),

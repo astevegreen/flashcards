@@ -110,6 +110,7 @@ export interface Storage {
   setSyncCursor(cursor: SyncCursorState): Promise<void>;
   getSyncConfig(): Promise<SyncConfig | undefined>;
   setSyncConfig(config: SyncConfig): Promise<void>;
+  /** A fresh copy on every call, which the caller owns: boot hydrates it without copying. */
   getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined>;
   setLocalSnapshot(record: LocalSnapshotRecord): Promise<void>;
   getKv<T = unknown>(key: string): Promise<T | undefined>;
