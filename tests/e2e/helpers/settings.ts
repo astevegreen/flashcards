@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
 
 /**
  * Starts a spec with every Settings section already open (About & legal aside, which specs open
@@ -16,4 +16,14 @@ export async function keepSettingsOpen(target: BrowserContext | Page): Promise<v
       // A frame without storage (about:blank, a sandbox).
     }
   });
+}
+
+/** A fresh browser context (a second device, say) that starts with every Settings section open. */
+export async function newContextKeepingSettingsOpen(
+  browser: Browser,
+  options?: Parameters<Browser['newContext']>[0],
+): Promise<BrowserContext> {
+  const context = await browser.newContext(options);
+  await keepSettingsOpen(context);
+  return context;
 }

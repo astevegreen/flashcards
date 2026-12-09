@@ -3,45 +3,23 @@
 // from other screens, sync attention, and the reason beside a locked language box.
 import { BUILTIN_NOTE_TYPE_IDS, createEventFactory, createHlcState } from '@flash/core';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LanguagesCard } from '../src/components/LanguagesCard.tsx';
 import { SettingsScreen } from '../src/screens/SettingsScreen.tsx';
-import { requestSettingsSection, SETTINGS_SECTIONS } from '../src/settings/sectionRequest.ts';
+import { requestSettingsSection } from '../src/settings/sectionRequest.ts';
 import { SETTINGS_SECTIONS_KEY, useSettingsSections } from '../src/settings/useSettingsSections.ts';
 import { useActiveLanguages } from '../src/state/useActiveLanguages.ts';
-import { flush, mountWithApp, type Mounted } from './helpers/app-harness.tsx';
+import { mountWithApp, type Mounted } from './helpers/app-harness.tsx';
 import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+import { openSections, settingsTestSetup, settle } from './helpers/settings-sections.ts';
 
-let mounted: Mounted | undefined;
-beforeEach(() => {
-  localStorage.clear();
-  sessionStorage.clear();
-});
-afterEach(async () => {
-  mounted = await teardownMounted(mounted);
-  localStorage.clear();
-  sessionStorage.clear();
-});
-
-const settle = <T,>(assertion: () => T) =>
-  vi.waitFor(
-    async () => {
-      await flush(1);
-      return assertion();
-    },
-    { timeout: 4_000, interval: 20 },
-  );
-
-const openSections = (m: Mounted) =>
-  SETTINGS_SECTIONS.map((s) => s.id).filter(
-    (id) => m.container.querySelector<HTMLElement>(`#settings-${id}-body`)?.hidden === false,
-  );
+const t = settingsTestSetup();
 
 const remembered = (): unknown => JSON.parse(localStorage.getItem(SETTINGS_SECTIONS_KEY) ?? '{}');
 
 async function mountSettings(): Promise<Mounted> {
-  mounted = await mountWithApp(<SettingsScreen />, {});
-  const m = mounted;
+  t.mounted = await mountWithApp(<SettingsScreen />, {});
+  const m = t.mounted;
   await settle(() => expect(byTestId(m, 'settings-jump-study')).not.toBeNull());
   return m;
 }
@@ -70,7 +48,7 @@ describe('Settings sections', () => {
     await click(byTestId(m, 'settings-toggle-study'));
     await click(byTestId(m, 'settings-toggle-appearance'));
     expect(remembered()).toEqual({ study: false, appearance: true });
-    mounted = await teardownMounted(mounted);
+    t.mounted = await teardownMounted(t.mounted);
     m = await mountSettings();
     expect(openSections(m)).toEqual(['appearance']);
   });
@@ -99,8 +77,8 @@ describe('Settings sections', () => {
         </button>
       );
     }
-    mounted = await mountWithApp(<Probe attention={false} />, {});
-    const m = mounted;
+    t.mounted = await mountWithApp(<Probe attention={false} />, {});
+    const m = t.mounted;
     expect(byTestId(m, 't')?.textContent).toBe('false');
     await m.rerender(<Probe attention />);
     expect(byTestId(m, 't')?.textContent).toBe('true');
@@ -122,8 +100,8 @@ describe('Settings sections', () => {
         </section>
       );
     }
-    mounted = await mountWithApp(<Probe attention />, {});
-    const m = mounted;
+    t.mounted = await mountWithApp(<Probe attention />, {});
+    const m = t.mounted;
     expect(byTestId(m, 't')?.textContent).toBe('true');
     expect(scrolled).not.toHaveBeenCalled();
     expect(document.activeElement).not.toBe(byTestId(m, 't'));
@@ -154,8 +132,8 @@ describe('Languages: why a box is locked', () => {
     function Probe() {
       return <LanguagesCard active={useActiveLanguages()} />;
     }
-    mounted = await mountWithApp(<Probe />, { initialEvents: koreanDecks(2) });
-    const m = mounted;
+    t.mounted = await mountWithApp(<Probe />, { initialEvents: koreanDecks(2) });
+    const m = t.mounted;
     await settle(() => expect(m.container.textContent).toContain('has 2 decks'));
     expect(byTestId(m, 'language-toggle-ja')?.getAttribute('aria-disabled')).toBeNull();
   });

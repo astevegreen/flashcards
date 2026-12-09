@@ -14,7 +14,7 @@ import {
   encodeEventsSegment,
   encodeManifest,
 } from '../../packages/core/src/sync/codec.ts';
-import { keepSettingsOpen } from './helpers/settings.ts';
+import { keepSettingsOpen, newContextKeepingSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Waits until the service worker has precached the app and controls `page`. Going offline before
@@ -40,8 +40,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
   test('2-device live sync (?device=a <-> ?device=b): study, rate, undo, inline edit, and deck settings converge identically', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
-    await keepSettingsOpen(context);
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 
@@ -170,8 +169,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
   test('offline queue and reconnect convergence across concurrent edits on two devices', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
-    await keepSettingsOpen(context);
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 
@@ -445,8 +443,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
   test('device reset + own-event recovery advances seq cleanly and format_version gate renders read-only banner', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
-    await keepSettingsOpen(context);
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 

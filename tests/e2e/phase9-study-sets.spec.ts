@@ -15,7 +15,7 @@ import {
 import type { ReviewRating } from '../../packages/core/src/model/types.ts';
 import { buildSampleDeckEvents } from '../../packages/core/src/samples/decks.ts';
 import { encodeDeviceHead, encodeEventsSegment } from '../../packages/core/src/sync/codec.ts';
-import { keepSettingsOpen } from './helpers/settings.ts';
+import { keepSettingsOpen, newContextKeepingSettingsOpen } from './helpers/settings.ts';
 
 /** Counts persisted events of one type in the device's IndexedDB event log. */
 async function countStoredEvents(page: Page, dbName: string, type: string): Promise<number> {
@@ -69,8 +69,7 @@ test.describe('Phase 9 Study Sets, custom study and leech auto-suspend', () => {
   test('Study Sets: save a filter, study it on schedule and as practice, rename and delete across ?device=a / ?device=b', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
-    await keepSettingsOpen(context);
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
     await pageA.goto('/?device=p9setsa');
