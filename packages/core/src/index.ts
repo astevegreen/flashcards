@@ -59,7 +59,15 @@ export * from './tags/index.ts';
 export * from './tags/bulk.ts';
 export * from './tags/browse.ts';
 export * from './notes/new-note.ts';
-export * from './study/queue.ts';
+export {
+  buildStudyQueue,
+  compareCodeUnits,
+  resolveDayStartHour,
+  type StudyCounts,
+  type StudyQueueOptions,
+  type StudyQueueResult,
+} from './study/queue.ts';
+export * from './study/queues-by-deck.ts';
 export * from './study/card-order.ts';
 export * from './study/card-order-plan.ts';
 export * from './decks/organization.ts';
