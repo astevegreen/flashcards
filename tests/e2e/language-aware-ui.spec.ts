@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * UX #2: options for one language appear only while that language is active: it has an
@@ -70,6 +71,7 @@ async function expectJapaneseOptions(page: Page, shown: boolean): Promise<void> 
 test.describe('Language-aware options (UX #2)', () => {
   // The layout builders sit behind Settings > Advanced features; this spec checks them.
   test.beforeEach(async ({ page }) => {
+    await keepSettingsOpen(page);
     await page.addInitScript(() => localStorage.setItem('flash.advancedFeatures', '1'));
   });
 

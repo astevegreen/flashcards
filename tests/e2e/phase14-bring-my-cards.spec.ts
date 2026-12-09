@@ -10,6 +10,7 @@ import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
 import { openLinkedSources } from './helpers/library.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 const fixture = (path: string) => fileURLToPath(new URL(`../fixtures/${path}`, import.meta.url));
 
@@ -90,6 +91,8 @@ const deckRow = (page: Page, name: string) =>
   page.locator('[data-testid^="deck-row-"]', { hasText: name });
 
 const columnTarget = (page: Page, index: number) => page.getByTestId(`bring-map-col-${index}`);
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 14 Bring my cards: format detection routes to the existing importers', () => {
   test('Anki .apkg (legacy and anki21b) goes to the Anki importer, history off', async ({
