@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreOptions } from './helpers/library.ts';
 import { readFileSync } from 'node:fs';
 
 test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
@@ -211,6 +212,7 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
     await koRow.getByRole('button', { name: 'Options' }).click();
+    await openMoreOptions(koRow);
     const retentionInput = koRow.getByLabel('Target retention');
     await retentionInput.fill('0.85');
     await retentionInput.blur();

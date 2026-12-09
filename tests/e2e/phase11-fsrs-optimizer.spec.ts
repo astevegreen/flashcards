@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { openMoreOptions } from './helpers/library.ts';
 import { PRODUCTION_CSP } from '../../apps/web/csp.ts';
 import { readStoredCards } from './helpers/stored-cards.ts';
 
@@ -201,6 +202,7 @@ async function openDeckOptions(page: Page) {
   await page.getByRole('button', { name: 'Decks' }).first().click();
   const row = page.locator('[data-testid^="deck-row-"]', { hasText: DECK_NAME });
   await row.getByRole('button', { name: 'Options' }).click();
+  await openMoreOptions(row);
   const panel = row.getByRole('region', { name: 'FSRS optimizer' });
   await expect(panel).toBeVisible();
   return panel;

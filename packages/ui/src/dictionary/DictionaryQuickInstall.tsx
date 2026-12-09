@@ -76,9 +76,9 @@ export function DictionaryQuickInstall({ onInstalled }: Readonly<{ onInstalled: 
       {packs.map((entry) => (
         <div
           key={entry.id}
-          className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
         >
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 basis-40 break-keep">
             <p className="text-xs font-semibold">{entry.name}</p>
             <p className="text-[11px] text-[var(--muted)]">
               {entry.entry_count.toLocaleString()} entries ·{' '}

@@ -4,6 +4,7 @@ import {
   KO_DECK,
   openFolderSettings,
   openLibrary,
+  openMoreOptions,
   startInLibrary,
 } from './helpers/library.ts';
 
@@ -116,6 +117,7 @@ test.describe('Deck option presets and folders', () => {
     await deckRow(page)
       .getByLabel('Deck options preset')
       .selectOption({ label: 'This deck’s own settings' });
+    await openMoreOptions(deckRow(page));
     await expect(deckRow(page).getByLabel('Target retention')).toHaveValue('0.85');
     await expect(deckRow(page)).toContainText(/(^|\D)2 new/);
   });

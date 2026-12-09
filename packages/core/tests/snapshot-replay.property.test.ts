@@ -23,7 +23,8 @@ import type { ReviewRating } from '../src/model/types.ts';
  * Hydrating a snapshot and replaying on must give the same state as replaying straight through,
  * whatever the delivery order and wherever the snapshot falls in it (perf plan item 1a: the
  * `ReviewLog` the snapshot round-trips, and the open convergence follow-up with no delivery order
- * through a snapshot mid-stream).
+ * through a snapshot mid-stream). Both hydration paths: copied, which must leave the snapshot
+ * object as it was, and owned (item 7), which boot and the replay worker take.
  */
 
 const T0 = Date.UTC(2026, 0, 1, 10, 0, 0);
@@ -206,12 +207,6 @@ function replayInChunks(
   return start;
 }
 
-/** A stored snapshot, as boot reads it back: through JSON, so nothing is shared with the state. */
-function viaStorage(state: CollectionState): CollectionState {
-  const stored = JSON.stringify(serializeCollectionState(state));
-  return deserializeCollectionState(JSON.parse(stored) as SerializedCollectionState);
-}
-
 /** The exact bytes a snapshot of `state` stores. */
 function json(state: CollectionState): string {
   return JSON.stringify(serializeCollectionState(state));
@@ -245,7 +240,10 @@ function canonicalJson(state: CollectionState, counted = true): string {
   );
 }
 
-/** Replays each delivery order of `actions` through a snapshot taken `cutAt` of the way in. */
+/**
+ * Replays each delivery order of `actions` through a snapshot taken `cutAt` of the way in, on both
+ * hydration paths: copied, which must leave the snapshot object as it was, and owned (boot's path).
+ */
 function expectRoundTrip(actions: Action[], seed: number, cutAt: number, chunk: number): void {
   const log = buildLog(actions);
   // In order, shuffled, and shuffled with a few duplicates redelivered at the end.
@@ -260,13 +258,18 @@ function expectRoundTrip(actions: Action[], seed: number, cutAt: number, chunk: 
     const direct = replayInChunks(createEmptyState(), order, chunk);
 
     const before = replayInChunks(createEmptyState(), order.slice(0, cut), chunk);
-    const hydrated = viaStorage(before);
-    // A snapshot re-serializes byte for byte.
-    expect(json(hydrated)).toBe(json(before));
-    const after = replayInChunks(hydrated, order.slice(cut), chunk);
+    const stored = json(before);
+    for (const owned of [false, true]) {
+      const read = JSON.parse(stored) as SerializedCollectionState;
+      const hydrated = deserializeCollectionState(read, { owned });
+      // A snapshot re-serializes byte for byte.
+      expect(json(hydrated)).toBe(stored);
+      const after = replayInChunks(hydrated, order.slice(cut), chunk);
 
-    expect(canonicalJson(after, i < 2)).toBe(canonicalJson(direct, i < 2));
-    expect(converged(after)).toEqual(reference);
+      expect(canonicalJson(after, i < 2)).toBe(canonicalJson(direct, i < 2));
+      expect(converged(after)).toEqual(reference);
+      if (!owned) expect(JSON.stringify(read)).toBe(stored);
+    }
   }
 }
 
@@ -325,5 +328,16 @@ describe('snapshot round trip mid-stream (fast-check)', () => {
       { kind: 'createDeck', dev: 0, deck: 0, dt: 1 },
     ];
     expect(() => expectRoundTrip(actions, 872848, 0.25, 4)).not.toThrow();
+  });
+
+  // CI on #282 (seed -1721412918): a field edit split from its note's creation by the snapshot,
+  // the same key-order effect as above with no deck delete.
+  it('allows a different field key order when an edit is split from its note', () => {
+    const actions: Action[] = [
+      { kind: 'edit', dev: 0, note: 0, value: ' ', dt: 1 },
+      { kind: 'createDeck', dev: 0, deck: 0, dt: 1 },
+      { kind: 'createDeck', dev: 0, deck: 0, dt: 1 },
+    ];
+    expect(() => expectRoundTrip(actions, 1, 0.16666666666666666, 3)).not.toThrow();
   });
 });

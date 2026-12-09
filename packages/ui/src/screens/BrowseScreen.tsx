@@ -375,7 +375,7 @@ export function BrowseScreen({
         {browseMode === 'notes' && (
           // flex-initial, not flex-none: from 640 px the toolbar may still shrink to the row and
           // wrap its controls, or it overflows the page sideways (768 px tablet, 844 px landscape).
-          <div className="flex max-w-full flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial">
+          <div className="flex max-w-full flex-1 flex-wrap items-center justify-start gap-2 sm:flex-initial sm:justify-end">
             <input
               type="search"
               enterKeyHint="search"
@@ -405,7 +405,7 @@ export function BrowseScreen({
               aria-label="Filter by deck"
               value={deckFilter}
               onChange={(e) => setDeckFilter(e.target.value)}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm"
+              className="min-w-[8rem] max-w-full flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm sm:flex-none"
             >
               <option value="">All Decks</option>
               {decks.map((d) => (
@@ -419,7 +419,7 @@ export function BrowseScreen({
               data-testid="browse-state-filter"
               value={stateFilter}
               onChange={(e) => setStateFilter(e.target.value as CardStateKind | '')}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm"
+              className="min-w-[8rem] max-w-full flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm sm:flex-none"
             >
               <option value="">Any state</option>
               {STATE_FILTER_OPTIONS.map((o) => (

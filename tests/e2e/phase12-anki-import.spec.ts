@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { measureImportRegion } from './helpers/library.ts';
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../fixtures/anki/${name}`, import.meta.url));
@@ -233,7 +234,7 @@ test.describe('Phase 12 Anki import panel layout stability', () => {
   test.use({ serviceWorkers: 'block' });
 
   for (const width of [320, 390]) {
-    test(`keeps one fixed box at ${width}px wide: fallback, idle, done with warnings, error`, async ({
+    test(`keeps its width and stays within the height cap at ${width}px wide: fallback, idle, done with warnings, error`, async ({
       page,
       context,
     }) => {
@@ -252,32 +253,26 @@ test.describe('Phase 12 Anki import panel layout stability', () => {
 
       await openLibrary(page);
       await openAnkiImport(page);
-      const region = page.locator('#import-export-region');
-      const size = async () => {
-        const box = await region.boundingBox();
-        return box && { width: box.width, height: box.height };
-      };
 
       await expect(page.getByTestId('anki-import-loading')).toBeVisible();
-      const fallback = await size();
-      expect(fallback?.height).toBeGreaterThan(0);
+      const expectWithinCap = await measureImportRegion(page);
 
       release();
       const status = page.getByTestId('anki-import-status');
       await expect(status).toHaveAttribute('data-phase', 'idle');
-      expect(await size()).toEqual(fallback);
-      // The heading, description and controls fit, leaving room for the status text.
+      await expectWithinCap();
+      // The status area grows with its content now; it is still laid out inside the panel.
       const area = await page.getByTestId('anki-import-status-area').boundingBox();
-      expect(area?.height ?? 0).toBeGreaterThanOrEqual(64);
+      expect(area?.height ?? 0).toBeGreaterThan(0);
 
       await pickApkg(page, 'media.apkg');
       await expect(status).toHaveAttribute('data-phase', 'done', { timeout: 30_000 });
       await expect(page.getByTestId('anki-import-warnings')).toBeAttached();
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
 
       await chooseApkg(page, 'newer-format.apkg');
       await expect(status).toHaveAttribute('data-phase', 'error', { timeout: 30_000 });
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
 
       await context.unroute('**/AnkiImportPanel-*.js');
     });

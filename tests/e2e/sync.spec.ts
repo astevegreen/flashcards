@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMoreOptions } from './helpers/library.ts';
 import { createEventFactory, replayAllEvents } from '../../packages/core/src/events/replay.ts';
 import type { FlashEvent } from '../../packages/core/src/events/types.ts';
 import { createHlcState } from '../../packages/core/src/hlc.ts';
@@ -86,6 +87,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     await pageA.getByRole('button', { name: 'Decks' }).first().click();
     const koRowA = pageA.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
     await koRowA.getByRole('button', { name: 'Options' }).click();
+    await openMoreOptions(koRowA);
     const retInputA = koRowA.getByLabel('Target retention');
     await retInputA.fill('0.85');
     await retInputA.blur();
@@ -109,6 +111,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     await pageB.getByRole('button', { name: 'Decks' }).first().click();
     const koRowB = pageB.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
     await koRowB.getByRole('button', { name: 'Options' }).click();
+    await openMoreOptions(koRowB);
     await expect(koRowB.getByLabel('Target retention')).toHaveValue('0.85');
 
     // Both devices hold the same event log, so replay gives them the same card schedules.

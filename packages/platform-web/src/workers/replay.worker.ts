@@ -44,7 +44,8 @@ workerScope.onmessage = (ev: MessageEvent<ReplayWorkerRequest>) => {
   const msg = ev.data;
   try {
     if (msg.type === 'hydrate') {
-      state = deserializeCollectionState(msg.snapshot);
+      // postMessage handed this worker its own copy: hydrate it without copying again.
+      state = deserializeCollectionState(msg.snapshot, { owned: true });
       workerScope.postMessage({ id: msg.id, ok: true });
       return;
     }

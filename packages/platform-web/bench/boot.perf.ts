@@ -144,12 +144,26 @@ describe('cold boot, 50k reviews over 5,000 cards (P5)', () => {
     const snapshotBoot = await medianAsync(async () => {
       const snap = await storage.getLocalSnapshot();
       if (!snap) throw new Error('no snapshot');
-      const s = deserializeCollectionState(snap.snapshot);
+      const s = deserializeCollectionState(snap.snapshot, { owned: true });
       const delta = await storage.getEventsAfterLocalSeq(snap.localSeq);
       applyEventsWithDiff(s, delta.events);
       state = s;
     });
     expect(state.cards.size).toBe(DECKS * CARDS_PER_DECK);
+
+    // Hydration alone, copying (a shared snapshot) and owned (boot): each round a fresh clone.
+    const stored = (await storage.getLocalSnapshot())?.snapshot;
+    if (!stored) throw new Error('no snapshot');
+    const hydrate = { copied: [] as number[], owned: [] as number[] };
+    for (let i = 0; i <= ROUNDS; i++) {
+      for (const owned of [false, true]) {
+        const fresh = structuredClone(stored);
+        const t0 = performance.now();
+        deserializeCollectionState(fresh, { owned });
+        if (i > 0) hydrate[owned ? 'owned' : 'copied'].push(performance.now() - t0);
+      }
+    }
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 
     // The reads boot makes before hydrating: one after another (before 6 Dec 2026), or in one round.
     const bootReads = [
@@ -174,6 +188,7 @@ describe('cold boot, 50k reviews over 5,000 cards (P5)', () => {
         `  full boot, no snapshot (getAllEvents + applyEvents): ${fullBoot.toFixed(0)} ms`,
         `    of which getAllEvents (fake-indexeddb): ${read.toFixed(0)} ms, applyEvents: ${replay.toFixed(0)} ms`,
         `  snapshot boot (getLocalSnapshot + deserialize + ${DELTA}-event delta): ${snapshotBoot.toFixed(0)} ms`,
+        `    deserialize alone: copied ${median(hydrate.copied).toFixed(0)} ms, owned ${median(hydrate.owned).toFixed(0)} ms`,
         `  boot reads (config, cursor, meta, snapshot): serial ${serialReads.toFixed(0)} ms, one round ${roundReads.toFixed(0)} ms`,
       ].join('\n'),
     );
