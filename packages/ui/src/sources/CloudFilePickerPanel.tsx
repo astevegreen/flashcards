@@ -123,7 +123,8 @@ export function CloudFilePickerPanel<Item extends CloudBrowseItem>({
   /** The Sources panel's archive preview (C9), so a link that would archive notes asks first. */
   confirmArchive?: SourceRunContext['confirmArchive'];
 }>) {
-  const { platform, state, stateVersion, entitlement, getEventFactory, emitEvents } = useApp();
+  const { platform, state, stateVersion, getState, entitlement, getEventFactory, emitEvents } =
+    useApp();
   const { createDeck } = useLibraryActions();
   const { key, label } = provider;
   const [session, setSession] = useState<CloudPickerSession<Item> | null>(null);
@@ -276,7 +277,7 @@ export function CloudFilePickerPanel<Item extends CloudBrowseItem>({
         item,
         {
           platform,
-          getState: () => state,
+          getState,
           getEventFactory,
           emitEvents,
           ...(confirmArchive ? { confirmArchive } : {}),

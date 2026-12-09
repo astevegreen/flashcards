@@ -5,7 +5,7 @@ import {
   resolveSourceColumnMap,
   toSourceColumnMap,
 } from '@flash/core/import-mapping';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ColumnMappingView, useColumnMapping } from '../import/ColumnMapping.tsx';
 import { useApp } from '../state/AppContext.tsx';
 
@@ -22,12 +22,52 @@ export interface LinkedFileMappingChoice {
   columnMap: SourceColumnMapping[];
 }
 
+/**
+ * "Link this file", with the reason it is disabled beside it. It sits at the top beside the cancel
+ * button, so it shows as soon as the file loads: below the preview a tablet clipped it and a
+ * picked Sheet was never linked (owner, 6 Dec 2026).
+ */
+function LinkButton({
+  testIdPrefix,
+  disabled,
+  guard,
+  onClick,
+}: Readonly<{
+  testIdPrefix: string;
+  disabled: boolean;
+  guard: string | undefined;
+  onClick: () => void;
+}>) {
+  return (
+    <>
+      <button
+        type="button"
+        data-testid={`${testIdPrefix}-link-confirm-btn`}
+        disabled={disabled || guard !== undefined}
+        onClick={onClick}
+        className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+      >
+        Link this file
+      </button>
+      {guard && (
+        <p
+          data-testid={`${testIdPrefix}-link-guard`}
+          className="min-w-0 text-[11px] text-rose-600 dark:text-rose-400"
+        >
+          {guard}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Mapping({
   grid,
   noteType,
   savedMap,
   disabled,
   testIdPrefix,
+  renderTop,
   onLink,
 }: Readonly<{
   grid: string[][];
@@ -35,6 +75,7 @@ function Mapping({
   savedMap: SourceColumnMapping[] | undefined;
   disabled: boolean;
   testIdPrefix: string;
+  renderTop: (link: ReactNode) => ReactNode;
   onLink: (columnMap: SourceColumnMapping[]) => void;
 }>) {
   const saved = useMemo(
@@ -47,6 +88,14 @@ function Mapping({
   });
   return (
     <>
+      {renderTop(
+        <LinkButton
+          testIdPrefix={testIdPrefix}
+          disabled={disabled}
+          guard={mapping.blocked ? 'Fix the column choices below first.' : undefined}
+          onClick={() => onLink(toSourceColumnMap(grid[0] ?? [], mapping.targets))}
+        />,
+      )}
       {!looksLikeHeaderRow(grid, noteType) && (
         <p className="text-[11px] text-[var(--muted)]">
           The first row is read as column names. If it holds a card, add a row of names above it.
@@ -59,17 +108,6 @@ function Mapping({
         disabled={disabled}
         headerRowFixed
       />
-      <div>
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-link-confirm-btn`}
-          disabled={disabled || mapping.blocked}
-          onClick={() => onLink(toSourceColumnMap(grid[0] ?? [], mapping.targets))}
-          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
-        >
-          Link this file
-        </button>
-      </div>
     </>
   );
 }
@@ -108,18 +146,16 @@ export default function LinkedFileMapping({
   );
   const noteType = noteTypeId ? state.noteTypes.get(noteTypeId) : undefined;
 
-  return (
-    <div
-      data-testid={`${testIdPrefix}-link-mapping`}
-      className="flex h-full flex-col gap-2 overflow-y-auto"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="min-w-0 truncate font-semibold">Link “{fileName}”</p>
+  const renderTop = (link: ReactNode) => (
+    <>
+      <p className="min-w-0 truncate font-semibold">Link “{fileName}”</p>
+      <div data-testid={`${testIdPrefix}-link-actions`} className="flex items-center gap-2">
+        {link}
         <button
           type="button"
           disabled={busy}
           onClick={onCancel}
-          className="rounded-lg border border-[var(--border)] px-2 py-1 hover:bg-[var(--surface-2)] disabled:opacity-40"
+          className="ml-auto shrink-0 rounded-lg border border-[var(--border)] px-2 py-1 hover:bg-[var(--surface-2)] disabled:opacity-40"
         >
           {cancelLabel}
         </button>
@@ -159,18 +195,35 @@ export default function LinkedFileMapping({
           </select>
         </div>
       )}
+    </>
+  );
+
+  return (
+    <div
+      data-testid={`${testIdPrefix}-link-mapping`}
+      className="flex h-full flex-col gap-2 overflow-y-auto"
+    >
       {noteType ? (
+        // No key per note type: the top row (and its note type select) lives inside Mapping, and a
+        // remount would drop focus; useColumnMapping already guesses again for a new note type.
         <Mapping
-          key={noteType.id}
           grid={grid}
           noteType={noteType}
           savedMap={existingDeck?.source?.column_map}
           disabled={busy}
           testIdPrefix={testIdPrefix}
+          renderTop={renderTop}
           onLink={(columnMap) => onLink({ noteTypeId: noteType.id, language, columnMap })}
         />
       ) : (
-        <p className="text-rose-600 dark:text-rose-400">Choose a note type for the new deck.</p>
+        renderTop(
+          <LinkButton
+            testIdPrefix={testIdPrefix}
+            disabled={busy}
+            guard="Choose a note type for the new deck."
+            onClick={() => {}}
+          />,
+        )
       )}
     </div>
   );

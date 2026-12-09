@@ -51,6 +51,8 @@ test.describe('Dropbox App Folder linked sources (fake Dropbox)', () => {
     // Link Dropbox Animals.csv with column mapping.
     await page.getByTestId('dropbox-link-Dropbox Animals.csv').click();
     await expect(page.getByTestId('dropbox-link-mapping')).toBeVisible();
+    // Link this file shows at the top without scrolling (owner, 6 Dec 2026).
+    await expect(page.getByTestId('dropbox-link-confirm-btn')).toBeInViewport();
     await page.getByTestId('dropbox-link-confirm-btn').click();
     await expect(page.getByText('Linked "Dropbox Animals.csv" from Dropbox')).toBeVisible();
 
