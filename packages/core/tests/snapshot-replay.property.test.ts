@@ -1,0 +1,278 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { compareCodeUnits } from '../src/compare.ts';
+import {
+  applyEvents,
+  createEmptyState,
+  createEventFactory,
+  type CollectionState,
+} from '../src/events/replay.ts';
+import {
+  deserializeCollectionState,
+  serializeCollectionState,
+  type SerializedCollectionState,
+} from '../src/events/snapshot.ts';
+import type { FlashEvent } from '../src/events/types.ts';
+import { createHlcState } from '../src/hlc.ts';
+import { deriveCardId, deriveNoteId } from '../src/ids.ts';
+import { BUILTIN_NOTE_TYPE_IDS } from '../src/model/presets.ts';
+import type { ReviewRating } from '../src/model/types.ts';
+
+/**
+ * Hydrating a snapshot and replaying on must give the same state as replaying straight through,
+ * whatever the delivery order and wherever the snapshot falls in it (perf plan item 1a: the
+ * `ReviewLog` the snapshot round-trips, and the open convergence follow-up with no delivery order
+ * through a snapshot mid-stream).
+ */
+
+const T0 = Date.UTC(2026, 0, 1, 10, 0, 0);
+const DECKS = ['deck-a', 'deck-b'] as const;
+const NOTE_KEYS = ['n1', 'n2', 'n3'] as const;
+const LAYOUT_ID = 'layout:vocab-ko:recognition';
+
+const device = fc.integer({ min: 0, max: 2 });
+const dt = fc.integer({ min: 1, max: 200_000 });
+const actionArb = fc.oneof(
+  fc.record({
+    kind: fc.constant('review' as const),
+    dev: device,
+    note: fc.integer({ min: 0, max: 2 }),
+    rating: fc.constantFrom<ReviewRating>(1, 2, 3, 4),
+    typed: fc.option(fc.string({ maxLength: 6 }), { nil: undefined }),
+    dt,
+  }),
+  fc.record({ kind: fc.constant('undo' as const), dev: device, pick: fc.nat(20), dt }),
+  fc.record({
+    kind: fc.constant('edit' as const),
+    dev: device,
+    note: fc.integer({ min: 0, max: 2 }),
+    value: fc.string({ minLength: 1, maxLength: 8 }),
+    dt,
+  }),
+  fc.record({
+    kind: fc.constant('move' as const),
+    dev: device,
+    note: fc.integer({ min: 0, max: 2 }),
+    deck: fc.integer({ min: 0, max: 1 }),
+    dt,
+  }),
+  fc.record({
+    kind: fc.constant('deleteDeck' as const),
+    dev: device,
+    deck: fc.integer({ min: 0, max: 1 }),
+    dt,
+  }),
+  fc.record({
+    kind: fc.constant('createDeck' as const),
+    dev: device,
+    deck: fc.integer({ min: 0, max: 1 }),
+    dt,
+  }),
+);
+
+type Action = typeof actionArb extends fc.Arbitrary<infer A> ? A : never;
+
+function noteIdOf(i: number): string {
+  return deriveNoteId(DECKS[0], NOTE_KEYS[i] ?? 'n1');
+}
+
+function buildLog(actions: Action[]): FlashEvent[] {
+  const factories = [
+    createEventFactory('dev-a', 0, createHlcState('dev-a', T0)),
+    createEventFactory('dev-b', 0, createHlcState('dev-b', T0 + 300)),
+    createEventFactory('dev-c', 0, createHlcState('dev-c', T0 - 200)),
+  ] as const;
+  const [f0] = factories;
+  const deckCreated = (deck: string, at: number) =>
+    ({
+      deck_id: deck,
+      name: deck,
+      note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+      language: 'ko',
+      created_at: at,
+    }) as const;
+  const events: FlashEvent[] = [
+    f0.create('DeckCreated', deckCreated(DECKS[0], T0), T0),
+    f0.create('DeckCreated', deckCreated(DECKS[1], T0), T0),
+  ];
+  NOTE_KEYS.forEach((key, i) => {
+    events.push(
+      f0.create(
+        'NoteUpserted',
+        {
+          note_id: noteIdOf(i),
+          deck_id: DECKS[0],
+          source_key: key,
+          fields: { word: `w${i}`, meaning: `m${i}` },
+          created_order: i,
+        },
+        T0 + i + 1,
+      ),
+    );
+  });
+  const reviewIds: string[] = [];
+  let clock = T0 + 1000;
+  for (const act of actions) {
+    clock += act.dt;
+    const f = factories[act.dev] ?? f0;
+    switch (act.kind) {
+      case 'review': {
+        const reviewId = `rev-${events.length}`;
+        reviewIds.push(reviewId);
+        events.push(
+          f.create(
+            'ReviewRecorded',
+            {
+              review_id: reviewId,
+              card_id: deriveCardId(noteIdOf(act.note), LAYOUT_ID, 0),
+              rating: act.rating,
+              reviewed_at: clock,
+              tz_offset: 0,
+              duration_ms: 1000,
+              answer_mode: act.typed === undefined ? 'flip' : 'typed',
+              fsrs_params_version: 0,
+              resulting_due_at: clock + 60_000,
+              ...(act.typed === undefined ? {} : { typed_answer: act.typed }),
+            },
+            clock,
+          ),
+        );
+        break;
+      }
+      case 'undo': {
+        const reviewId = reviewIds[act.pick % Math.max(reviewIds.length, 1)];
+        if (reviewId) events.push(f.create('ReviewUndone', { review_id: reviewId }, clock));
+        break;
+      }
+      case 'edit':
+        events.push(
+          f.create(
+            'NoteUpserted',
+            {
+              note_id: noteIdOf(act.note),
+              deck_id: DECKS[0],
+              source_key: NOTE_KEYS[act.note] ?? 'n1',
+              fields: { meaning: act.value },
+            },
+            clock,
+          ),
+        );
+        break;
+      case 'move':
+        events.push(
+          f.create(
+            'NoteUpserted',
+            {
+              note_id: noteIdOf(act.note),
+              deck_id: DECKS[act.deck] ?? DECKS[0],
+              source_key: NOTE_KEYS[act.note] ?? 'n1',
+              fields: {},
+            },
+            clock,
+          ),
+        );
+        break;
+      case 'deleteDeck':
+        events.push(f.create('DeckDeleted', { deck_id: DECKS[act.deck] ?? DECKS[0] }, clock));
+        break;
+      case 'createDeck': {
+        const deck = DECKS[act.deck] ?? DECKS[0];
+        events.push(f.create('DeckCreated', deckCreated(deck, clock), clock));
+        break;
+      }
+    }
+  }
+  return events;
+}
+
+function shuffled(events: FlashEvent[], seed: number): FlashEvent[] {
+  const copy = [...events];
+  let x = seed || 1;
+  for (let i = copy.length - 1; i > 0; i--) {
+    x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+    const j = x % (i + 1);
+    [copy[i], copy[j]] = [copy[j] as FlashEvent, copy[i] as FlashEvent];
+  }
+  return copy;
+}
+
+function replayInChunks(
+  start: CollectionState,
+  events: FlashEvent[],
+  chunk: number,
+): CollectionState {
+  for (let i = 0; i < events.length; i += chunk) applyEvents(start, events.slice(i, i + chunk));
+  return start;
+}
+
+/** A stored snapshot, as boot reads it back: through JSON, so nothing is shared with the state. */
+function viaStorage(state: CollectionState): CollectionState {
+  const stored = JSON.stringify(serializeCollectionState(state));
+  return deserializeCollectionState(JSON.parse(stored) as SerializedCollectionState);
+}
+
+function json(state: CollectionState): string {
+  return JSON.stringify(serializeCollectionState(state));
+}
+
+/**
+ * The whole snapshot but its `totalEvents` counter: a snapshot keeps no event ids, so an event
+ * redelivered after it (past the watermarks) is counted a second time, though it changes nothing.
+ */
+function jsonOfState(state: CollectionState): string {
+  return JSON.stringify({ ...serializeCollectionState(state), totalEvents: 0 });
+}
+
+/** What every delivery order must agree on: notes, decks, cards and the review log. */
+function converged(state: CollectionState) {
+  const s = serializeCollectionState(state);
+  return {
+    decks: s.decks.map((d) => [d.id, d.name]),
+    deletedDecks: s.deletedDecks?.map((d) => d.id) ?? [],
+    notes: s.notes.map((n) => [n.id, n.deck_id, n.fields]),
+    cards: s.cards.map((c) => [c.id, c.deck_id, c.schedule, c.last_reviewed_at]),
+    reviews: Object.entries(s.reviewsByCard).map(([cardId, list]) => [
+      cardId,
+      [...list].sort((a, b) => compareCodeUnits(a.review_id, b.review_id)),
+    ]),
+    undone: s.undoneReviewIds,
+  };
+}
+
+describe('snapshot round trip mid-stream (fast-check)', () => {
+  it('serialize → deserialize → replay on equals replaying straight through, in any delivery order', () => {
+    fc.assert(
+      fc.property(
+        fc.array(actionArb, { minLength: 1, maxLength: 30 }),
+        fc.integer({ min: 1, max: 1_000_000 }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        fc.integer({ min: 1, max: 5 }),
+        (actions, seed, cutAt, chunk) => {
+          const log = buildLog(actions);
+          // In order, shuffled, and shuffled with a few duplicates redelivered at the end.
+          const orders = [
+            log,
+            shuffled(log, seed),
+            [...shuffled(log, seed + 1), ...shuffled(log, seed + 2).slice(0, 4)],
+          ];
+          const reference = converged(replayInChunks(createEmptyState(), log, log.length));
+          for (const [i, order] of orders.entries()) {
+            const cut = Math.floor(cutAt * order.length);
+            const direct = replayInChunks(createEmptyState(), order, chunk);
+
+            const before = replayInChunks(createEmptyState(), order.slice(0, cut), chunk);
+            const hydrated = viaStorage(before);
+            // A snapshot re-serializes byte for byte.
+            expect(json(hydrated)).toBe(json(before));
+            const after = replayInChunks(hydrated, order.slice(cut), chunk);
+
+            expect(jsonOfState(after)).toBe(jsonOfState(direct));
+            if (i < 2) expect(json(after)).toBe(json(direct));
+            expect(converged(after)).toEqual(reference);
+          }
+        },
+      ),
+      { numRuns: 80 },
+    );
+  });
+});
