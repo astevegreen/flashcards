@@ -3,37 +3,15 @@
 // Import / Export request used to be copied into state by effects, and are now copied during the
 // render that sees the new value. These pin what the effects did: a limit changed elsewhere refills
 // only its own draft, and each new shell request opens the panel on its tab.
-import {
-  BUILTIN_NOTE_TYPE_IDS,
-  createEventFactory,
-  createHlcState,
-  type DeckSettings,
-  type FlashEvent,
-} from '@flash/core';
+import type { DeckSettings } from '@flash/core';
 import { act, createElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ImportExportTab } from '../src/library/ImportExportPanel.tsx';
 import { LibraryScreen } from '../src/screens/LibraryScreen.tsx';
 import { flush, mountWithApp, must, typeInto, type Mounted } from './helpers/app-harness.tsx';
+import { mountDeckOptionsRow, oneDeckEvents } from './helpers/deck-options.tsx';
 
-const T0 = Date.UTC(2026, 10, 1);
 const DECK_ID = 'limits-deck';
-
-function oneDeck(): FlashEvent[] {
-  const f = createEventFactory('other', 0, createHlcState('other', T0));
-  return [
-    f.create(
-      'DeckCreated',
-      {
-        deck_id: DECK_ID,
-        name: 'Limits',
-        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
-        language: 'ko',
-      },
-      T0,
-    ),
-  ];
-}
 
 let mounted: Mounted | undefined;
 afterEach(async () => {
@@ -58,17 +36,9 @@ async function click(el: Element | null): Promise<void> {
 
 /** Mounts LibraryScreen on the one deck and opens its Options. */
 async function mountDeckOptions(): Promise<Mounted> {
-  mounted = await mountWithApp(createElement(LibraryScreen, { onStudyDeck: () => undefined }), {
-    initialEvents: oneDeck(),
-  });
-  const m = mounted;
-  const row = await vi.waitFor(async () => {
-    await flush(1);
-    return must(m.container.querySelector(`[data-testid="deck-row-${DECK_ID}"]`), 'deck row');
-  });
-  const options = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Options');
-  await click(must(options, 'the Options button'));
-  return m;
+  const opened = await mountDeckOptionsRow(DECK_ID, 'Limits');
+  mounted = opened.mounted;
+  return opened.mounted;
 }
 
 /** Another device changes the deck's settings. */
@@ -127,7 +97,9 @@ describe('LibraryScreen opens Import / Export for each shell request', () => {
     const render = (request: { tab: ImportExportTab; nonce: number }) =>
       createElement(LibraryScreen, { onStudyDeck: () => undefined, initialImportExport: request });
     const first = { tab: 'import' as const, nonce: 1 };
-    mounted = await mountWithApp(render(first), { initialEvents: oneDeck() });
+    mounted = await mountWithApp(render(first), {
+      initialEvents: oneDeckEvents(DECK_ID, 'Limits'),
+    });
     const m = mounted;
     const toggle = () =>
       must(m.container.querySelector('[data-testid="import-export-btn"]'), 'the toggle');
@@ -151,7 +123,7 @@ describe('LibraryScreen opens Import / Export for each shell request', () => {
       must(m.container.querySelector('[role="tab"][aria-selected="true"]'), 'the selected tab')
         .textContent;
     mounted = await mountWithApp(render({ tab: 'export', nonce: 1 }), {
-      initialEvents: oneDeck(),
+      initialEvents: oneDeckEvents(DECK_ID, 'Limits'),
     });
     const m = mounted;
     expect(selectedTab()).toMatch(/export/i);
