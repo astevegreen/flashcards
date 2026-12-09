@@ -382,8 +382,8 @@ test.describe('Phase 14 Bring my cards: format detection routes to the existing 
     await expect(status).toHaveAttribute('data-phase', 'done');
     await expect(page.getByTestId('bring-start-over-btn')).toBeEnabled();
     await expect(status).toContainText('Linked 1 Google file(s): 3 note(s)');
-    // The message says where the link lives now: Settings › Linked sources.
-    await expect(status).toContainText('Settings › Linked sources');
+    // The message says where the link lives now: Settings › Linked files.
+    await expect(status).toContainText('Settings › Linked files');
     // One deck per tab with cards; the empty Notes tab makes none.
     for (const tab of ['Cards', 'Verbs']) {
       await expect(

@@ -34,7 +34,7 @@ const STATE_FILTER_OPTIONS: ReadonlyArray<{ value: CardStateKind; label: string 
   { value: 'learning', label: 'Learning' },
   { value: 'due', label: 'Due today' },
   { value: 'review', label: 'Review' },
-  { value: 'suspended', label: 'Suspended' },
+  { value: 'suspended', label: 'Hidden from study' },
   { value: 'leech', label: 'Leech' },
   { value: 'empty', label: 'Empty' },
 ];
@@ -712,7 +712,7 @@ export function BrowseScreen({
                               data-testid="browse-suspended-badge"
                               className="rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]"
                             >
-                              {allSuspended ? 'Suspended' : `${suspendedCount} suspended`}
+                              {allSuspended ? 'Hidden' : `${suspendedCount} hidden`}
                             </span>
                           )}
                           {emptyCount > 0 && (
@@ -775,13 +775,14 @@ export function BrowseScreen({
                           aria-pressed={allSuspended}
                           title={
                             allSuspended
-                              ? 'Unsuspend: show these cards in Study again'
-                              : 'Suspend: hide these cards from Study until unsuspended'
+                              ? 'Put these cards back into Study'
+                              : 'Keep these cards out of Study until you show them again'
                           }
                           onClick={() => setNoteCardsSuspended(note.id, !allSuspended)}
-                          className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--fg)] hover:opacity-90"
+                          // Two lines on a phone, so the word keeps its width.
+                          className="w-20 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[11px] leading-tight font-semibold text-[var(--fg)] hover:opacity-90 sm:w-auto sm:px-2.5"
                         >
-                          {allSuspended ? 'Unsuspend' : 'Suspend'}
+                          {allSuspended ? 'Show in study' : 'Hide from study'}
                         </button>
                       )}
 

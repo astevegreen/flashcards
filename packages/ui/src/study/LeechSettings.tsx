@@ -11,15 +11,15 @@ export function LeechAutoSuspendSetting() {
   return (
     <label className="flex items-center justify-between gap-4 text-sm">
       <div>
-        <div className="font-medium">Auto-suspend leeches</div>
+        <div className="font-medium">Auto-hide leeches</div>
         <div className="text-xs text-[var(--muted)]">
-          Suspend a card when it reaches {LEECH_LAPSE_THRESHOLD} lapses. Leeches are always tagged
-          “leech”; unsuspend them in Library.
+          Hide a card from study once you have forgotten it {LEECH_LAPSE_THRESHOLD} times. Leeches
+          are always tagged “leech”; show them in study again from Library.
         </div>
       </div>
       <input
         type="checkbox"
-        aria-label="Auto-suspend leeches"
+        aria-label="Auto-hide leeches"
         data-testid="leech-auto-suspend-toggle"
         checked={state.preferences.leech_auto_suspend ?? false}
         onChange={(e) => updatePreferences({ leech_auto_suspend: e.target.checked })}

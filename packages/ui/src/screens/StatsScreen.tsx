@@ -17,6 +17,7 @@ import {
   type RetentionBucket,
 } from '@flash/core/stats';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PlainTerm } from '../components/Explain.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { CategoryPicker } from '../study/CategoryPicker.tsx';
 import { useNow } from '../state/useNow.ts';
@@ -190,20 +191,25 @@ function DataTable({
 
 function Card({
   title,
+  precise,
   children,
   testId,
 }: Readonly<{
   title: string;
+  /** The precise term behind a plain-word title. */
+  precise?: string;
   children: ReactNode;
   testId?: string;
 }>) {
   return (
     <section
-      aria-label={title}
+      aria-label={precise ? `${title} (${precise})` : title}
       data-testid={testId}
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
-      <h2 className="text-sm font-semibold">{title}</h2>
+      <h2 className="text-sm font-semibold">
+        {precise ? <PlainTerm plain={title} precise={precise} /> : title}
+      </h2>
       {children}
     </section>
   );
@@ -213,7 +219,7 @@ function Tile({
   label,
   value,
   testId,
-}: Readonly<{ label: string; value: string; testId: string }>) {
+}: Readonly<{ label: ReactNode; value: string; testId: string }>) {
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
       <dt className="text-[11px] font-medium text-[var(--muted)]">{label}</dt>
@@ -413,7 +419,11 @@ function HardestCards({
         >
           <span className="min-w-0 truncate font-medium">{cardPreview(state, card) || '—'}</span>
           <span className="shrink-0 tabular-nums text-[var(--muted)]">
-            {plural(card.schedule.lapses, 'lapse')} · {state.decks.get(card.deck_id)?.name ?? ''}
+            <PlainTerm
+              plain={`forgotten ${plural(card.schedule.lapses, 'time')}`}
+              precise={plural(card.schedule.lapses, 'lapse')}
+            />{' '}
+            · {state.decks.get(card.deck_id)?.name ?? ''}
           </span>
         </li>
       ))}
@@ -529,7 +539,13 @@ export function StatsScreen() {
           testId="stats-longest-streak"
         />
         <Tile
-          label={stats.retention.mature.rate !== null ? 'Mature retention' : 'True retention'}
+          label={
+            stats.retention.mature.rate !== null ? (
+              <PlainTerm plain="Mature remembered" precise="Mature retention" />
+            ) : (
+              <PlainTerm plain="Remembered" precise="True retention" />
+            )
+          }
           value={formatPercent(headline.rate)}
           testId="stats-retention-headline"
         />
@@ -566,7 +582,7 @@ export function StatsScreen() {
         />
       </Card>
 
-      <Card title="True retention" testId="stats-retention-card">
+      <Card title="Remembered" precise="True retention" testId="stats-retention-card">
         <p className="text-xs text-[var(--muted)]">
           Share of reviews passed (Hard, Good or Easy) in the last {stats.retention.windowDays}{' '}
           days, for cards that were already in review. Target{' '}
@@ -633,8 +649,9 @@ export function StatsScreen() {
 
       <Card title="Hardest cards" testId="stats-hardest-card">
         <p className="text-xs text-[var(--muted)]">
-          Most lapses first, then lowest stability and highest difficulty. The same ranking as the
-          Trouble cards preset.
+          Most <PlainTerm plain="times forgotten" precise="lapses" /> first, then lowest{' '}
+          <PlainTerm plain="memory strength" precise="stability" /> and highest difficulty. The same
+          ranking as the Trouble cards preset.
         </p>
         <HardestCards state={state} stateVersion={stateVersion} filter={cardFilter} />
       </Card>
