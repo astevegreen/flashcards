@@ -450,7 +450,11 @@ function EntryHeadline(
   const { entry, lang, speakable, onLookup } = props;
   return (
     <div className="flex flex-wrap items-baseline gap-2">
-      <span lang={lang} className="text-2xl font-bold leading-none text-[var(--fg)]">
+      <span
+        lang={lang}
+        // keep-all: a Korean headword wraps between words, never mid-word.
+        className="break-keep text-2xl font-bold leading-none text-[var(--fg)]"
+      >
         {entry.headword}
       </span>
       {entry.homonym !== undefined && entry.homonym > 0 && (
@@ -830,7 +834,9 @@ function DictionaryResultRow({
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+        {/* basis-40: below about 10 rem the headline moves above the buttons instead of
+            being squeezed beside them. */}
+        <div className="min-w-0 flex-1 basis-40">
           {direction === 'from-english' && (
             <p
               data-testid={`dict-gloss-lead-${entry.headword}`}
@@ -1688,7 +1694,7 @@ function DictionaryEntryDetail({
         <h3
           lang={lang}
           data-testid="dict-detail-headword"
-          className="text-5xl font-bold leading-tight text-[var(--fg)]"
+          className="break-keep text-5xl font-bold leading-tight text-[var(--fg)]"
         >
           {entry.headword}
         </h3>
