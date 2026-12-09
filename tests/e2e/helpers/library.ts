@@ -58,3 +58,27 @@ export async function openMoreOptions(row: Locator): Promise<void> {
     await details.locator(':scope > summary').click();
   await expect(details).toHaveAttribute('open', '');
 }
+
+/**
+ * Measures the import panel's box while its lazy chunk is still loading, and returns a check that
+ * the panel later keeps that width, stays within the 36rem height cap (max-h-[36rem]) and does not
+ * scroll the page sideways.
+ */
+export async function measureImportRegion(page: Page): Promise<() => Promise<void>> {
+  const region = page.locator('#import-export-region');
+  const size = async () => {
+    const box = await region.boundingBox();
+    return box && { width: box.width, height: box.height };
+  };
+  const fallback = await size();
+  expect(fallback?.height).toBeGreaterThan(0);
+  return async () => {
+    const now = await size();
+    expect(now?.width).toBe(fallback?.width);
+    expect(now?.height ?? 0).toBeGreaterThan(0);
+    expect(now?.height ?? 0).toBeLessThanOrEqual(36 * 16 + 1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  };
+}

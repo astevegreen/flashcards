@@ -9,7 +9,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
-import { openLinkedSources } from './helpers/library.ts';
+import { measureImportRegion, openLinkedSources } from './helpers/library.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
 
 const fixture = (path: string) => fileURLToPath(new URL(`../fixtures/${path}`, import.meta.url));
@@ -425,24 +425,8 @@ test.describe('Phase 14 Bring my cards layout stability', () => {
 
       await page.getByRole('button', { name: 'Decks' }).first().click();
       await page.getByTestId('import-export-btn').click();
-      const region = page.locator('#import-export-region');
-      const size = async () => {
-        const box = await region.boundingBox();
-        return box && { width: box.width, height: box.height };
-      };
       await expect(page.getByTestId('bring-my-cards-loading')).toBeVisible();
-      const fallback = await size();
-      expect(fallback?.height).toBeGreaterThan(0);
-      // The panel's height follows its content up to a 36rem cap (max-h-[36rem]); the width never moves.
-      const expectWithinCap = async () => {
-        const now = await size();
-        expect(now?.width).toBe(fallback?.width);
-        expect(now?.height ?? 0).toBeGreaterThan(0);
-        expect(now?.height ?? 0).toBeLessThanOrEqual(36 * 16 + 1);
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        ).toBe(true);
-      };
+      const expectWithinCap = await measureImportRegion(page);
 
       release();
       await expect(page.getByTestId('bring-drop-zone')).toBeVisible();

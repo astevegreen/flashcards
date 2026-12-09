@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { measureImportRegion } from './helpers/library.ts';
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../fixtures/anki/${name}`, import.meta.url));
@@ -252,25 +253,9 @@ test.describe('Phase 12 Anki import panel layout stability', () => {
 
       await openLibrary(page);
       await openAnkiImport(page);
-      const region = page.locator('#import-export-region');
-      const size = async () => {
-        const box = await region.boundingBox();
-        return box && { width: box.width, height: box.height };
-      };
 
       await expect(page.getByTestId('anki-import-loading')).toBeVisible();
-      const fallback = await size();
-      expect(fallback?.height).toBeGreaterThan(0);
-      // The panel's height follows its content up to a 36rem cap (max-h-[36rem]); the width never moves.
-      const expectWithinCap = async () => {
-        const now = await size();
-        expect(now?.width).toBe(fallback?.width);
-        expect(now?.height ?? 0).toBeGreaterThan(0);
-        expect(now?.height ?? 0).toBeLessThanOrEqual(36 * 16 + 1);
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        ).toBe(true);
-      };
+      const expectWithinCap = await measureImportRegion(page);
 
       release();
       const status = page.getByTestId('anki-import-status');
