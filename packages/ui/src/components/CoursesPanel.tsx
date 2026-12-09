@@ -555,13 +555,15 @@ export function CoursesPanel({
                 className="flex flex-col gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold">{course.name}</h3>
+                  <div className="min-w-0 max-w-full">
+                    <h3 className="text-sm font-semibold break-words">{course.name}</h3>
                     {course.description && (
-                      <p className="text-xs text-[var(--muted)]">{course.description}</p>
+                      <p className="text-xs break-words text-[var(--muted)]">
+                        {course.description}
+                      </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--muted)]">
                       {course.completedItems} / {course.totalItems} done
                     </span>
@@ -641,7 +643,7 @@ export function CoursesPanel({
                             <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--muted)]">
                               {item.kind}
                             </span>
-                            <span className="truncate font-semibold">{item.title}</span>
+                            <span className="min-w-0 font-semibold break-words">{item.title}</span>
                             {item.completed && (
                               <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                                 Done ✓
@@ -678,7 +680,7 @@ export function CoursesPanel({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {!item.unlocked &&
                             item.unlocks_after_page_id &&
                             !item.prerequisiteMissing && (
