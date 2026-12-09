@@ -49,7 +49,7 @@ function StudyDirectionSelect({
       <option value="recognition">{labels.recognition}</option>
       <option value="production">{labels.production}</option>
       <option value="both">Both ways</option>
-      {hasOtherLayouts(enabledIds, pair) && <option value="other">Other layouts only</option>}
+      {hasOtherLayouts(enabledIds, pair) && <option value="other">Other card types only</option>}
     </select>
   );
 }

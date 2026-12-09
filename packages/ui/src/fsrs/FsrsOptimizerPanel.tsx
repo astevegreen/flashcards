@@ -14,6 +14,7 @@ import {
 } from '@flash/core/fsrs-optimizer';
 import type { FsrsOptimizer, FsrsOptimizerRun, FsrsOptimizerStage } from '@flash/platform';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Explain } from '../components/Explain.tsx';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { useApp } from '../state/AppContext.tsx';
 
@@ -366,7 +367,13 @@ export default function FsrsOptimizerPanel({ deck, preset }: Readonly<OptimizerT
       data-testid={`fsrs-optimizer-${targetId}`}
       className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-xs"
     >
-      <div className="font-semibold text-[var(--fg)]">FSRS optimizer</div>
+      <div className="flex flex-wrap items-center gap-2 font-semibold text-[var(--fg)]">
+        FSRS optimizer
+        <Explain term="FSRS">
+          FSRS is the smart scheduling this app uses: it picks each card&apos;s next review from how
+          well you have remembered it. Its weights are the numbers it uses to do that.
+        </Explain>
+      </div>
       <p className="text-[var(--muted)]">
         {preset
           ? `Fits FSRS weights to the pooled review history of this preset's ${presetDeckIds.length} deck(s), on this device. `

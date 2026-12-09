@@ -8,6 +8,7 @@ import {
   type DeckPresetSettings,
 } from '@flash/core';
 import { Suspense, useMemo, useState, type FormEvent } from 'react';
+import { Explain } from '../components/Explain.tsx';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { FOLDERS_EXPLAINER_SETTINGS } from './folderExplainer.ts';
@@ -331,7 +332,13 @@ function PresetRows() {
   };
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold text-[var(--fg)]">Option presets</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-xs font-semibold text-[var(--fg)]">Option presets</h3>
+        <Explain term="FSRS">
+          FSRS is the smart scheduling this app uses: it picks each card&apos;s next review from how
+          well you have remembered it. Target retention is the share you want to remember.
+        </Explain>
+      </div>
       <p className="text-xs text-[var(--muted)]">
         A preset shares daily limits, target retention and FSRS weights across decks. Each deck
         still counts its own daily limit. The optimizer pools the reviews of all the preset’s decks.

@@ -96,14 +96,14 @@ export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<Bulk
 
   const notesText = (n: number) => `${n} note${n === 1 ? '' : 's'}`;
 
-  const run = (action: BulkNoteAction, verb: string) => {
+  const run = (action: BulkNoteAction, verb: string, after = '') => {
     const plan = planBulkNoteAction(state, noteIds, action);
     if (plan.error) {
       setMessage({ kind: 'error', text: describeError(plan.error) });
       return false;
     }
     emitEvents(createBulkEvents(getEventFactory(), plan.events, Date.now()));
-    setMessage({ kind: 'ok', text: `${verb} ${notesText(plan.changedNoteCount)}.` });
+    setMessage({ kind: 'ok', text: `${verb} ${notesText(plan.changedNoteCount)}${after}.` });
     return true;
   };
 
@@ -189,17 +189,17 @@ export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<Bulk
               type="button"
               data-testid="bulk-suspend"
               className={buttonClass}
-              onClick={() => run({ kind: 'suspend' }, 'Suspended')}
+              onClick={() => run({ kind: 'suspend' }, 'Hid', ' from study')}
             >
-              Suspend
+              Hide from study
             </button>
             <button
               type="button"
               data-testid="bulk-unsuspend"
               className={buttonClass}
-              onClick={() => run({ kind: 'unsuspend' }, 'Unsuspended')}
+              onClick={() => run({ kind: 'unsuspend' }, 'Returned', ' to study')}
             >
-              Unsuspend
+              Show in study
             </button>
             <button
               type="button"

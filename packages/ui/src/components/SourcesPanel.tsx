@@ -21,6 +21,7 @@ import type * as SourceRunner from '../sources/sourceRunner.ts';
 import type { ArchivePreviewRequest } from '../sources/sourcesRegistry.ts';
 import { emptyLinkedSourcesHint, linkedSourcesDescription } from '../sources/sourceProviders.ts';
 import { UnconfiguredSourceHints } from '../sources/UnconfiguredSourceHints.tsx';
+import { Explain } from './Explain.tsx';
 import { useApp } from '../state/AppContext.tsx';
 
 const LazyOneDrivePickerPanel = lazyWithRetry(() => import('../sources/OneDrivePickerPanel.tsx'), {
@@ -153,9 +154,9 @@ function refreshAllStatusMessage(summary: {
   const cancelled = summary.cancelled.length > 0;
   let done =
     skipped || cancelled
-      ? 'The other linked sources are up to date.'
-      : 'All linked sources are up to date.';
-  if (parts.length > 0) done = `Refreshed sources: ${parts.join(', ')}.`;
+      ? 'The other linked files are up to date.'
+      : 'All linked files are up to date.';
+  if (parts.length > 0) done = `Refreshed linked files: ${parts.join(', ')}.`;
   if (skipped) done = `${done} Not refreshed: ${summary.skipped.join(' | ')}`;
   return cancelled ? `${done} ${summary.cancelled.join(' ')}` : done;
 }
@@ -873,7 +874,13 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">Linked Sources & Subscriptions</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-semibold">Linked files & subscriptions</h2>
+            <Explain term="Linked files">
+              Also called linked sources: files, folders and subscriptions this app reads again, so
+              their decks and pages stay up to date.
+            </Explain>
+          </div>
           <p data-testid="sources-description" className="text-xs text-[var(--muted)]">
             {linkedSourcesDescription(platform)}
           </p>
@@ -1280,8 +1287,8 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
               Possible Renamed Rows in {rec.relativePath}
             </div>
             <p className="mt-1 text-amber-900/80 dark:text-amber-200/80">
-              Match any renamed rows below to preserve FSRS review history, or leave unmatched to
-              archive missing rows and add new ones.
+              Match any renamed rows below to keep their review history and smart scheduling, or
+              leave unmatched to archive missing rows and add new ones.
             </p>
             <div className="mt-2 space-y-2">
               {rec.missingNotes.map((mn) => (
