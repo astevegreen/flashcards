@@ -29,6 +29,7 @@ import {
   type CollectionState,
   type EventFactory,
 } from '../src/events/replay.ts';
+import { ReviewLog } from '../src/events/review-log.ts';
 import type { FlashEvent, KnownEvent } from '../src/events/types.ts';
 import { activeReviewTest } from '../src/backup/active-reviews.ts';
 import { compareCodeUnits } from '../src/compare.ts';
@@ -778,7 +779,10 @@ describe('backup restore', () => {
     expect(plan.summary.decksChanged).toBe(1);
     expect(plan.summary.reviewsKept).toBe(1);
 
+    // structuredClone keeps no class: rebuild the review log beside the cloned rest.
     const kept = structuredClone(state);
+    kept.reviewsByCard = new ReviewLog();
+    for (const [cardId, list] of state.reviewsByCard) kept.reviewsByCard.setCopy(cardId, list);
     restore(kept, read.state, factory);
     expect(activeNotes(kept)).toEqual(activeNotes(read.state));
     expect(kept.notes.get(edited.id)?.fields['junk']).toBe('');
