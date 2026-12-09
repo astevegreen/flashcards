@@ -158,6 +158,40 @@ test.describe('320 px phone', () => {
     }
   });
 
+  for (const size of [
+    { width: 320, height: 640 },
+    { width: 390, height: 680 },
+  ]) {
+    test(`choice: a very long meaning clamps to two lines at ${size.width} px, no sideways scroll`, async ({
+      page,
+    }) => {
+      await studyKoreanIn(page, 'choice');
+      await page.setViewportSize(size);
+      await expect(page.getByTestId('choice-option-4')).toBeVisible();
+      // Stand in for a long meaning without building a note: swap the text in place.
+      const long = 'a very long meaning that goes on and on '.repeat(6).trim();
+      await page.getByTestId('choice-text-1').evaluate((el, text) => {
+        el.textContent = text;
+      }, long);
+      const body = await page.getByTestId('study-card-body').boundingBox();
+      for (let i = 1; i <= 4; i++) {
+        const box = await page.getByTestId(`choice-option-${i}`).boundingBox();
+        expect(box, `option ${i}`).toBeTruthy();
+        if (!box || !body) continue;
+        expect(box.y + box.height, `option ${i} bottom`).toBeLessThanOrEqual(
+          body.y + body.height + 1,
+        );
+      }
+      // Two lines of 13 px text plus padding: well under three lines' worth.
+      const first = await page.getByTestId('choice-option-1').boundingBox();
+      expect(first?.height ?? 0).toBeLessThan(70);
+      const overflow = await page.evaluate(
+        () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
+      );
+      expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(1);
+    });
+  }
+
   test('typed answer: the Check button stays inside the card', async ({ page }) => {
     await studyKoreanIn(page, 'typed');
 

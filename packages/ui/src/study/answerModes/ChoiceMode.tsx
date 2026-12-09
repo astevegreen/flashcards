@@ -1,7 +1,7 @@
 import { generateChoiceOptions } from '@flash/core/choice';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RichText } from '../../components/RichText.tsx';
-import { compareCodeUnits, type Layout, type Note } from '@flash/core';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { RichText, RubyDisplayContext } from '../../components/RichText.tsx';
+import { compareCodeUnits, stripRichText, stripRuby, type Layout, type Note } from '@flash/core';
 import { RevealedAnswer } from './AnswerShell.tsx';
 import { FrontFields } from './FrontFields.tsx';
 import type { AnswerModePlugin, AnswerModeRenderProps } from './types.ts';
@@ -41,6 +41,7 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
     studyDayIndex,
     onEvaluateAndReveal,
   } = props;
+  const rubyDisplay = useContext(RubyDisplayContext);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   // A new card drops the old selection in the same render it arrives.
   const [selectionCardId, setSelectionCardId] = useState(card.id);
@@ -144,6 +145,9 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
                 type="button"
                 data-testid={`choice-option-${idx + 1}`}
                 data-correct={opt.isCorrect ? 'true' : 'false'}
+                // Long meanings clamp to two lines below; the full text stays in the tooltip,
+                // as plain text the way the card shows it (no markup, no hidden readings).
+                title={stripRuby(stripRichText(opt.text), rubyDisplay)}
                 disabled={isRevealed}
                 onClick={() => handleSelectOption(opt.id, opt.isCorrect)}
                 className={`flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-colors [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:rounded-xl [@media(max-height:700px)]:px-2 [@media(max-height:700px)]:py-1.5 [@media(max-height:700px)]:text-[13px] ${stateClasses}`}
@@ -151,7 +155,10 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
                 <span className="flex h-6 w-6 shrink-0 [@media(max-height:700px)]:h-5 [@media(max-height:700px)]:w-5 [@media(max-height:700px)]:text-[10px] items-center justify-center rounded-full border border-current/30 text-xs font-bold tabular-nums">
                   {idx + 1}
                 </span>
-                <span className="min-w-0 flex-1 break-words">
+                <span
+                  data-testid={`choice-text-${idx + 1}`}
+                  className="line-clamp-2 min-w-0 flex-1 break-words"
+                >
                   <RichText
                     text={opt.text}
                     lang={opt.lang}

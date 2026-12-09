@@ -97,6 +97,27 @@ test.describe('Phase 13 dictionary split view', () => {
     await expect(results.getByTestId('dict-senses-먹다').first()).toBeVisible();
   });
 
+  for (const width of [320, 390, 1024]) {
+    test(`a headword stays whole beside Details / Add at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openKoreanDictionary(page);
+      await page.getByTestId('dictionary-search-input').fill('ㅎㄱ');
+      const entry = page.getByTestId('dictionary-results').getByTestId('dict-entry-한국').first();
+      await expect(entry).toBeVisible({ timeout: 5_000 });
+      const headword = entry.locator('span', { hasText: /^한국$/ }).first();
+      const box = await headword.boundingBox();
+      // text-2xl / leading-none is one 24 px line; a mid-word break would be two.
+      expect(box?.height ?? 99).toBeLessThan(36);
+      // The buttons stay on screen and the page does not scroll sideways.
+      const add = await entry.getByTestId('dict-add-btn-한국').boundingBox();
+      expect((add?.x ?? 0) + (add?.width ?? 0)).toBeLessThanOrEqual(width + 1);
+      const overflow = await page.evaluate(
+        () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
+      );
+      expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(1);
+    });
+  }
+
   test('large monitors widen Browse / Dictionary while study stays capped', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await openKoreanDictionary(page);
