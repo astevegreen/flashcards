@@ -61,10 +61,13 @@ import {
   type StudyKeyAction,
 } from '../study/studyGestures.ts';
 import { StudyOptionsBar } from '../study/StudyOptionsBar.tsx';
+import { StudyMoreMenu } from '../study/StudyMoreMenu.tsx';
 import { useSessionStudyOrder } from '../study/studyOptionsStore.ts';
-import { readShowAnswerButton } from '../study/showAnswerButton.ts';
+import { primaryPointerIsCoarse, readShowAnswerButton } from '../study/showAnswerButton.ts';
 import { hasRatingSwipe, readHideRatingButtons } from '../study/hideRatingButtons.ts';
+import { readRevealMoreHintDone, storeRevealMoreHintDone } from '../study/revealMoreHint.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
+import { setAskWanted, useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
 
 const LazySwipeGuideBanner = lazyWithRetry(() =>
   import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.SwipeGuideBanner })),
@@ -112,27 +115,37 @@ let addDeviceLinkRouted: unknown;
 
 function useDeferredSyncPromptModule(
   storage: Parameters<DeferredSyncPromptModule['preloadDeferredSyncPrompt']>[0],
-): { mod: DeferredSyncPromptModule | undefined; readyAtMount: boolean } {
+): { mod: DeferredSyncPromptModule | undefined; readyAtMount: boolean; failed: boolean } {
   const [readyAtMount] = useState(() => loadedDeferredSyncPrompt !== undefined);
   const [mod, setMod] = useState(loadedDeferredSyncPrompt);
+  const [failed, setFailed] = useState(false);
+  // Renders again once this storage's onboarding record is read, so the session's asks see it
+  // (the module may already be loaded, from an earlier mount, when the storage is new).
+  const [, setRecordReadFor] = useState<object>();
   useEffect(() => {
     importCaughtUpPanel().catch(() => {}); // Warm the caught-up chunk; its own load retries.
-    if (mod) return;
     let live = true;
-    retryImport(() => import('../onboarding/DeferredSyncPromptSlot.tsx'))
+    (mod
+      ? Promise.resolve(mod)
+      : retryImport(() => import('../onboarding/DeferredSyncPromptSlot.tsx'))
+    )
       .then(async (m) => {
         await m.preloadDeferredSyncPrompt(storage);
         loadedDeferredSyncPrompt = m;
-        if (live) setMod(m);
+        if (!live) return;
+        setMod(m);
+        setRecordReadFor(storage);
       })
       .catch(() => {
-        // Optional prompt: a failed chunk load just means it is not offered this time.
+        // Optional prompt: a failed chunk load just means it is not offered this time, and the
+        // session's one ask goes to the next in line.
+        if (live) setFailed(true);
       });
     return () => {
       live = false;
     };
   }, [mod, storage]);
-  return { mod, readyAtMount };
+  return { mod, readyAtMount, failed };
 }
 
 export interface StudyScreenProps {
@@ -274,6 +287,11 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const [swipe, setSwipe] = useState<SwipeState>(NO_SWIPE);
   const [bounceBack, setBounceBack] = useState(false);
   const [showSwipeGuide, setShowSwipeGuide] = useState(() => shouldShowSwipeGuide());
+  // Touch devices get words on the due-count chips: the hover tooltip never shows there.
+  const [countWords] = useState(primaryPointerIsCoarse);
+  const [revealMoreHintDone, setRevealMoreHintDone] = useState(readRevealMoreHintDone);
+  // The sync prompt is on screen: "All caught up" waits until it is answered.
+  const [syncPromptShown, setSyncPromptShown] = useState(false);
   // When a timer or a handler last asked for a fresh queue (wake, study-day rollover, rate, undo,
   // redo). Read from the clock outside render; see `queueNowMs` below.
   const [queueStampMs, setQueueStampMs] = useState(0);
@@ -599,12 +617,27 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     (currentLayout?.answer_mode === 'cloze' && Boolean(currentLayout.cloze_typed));
   const turnCard = flipStyle === 'turn' && !answersOnFront;
   const turned = isTurnedSide(turnCard, revealStep, totalRevealSteps);
+  const dismissRevealMoreHint = useCallback(() => {
+    storeRevealMoreHintDone();
+    setRevealMoreHintDone(true);
+  }, []);
+  // "Reveal more" is on screen: using it (button, tap or Space) retires its first-use hint.
+  const revealMoreShown = revealStep > 0 && !isFullyRevealed;
   const handleRevealNext = useCallback(() => {
     if (!currentCard) return;
     speakOnFirstReveal();
+    if (revealMoreShown && !revealMoreHintDone) dismissRevealMoreHint();
     if (totalRevealSteps > 0) setAnswerSeen(true);
     setRevealStep((prev) => nextRevealStep(prev, totalRevealSteps, capturesFront));
-  }, [capturesFront, currentCard, speakOnFirstReveal, totalRevealSteps]);
+  }, [
+    capturesFront,
+    currentCard,
+    dismissRevealMoreHint,
+    revealMoreHintDone,
+    revealMoreShown,
+    speakOnFirstReveal,
+    totalRevealSteps,
+  ]);
 
   const handleEvaluateAndReveal = useCallback(
     (evalResult: AnswerEvaluation) => {
@@ -881,6 +914,23 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
   const caughtUp = !currentCard || !currentNote || !currentLayout || !currentDeck;
 
+  // One ask per app session (`state/sessionAsks.ts`): the sync prompt first, then the swipe guide.
+  // Until the sync prompt's module and record are in, the sync prompt counts as wanted.
+  const syncAskWanted =
+    hasDecks &&
+    (deferredSyncPrompt.mod
+      ? deferredSyncPrompt.mod.syncPromptWanted(platform.storage, syncProvider)
+      : !deferredSyncPrompt.failed);
+  useEffect(() => {
+    setAskWanted(platform.storage, 'sync', syncAskWanted);
+  }, [platform.storage, syncAskWanted]);
+  useEffect(() => {
+    setAskWanted(platform.storage, 'swipe', showSwipeGuide);
+  }, [platform.storage, showSwipeGuide]);
+  const swipeAskFree = useMayShowAsk(platform.storage, 'swipe') && !syncAskWanted;
+  const swipeGuideVisible = showSwipeGuide && swipeAskFree && !caughtUp && !filterPanelOpen;
+  useMarkAskShown(platform.storage, 'swipe', swipeGuideVisible);
+
   if (decks.length === 0) {
     return (
       <Suspense fallback={null}>
@@ -936,7 +986,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           {studyFilter ? (
             <span
               data-testid="study-filter-chip"
-              className="inline-flex max-w-[10rem] items-center gap-1 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] py-0.5 pl-2.5 pr-1 text-xs font-semibold text-[var(--accent)]"
+              className="inline-flex min-w-0 max-w-[10rem] items-center gap-1 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] py-0.5 pl-2.5 pr-1 text-xs font-semibold text-[var(--accent)]"
             >
               <span className="truncate">{studyFilter.label}</span>
               <button
@@ -964,16 +1014,20 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
           <StudyOptionsBar deckId={activeDeckId} studyFilter={studyFilter} />
 
+          {/* Below 400 px, Edit moves into the ⋯ menu so the row stays on one line. */}
           {currentNote && (
-            <button
-              type="button"
-              data-testid="study-edit"
-              onClick={() => setEditingNote(currentNote)}
-              title="Edit note (E)"
-              className="ml-auto shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
-            >
-              Edit
-            </button>
+            <>
+              <button
+                type="button"
+                data-testid="study-edit"
+                onClick={() => setEditingNote(currentNote)}
+                title="Edit note (E)"
+                className="ml-auto shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] max-[399px]:hidden"
+              >
+                Edit
+              </button>
+              <StudyMoreMenu onEdit={() => setEditingNote(currentNote)} />
+            </>
           )}
         </div>
 
@@ -990,26 +1044,28 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
             >
               {decks.find((d) => d.id === activeDeckId)?.name ?? 'All decks'}
             </span>
+            {/* Touch devices: "3 new", "5 learning", "12 due" (no hover tooltip there). The
+              number keeps its own testid, so tests read it the same on every device. */}
             <span
               title="New cards"
-              data-testid="count-new"
-              className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-600 dark:text-sky-400"
+              className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-600 dark:text-sky-400"
             >
-              {queueResult.counts.new}
+              <span data-testid="count-new">{queueResult.counts.new}</span>
+              {countWords && ' new'}
             </span>
             <span
               title="Learning cards"
-              data-testid="count-learning"
-              className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-600 dark:text-amber-400"
+              className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-600 dark:text-amber-400"
             >
-              {queueResult.counts.learning}
+              <span data-testid="count-learning">{queueResult.counts.learning}</span>
+              {countWords && ' learning'}
             </span>
             <span
               title="Due review cards"
-              data-testid="count-due"
-              className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-600 dark:text-emerald-400"
+              className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-600 dark:text-emerald-400"
             >
-              {queueResult.counts.due}
+              <span data-testid="count-due">{queueResult.counts.due}</span>
+              {countWords && ' due'}
             </span>
           </div>
 
@@ -1119,7 +1175,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       )}
 
       {/* One-time dismissible touch swipe tutorial hint (lazily loaded) */}
-      {showSwipeGuide && !caughtUp && !filterPanelOpen && (
+      {swipeGuideVisible && (
         <Suspense fallback={null}>
           <LazySwipeGuideBanner
             ratingMode={ratingMode}
@@ -1136,6 +1192,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       {/* While the filter panel is open the card stays mounted but hidden, so a half-typed answer
         or drawn strokes survive, and a hidden card takes no touches (the panel scrolls freely). */}
       {!(filterPanelOpen && caughtUp) &&
+        !(syncPromptShown && caughtUp) &&
         (!currentCard || !currentNote || !currentLayout || !currentDeck ? (
           <Suspense fallback={null}>
             <LazyCaughtUpPanel
@@ -1226,6 +1283,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               ratingMode={ratingMode}
               suggestedRating={suggestedRating}
               intervals={intervals}
+              onDismissRevealMoreHint={revealMoreHintDone ? undefined : dismissRevealMoreHint}
               ratingsHint={
                 hideRatingButtons &&
                 ratingsShownFor !== showing && (
@@ -1245,7 +1303,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         ))}
 
       {/* Deferred onboarding sync step: after the first finished session, below every control.
-          One stable position in both branches, so it is mounted while a card is on screen. */}
+          One stable position in both branches, so it is mounted while a card is on screen. While
+          it shows, it stands in for "All caught up", which follows once it is answered. */}
       {deferredSyncPrompt.mod && (
         <deferredSyncPrompt.mod.DeferredSyncPromptSlot
           storage={platform.storage}
@@ -1254,6 +1313,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           readyAtScreenMount={deferredSyncPrompt.readyAtMount}
           sessionReviewed={undoStack.length > 0}
           onOpenSettings={onOpenSettings}
+          onShownChange={setSyncPromptShown}
         />
       )}
 

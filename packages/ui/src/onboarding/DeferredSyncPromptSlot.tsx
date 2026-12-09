@@ -1,6 +1,7 @@
 import type { Storage, SyncProviderKind } from '@flash/platform';
-import { Suspense, useState } from 'react';
+import { Suspense, useLayoutEffect, useState } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
+import { useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
 import {
   isOnboardingRecordSettled,
   onboardingRecordResource,
@@ -29,14 +30,25 @@ export async function preloadDeferredSyncPrompt(storage: KvStore): Promise<void>
 }
 
 /**
- * Slot for the one-time "Sync my devices" prompt, under the "All caught up" panel and below every
- * study control. Offered once per device to anyone with cards and no sync provider (onboarded
- * here, skipped onboarding, or a collection from before onboarding), after a finished session.
- * It never appears after the panel has painted: it shows only if it was mounted while a card was
- * on screen (`caughtUp` false at mount), or if the study screen had this module ready when it
- * mounted (`readyAtScreenMount`); either way the prompt and the caught-up panel paint in the same
- * commit. Answering it ("Not now" / "Sync my devices") is user-initiated; "Sync my devices" opens
- * the Sync my devices panel right here.
+ * Whether this device still has the sync prompt to offer (so the session's one ask is kept for it,
+ * `state/sessionAsks.ts`): no provider, and the prompt not yet answered. Before the record read
+ * settles the answer is yes, so a lower ask never slips in first.
+ */
+export function syncPromptWanted(storage: KvStore, provider: SyncProviderKind): boolean {
+  if (provider !== 'none') return false;
+  return !isOnboardingRecordSettled(storage) || wantsSyncPrompt(peekOnboardingRecord(storage));
+}
+
+/**
+ * Slot for the one-time "Sync my devices" prompt, below every study control. Offered once per
+ * device to anyone with cards and no sync provider (onboarded here, skipped onboarding, or a
+ * collection from before onboarding), after a finished session, when this app session's one ask
+ * is free (`state/sessionAsks.ts`). While it shows, the study screen holds back "All caught up"
+ * (`onShownChange`, before paint), and shows it once the prompt is answered.
+ * It never appears after the caught-up state has painted: it shows only if it was mounted while a
+ * card was on screen (`caughtUp` false at mount), or if the study screen had this module ready when
+ * it mounted (`readyAtScreenMount`). Answering it ("Not now" / "Sync my devices") is
+ * user-initiated; "Sync my devices" opens the Sync my devices panel right here.
  */
 export function DeferredSyncPromptSlot({
   storage,
@@ -45,6 +57,7 @@ export function DeferredSyncPromptSlot({
   readyAtScreenMount,
   sessionReviewed,
   onOpenSettings,
+  onShownChange,
 }: Readonly<{
   storage: KvStore;
   provider: SyncProviderKind;
@@ -54,14 +67,33 @@ export function DeferredSyncPromptSlot({
   /** True once a card was rated in this app session: "after the first session", not on reload. */
   sessionReviewed: boolean;
   onOpenSettings: (() => void) | undefined;
+  /** Told (before paint) when the prompt appears or closes, so "All caught up" waits for it. */
+  onShownChange?: ((shown: boolean) => void) | undefined;
 }>) {
   const [armed] = useState(() => readyAtScreenMount || !caughtUp);
   const [answered, setAnswered] = useState<OnboardingRecord | undefined>(undefined);
   const [panelOpen, setPanelOpen] = useState(false);
+  const askFree = useMayShowAsk(storage, 'sync');
   const record = answered ?? peekOnboardingRecord(storage);
   // "No record" asks (a collection from before onboarding), so the read must have settled first:
   // otherwise a device that already answered could be asked again in a narrow race.
   const recordKnown = answered !== undefined || isOnboardingRecordSettled(storage);
+
+  const visible =
+    !panelOpen &&
+    armed &&
+    askFree &&
+    caughtUp &&
+    sessionReviewed &&
+    provider === 'none' &&
+    recordKnown &&
+    wantsSyncPrompt(record);
+  useMarkAskShown(storage, 'sync', visible);
+  useLayoutEffect(() => {
+    if (!visible) return;
+    onShownChange?.(true);
+    return () => onShownChange?.(false);
+  }, [onShownChange, visible]);
 
   if (panelOpen) {
     return (
@@ -73,13 +105,6 @@ export function DeferredSyncPromptSlot({
     );
   }
 
-  const visible =
-    armed &&
-    caughtUp &&
-    sessionReviewed &&
-    provider === 'none' &&
-    recordKnown &&
-    wantsSyncPrompt(record);
   if (!visible) return null;
 
   const answer = (syncPrompt: SyncPromptState) => {

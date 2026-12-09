@@ -359,11 +359,17 @@ html[data-scheme='dark'] .pinyin-tone-4 {
   }
 }
 
-/* Narrow phones: let the study header's deck / filter / count group wrap instead of overflowing
-   (CSS-only so the StudyScreen header markup stays untouched). */
+/* Narrow phones: let the study header's deck / filter / count group wrap instead of overflowing.
+   Below 400 px Edit moves into the ⋯ menu and the first row stays on one line: the study options
+   chip truncates instead (it is `truncate`, so it can shrink). */
 @media (max-width: 479px) {
   main[data-tab='study'] > section > header > div {
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 399px) {
+  main[data-tab='study'] > section > header > div:first-child {
+    flex-wrap: nowrap;
   }
 }
 
