@@ -406,7 +406,7 @@ test.describe('Phase 14 Bring my cards layout stability', () => {
   test.use({ serviceWorkers: 'block' });
 
   for (const width of [320, 390]) {
-    test(`keeps one fixed box at ${width}px wide: fallback, input, routes, results`, async ({
+    test(`keeps its width and stays within the height cap at ${width}px wide: fallback, input, routes, results`, async ({
       page,
       context,
     }) => {
@@ -433,10 +433,20 @@ test.describe('Phase 14 Bring my cards layout stability', () => {
       await expect(page.getByTestId('bring-my-cards-loading')).toBeVisible();
       const fallback = await size();
       expect(fallback?.height).toBeGreaterThan(0);
+      // The panel's height follows its content up to a 36rem cap (max-h-[36rem]); the width never moves.
+      const expectWithinCap = async () => {
+        const now = await size();
+        expect(now?.width).toBe(fallback?.width);
+        expect(now?.height ?? 0).toBeGreaterThan(0);
+        expect(now?.height ?? 0).toBeLessThanOrEqual(36 * 16 + 1);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
+      };
 
       release();
       await expect(page.getByTestId('bring-drop-zone')).toBeVisible();
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
       // The whole input view fits without scrolling sideways.
       const noSideScroll = await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -445,12 +455,12 @@ test.describe('Phase 14 Bring my cards layout stability', () => {
 
       await pick(page, fixture('anki/not-anki.apkg'));
       await expect(page.getByTestId('bring-status')).toContainText('named like an Anki package');
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
 
       await pick(page, fixture('bring/flashcards-deluxe.txt'));
       await expect(route(page)).toHaveAttribute('data-kind', 'csv');
       await expect(page.getByTestId('bring-mapping')).toBeVisible();
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
       // The column cards wrap inside the panel instead of pushing the page sideways.
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -459,12 +469,12 @@ test.describe('Phase 14 Bring my cards layout stability', () => {
 
       await pick(page, fixture('anki/media.apkg'));
       await confirmAnki(page);
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
       await expect(page.getByTestId('anki-import-status')).toHaveAttribute('data-phase', 'done', {
         timeout: 30_000,
       });
       await expect(page.getByTestId('anki-field-languages')).toBeAttached();
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);

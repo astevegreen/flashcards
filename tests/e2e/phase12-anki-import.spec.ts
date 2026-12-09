@@ -233,7 +233,7 @@ test.describe('Phase 12 Anki import panel layout stability', () => {
   test.use({ serviceWorkers: 'block' });
 
   for (const width of [320, 390]) {
-    test(`keeps one fixed box at ${width}px wide: fallback, idle, done with warnings, error`, async ({
+    test(`keeps its width and stays within the height cap at ${width}px wide: fallback, idle, done with warnings, error`, async ({
       page,
       context,
     }) => {
@@ -261,23 +261,33 @@ test.describe('Phase 12 Anki import panel layout stability', () => {
       await expect(page.getByTestId('anki-import-loading')).toBeVisible();
       const fallback = await size();
       expect(fallback?.height).toBeGreaterThan(0);
+      // The panel's height follows its content up to a 36rem cap (max-h-[36rem]); the width never moves.
+      const expectWithinCap = async () => {
+        const now = await size();
+        expect(now?.width).toBe(fallback?.width);
+        expect(now?.height ?? 0).toBeGreaterThan(0);
+        expect(now?.height ?? 0).toBeLessThanOrEqual(36 * 16 + 1);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
+      };
 
       release();
       const status = page.getByTestId('anki-import-status');
       await expect(status).toHaveAttribute('data-phase', 'idle');
-      expect(await size()).toEqual(fallback);
-      // The heading, description and controls fit, leaving room for the status text.
+      await expectWithinCap();
+      // The status area grows with its content now; it is still laid out inside the panel.
       const area = await page.getByTestId('anki-import-status-area').boundingBox();
-      expect(area?.height ?? 0).toBeGreaterThanOrEqual(64);
+      expect(area?.height ?? 0).toBeGreaterThan(0);
 
       await pickApkg(page, 'media.apkg');
       await expect(status).toHaveAttribute('data-phase', 'done', { timeout: 30_000 });
       await expect(page.getByTestId('anki-import-warnings')).toBeAttached();
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
 
       await chooseApkg(page, 'newer-format.apkg');
       await expect(status).toHaveAttribute('data-phase', 'error', { timeout: 30_000 });
-      expect(await size()).toEqual(fallback);
+      await expectWithinCap();
 
       await context.unroute('**/AnkiImportPanel-*.js');
     });
