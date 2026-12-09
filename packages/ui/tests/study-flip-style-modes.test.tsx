@@ -16,7 +16,7 @@ import { StudyScreen } from '../src/screens/StudyScreen.tsx';
 import { FLIP_STYLE_KEY } from '../src/study/revealSteps.ts';
 import { flush, mountWithApp, must, type Mounted } from './helpers/app-harness.tsx';
 import { resetLaunchCheck, whenLaunchCheckDone } from './helpers/launch-check.ts';
-import { byTestId, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
+import { byTestId, click, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
 vi.mock('../src/sources/launchSourceCheck.ts', async (importOriginal) =>
   (await import('./helpers/launch-check.ts')).trackLaunchCheck(await importOriginal()),
@@ -195,5 +195,45 @@ describe('Turn the card on cloze and listen cards', () => {
     expect(shown(m, 'typed-answer-panel')).toBe(true);
     expect(shown(m, 'back-field-meaning')).toBe(true);
     expect(byTestId(m, 'card-reveal-hint')?.textContent).toBe('Tap for more •••');
+  }, 30_000);
+
+  // Pinned (#233): the turn follows the layout's `cloze_typed`, not the switch on the card.
+  it('cloze switched to typing on the card, revealed before typing, still turns', async () => {
+    const m = await mountTurnStudy('deck-cloze', 'cloze-blank-c1');
+    await click(byTestId(m, 'cloze-toggle-typed'));
+    await vi.waitFor(
+      async () => {
+        await flush(1);
+        must(byTestId(m, 'typed-answer-input'), 'the typed input');
+      },
+      { timeout: 10_000, interval: 20 },
+    );
+
+    // A tap on the card: pointer down and up in the same place.
+    const card = must(byTestId(m, 'study-card'), 'the card');
+    await act(async () => {
+      for (const type of ['pointerdown', 'pointerup']) {
+        card.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 1,
+            button: 0,
+            clientX: 9,
+            clientY: 9,
+          }),
+        );
+      }
+    });
+    await flush();
+
+    expect(mountedButHidden(m, 'front-field-text')).toBe(true);
+    expect(mountedButHidden(m, 'typed-answer-panel')).toBe(true);
+    expect(shown(m, 'back-field-meaning')).toBe(true);
+    expect(byTestId(m, 'reveal-more-button')?.textContent).toBe('Next side (2/3) · Space');
+
+    await flip();
+    expect(shown(m, 'front-field-text')).toBe(true);
+    expect(shown(m, 'typed-answer-panel')).toBe(true);
+    expect(shown(m, 'back-field-notes')).toBe(true);
   }, 30_000);
 });

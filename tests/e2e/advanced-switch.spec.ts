@@ -82,4 +82,16 @@ test.describe('Advanced features switch', () => {
     await openSettings(page);
     await expect(page.getByTestId(SWITCH)).not.toBeChecked();
   });
+
+  test('Reset Local Device Data forgets the choice', async ({ page }) => {
+    await onboardKorean(page);
+    await openSettings(page);
+    await page.getByTestId(SWITCH).check();
+
+    page.on('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: 'Reset Local Device Data' }).click();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('flash.advancedFeatures')))
+      .toBeNull();
+  });
 });

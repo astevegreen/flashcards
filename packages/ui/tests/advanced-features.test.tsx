@@ -2,6 +2,7 @@
 // The "Advanced features" switch: what auto-turns it on, and that Decks hides courses, lesson
 // pages and the layout builders (and Settings shows the switch and linked sources) until it is on.
 import { BUILTIN_LAYOUTS, BUILTIN_NOTE_TYPE_IDS } from '@flash/core';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADVANCED_FEATURES_KEY,
@@ -265,5 +266,56 @@ describe('Settings advanced switch', () => {
     const m = mounted;
     await settle(() => expect(byTestId(m, 'advanced-features-switch')).not.toBeNull());
     expect(must(byTestId<HTMLInputElement>(m, 'advanced-features-switch')).checked).toBe(true);
+  });
+});
+
+describe('Advanced features: other tabs and Reset', () => {
+  const plain = () =>
+    deckEvents(BUILTIN_NOTE_TYPE_IDS.VOCAB_KO, 'ko', [{ word: '사과', meaning: 'apple' }]);
+  const box = (m: Mounted) => must(byTestId<HTMLInputElement>(m, 'advanced-features-switch'));
+  /** What the browser fires in this tab after another tab writes `localStorage`. */
+  const fromOtherTab = async (key: string | null) => {
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    });
+  };
+
+  it('follows a choice another tab saved or cleared, and ignores other keys', async () => {
+    mounted = await mountWithApp(<SettingsScreen />, { initialEvents: plain() });
+    const m = mounted;
+    await settle(() => expect(byTestId(m, 'advanced-features-switch')).not.toBeNull());
+    expect(box(m).checked).toBe(false);
+
+    localStorage.setItem(ADVANCED_FEATURES_KEY, '1');
+    await fromOtherTab('some.other.key');
+    expect(box(m).checked).toBe(false);
+    await fromOtherTab(ADVANCED_FEATURES_KEY);
+    expect(box(m).checked).toBe(true);
+
+    // `localStorage.clear()` in the other tab: the event has no key.
+    localStorage.clear();
+    await fromOtherTab(null);
+    expect(box(m).checked).toBe(false);
+  });
+
+  it('"Reset Local Device Data" forgets the choice, even with an advanced collection', async () => {
+    vi.stubGlobal('confirm', () => true);
+    mounted = await mountWithApp(<SettingsScreen />, { initialEvents: sampleEvents() });
+    const m = mounted;
+    await whenLaunchCheckDone(10_000);
+    await settle(() => expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBe('1'));
+    const reset = must(
+      [...m.container.querySelectorAll('button')].find(
+        (b) => b.textContent === 'Reset Local Device Data',
+      ),
+      'the reset button',
+    );
+    await click(reset);
+    await settle(() => {
+      expect(m.container.textContent).toContain('Local device storage cleared.');
+      expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBeNull();
+      expect(box(m).checked).toBe(false);
+    });
+    vi.unstubAllGlobals();
   });
 });

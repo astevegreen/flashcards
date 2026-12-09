@@ -55,8 +55,9 @@ export function RatingSwipeHint({
   // A keyboard reveal that beat this chunk parked focus on the rating bar: take it over.
   useLayoutEffect(() => {
     const button = buttonRef.current;
-    const bar = button?.parentElement?.parentElement;
-    if (button && bar && document.activeElement === bar) button.focus();
+    // The bar is the nearest `tabIndex={-1}` ancestor, however deeply the hint is wrapped.
+    const bar = button?.closest('[tabindex="-1"]');
+    if (bar && document.activeElement === bar) button?.focus();
   }, []);
   return (
     <p

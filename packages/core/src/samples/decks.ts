@@ -209,7 +209,7 @@ const SAMPLE_DECK_SEEDS: readonly SampleDeckSeed[] = [
         fields: {
           text: '猫[ねこ]{{c1::が::subject}}机[つくえ]の上[うえ]にいます。',
           meaning: 'A cat is on top of the desk.',
-          notes: 'AI-drafted practice card — verify nuance and mark reviewed.',
+          notes: 'AI-drafted practice card — verify nuance and mark checked.',
         },
         tags: ['jlpt-n5', 'particles', 'ai-draft'],
         provenance: { source: 'ai', reviewed: false },
