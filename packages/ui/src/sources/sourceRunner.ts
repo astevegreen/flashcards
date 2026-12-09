@@ -5,6 +5,7 @@ import {
   isSyncTransportError,
   uuidv5,
   type CollectionState,
+  type Deck,
   type EventFactory,
   type KnownEvent,
   type NoteType,
@@ -32,6 +33,9 @@ import type {
   CatalogPackageInfo,
   FamilyCatalogSubscription,
   GooglePickedFile,
+  GoogleSheetGrid,
+  GoogleSheetTab,
+  GoogleSourcesClient,
   LinkedGoogleSource,
   LinkedLocalFolder,
   PackageSubscription,
@@ -66,6 +70,7 @@ import {
   loadSourcesRegistry,
   resolveNoteType,
   saveSourcesRegistry,
+  sheetDeckId,
   type SourceRefreshSummary,
   type SourceRunContext,
   withSourcesLock,
@@ -158,6 +163,23 @@ function planSourceUnlinkEvents(
     }
   }
   return events;
+}
+
+/**
+ * The decks a registry row made that are still in study (not archived), which Unlink offers to
+ * archive. None for local folders and catalogs, whose rows carry no synced source.
+ */
+export function activeDecksForSource(
+  registry: SourcesRegistry,
+  state: CollectionState,
+  kind: UnlinkSourceKind,
+  id: string,
+): Deck[] {
+  const matches = syncedSourceMatcher(registry, kind, id);
+  if (!matches) return [];
+  return [...state.decks.values()].filter(
+    (deck) => !deck.archived && deck.source !== undefined && matches(deck.source),
+  );
 }
 
 /**
@@ -461,6 +483,8 @@ export async function linkPickedGoogleFiles(
               ? { language: options.defaultLanguage }
               : {}),
             ...(options?.columnMap ? { columnMap: options.columnMap } : {}),
+            // Linked since 5 Dec 2026: each non-empty tab becomes its own deck.
+            allTabs: true,
             lastStatus: 'idle',
           }
         : {
@@ -486,6 +510,7 @@ export async function linkPickedGoogleFiles(
       try {
         const res = await refreshSingleGoogleSource(src, ctx, {
           force: true,
+          restoreArchived: true,
           ...(options?.columnMap && src.kind === 'google_sheets'
             ? { columnMap: options.columnMap }
             : {}),
@@ -550,6 +575,7 @@ export async function createAndLinkGoogleSheetTemplate(
       name: created.title,
       uri: created.uri,
       sheetTab: created.sheetTitle,
+      allTabs: true,
       noteTypeId: noteType.id,
       language: options.language,
       readOnly: false,
@@ -576,12 +602,17 @@ export async function createAndLinkGoogleSheetTemplate(
  * A Sheet whose deck is archived is not refreshed (like a linked OneDrive file): the pull would
  * add and edit cards in a deck the user put away. The row says so until the deck is restored.
  */
-function skipArchivedGoogleSheet(source: LinkedGoogleSource, state: CollectionState): boolean {
-  if (source.kind !== 'google_sheets') return false;
-  const deck = state.decks.get(
-    source.deckId ?? uuidv5(FLASH_NAMESPACE_UUID, `gsheet:${source.fileId}`),
-  );
+function skipArchivedGoogleSheet(
+  source: LinkedGoogleSource,
+  state: CollectionState,
+  /** Linking it (not a refresh): the pull restores the archived decks instead. */
+  restoreArchived = false,
+): boolean {
+  if (restoreArchived || source.kind !== 'google_sheets') return false;
+  const deck = state.decks.get(source.deckId ?? sheetDeckId(source.fileId));
   if (!deck?.archived) return false;
+  // Every tab its own deck: the Sheet still refreshes while one of its decks is not archived.
+  if (source.allTabs && sheetTabDecks(state, source.fileId).some((d) => !d.archived)) return false;
   source.lastStatus = 'idle';
   source.lastError = archivedDeckRefreshMessage(deck.name);
   source.skipReason = 'archived';
@@ -621,6 +652,11 @@ export async function refreshSingleGoogleSource(
     force?: boolean;
     /** A mapping just chosen for this Sheet: it replaces the one saved on the deck. */
     columnMap?: SourceColumnMapping[];
+    /**
+     * The person is linking this Sheet (the picker, not a refresh): its archived decks are
+     * restored and pulled instead of skipped (owner, 6 Dec 2026).
+     */
+    restoreArchived?: boolean;
   },
 ): Promise<{
   updated: boolean;
@@ -633,7 +669,7 @@ export async function refreshSingleGoogleSource(
     return { updated: false, notesTouched: 0, pagesTouched: 0, warnings: source.warnings ?? [] };
   }
 
-  if (skipArchivedGoogleSheet(source, ctx.getState())) {
+  if (skipArchivedGoogleSheet(source, ctx.getState(), opts?.restoreArchived)) {
     return { updated: false, notesTouched: 0, pagesTouched: 0, warnings: source.warnings ?? [] };
   }
 
@@ -699,22 +735,153 @@ export async function refreshSingleGoogleSource(
     };
   }
 
-  // Google Sheets pull
-  const grid = await client.readSheet(source.fileId, source.sheetTab);
-  const deckId = source.deckId ?? uuidv5(FLASH_NAMESPACE_UUID, `gsheet:${source.fileId}`);
+  // Google Sheets pull: every tab (linked since tabs became decks), else the one tab.
+  const pull = source.allTabs ? pullAllSheetTabs : pullOneSheetTab;
+  return pull(source, ctx, client, opts?.columnMap, nowMs, opts?.restoreArchived === true);
+}
+
+interface SheetPullResult {
+  updated: boolean;
+  notesTouched: number;
+  pagesTouched: number;
+  warnings: SourceWarning[];
+}
+
+/** A Sheet linked before tabs became decks: its one tab (`sheetTab`), else the first. */
+async function pullOneSheetTab(
+  source: LinkedGoogleSource,
+  ctx: SourceRunContext,
+  client: GoogleSourcesClient,
+  chosenColumnMap: SourceColumnMapping[] | undefined,
+  nowMs: number,
+  restoreArchived: boolean,
+): Promise<SheetPullResult> {
+  const grid = await client.readSheet(source.fileId, source.sheetTab, source.sheetId);
+  const deckId = source.deckId ?? sheetDeckId(source.fileId);
+  const archivedDeck = restoreArchived ? ctx.getState().decks.get(deckId) : undefined;
+  if (archivedDeck?.archived) {
+    // Only a tab that still holds cards brings its deck back, as in pullAllSheetTabs; an empty
+    // tab leaves the deck archived and unread (a pull would offer to archive every note).
+    if (!sheetTabHasCards(grid)) {
+      const warning = {
+        code: 'deck_archived',
+        message: archivedDeckRefreshMessage(archivedDeck.name),
+      };
+      return { updated: false, notesTouched: 0, pagesTouched: 0, warnings: [warning] };
+    }
+    restoreArchivedDeck(ctx, deckId, nowMs);
+  }
+  const pulled = await pullSheetTab({
+    source,
+    ctx,
+    client,
+    grid,
+    deckId,
+    deckName: grid.title || source.name,
+    allTabs: false,
+    defaults: sheetDefaults(source),
+    ...(chosenColumnMap ? { columnMap: chosenColumnMap } : {}),
+    nowMs,
+  });
+  source.name = grid.title || source.name;
+  source.deckId = pulled.deckId;
+  applySheetTabPull(source, pulled);
+  markSheetSynced(source, grid, nowMs, pulled.warnings);
+  return {
+    updated: pulled.updated,
+    notesTouched: pulled.notesTouched,
+    pagesTouched: 0,
+    warnings: pulled.warnings,
+  };
+}
+
+/** What a tab's deck starts with when it has no deck yet. */
+interface SheetTabDefaults {
+  noteTypeId?: string;
+  language?: string;
+  columnMap?: SourceColumnMapping[];
+  /** The note type the header guess falls back to. */
+  inferFallback: string;
+}
+
+function sheetDefaults(source: LinkedGoogleSource): SheetTabDefaults {
+  return {
+    ...(source.noteTypeId !== undefined ? { noteTypeId: source.noteTypeId } : {}),
+    ...(source.language !== undefined ? { language: source.language } : {}),
+    ...(source.columnMap ? { columnMap: source.columnMap } : {}),
+    inferFallback: source.noteTypeId ?? BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+  };
+}
+
+interface SheetTabPullArgs {
+  source: LinkedGoogleSource;
+  ctx: SourceRunContext;
+  client: GoogleSourcesClient;
+  grid: GoogleSheetGrid;
+  deckId: string;
+  /** The deck's name if this pull creates it. */
+  deckName: string;
+  allTabs: boolean;
+  defaults: SheetTabDefaults;
+  /** A mapping just chosen for this tab: it replaces the one saved on the deck. */
+  columnMap?: SourceColumnMapping[];
+  nowMs: number;
+}
+
+interface SheetTabPull {
+  deckId: string;
+  updated: boolean;
+  notesTouched: number;
+  noteTypeId: string;
+  language: string;
+  columnMap?: SourceColumnMapping[];
+  readOnly: boolean;
+  warnings: SourceWarning[];
+}
+
+function applySheetTabPull(source: LinkedGoogleSource, pulled: SheetTabPull): void {
+  source.noteTypeId = pulled.noteTypeId;
+  source.language = pulled.language;
+  if (pulled.columnMap) source.columnMap = [...pulled.columnMap];
+}
+
+function markSheetSynced(
+  source: LinkedGoogleSource,
+  grid: GoogleSheetGrid,
+  nowMs: number,
+  warnings: SourceWarning[],
+): void {
+  source.sheetTab = grid.sheetTitle;
+  source.readOnly = grid.readOnly;
+  if (grid.modifiedTime) source.lastModifiedTime = grid.modifiedTime;
+  source.lastSyncedAt = nowMs;
+  source.lastStatus = 'synced';
+  delete source.lastError;
+  delete source.skipReason;
+  source.warnings = warnings;
+}
+
+/**
+ * Pulls one tab of a Sheet into its deck, with race-safe `Card ID` write-back (§3.1); emits the
+ * events itself.
+ */
+async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
+  const { source, ctx, client, grid, deckId, defaults, nowMs } = args;
+  const state = ctx.getState();
+  const factory = ctx.getEventFactory();
   const existingDeck = state.decks.get(deckId);
   const inferred = inferPresetNoteTypeId(
     grid.values[0] ?? [],
-    source.noteTypeId ?? BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+    defaults.inferFallback,
     grid.values.slice(1),
   );
   const noteType = resolveNoteType(
     state,
-    existingDeck?.note_type_id ?? source.noteTypeId ?? inferred.noteTypeId,
+    existingDeck?.note_type_id ?? defaults.noteTypeId ?? inferred.noteTypeId,
   );
-  const language = existingDeck?.language ?? source.language ?? inferred.language;
+  const language = existingDeck?.language ?? defaults.language ?? inferred.language;
   // A mapping chosen now, else the deck's synced one, else the copy kept when it was linked.
-  const columnMap = opts?.columnMap ?? existingDeck?.source?.column_map ?? source.columnMap;
+  const columnMap = args.columnMap ?? existingDeck?.source?.column_map ?? defaults.columnMap;
 
   // Option 1: pre-localize remote https: images & audio BEFORE diffing so MediaAdded has strictly ascending seq
   // and unchanged rows reuse cached media:<sha256> without re-fetching or emitting redundant diffs.
@@ -757,7 +924,7 @@ export async function refreshSingleGoogleSource(
   // Race-safe `Card ID` write-back (§3.1): re-read range right before `values:batchUpdate`
   if (canWriteBack && diff.writeBackPlan.cells.length > 0) {
     try {
-      const freshGrid = await client.readSheet(source.fileId, grid.sheetTitle);
+      const freshGrid = await client.readSheet(source.fileId, grid.sheetTitle, grid.sheetId);
       const guarded = filterSafeWriteBackCells(
         diff.writeBackPlan,
         freshGrid.values,
@@ -818,12 +985,19 @@ export async function refreshSingleGoogleSource(
     }
   }
 
+  const linkHold = await linkArchiveHold(args, existingDeck?.name, diff.stats.archived);
+  if (linkHold) extraWarnings.push({ code: 'archive_held', message: linkHold });
+  const diffEvents = linkHold ? diff.events.filter((e) => e.type !== 'NoteArchived') : diff.events;
+  const archived = linkHold ? 0 : diff.stats.archived;
+
   const events: KnownEvent[] = [...localizedSheetMediaEvents];
   const sourceRef = {
     kind: 'google_sheets' as const,
     uri: source.uri,
     external_id: source.fileId,
     sheet_tab: grid.sheetTitle,
+    ...(grid.sheetId !== undefined ? { sheet_id: grid.sheetId } : {}),
+    ...(args.allTabs ? { all_tabs: true } : {}),
     read_only: grid.readOnly,
     last_synced_at: nowMs,
     ...(columnMap ? { column_map: [...columnMap] } : {}),
@@ -835,7 +1009,7 @@ export async function refreshSingleGoogleSource(
         'DeckCreated',
         {
           deck_id: deckId,
-          name: grid.title || source.name,
+          name: args.deckName,
           note_type_id: noteType.id,
           language,
           source: sourceRef,
@@ -858,7 +1032,7 @@ export async function refreshSingleGoogleSource(
     );
   }
 
-  for (const ev of diff.events) {
+  for (const ev of diffEvents) {
     if (
       droppedRacedNoteIds.size > 0 &&
       ev.type === 'NoteUpserted' &&
@@ -873,36 +1047,316 @@ export async function refreshSingleGoogleSource(
     ctx.emitEvents(events);
   }
 
-  source.name = grid.title || source.name;
-  source.deckId = deckId;
-  source.noteTypeId = noteType.id;
-  source.language = language;
-  source.sheetTab = grid.sheetTitle;
-  if (columnMap) source.columnMap = [...columnMap];
-  source.readOnly = grid.readOnly;
-  if (grid.modifiedTime) source.lastModifiedTime = grid.modifiedTime;
-  source.lastSyncedAt = nowMs;
-  source.lastStatus = 'synced';
-  delete source.lastError;
-  delete source.skipReason;
-  source.warnings = [
-    ...diff.warnings.map((w) => ({
-      code: w.code,
-      message: w.message,
-      ...(w.row !== undefined ? { row: w.row } : {}),
-      ...(w.header !== undefined ? { header: w.header } : {}),
-    })),
-    ...extraWarnings,
-  ];
-
-  const notesTouched =
-    diff.stats.added + diff.stats.updated + diff.stats.archived + diff.stats.restored;
+  const notesTouched = diff.stats.added + diff.stats.updated + archived + diff.stats.restored;
   return {
+    deckId,
     updated: !existingDeck || notesTouched > 0,
     notesTouched,
-    pagesTouched: 0,
-    warnings: source.warnings,
+    noteTypeId: noteType.id,
+    language,
+    ...(columnMap ? { columnMap: [...columnMap] } : {}),
+    readOnly: grid.readOnly,
+    warnings: [
+      ...diff.warnings.map((w) => ({
+        code: w.code,
+        message: w.message,
+        ...(w.row !== undefined ? { row: w.row } : {}),
+        ...(w.header !== undefined ? { header: w.header } : {}),
+      })),
+      ...extraWarnings,
+    ],
   };
+}
+
+/**
+ * A link (or a re-link after Unlink) that would archive notes already in an existing deck goes
+ * through the archive preview (C9), like a deleted tab does: the user may have picked a Sheet whose
+ * tabs no longer match the decks. Returns why the archiving was held, or `undefined` to go ahead.
+ * Later refreshes archive rows deleted from the Sheet as before.
+ */
+async function linkArchiveHold(
+  args: SheetTabPullArgs,
+  existingDeckName: string | undefined,
+  notesArchived: number,
+): Promise<string | undefined> {
+  if (existingDeckName === undefined || notesArchived === 0) return undefined;
+  if (args.source.lastSyncedAt !== undefined) return undefined;
+  return archiveHoldReason(args.ctx, { sourceName: existingDeckName, notesArchived });
+}
+
+/** True when a tab holds anything: a tab with no cell filled in makes no deck. */
+function sheetTabHasContent(grid: GoogleSheetGrid | undefined): boolean {
+  return (grid?.values ?? []).some((row) => row.some((cell) => cell.trim() !== ''));
+}
+
+/** True when a row below the headers is filled in: linking again restores only such a tab. */
+function sheetTabHasCards(grid: GoogleSheetGrid | undefined): boolean {
+  return (grid?.values ?? []).slice(1).some((row) => row.some((cell) => cell.trim() !== ''));
+}
+
+function sameHeaders(a: GoogleSheetGrid | undefined, b: GoogleSheetGrid): boolean {
+  const left = (a?.values[0] ?? []).map((h) => h.trim());
+  const right = (b.values[0] ?? []).map((h) => h.trim());
+  while (left.at(-1) === '') left.pop();
+  while (right.at(-1) === '') right.pop();
+  return left.length > 0 && left.length === right.length && left.every((h, i) => h === right[i]);
+}
+
+/** Reads every tab once; the first read also lists the tabs. */
+async function readAllSheetTabs(
+  source: LinkedGoogleSource,
+  client: GoogleSourcesClient,
+): Promise<{
+  first: GoogleSheetGrid;
+  tabs: GoogleSheetTab[];
+  grids: Map<number, GoogleSheetGrid>;
+}> {
+  const first = await client.readSheet(source.fileId, source.sheetTab, source.sheetId);
+  const tabs = first.tabs ?? [{ title: first.sheetTitle, sheetId: first.sheetId ?? 0 }];
+  const grids = new Map<number, GoogleSheetGrid>([[first.sheetId ?? tabs[0]?.sheetId ?? 0, first]]);
+  for (const tab of tabs) {
+    if (grids.has(tab.sheetId)) continue;
+    // One tab at a time: each read is a few requests against the user's Sheets quota.
+    grids.set(tab.sheetId, await client.readSheet(source.fileId, tab.title, tab.sheetId)); // NOSONAR (S9382)
+  }
+  return { first, tabs, grids };
+}
+
+/**
+ * The tab whose deck keeps the Sheet's own deck id: the one linked first, else the first tab with
+ * anything in it, so a Sheet whose first tab is blank still links.
+ */
+function mainSheetTabId(
+  source: LinkedGoogleSource,
+  tabs: readonly GoogleSheetTab[],
+  grids: ReadonlyMap<number, GoogleSheetGrid>,
+  state: CollectionState,
+): number | undefined {
+  if (source.sheetId !== undefined) return source.sheetId;
+  // A re-link after Unlink has no saved row: the main deck's synced tab id still says which tab
+  // it reads, so reordered or newly filled tabs don't pull another tab into it.
+  const synced = state.decks.get(sheetDeckId(source.fileId))?.source?.sheet_id;
+  if (synced !== undefined && tabs.some((t) => t.sheetId === synced)) return synced;
+  return (tabs.find((t) => sheetTabHasContent(grids.get(t.sheetId))) ?? tabs[0])?.sheetId;
+}
+
+/**
+ * Archives the notes of decks whose tab was deleted from the Sheet, through the archive preview
+ * (C9): asked first when someone can be asked, else held with a warning and asked again on the
+ * next refresh. The decks stay.
+ */
+async function archiveDeletedSheetTabs(
+  source: LinkedGoogleSource,
+  tabs: readonly GoogleSheetTab[],
+  ctx: SourceRunContext,
+  nowMs: number,
+): Promise<{ notesTouched: number; warnings: SourceWarning[] }> {
+  const live = new Set(tabs.map((t) => t.sheetId));
+  const warnings: SourceWarning[] = [];
+  let notesTouched = 0;
+  for (const deck of sheetTabDecks(ctx.getState(), source.fileId)) {
+    if (deck.archived || deck.sheetId === undefined || live.has(deck.sheetId)) continue;
+    const noteIds: string[] = [];
+    for (const note of ctx.getState().notes.values()) {
+      if (note.deck_id === deck.id && !note.archived) noteIds.push(note.id);
+    }
+    const request = { sourceName: deck.name, notesArchived: noteIds.length };
+    const held = await archiveHoldReason(ctx, request); // NOSONAR (S9382)
+    if (held) {
+      warnings.push({ code: 'archive_held', message: `Its tab was deleted. ${held}` });
+      continue;
+    }
+    if (noteIds.length === 0) continue;
+    const factory = ctx.getEventFactory();
+    ctx.emitEvents(noteIds.map((id) => factory.create('NoteArchived', { note_id: id }, nowMs)));
+    notesTouched += noteIds.length;
+  }
+  return { notesTouched, warnings };
+}
+
+/** The decks of a Sheet linked with all its tabs, with the tab each reads. */
+function sheetTabDecks(
+  state: CollectionState,
+  fileId: string,
+): Array<{ id: string; name: string; archived: boolean; sheetId?: number }> {
+  const decks: Array<{ id: string; name: string; archived: boolean; sheetId?: number }> = [];
+  for (const deck of state.decks.values()) {
+    const src = deck.source;
+    if (!src?.all_tabs || !carriesSource(src, 'google_sheets', fileId)) continue;
+    decks.push({
+      id: deck.id,
+      name: deck.name,
+      archived: deck.archived,
+      ...(src.sheet_id !== undefined ? { sheetId: src.sheet_id } : {}),
+    });
+  }
+  return decks;
+}
+
+/** A tab's warnings, named by the tab, for a Sheet that has several decks. */
+function prefixTabWarnings(tab: GoogleSheetTab, warnings: SourceWarning[]): SourceWarning[] {
+  return warnings.map((w) => ({ ...w, message: `"${tab.title}": ${w.message}` }));
+}
+
+/** One all-tabs refresh, shared by its tabs. */
+interface AllTabsRun {
+  source: LinkedGoogleSource;
+  ctx: SourceRunContext;
+  client: GoogleSourcesClient;
+  nowMs: number;
+  chosenColumnMap: SourceColumnMapping[] | undefined;
+  /** The Sheet's title. */
+  title: string;
+  /** More than one tab holds something: deck names and warnings name their tab. */
+  several: boolean;
+  mainId: number | undefined;
+  mainGrid: GoogleSheetGrid | undefined;
+  /** Decks this run is adding, for the free tier's deck limit. */
+  pendingDecks: Set<string>;
+  main?: SheetTabPull;
+  warnings: SourceWarning[];
+  /** Linking the Sheet (not a refresh): a tab's archived deck is restored and pulled. */
+  restoreArchived: boolean;
+}
+
+/**
+ * Brings an archived deck back into study (`DeckSettingsChanged`, as the Decks screen's Restore
+ * does), so linking its Sheet again pulls into it with its review history.
+ */
+function restoreArchivedDeck(ctx: SourceRunContext, deckId: string, nowMs: number): void {
+  ctx.emitEvents([
+    ctx
+      .getEventFactory()
+      .create('DeckSettingsChanged', { deck_id: deckId, archived: false }, nowMs),
+  ]);
+}
+
+/**
+ * Why a tab is not pulled: `null` to skip it quietly (an empty tab with no deck yet), a warning
+ * (its deck is archived, or a new deck would pass the deck limit), or `undefined` to pull it.
+ * Linking the Sheet again restores a tab's archived deck when the tab still holds cards.
+ */
+function sheetTabSkip(
+  run: AllTabsRun,
+  tab: GoogleSheetTab,
+  grid: GoogleSheetGrid,
+  deckId: string,
+): SourceWarning | null | undefined {
+  const state = run.ctx.getState();
+  const deck = state.decks.get(deckId);
+  if (deck?.archived && run.restoreArchived && sheetTabHasCards(grid)) {
+    restoreArchivedDeck(run.ctx, deckId, run.nowMs);
+    return undefined;
+  }
+  if (deck?.archived)
+    return { code: 'deck_archived', message: archivedDeckRefreshMessage(deck.name) };
+  if (deck) return undefined;
+  if (!sheetTabHasContent(grid)) return null;
+  const limit = deckLimitReason(run.ctx.entitlement, state, [deckId], run.pendingDecks);
+  if (limit) return { code: 'deck_limit', message: `"${tab.title}" was not added: ${limit}` };
+  run.pendingDecks.add(deckId);
+  return undefined;
+}
+
+/** A new tab's deck: the main tab's note type and mapping when its headers match, else a guess. */
+function otherTabDefaults(run: AllTabsRun, grid: GoogleSheetGrid): SheetTabDefaults {
+  const inferFallback = run.source.noteTypeId ?? BUILTIN_NOTE_TYPE_IDS.VOCAB_KO;
+  const main = run.main;
+  if (!main || !sameHeaders(run.mainGrid, grid)) return { inferFallback };
+  return {
+    noteTypeId: main.noteTypeId,
+    language: main.language,
+    ...(main.columnMap ? { columnMap: main.columnMap } : {}),
+    inferFallback,
+  };
+}
+
+async function pullTabOfSheet(
+  run: AllTabsRun,
+  tab: GoogleSheetTab,
+  grid: GoogleSheetGrid,
+): Promise<SheetTabPull | undefined> {
+  const { source } = run;
+  const isMain = tab.sheetId === run.mainId;
+  const deckId = isMain ? sheetDeckId(source.fileId) : sheetDeckId(source.fileId, tab.sheetId);
+  const skip = sheetTabSkip(run, tab, grid, deckId);
+  if (skip !== undefined) {
+    if (skip) run.warnings.push(skip);
+    return undefined;
+  }
+  const pulled = await pullSheetTab({
+    source,
+    ctx: run.ctx,
+    client: run.client,
+    grid,
+    deckId,
+    deckName: run.several ? `${run.title} – ${tab.title}` : run.title,
+    allTabs: true,
+    defaults: isMain ? sheetDefaults(source) : otherTabDefaults(run, grid),
+    ...(isMain && run.chosenColumnMap ? { columnMap: run.chosenColumnMap } : {}),
+    nowMs: run.nowMs,
+  });
+  if (isMain) run.main = pulled;
+  run.warnings.push(...(run.several ? prefixTabWarnings(tab, pulled.warnings) : pulled.warnings));
+  return pulled;
+}
+
+/**
+ * Pulls every non-empty tab of a Sheet into its own deck. The main tab keeps the Sheet's deck id;
+ * each other tab's deck id comes from its numeric id, so renaming a tab keeps its deck. A tab
+ * added later gets a deck on the next refresh; a deleted tab's notes are archived only through
+ * the archive preview. A tab whose deck is archived is left alone.
+ */
+async function pullAllSheetTabs(
+  source: LinkedGoogleSource,
+  ctx: SourceRunContext,
+  client: GoogleSourcesClient,
+  chosenColumnMap: SourceColumnMapping[] | undefined,
+  nowMs: number,
+  restoreArchived: boolean,
+): Promise<SheetPullResult> {
+  const { first, tabs, grids } = await readAllSheetTabs(source, client);
+  const mainId = mainSheetTabId(source, tabs, grids, ctx.getState());
+  const run: AllTabsRun = {
+    source,
+    ctx,
+    client,
+    nowMs,
+    chosenColumnMap,
+    title: first.title || source.name,
+    several: tabs.filter((t) => sheetTabHasContent(grids.get(t.sheetId))).length > 1,
+    mainId,
+    mainGrid: mainId === undefined ? undefined : grids.get(mainId),
+    pendingDecks: new Set(),
+    warnings: [],
+    restoreArchived,
+  };
+  let updated = false;
+  let notesTouched = 0;
+
+  // The main tab first: a tab with the same headers takes its note type and mapping.
+  const ordered = [...tabs].sort(
+    (a, b) => Number(b.sheetId === mainId) - Number(a.sheetId === mainId),
+  );
+  for (const tab of ordered) {
+    const grid = grids.get(tab.sheetId);
+    // One tab at a time: each pull reads the state the last one wrote.
+    const pulled = grid ? await pullTabOfSheet(run, tab, grid) : undefined; // NOSONAR (S9382)
+    updated ||= pulled?.updated ?? false;
+    notesTouched += pulled?.notesTouched ?? 0;
+  }
+
+  const deleted = await archiveDeletedSheetTabs(source, tabs, ctx, nowMs);
+  notesTouched += deleted.notesTouched;
+  updated ||= deleted.notesTouched > 0;
+  run.warnings.push(...deleted.warnings);
+
+  source.name = run.title;
+  source.deckId = sheetDeckId(source.fileId);
+  if (run.main) applySheetTabPull(source, run.main);
+  if (mainId !== undefined) source.sheetId = mainId;
+  markSheetSynced(source, run.mainGrid ?? first, nowMs, run.warnings);
+  return { updated, notesTouched, pagesTouched: 0, warnings: run.warnings };
 }
 
 /**

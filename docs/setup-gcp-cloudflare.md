@@ -101,6 +101,10 @@ The same Worker also serves the OneDrive storage connector's `/ms/exchange` and 
 
 ---
 
+### Hosted web app (`flashcards-localfirst-dev`)
+
+The hosted PWA at `https://flashcards-localfirst-dev.yodc.workers.dev` also serves the `picker.html`/`picker.js` that the native shells open for Link from Google Drive (`VITE_PICKER_PAGE_URL`). `.github/workflows/deploy-web.yml` builds and deploys it from `main` with `apps/web/wrangler.jsonc` whenever `apps/web/**` or `packages/**` changes, then checks that the live `picker.js` matches the repo's. It needs the repository secrets `CLOUDFLARE_API_TOKEN` (a token with **Workers Scripts: Edit** on the account), `CLOUDFLARE_ACCOUNT_ID`, and the public build values `VITE_GOOGLE_CLIENT_ID`, `VITE_TOKEN_HELPER_URL`, `VITE_GOOGLE_API_KEY`, `VITE_PICKER_PAGE_URL` and `VITE_GOOGLE_DESKTOP_CLIENT_ID` (the other build settings, such as `VITE_PACK_CATALOG_URL` or `VITE_MS_CLIENT_ID`, are optional secrets of the same name; `VITE_GOOGLE_DESKTOP_CLIENT_SECRET` stays out of the hosted build); without the token it builds and skips the deploy. Run it by hand from the Actions tab (**Deploy Hosted Web App**) after changing a secret.
+
 ## 4. Phase 0 Spike Harness (retired)
 
 The throwaway Phase 0 harness (`spikes/phase0/`) has been removed; do not deploy it. Its findings are recorded in [ADR 0001](./adr/0001-phase0-spike-results.md). Check sign-in, Drive sync, the Picker and audio on devices with the real PWA (`pnpm build`, then host `apps/web/dist`), using that host's URL wherever this guide shows `https://flashcards-phase0-spike.pages.dev`.

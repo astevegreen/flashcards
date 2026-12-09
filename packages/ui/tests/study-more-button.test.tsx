@@ -80,7 +80,11 @@ describe('caught-up Study more', () => {
       for (let s = 0; s < 15; s += 1) await advance(60_000);
       await flush();
     }
-    expect(m.container.textContent).toContain('All caught up for today!');
+    // The caught-up panel is lazily loaded.
+    await vi.waitFor(async () => {
+      await flush(1);
+      expect(m.container.textContent).toContain('All caught up for today!');
+    });
 
     await pressId(m, 'study-more-btn');
     await vi.waitFor(async () => {

@@ -4,6 +4,7 @@ import {
   canonicalLicenseMessage,
   encodeLicenseKey,
 } from '../../packages/core/src/license/index.ts';
+import { createDeck } from './helpers/library.ts';
 import { addTestOverrides } from './helpers/test-overrides.ts';
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -21,8 +22,12 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await expect(page.getByTestId('license-status-badge')).toContainText(
       'Personal / Family Build (Unlocked)',
     );
-    await expect(card).toContainText('Sunset Promise (§12.2)');
-    await expect(card).toContainText('keep working offline forever');
+    // The promise text lives under the collapsed "About & legal" section.
+    await expect(page.getByTestId('sunset-promise')).toHaveCount(0);
+    await page.getByTestId('about-legal-toggle').click();
+    const promise = page.getByTestId('sunset-promise');
+    await expect(promise).toContainText('Sunset Promise (§12.2)');
+    await expect(promise).toContainText('keep working offline forever');
   });
 
   test('A link cannot turn on the licence gate or swap its key in a production build (S1)', async ({
@@ -90,9 +95,7 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     );
 
     // Creating a new deck beyond FREE_TIER_MAX_DECKS (2) is gated on the commercial free tier
-    await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill('Blocked Free Deck');
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, 'Blocked Free Deck');
     await expect(page.getByRole('alert')).toContainText('Free tier supports up to 2 local decks');
 
     // Invalid key rejected
@@ -109,9 +112,7 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await expect(page.getByTestId('license-status-badge')).toContainText('Unlocked (Ed25519 Key)');
 
     // Once unlocked offline, creating unlimited decks in Library succeeds immediately
-    await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill('Unlocked Custom Deck');
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, 'Unlocked Custom Deck');
     await expect(page.getByTestId('library-status')).toContainText(
       'Created deck "Unlocked Custom Deck"',
     );
@@ -137,7 +138,7 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await page.getByTestId('archive-note-btn').click();
 
     // Verify note appears in Browse -> Archived (1) and can be restored in 1 tap
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const archivedFilter = page.getByTestId('archived-notes-filter');
     await expect(archivedFilter).toContainText('Archived (1)');
     await archivedFilter.click();

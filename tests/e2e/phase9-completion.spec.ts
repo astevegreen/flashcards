@@ -28,9 +28,8 @@ test.describe('Phase 9 completion', () => {
 
     // Save a #hanja set.
     await openPanel(page);
-    await page.getByTestId('study-filter-category-toggle').click();
     await page.getByTestId('study-filter-category-option-hanja').locator('xpath=..').click();
-    await expect(page.getByTestId('study-filter-count-custom')).toHaveText('3 due · 3 cards');
+    await expect(page.getByTestId('study-filter-start-custom')).toHaveText('Study 3 due');
     await page.getByTestId('study-filter-save-custom').click();
     await page.getByTestId('study-set-name-input').fill('Hanja words');
     await page.getByTestId('study-set-save-confirm').click();
@@ -38,7 +37,7 @@ test.describe('Phase 9 completion', () => {
     await page.getByTestId('study-filter-close').click();
 
     // Rename #hanja to #한자 for the whole collection.
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByTestId('open-tag-manager').click();
     const manager = page.getByTestId('tag-manager');
     await manager.getByTestId('tag-rename-hanja').click();

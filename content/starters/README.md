@@ -13,6 +13,15 @@ live in `packages/core/src/starters/generated/`. Never edit those files by hand.
   when a key names no note, so an upstream change is reviewed instead of keeping a stale fix. An
   edited note is marked `meaningEdited: true` in the generated module, and the deck description
   says some meanings are reworded by this app. This is not third-party data, so no licence applies.
+- `media/`: the photos on a few Korean cards (고양이, 개, 바나나), so a learner sees how an image
+  card looks. Each is a Wikimedia Commons file its author dedicated to CC0, committed as the exact
+  330 px thumbnail Commons serves (no re-encoding) and pinned in `STARTER_IMAGES`
+  (`scripts/starters/sources.mjs`: note key, file page, thumbnail URL, the original's SHA-1 and
+  the thumbnail's SHA-256). The build reads only these committed files and fails when one no
+  longer matches its SHA-256 or its note is gone. It sets the note's `image` field to
+  `media:<sha256>` and embeds the bytes (base64) in the deck's lazy chunk; seeding stores them in
+  the media store and emits `MediaAdded` before the notes. Only CC0 or public-domain photos, never
+  share-alike or unclear licences.
 
 ## Credits live at deck level, not on cards
 
@@ -28,6 +37,8 @@ read: …" readings) and is otherwise empty. The licences are satisfied at deck 
 - **Wikidata lexemes, CC0 1.0:** no attribution required; credited anyway at deck level.
 - **Unihan, Unicode License v3:** the copyright and permission notice must appear in copies of
   the data or in associated documentation: `THIRD-PARTY-NOTICES.txt` (full text) and About.
+- **Wikimedia Commons photos, CC0 1.0:** no attribution required; each photo's title and author
+  are credited anyway in the catalog source, About and `THIRD-PARTY-NOTICES.txt`.
 
 Per-note provenance is metadata beside the fields, never a field: `meaningSource` (the lexeme
 id, e.g. `Wikidata L196`, or `Unihan 17.0.0 kDefinition`) and `meaningEdited`. Seeding
@@ -53,11 +64,17 @@ release without rewriting the deck's source. The older values are rebuilt from t
   in 1.1.0). The build writes them to `generated/legacy-glosses.ts` from each override's
   `upstream`, and `--check` covers that file too.
 
-`packages/core/tests/starter-upgrade.test.ts` rebuilds the full 1.0.0 and 1.1.0 decks this way
-and checks them against the `contentHash` those releases' catalogs recorded. If a re-pin changes an
-override's `upstream`, that test fails, so the lost 1.0.0 gloss is reviewed rather than dropped.
+- **Image, 1.2.0 and older:** no release before 1.3.0 had the photos. The upgrade fills a note's
+  empty `image` field only while no event ever wrote that field (its `base_hlc` is empty, so any
+  edit wins, even one this device has not seen yet), and emits `MediaAdded` for the photos it
+  uses after storing their bytes. A user who set or cleared the image keeps their choice.
 
-The upgrade only runs while the catalog is at `STARTER_UPGRADE_TARGET` (1.2.0). A release that
+`packages/core/tests/starter-upgrade.test.ts` rebuilds the full 1.0.0, 1.1.0 and 1.2.0 decks this
+way and checks them against the `contentHash` those releases' catalogs recorded. If a re-pin
+changes an override's `upstream`, that test fails, so the lost 1.0.0 gloss is reviewed rather than
+dropped.
+
+The upgrade only runs while the catalog is at `STARTER_UPGRADE_TARGET` (1.3.0). A release that
 changes deck text again must first teach the upgrade the outgoing release's values (a formula over
 the new data, or a table the build writes before the data changes, as `legacy-glosses.ts` does for
 1.0.0) and then move the target; until then a test fails, and no deck is stamped as current while

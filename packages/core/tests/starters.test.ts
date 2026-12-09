@@ -12,6 +12,7 @@ import {
 } from '../src/starters/index.ts';
 import { sampleDeckId, SAMPLE_DECKS } from '../src/samples/decks.ts';
 import { isLinkedDeck } from '../src/tags/bulk.ts';
+import { compareCodeUnits } from '../src/compare.ts';
 
 const factory = (device: string) =>
   createEventFactory(device, 0, createHlcState(device, STARTER_SEED_EPOCH_MS));
@@ -149,5 +150,42 @@ describe('seeding a starter deck', () => {
     for (const note of state.notes.values()) {
       expect(note.provenance).toEqual({ source: 'import', reviewed: true });
     }
+  });
+
+  it('registers each Korean photo before the notes, under the hash of its bytes', async () => {
+    const info = findStarterDeck('starter-ko-core');
+    if (!info) throw new Error('missing deck');
+    const content = await loadStarterDeck(info.slug);
+    const media = content.media ?? [];
+    expect(media.length).toBeGreaterThanOrEqual(2);
+    for (const m of media) {
+      const bytes = Buffer.from(m.base64, 'base64');
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(m.hash);
+      expect(bytes).toHaveLength(m.size);
+      expect(m.mime).toBe('image/jpeg');
+    }
+
+    const events = buildStarterDeckEvents(factory('dev-a'), info, content);
+    const firstNote = events.findIndex((e) => e.type === 'NoteUpserted');
+    const added = events.flatMap((e, at) =>
+      e.type === 'MediaAdded' ? [{ at, media: e.payload.media }] : [],
+    );
+    expect(added.map((a) => a.media)).toEqual(
+      media.map(({ hash, ext, mime, size }) => ({ hash, ext, mime, size })),
+    );
+    for (const { at } of added) expect(at).toBeLessThan(firstNote);
+
+    const state = applyEvents(createEmptyState(), events);
+    const withImage = content.notes.filter((n) => n.fields['image']);
+    expect(withImage.map((n) => n.fields['image'] ?? '').toSorted(compareCodeUnits)).toEqual(
+      media.map((m) => `media:${m.hash}`).toSorted(compareCodeUnits),
+    );
+    for (const n of withImage)
+      expect(state.media.has(n.fields['image']?.slice(6) ?? '')).toBe(true);
+    // The Mandarin deck ships no photos, and its seed registers none.
+    const zh = findStarterDeck('starter-zh-common');
+    if (!zh) throw new Error('missing deck');
+    const zhEvents = buildStarterDeckEvents(factory('dev-a'), zh, await loadStarterDeck(zh.slug));
+    expect(zhEvents.some((e) => e.type === 'MediaAdded')).toBe(false);
   });
 });

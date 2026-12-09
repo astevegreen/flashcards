@@ -68,6 +68,44 @@ export async function readXlsxGrid(
   return adapter.parseXlsxBytes(bytes);
 }
 
+/** One sheet of a workbook being imported. */
+export interface XlsxSheet {
+  name: string;
+  rows: string[][];
+  /** Read by a reader that gives only the first sheet (the desktop shell's): the rest are lost. */
+  firstSheetOnly?: true;
+}
+
+/** Said wherever a workbook was read by a reader that gives only its first sheet. */
+export const FIRST_SHEET_ONLY_NOTICE =
+  'Only the first sheet of a workbook is read on this device. Save each other sheet as CSV to bring it in.';
+
+function sheetHasCells(rows: readonly (readonly string[])[]): boolean {
+  return rows.some((row) => row.some((cell) => cell.trim() !== ''));
+}
+
+/**
+ * The sheets of an `.xlsx` file being imported that hold anything, in workbook order: each becomes
+ * its own deck. A reader that gives only the first sheet gives one, named "Sheet1".
+ */
+export async function readXlsxSheets(
+  platform: PlatformServices,
+  name: string,
+  bytes: Uint8Array,
+): Promise<XlsxSheet[]> {
+  const adapter = await platform.getLocalFolderSources();
+  if (!adapter.parseXlsxSheets || (adapter.canParseXlsx && !adapter.canParseXlsx())) {
+    const rows = await readXlsxGrid(platform, name, bytes);
+    return [{ name: 'Sheet1', rows, firstSheetOnly: true }];
+  }
+  return (await adapter.parseXlsxSheets(bytes)).filter((s) => sheetHasCells(s.rows));
+}
+
+/** `words.xlsx` + sheet "Verbs" -> "words – Verbs"; a one-sheet workbook keeps the file's name. */
+export function workbookDeckName(base: string, sheet: string, sheetCount: number): string {
+  return sheetCount > 1 ? `${base} – ${sheet}` : base;
+}
+
 async function importSpreadsheet(
   picked: PickedFile,
   ctx: PickedFileImportContext,
@@ -75,20 +113,26 @@ async function importSpreadsheet(
 ): Promise<string> {
   const noteType = ctx.state.noteTypes.get(ctx.noteTypeId);
   if (!noteType) throw new Error('Choose a note type for the new deck.');
-  const gate = canCreateOrImportDeck(activeDeckCount(ctx.state), ctx.entitlement);
-  if (!gate.allowed) throw new Error(gate.reason ?? 'Free tier deck limit reached.');
 
   const ext = extensionOf(picked.name);
-  let text: string;
-  if (ext === '.xlsx') {
-    text = gridToCsv(await readXlsxGrid(ctx.platform, picked.name, picked.bytes));
-  } else {
-    text = decodeUtf8(picked.bytes);
-  }
+  // Each sheet of a workbook with anything in it is its own deck.
+  const tables =
+    ext === '.xlsx'
+      ? (await readXlsxSheets(ctx.platform, picked.name, picked.bytes)).map((s) => ({
+          sheet: s.name,
+          text: gridToCsv(s.rows),
+          firstSheetOnly: s.firstSheetOnly === true,
+        }))
+      : [{ sheet: '', text: decodeUtf8(picked.bytes), firstSheetOnly: false }];
+  const gate = canCreateOrImportDeck(
+    activeDeckCount(ctx.state) + Math.max(0, tables.length - 1),
+    ctx.entitlement,
+  );
+  if (!gate.allowed) throw new Error(gate.reason ?? 'Free tier deck limit reached.');
   const { buildEventsFromCsv } = await import('@flash/core/csv');
-  const deckName =
+  const baseName =
     picked.name.slice(0, picked.name.length - ext.length).trim() || `${provider} Deck`;
-  const build = (deckId: string, eventFactory: EventFactory) =>
+  const build = (text: string, deckId: string, eventFactory: EventFactory) =>
     buildEventsFromCsv(text, {
       deckId,
       noteType,
@@ -96,17 +140,32 @@ async function importSpreadsheet(
       ...(ext === '.tsv' ? { delimiter: '\t' as const } : {}),
       existingNotes: ctx.state.notes.values(),
     });
-  // Parse first with a throwaway factory (no sequence numbers used), so a file that fails to
+  // Parse first with a throwaway factory (no sequence numbers used), so a table that fails to
   // parse or holds no notes never leaves an empty deck behind.
   const dryRunFactory = createEventFactory('dry-run', 0, createHlcState('dry-run', Date.now()));
-  if (build('cloud-import-dry-run', dryRunFactory).importedCount === 0) {
+  const filled = tables.filter(
+    (t) => build(t.text, 'cloud-import-dry-run', dryRunFactory).importedCount > 0,
+  );
+  if (filled.length === 0) {
     throw new Error(`"${picked.name}" has no notes to import, so no deck was created.`);
   }
-  const deckId = ctx.createDeck(deckName, noteType.id, ctx.language);
-  const result = build(deckId, ctx.getEventFactory());
-  if (result.events.length > 0) ctx.emitEvents(result.events);
-  const warn = result.warnings.length > 0 ? ` (${result.warnings.length} warning(s))` : '';
-  return `Imported ${result.importedCount} note(s) from ${provider} into "${deckName}"${warn}.`;
+  let imported = 0;
+  let warnings = 0;
+  const names: string[] = [];
+  for (const table of filled) {
+    const deckName = workbookDeckName(baseName, table.sheet, filled.length);
+    const deckId = ctx.createDeck(deckName, noteType.id, ctx.language);
+    const result = build(table.text, deckId, ctx.getEventFactory());
+    if (result.events.length > 0) ctx.emitEvents(result.events);
+    imported += result.importedCount;
+    warnings += result.warnings.length;
+    names.push(`"${deckName}"`);
+  }
+  const warn = warnings > 0 ? ` (${warnings} warning(s))` : '';
+  const into =
+    names.length > 1 ? `${names.length} decks, one per sheet: ${names.join(', ')}` : names[0];
+  const firstOnly = tables.some((t) => t.firstSheetOnly) ? ` ${FIRST_SHEET_ONLY_NOTICE}` : '';
+  return `Imported ${imported} note(s) from ${provider} into ${into}${warn}.${firstOnly}`;
 }
 
 async function importPackage(

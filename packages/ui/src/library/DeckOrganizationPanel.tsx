@@ -10,6 +10,7 @@ import {
 import { Suspense, useMemo, useState, type FormEvent } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useApp } from '../state/AppContext.tsx';
+import { FOLDERS_EXPLAINER_SETTINGS } from './folderExplainer.ts';
 import { useDeckOrganization } from './useDeckOrganization.ts';
 
 const LazyFsrsOptimizerPanel = lazyWithRetry(() => import('../fsrs/FsrsOptimizerPanel.tsx'));
@@ -362,26 +363,37 @@ function PresetRows() {
   );
 }
 
-/** Library panel for deck folders and shared option presets. */
+/** Settings panel for deck folders and shared option presets (lazy-loaded there). */
 export function DeckOrganizationPanel() {
   const [open, setOpen] = useState(false);
   return (
     <section
       data-testid="deck-organization-panel"
-      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3"
+      aria-labelledby="deck-organization-heading"
+      className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
-      <button
-        type="button"
-        data-testid="toggle-deck-organization-btn"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between text-left text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)]"
-      >
-        <span>Folders and option presets</span>
-        <span>{open ? 'Hide' : 'Show'}</span>
-      </button>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 id="deck-organization-heading" className="text-sm font-semibold">
+            Folders and option presets
+          </h2>
+          <p data-testid="folders-settings-explainer" className="text-xs text-[var(--muted)]">
+            {FOLDERS_EXPLAINER_SETTINGS}
+          </p>
+        </div>
+        <button
+          type="button"
+          data-testid="toggle-deck-organization-btn"
+          aria-expanded={open}
+          aria-label={open ? 'Hide folders and option presets' : 'Show folders and option presets'}
+          onClick={() => setOpen((v) => !v)}
+          className={buttonClass}
+        >
+          {open ? 'Hide' : 'Show'}
+        </button>
+      </div>
       {open && (
-        <div className="mt-3 flex flex-col gap-4">
+        <div className="mt-1 flex flex-col gap-4">
           <FolderRows />
           <PresetRows />
         </div>

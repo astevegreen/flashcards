@@ -558,7 +558,7 @@ export async function linkCloudFile<
       const archived = state.decks.get(cloudFileDeckId(p.prefix, file.id, existing?.deckId));
       if (archived?.archived) {
         throw new Error(
-          `The deck "${archived.name}" from this file is archived. Restore it in the Library first.`,
+          `The deck "${archived.name}" from this file is archived. Restore it in Decks first.`,
         );
       }
     }

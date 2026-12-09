@@ -151,12 +151,30 @@ describe('cold boot, 50k reviews over 5,000 cards (P5)', () => {
     });
     expect(state.cards.size).toBe(DECKS * CARDS_PER_DECK);
 
+    // The reads boot makes before hydrating: one after another (before 6 Dec 2026), or in one round.
+    const bootReads = [
+      () => storage.getSyncConfig(),
+      () => storage.getSyncCursor(),
+      () => storage.getDeviceMeta(),
+      () => storage.getLocalSnapshot(),
+    ];
+    const serialReads = await medianAsync(async () => {
+      await storage.getSyncConfig();
+      await storage.getSyncCursor();
+      await storage.getDeviceMeta();
+      await storage.getLocalSnapshot();
+    });
+    const roundReads = await medianAsync(async () => {
+      await Promise.all(bootReads.map((read) => read()));
+    });
+
     console.info(
       [
         `[P5] ${events.length} events (${reviews} reviews, ${state.cards.size} cards, ${DECKS} decks), median of ${ROUNDS}:`,
         `  full boot, no snapshot (getAllEvents + applyEvents): ${fullBoot.toFixed(0)} ms`,
         `    of which getAllEvents (fake-indexeddb): ${read.toFixed(0)} ms, applyEvents: ${replay.toFixed(0)} ms`,
         `  snapshot boot (getLocalSnapshot + deserialize + ${DELTA}-event delta): ${snapshotBoot.toFixed(0)} ms`,
+        `  boot reads (config, cursor, meta, snapshot): serial ${serialReads.toFixed(0)} ms, one round ${roundReads.toFixed(0)} ms`,
       ].join('\n'),
     );
   });

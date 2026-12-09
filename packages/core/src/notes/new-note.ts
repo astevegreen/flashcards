@@ -10,7 +10,7 @@ import { normalizeTagList } from '../tags/index.ts';
 import { duplicateKeyField, normalizeDuplicateKey } from '../tags/duplicates.ts';
 
 /**
- * A note typed in by hand ("Add card" on a deck row or in Words). It becomes one ordinary
+ * A note typed in by hand ("Add card" on a deck row or in Library). It becomes one ordinary
  * `NoteUpserted` event, like a Dictionary add or a CSV row, and replay derives its cards, so it
  * is a new card in Study at once. Everything here is pure; the UI appends the event.
  */

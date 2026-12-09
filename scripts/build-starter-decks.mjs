@@ -32,7 +32,13 @@ import {
   renderLegacyGlossesModule,
   validateNotes,
 } from './starters/lib.mjs';
-import { NIKL_VOCAB, STARTER_DECKS_VERSION, UNIHAN, WIKIDATA } from './starters/sources.mjs';
+import {
+  NIKL_VOCAB,
+  STARTER_DECKS_VERSION,
+  STARTER_IMAGES,
+  UNIHAN,
+  WIKIDATA,
+} from './starters/sources.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -76,6 +82,20 @@ const WIKIDATA_SOURCE = {
     'Up to three English glosses per word, matched by spelling, part of speech and Hanja. Glosses that read as definitions, grammar labels or the wrong sense are replaced with the app’s own wording.',
 };
 
+/** The photo credits (CC0 needs none; credited anyway, like the Wikidata glosses). */
+export function commonsPhotoSource(images) {
+  return {
+    name: 'Wikimedia Commons photos',
+    licence: 'CC0 1.0',
+    licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+    sourceUrl: 'https://commons.wikimedia.org/',
+    attribution: `Photos from Wikimedia Commons, each dedicated to the public domain (CC0 1.0) by its author: ${images
+      .map((img) => `“${img.title}” by ${img.author}`)
+      .join('; ')}.`,
+    changes: 'The 330 px thumbnail Wikimedia Commons serves for each photo, unchanged.',
+  };
+}
+
 const UNIHAN_SOURCE = {
   name: `Unicode Unihan database ${UNIHAN.version}`,
   licence: 'Unicode License v3',
@@ -92,7 +112,7 @@ const UNIHAN_SOURCE = {
  * card carries a credit in a field it reveals.
  */
 const KO_DESCRIPTION =
-  'Beginner (level A) Korean words from the NIKL learning vocabulary list, most frequent first, with Hanja for Sino-Korean words and English meanings from Wikidata. Credits: word list by the National Institute of Korean Language (국립국어원), 한국어 학습용 어휘 목록 (2003), KOGL Type 1; English meanings from Wikidata lexemes (CC0), some reworded by this app.';
+  'Beginner (level A) Korean words from the NIKL learning vocabulary list, most frequent first, with Hanja for Sino-Korean words and English meanings from Wikidata. Credits: word list by the National Institute of Korean Language (국립국어원), 한국어 학습용 어휘 목록 (2003), KOGL Type 1; English meanings from Wikidata lexemes (CC0), some reworded by this app; photos on a few cards from Wikimedia Commons (CC0).';
 
 const ZH_DESCRIPTION = `The most frequent characters of modern Mandarin, with pinyin and English definitions from the Unicode Unihan database. Credits: Unicode Unihan ${UNIHAN.version}, © Unicode, Inc., Unicode License v3; some meanings reworded by this app.`;
 
@@ -123,6 +143,29 @@ function contentHash(notes) {
   return sha256Hex(JSON.stringify(notes));
 }
 
+/**
+ * Puts each pinned photo in its note's `image` field (`media:<sha256>`) and returns the media the
+ * deck module embeds, sorted by hash. Fails when a photo's bytes differ from its pin or its note
+ * is not in the deck.
+ */
+export function attachStarterImages(notes, images) {
+  const byKey = new Map(notes.map((n) => [n.key, n]));
+  const media = images.map((img) => {
+    const note = byKey.get(img.noteKey);
+    if (note === undefined) throw new Error(`starter image for ${img.noteKey}: no such note`);
+    if (sha256Hex(img.bytes) !== img.sha256) throw new Error(`${img.file}: sha256 mismatch`);
+    note.fields.image = `media:${img.sha256}`;
+    return {
+      hash: img.sha256,
+      ext: 'jpg',
+      mime: 'image/jpeg',
+      size: img.bytes.length,
+      base64: Buffer.from(img.bytes).toString('base64'),
+    };
+  });
+  return media.sort((a, b) => (a.hash < b.hash ? -1 : 1));
+}
+
 /** Builds both starter decks from parsed inputs (no I/O). */
 export function buildStarterDecks({
   niklText,
@@ -131,6 +174,7 @@ export function buildStarterDecks({
   lexemes,
   size = STARTER_DECK_SIZE,
   glossOverrides = {},
+  images = [],
 }) {
   const unknown = Object.keys(glossOverrides).filter((s) => s !== KO_SLUG && s !== ZH_SLUG);
   if (unknown.length > 0)
@@ -144,6 +188,7 @@ export function buildStarterDecks({
     overrides: koOverrides,
   });
   checkOverridesUsed(koOverrides, koNotes, KO_SLUG);
+  const koMedia = attachStarterImages(koNotes, images);
   validateNotes(koNotes, 'word');
   const zhNotes = buildMandarinNotes({
     readings: parseUnihanReadings(unihanReadingsText),
@@ -166,9 +211,14 @@ export function buildStarterDecks({
         version: STARTER_DECKS_VERSION,
         contentHash: contentHash(koNotes),
         description: KO_DESCRIPTION,
-        sources: [NIKL_SOURCE, WIKIDATA_SOURCE],
+        sources: [
+          NIKL_SOURCE,
+          WIKIDATA_SOURCE,
+          ...(images.length > 0 ? [commonsPhotoSource(images)] : []),
+        ],
       },
       notes: koNotes,
+      media: koMedia,
       legacyGlosses: glossesBeforeOverrides(koNotes, koOverrides),
     },
     {
@@ -201,9 +251,14 @@ export async function renderStarterModules(decks) {
       renderCatalogModule(decks.map((d) => ({ ...d.info, module: d.file.replace('.ts', '') }))),
     ),
   );
-  for (const deck of decks) {
-    out.set(deck.file, await format(renderDeckModule({ slug: deck.info.slug, notes: deck.notes })));
-  }
+  const deckModules = await Promise.all(
+    decks.map((deck) =>
+      format(
+        renderDeckModule({ slug: deck.info.slug, notes: deck.notes, media: deck.media ?? [] }),
+      ),
+    ),
+  );
+  decks.forEach((deck, i) => out.set(deck.file, deckModules[i]));
   out.set(
     'legacy-glosses.ts',
     await format(
@@ -229,6 +284,10 @@ export async function buildFromCache(dir) {
     unihanVariantsText,
     lexemes: loadLexemes(dir),
     glossOverrides: JSON.parse(readFileSync(GLOSS_OVERRIDES_FILE, 'utf8')),
+    images: STARTER_IMAGES.map((img) => ({
+      ...img,
+      bytes: readFileSync(join(REPO_ROOT, img.file)),
+    })),
   });
   return renderStarterModules(decks);
 }

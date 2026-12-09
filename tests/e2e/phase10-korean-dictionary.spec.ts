@@ -10,6 +10,7 @@ test.describe('Phase 10 Korean dictionary (KRDict starter pack)', () => {
 
     // Install the KRDict starter pack from the local /packs/packs.json catalog; About shows its licence.
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByTestId('about-legal-toggle').click();
     await expect(page.getByTestId('about-licenses-card')).toContainText('CC BY-SA 2.0 KR');
     await expect(page.getByTestId('pack-row-dict-krdict')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('pack-install-btn-dict-krdict').click();
@@ -25,7 +26,7 @@ test.describe('Phase 10 Korean dictionary (KRDict starter pack)', () => {
       }
     });
     await context.setOffline(true);
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByTestId('browse-tab-dictionary').click();
     await expect(page.getByTestId('dictionary-panel')).toBeVisible();
     const input = page.getByTestId('dictionary-search-input');

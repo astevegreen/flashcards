@@ -305,7 +305,7 @@ export function BrowseScreen({
             <h1 className="text-xl font-bold tracking-tight">
               {browseMode === 'notes' ? (
                 <>
-                  Words{' '}
+                  Library{' '}
                   <span className="text-sm font-normal text-[var(--muted)]">
                     ({filteredNotes.length})
                   </span>
@@ -315,10 +315,10 @@ export function BrowseScreen({
               )}
             </h1>
 
-            {/* Mode switcher: My words | Dictionary & Draw (§6.3, §6.4) */}
+            {/* Mode switcher: My cards | Dictionary & Draw (§6.3, §6.4) */}
             <div
               role="tablist"
-              aria-label="Words mode"
+              aria-label="Library mode"
               className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs font-semibold"
             >
               <button
@@ -333,7 +333,7 @@ export function BrowseScreen({
                     : 'text-[var(--muted)] hover:text-[var(--fg)]'
                 }`}
               >
-                My words
+                My cards
               </button>
               <button
                 type="button"
@@ -438,7 +438,7 @@ export function BrowseScreen({
                   : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
               }`}
             >
-              Needs review ({needsReviewCount})
+              AI cards to check ({needsReviewCount})
             </button>
             {(archivedNotesCount > 0 || showArchivedOnly) && (
               <button
@@ -478,7 +478,12 @@ export function BrowseScreen({
       ) : (
         <>
           <div className="flex flex-wrap items-start gap-2">
-            <div className="min-w-0 flex-1">
+            {/* Its own full-width row, so the open tag list uses the whole content width instead
+                of the space the buttons leave; the Tags toggle keeps its natural width. */}
+            <div
+              data-testid="browse-category-row"
+              className="w-full min-w-0 basis-full [&>div>button:first-child]:self-start"
+            >
               <CategoryPicker
                 categories={categories}
                 virtualCategories={leechCategory}
@@ -698,7 +703,7 @@ export function BrowseScreen({
                               data-testid="browse-needs-review-badge"
                               className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
                             >
-                              Needs review
+                              Check AI card
                             </span>
                           )}
                           {suspendedCount > 0 && (
@@ -786,7 +791,7 @@ export function BrowseScreen({
                           onClick={() => markNoteReviewed(note)}
                           className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
                         >
-                          Mark reviewed
+                          Mark checked
                         </button>
                       )}
                     </div>

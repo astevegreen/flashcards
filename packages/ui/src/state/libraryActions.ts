@@ -43,6 +43,13 @@ export interface LibraryActions {
   setStudyDirection: (deckId: string, direction: StudyDirection) => void;
   /** Re-applies the deck's current FSRS params to every past review (§4.1 explicit reschedule). */
   rescheduleDeck: (deckId: string) => void;
+  /**
+   * Deletes an archived deck for good (`DeckDeleted`): it, its notes, cards and review history
+   * leave every device, and no older event brings them back. Linking the same Sheet again or
+   * reimporting makes a fresh deck. Does nothing to a deck that isn't archived. A sibling of
+   * AppContext's `updateDeckSettings`, kept here with the other Library-only actions (§8).
+   */
+  deleteDeck: (deckId: string) => void;
 }
 
 type LibraryActionsApp = Pick<
@@ -184,6 +191,12 @@ function createLibraryActions(app: LibraryActionsApp): LibraryActions {
         nowMs,
       );
       emitEvents([ev]);
+    },
+
+    deleteDeck(deckId) {
+      // Only an archived deck offers Delete (Decks › Archived Decks).
+      if (getState().decks.get(deckId)?.archived !== true) return;
+      emitEvents([getEventFactory().create('DeckDeleted', { deck_id: deckId }, Date.now())]);
     },
   };
 }

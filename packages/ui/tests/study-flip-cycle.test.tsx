@@ -69,7 +69,8 @@ describe('Study flip cycle', () => {
     const edit = must(byTestId(m, 'study-edit'), 'the Edit button');
     const counts = must(byTestId(m, 'study-counts'), 'the counts');
     const deckSelect = must(m.container.querySelector('select[aria-label="Select deck to study"]'));
-    expect(edit.parentElement).toBe(deckSelect.parentElement);
+    // The select sits inside its fixed-label wrapper, in the same row as Edit.
+    expect(edit.parentElement).toBe(deckSelect.parentElement?.parentElement);
     expect(counts.parentElement?.parentElement).toBe(edit.parentElement?.parentElement);
     expect(counts.parentElement).not.toBe(edit.parentElement);
 

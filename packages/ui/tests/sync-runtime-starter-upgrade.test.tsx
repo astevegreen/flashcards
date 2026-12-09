@@ -111,6 +111,10 @@ function mount(state: CollectionState, syncState: SyncUiState) {
     syncStore,
     stateRef,
     factoryRef: { current: factory() },
+    // Only the media store, for the photos an upgrade adds.
+    platform: {
+      storage: { putMedia: () => Promise.resolve() },
+    } as unknown as SyncRuntimeProps['platform'],
   } satisfies Partial<SyncRuntimeProps>;
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);

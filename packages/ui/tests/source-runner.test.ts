@@ -982,7 +982,7 @@ describe.each(CLOUD_CASES)('merged cloud-file runner — $name (R4)', (c) => {
     await c.refresh(source, ctx, { force: true });
     expect(drive.infoCalls).toBe(calls);
     expect(source).toMatchObject({ lastStatus: 'idle', skipReason: 'archived' });
-    await expect(c.link(FILE, ctx)).rejects.toThrow(/archived\. Restore it in the Library first/);
+    await expect(c.link(FILE, ctx)).rejects.toThrow(/archived\. Restore it in Decks first/);
   });
 
   it('holds a likely rename for review, then applies the chosen match', async () => {

@@ -366,26 +366,26 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', 'cloze');
   });
 
-  test('AI Provenance "Needs review" badge, Browse filter toggle, and 1-tap Mark reviewed persistence', async ({
+  test('AI Provenance "Check AI card" badge, Browse filter toggle, and 1-tap Mark checked persistence', async ({
     page,
   }) => {
     await page.goto('/?device=p4ai');
     await expect(page.getByTestId('study-card')).toBeVisible();
 
-    // Navigate to Browse and filter by "Needs review"
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    // Navigate to Browse and filter by "AI cards to check"
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     const filterBtn = page.getByTestId('needs-review-filter');
-    await expect(filterBtn).toContainText('Needs review (1)');
+    await expect(filterBtn).toContainText('AI cards to check (1)');
     await filterBtn.click();
     await expect(filterBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // Only the 1 AI-drafted note should be listed with badge + Mark reviewed button
+    // Only the 1 AI-drafted note should be listed with badge + Mark checked button
     await expect(page.getByTestId('browse-needs-review-badge')).toHaveCount(1);
     await expect(page.getByTestId('browse-list')).toContainText('猫');
 
-    // Click 1-tap Mark reviewed -> badge clears and count drops to 0
+    // Click 1-tap Mark checked -> badge clears and count drops to 0
     await page.locator('[data-testid^="browse-mark-reviewed-"]').first().click();
-    await expect(filterBtn).toContainText('Needs review (0)');
+    await expect(filterBtn).toContainText('AI cards to check (0)');
     await expect(page.getByTestId('browse-needs-review-badge')).toHaveCount(0);
 
     // The UI updates optimistically and persists asynchronously (§8), so wait until the
@@ -415,8 +415,8 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
 
     // Reload and confirm reviewed state persists from IndexedDB
     await page.reload();
-    await page.getByRole('button', { name: 'Words' }).first().click();
-    await expect(page.getByTestId('needs-review-filter')).toContainText('Needs review (0)');
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
+    await expect(page.getByTestId('needs-review-filter')).toContainText('AI cards to check (0)');
   });
 
   test('Composable typed-cloze, ListenMode (R/S shortcuts), scroll-to-bottom auto-PageRead, and real >1200px image downscaling + spoofed SVG rejection', async ({

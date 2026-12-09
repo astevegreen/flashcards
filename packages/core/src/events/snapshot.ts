@@ -18,6 +18,7 @@ import {
   type PendingPagePatch,
 } from './replay.ts';
 import {
+  applyDeckDeletesFromUnknown,
   canonicalizeAllStarterUpgradeNotes,
   canonicalizeAllTagAddNotes,
   canonicalizeOptionalCards,
@@ -104,6 +105,9 @@ export interface SerializedCollectionState {
   layouts: Layout[];
   decks: Deck[];
   notes: Note[];
+  /** Decks and notes a deck delete hides (format 6; absent before). */
+  deletedDecks?: Deck[];
+  deletedNotes?: Note[];
   cards: Card[];
   reviewsByCard: Record<string, ReviewRecord[]>;
   undoneReviewIds: string[];
@@ -123,6 +127,32 @@ export interface SerializedCollectionState {
 
 function cloneJsonValue<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function sortedById<T extends { id: string }>(map: ReadonlyMap<string, T>): T[] {
+  return [...map.values()].sort((a, b) => compareCodeUnits(a.id, b.id));
+}
+
+function cloneDeck(d: Deck): Deck {
+  return {
+    ...d,
+    settings: {
+      ...d.settings,
+      ...(d.settings.enabled_layout_ids !== undefined
+        ? { enabled_layout_ids: [...d.settings.enabled_layout_ids] }
+        : {}),
+    },
+    ...(d.source !== undefined ? { source: { ...d.source } } : {}),
+  };
+}
+
+function cloneNote(n: Note): Note {
+  return { ...n, fields: { ...n.fields }, tags: [...n.tags], provenance: { ...n.provenance } };
+}
+
+/** Clones `items` into a map by id. */
+function mapById<T extends { id: string }>(items: readonly T[], clone: (item: T) => T) {
+  return new Map(items.map((item) => [item.id, clone(item)]));
 }
 
 /**
@@ -161,27 +191,10 @@ export function serializeCollectionState(
       reveal_steps: l.reveal_steps.map((s) => [...s]),
     }));
 
-  const decks = [...state.decks.values()]
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
-    .map((d) => ({
-      ...d,
-      settings: {
-        ...d.settings,
-        ...(d.settings.enabled_layout_ids !== undefined
-          ? { enabled_layout_ids: [...d.settings.enabled_layout_ids] }
-          : {}),
-      },
-      ...(d.source !== undefined ? { source: { ...d.source } } : {}),
-    }));
-
-  const notes = [...state.notes.values()]
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
-    .map((n) => ({
-      ...n,
-      fields: { ...n.fields },
-      tags: [...n.tags],
-      provenance: { ...n.provenance },
-    }));
+  const decks = sortedById(state.decks).map(cloneDeck);
+  const notes = sortedById(state.notes).map(cloneNote);
+  const deletedDecks = sortedById(state.deletedDecks).map(cloneDeck);
+  const deletedNotes = sortedById(state.deletedNotes).map(cloneNote);
 
   const cards = [...state.cards.values()]
     .sort((a, b) => compareCodeUnits(a.id, b.id))
@@ -317,6 +330,8 @@ export function serializeCollectionState(
     layouts,
     decks,
     notes,
+    ...(deletedDecks.length > 0 ? { deletedDecks } : {}),
+    ...(deletedNotes.length > 0 ? { deletedNotes } : {}),
     cards,
     reviewsByCard,
     undoneReviewIds,
@@ -359,31 +374,12 @@ export function deserializeCollectionState(serialized: SerializedCollectionState
     });
   }
 
-  const decks = new Map<string, Deck>();
-  for (const d of serialized.decks) {
-    decks.set(d.id, {
-      ...d,
-      settings: {
-        ...d.settings,
-        ...(d.settings.enabled_layout_ids !== undefined
-          ? { enabled_layout_ids: [...d.settings.enabled_layout_ids] }
-          : {}),
-      },
-      ...(d.source !== undefined ? { source: { ...d.source } } : {}),
-    });
-  }
-
-  const notes = new Map<string, Note>();
+  const decks = mapById(serialized.decks, cloneDeck);
+  const notes = mapById(serialized.notes, cloneNote);
+  const deletedDecks = mapById(serialized.deletedDecks ?? [], cloneDeck);
+  const deletedNotes = mapById(serialized.deletedNotes ?? [], cloneNote);
   const noteIdsByDeck = new Map<string, Set<string>>();
-  for (const n of serialized.notes) {
-    notes.set(n.id, {
-      ...n,
-      fields: { ...n.fields },
-      tags: [...n.tags],
-      provenance: { ...n.provenance },
-    });
-    addToMapSet(noteIdsByDeck, n.deck_id, n.id);
-  }
+  for (const n of serialized.notes) addToMapSet(noteIdsByDeck, n.deck_id, n.id);
 
   const cards = new Map<string, Card>();
   const cardIdsByNote = new Map<string, Set<string>>();
@@ -502,6 +498,8 @@ export function deserializeCollectionState(serialized: SerializedCollectionState
     layouts,
     decks,
     notes,
+    deletedDecks,
+    deletedNotes,
     cards,
     reviewsByCard,
     undoneReviewIds,
@@ -555,5 +553,7 @@ export function deserializeCollectionState(serialized: SerializedCollectionState
   canonicalizeAllStarterUpgradeNotes(state);
   // Snapshots from builds that predate optional cards derived every card of a rule layout.
   canonicalizeOptionalCards(state);
+  // ...and those that predate `DeckDeleted` kept it, with all it covers still shown.
+  applyDeckDeletesFromUnknown(state);
   return state;
 }

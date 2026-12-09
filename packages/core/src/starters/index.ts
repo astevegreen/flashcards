@@ -2,13 +2,15 @@ import type { EventFactory } from '../events/replay.ts';
 import { STARTER_SEED_EPOCH_MS } from '../events/starter-upgrades.ts';
 import type { KnownEvent } from '../events/types.ts';
 import { deriveNoteId, FLASH_NAMESPACE_UUID, uuidv5 } from '../ids.ts';
+import type { MediaEntry } from '../model/types.ts';
 import { STARTER_CATALOG } from './generated/catalog.ts';
-import type { StarterDeckContent, StarterDeckInfo } from './types.ts';
+import type { StarterDeckContent, StarterDeckInfo, StarterMedia } from './types.ts';
 
 export type {
   StarterDeckContent,
   StarterDeckInfo,
   StarterDeckSource,
+  StarterMedia,
   StarterNote,
 } from './types.ts';
 
@@ -50,9 +52,14 @@ export async function loadStarterDeck(slug: string): Promise<StarterDeckContent>
   return content;
 }
 
+/** The media-store entry of a starter photo (what `MediaAdded` records; no bytes). */
+export function starterMediaEntry(media: StarterMedia): MediaEntry {
+  return { hash: media.hash, ext: media.ext, mime: media.mime, size: media.size };
+}
+
 /**
  * Seed events for one starter deck: `DeckCreated` (a native deck that records where it came
- * from), `DeckDescriptionChanged` with the catalog description, and one `NoteUpserted` per note, with ids derived from the slug and each note's source key.
+ * from), `DeckDescriptionChanged` with the catalog description, a `MediaAdded` per photo, and one `NoteUpserted` per note, with ids derived from the slug and each note's source key.
  * A `StarterDeckSeeded` marker ends them, so replay orders these field writes against upgrades by
  * release rather than by the device clock, and each note is marked `starter_seed`, so any edit of
  * a field wins over the seed's text (`events/starter-upgrades.ts`). Emit them in this order
@@ -96,6 +103,11 @@ export function buildStarterDeckEvents(
         nowMs,
       ),
     );
+  }
+  // The photos the notes reference, registered before those notes. The caller stores their bytes
+  // (`StarterMedia.base64`) in the media store before it emits these events.
+  for (const media of content.media ?? []) {
+    events.push(eventFactory.create('MediaAdded', { media: starterMediaEntry(media) }, nowMs));
   }
   content.notes.forEach((note, i) => {
     events.push(

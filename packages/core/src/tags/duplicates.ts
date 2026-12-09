@@ -131,6 +131,55 @@ export function findDuplicateGroups(
   );
 }
 
+/**
+ * The note of a group to keep: the oldest one. Notes carry no creation time, so "oldest" is the
+ * note of the earliest-created deck (`Deck.created_at`; unknown counts as newest), then the lowest `created_order` (its row
+ * in that deck), then the lowest note id. `undefined` when no note of the group is known.
+ */
+export function oldestDuplicateNoteId(
+  state: CollectionState,
+  noteIds: readonly string[],
+): string | undefined {
+  let best: Note | undefined;
+  let bestDeckAt = 0;
+  for (const id of noteIds) {
+    const note = state.notes.get(id);
+    if (!note) continue;
+    const createdAt = state.decks.get(note.deck_id)?.created_at ?? 0;
+    // 0 means the deck's creation time is unknown: such a deck counts as the newest.
+    const deckAt = createdAt > 0 ? createdAt : Number.MAX_SAFE_INTEGER;
+    if (
+      !best ||
+      deckAt < bestDeckAt ||
+      (deckAt === bestDeckAt &&
+        (note.created_order < best.created_order ||
+          (note.created_order === best.created_order && compareCodeUnits(note.id, best.id) < 0)))
+    ) {
+      best = note;
+      bestDeckAt = deckAt;
+    }
+  }
+  return best?.id;
+}
+
+/**
+ * The extra copies across `groups`: every known note but the oldest of its group
+ * ({@link oldestDuplicateNoteId}), in group order.
+ */
+export function extraDuplicateCopies(
+  state: CollectionState,
+  groups: readonly Pick<DuplicateGroup, 'noteIds'>[],
+): string[] {
+  const out: string[] = [];
+  for (const group of groups) {
+    const keep = oldestDuplicateNoteId(state, group.noteIds);
+    for (const id of group.noteIds) {
+      if (id !== keep && state.notes.has(id)) out.push(id);
+    }
+  }
+  return out;
+}
+
 /** The tag the duplicate finder adds, so the notes can be found again with `#duplicate`. */
 export const DUPLICATE_TAG = 'duplicate';
 

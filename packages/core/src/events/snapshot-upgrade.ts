@@ -1,6 +1,8 @@
-import type { EventPayloadMap, UnknownEvent } from './types.ts';
+import type { EventPayloadMap, KnownEvent, UnknownEvent } from './types.ts';
+import { isApplicableEvent } from './validate.ts';
 import { hasOptionalCardRules } from '../model/optional-cards.ts';
 import {
+  applyEvents,
   applyMediaRemoved,
   applySourceUnlinkedAt,
   DECK_SETTING_KEYS,
@@ -24,6 +26,25 @@ import {
  * here instead of in `replay.ts`, `suspension.ts` and `tag-adds.ts`, which the study screen needs:
  * that keeps them out of the initial study-screen chunk (§8).
  */
+
+/**
+ * A build that predates `DeckDeleted` kept it in `unknownEvents` and went on applying every other
+ * event, so its snapshot holds the full state with no tombstone. Applies each such delete now (a
+ * copy with `seq` 0, so the snapshot watermark does not skip it): a delete only sets a tombstone
+ * that hides what it covers, so this equals a full replay. The event count stays as it was.
+ */
+export function applyDeckDeletesFromUnknown(state: CollectionState): void {
+  const deletes = state.unknownEvents.filter(
+    (ev) => ev.type === 'DeckDeleted' && isApplicableEvent(ev as KnownEvent),
+  );
+  if (deletes.length === 0) return;
+  state.unknownEvents = state.unknownEvents.filter((ev) => !deletes.includes(ev));
+  applyEvents(
+    state,
+    deletes.map((ev) => ({ ...ev, seq: 0 })),
+  );
+  for (const ev of deletes) state.appliedEventIds.delete(ev.id);
+}
 
 /**
  * Re-derives, after snapshot hydration, the cards of every note in a deck with a rule layout

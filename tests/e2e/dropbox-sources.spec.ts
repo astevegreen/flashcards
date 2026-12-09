@@ -1,3 +1,4 @@
+import { openLinkedSources } from './helpers/library.ts';
 import { expect, test } from '@playwright/test';
 import {
   FakeDropboxServer,
@@ -28,7 +29,7 @@ test.describe('Dropbox App Folder linked sources (fake Dropbox)', () => {
     await page.goto('/?device=dbxsrc');
     await expect(page.getByTestId('study-card')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Decks' }).first().click();
+    await openLinkedSources(page);
     await page.getByTestId('dropbox-import-btn').click();
     await page.getByTestId('dropbox-connect-btn').click();
 
@@ -40,7 +41,7 @@ test.describe('Dropbox App Folder linked sources (fake Dropbox)', () => {
     await expect(page.getByTestId('connect-dropbox-btn')).toBeVisible();
 
     // Browse App Folder: sync/ and media/ are hidden; Decks/ is visible.
-    await page.getByRole('button', { name: 'Decks' }).first().click();
+    await openLinkedSources(page);
     await page.getByTestId('dropbox-import-btn').click();
     await expect(page.getByTestId('dropbox-folder-sync')).toHaveCount(0);
     await expect(page.getByTestId('dropbox-folder-media')).toHaveCount(0);
@@ -71,9 +72,10 @@ test.describe('Dropbox App Folder linked sources (fake Dropbox)', () => {
     await page.getByLabel('Select deck to study').selectOption({ label: 'Dropbox Animals' });
     await expect(page.getByTestId('count-new')).toHaveText('3');
 
-    // Unlink removes the source row while keeping the deck intact.
-    await page.getByRole('button', { name: 'Decks' }).first().click();
+    // Unlink asks about the deck; Keep removes the source row and leaves the deck intact.
+    await openLinkedSources(page);
     await row.getByRole('button', { name: 'Unlink' }).click();
+    await page.getByTestId('unlink-decks-keep').click();
     await expect(page.getByText('Source unlinked.')).toBeVisible();
     await expect(row).toHaveCount(0);
     await page.getByRole('button', { name: 'Study' }).first().click();

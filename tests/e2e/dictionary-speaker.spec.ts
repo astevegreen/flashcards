@@ -52,7 +52,7 @@ test('the dictionary speaks a headword from the keyboard, offline', async ({ pag
     await navigator.serviceWorker.ready;
   });
   await context.setOffline(true);
-  await page.getByRole('button', { name: 'Words' }).first().click();
+  await page.getByRole('button', { name: 'Library', exact: true }).first().click();
   await page.getByTestId('browse-tab-dictionary').click();
   await page.getByTestId('dictionary-search-input').fill('한국');
 

@@ -322,7 +322,7 @@ function detectGoogleDocsLink(segments: readonly string[]): DetectedImport | und
   if (first === 'document') {
     return unsupported(
       'google-docs',
-      'This is a Google Doc. Docs become lesson pages: link them under Sources with "Select Google Sheets or Docs".',
+      'This is a Google Doc. Docs become lesson pages: link them in Settings › Linked sources (Advanced features) with "Select Google Sheets or Docs".',
     );
   }
   return undefined;

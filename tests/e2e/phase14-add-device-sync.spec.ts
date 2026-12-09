@@ -336,8 +336,11 @@ test.describe('Phase 14 Sync my devices', () => {
     await page.getByRole('button', { name: 'Study', exact: true }).first().click();
     await page.getByLabel('Select deck to study').selectOption({ label: 'Mandarin Basics (ZH)' });
     const caughtUp = page.getByRole('heading', { name: 'All caught up for today!' });
-    for (let i = 0; i < 40 && !(await caughtUp.isVisible()); i++) {
-      await expect(page.getByTestId('study-card')).toBeVisible();
+    const card = page.getByTestId('study-card');
+    for (let i = 0; i < 40; i++) {
+      // The caught-up panel is a lazy chunk: wait for the card or the panel, then check which.
+      await expect(caughtUp.or(card)).toBeVisible();
+      if (await caughtUp.isVisible()) break;
       await page.keyboard.press('Space');
       await page.getByTestId('rate-easy').click();
     }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createDeck } from './helpers/library.ts';
 import { storedPayloads } from './helpers/stored-events.ts';
 
 /**
@@ -134,9 +135,7 @@ test.describe('Study method and card order', () => {
     await page.getByTestId('settings-study-order').selectOption('random');
     await expect(page.getByTestId('settings-study-order')).toHaveValue('random');
 
-    await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill('Shuffled Verbs');
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, 'Shuffled Verbs');
     await expect(page.getByText('Created deck "Shuffled Verbs".')).toBeVisible();
 
     // The order is in the deck's own creation event, not a later settings change.

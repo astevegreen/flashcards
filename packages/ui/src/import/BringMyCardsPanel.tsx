@@ -20,10 +20,32 @@ import {
   type GridQuotes,
 } from '@flash/core/import-mapping';
 import type { GooglePickedFile } from '@flash/platform';
-import { Suspense, useEffect, useMemo, useState, type DragEvent, type SyntheticEvent } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type SyntheticEvent,
+} from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { describeImportError } from '../components/describeImportError.ts';
-import { gridToCsv, readXlsxGrid } from '../sources/cloudFileImport.ts';
+import {
+  FIRST_SHEET_ONLY_NOTICE,
+  gridToCsv,
+  readXlsxSheets,
+  type XlsxSheet,
+} from '../sources/cloudFileImport.ts';
+import {
+  linkedFilesTotals,
+  readFirstFilledSheetTab,
+  sheetTabNames,
+  sheetTabsNotice,
+  workbookSheetsNotice,
+} from '../sources/sheetTabs.ts';
+import { TabsNotice } from '../sources/TabsNotice.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
@@ -62,8 +84,38 @@ type Route =
   // One `file` object per detection: the Anki panel imports it once (its bytes move to a Worker).
   | { kind: 'anki'; name: string; file: PendingAnkiFile }
   | { kind: 'flashpkg'; name: string; phase: 'importing' | 'done' | 'error'; message: string }
-  | { kind: 'csv'; name: string; text: string; detected: CsvDetection; source: TableSource }
+  | {
+      kind: 'csv';
+      name: string;
+      text: string;
+      detected: CsvDetection;
+      source: TableSource;
+      /** A workbook read by a reader that gives only its first sheet (the desktop shell's). */
+      firstSheetOnly?: true;
+    }
+  // An Excel workbook with several sheets: each becomes its own deck, mapped one at a time.
+  | { kind: 'workbook'; name: string; sheets: WorkbookTable[] }
   | { kind: 'google-sheets'; spreadsheetId: string; url: string };
+
+/** One sheet of a workbook, as the CSV route reads it. */
+interface WorkbookTable {
+  sheet: string;
+  text: string;
+  detected: CsvDetection;
+  firstSheetOnly?: true;
+}
+
+/** A sheet as a CSV table, or `undefined` when its first row is blank (nothing to map). */
+function workbookTable(sheet: XlsxSheet): WorkbookTable | undefined {
+  const headers = (sheet.rows[0] ?? []).map((h) => h.trim());
+  if (headers.every((h) => h === '')) return undefined;
+  return {
+    sheet: sheet.name,
+    text: gridToCsv(sheet.rows),
+    detected: { kind: 'csv', dialect: 'generic', delimiter: ',', headers },
+    ...(sheet.firstSheetOnly ? { firstSheetOnly: true as const } : {}),
+  };
+}
 
 const INITIAL_ROUTE: Route = { kind: 'input', message: '', tone: 'muted' };
 
@@ -229,8 +281,8 @@ function InputView({
 // CSV / TSV / Excel / pasted rows: pick the target deck, map the columns, then import
 // ---------------------------------------------------------------------------------------------
 
-function csvLabel(detected: CsvDetection, source: TableSource): string {
-  if (source === 'xlsx') return 'Excel workbook (first sheet)';
+function csvLabel(detected: CsvDetection, source: TableSource, sheetName?: string): string {
+  if (source === 'xlsx') return sheetName ? `Excel sheet “${sheetName}”` : 'Excel workbook';
   if (source === 'pasted') return 'Pasted rows';
   const kind =
     detected.dialect === 'flashcards-deluxe' ? 'Flashcards Deluxe file' : 'CSV/TSV table';
@@ -406,9 +458,21 @@ interface CsvRouteProps {
   detected: CsvDetection;
   source: TableSource;
   onBusyChange: BusyReporter;
+  /** One sheet of a workbook: named in the label, and its new deck is "<file> – <sheet>". */
+  sheetName?: string;
+  /** Replaces the detected-format label (a workbook of which only the first sheet was read). */
+  label?: string;
 }
 
-function CsvRoute({ name, text, detected, source, onBusyChange }: Readonly<CsvRouteProps>) {
+function CsvRoute({
+  name,
+  text,
+  detected,
+  source,
+  onBusyChange,
+  sheetName,
+  label,
+}: Readonly<CsvRouteProps>) {
   const { state } = useApp();
   const { createDeck } = useLibraryActions();
   const ctx = useImportContext();
@@ -423,7 +487,8 @@ function CsvRoute({ name, text, detected, source, onBusyChange }: Readonly<CsvRo
   const setup = useMemo(() => guessDeckSetup(grid), [grid]);
   const decks = [...state.decks.values()].filter((d) => !d.archived).toSorted(byNameThenId);
   const [target, setTarget] = useState('new');
-  const [deckName, setDeckName] = useState(baseName(name));
+  const defaultDeckName = sheetName ? `${baseName(name)} – ${sheetName}` : baseName(name);
+  const [deckName, setDeckName] = useState(defaultDeckName);
   const [noteTypeId, setNoteTypeId] = useState(() => initialNoteTypeId(state, setup.noteTypeId));
   const [language, setLanguage] = useState(setup.language);
   const activeLanguages = useActiveLanguages();
@@ -446,7 +511,7 @@ function CsvRoute({ name, text, detected, source, onBusyChange }: Readonly<CsvRo
       let deckId = target;
       if (target === 'new') {
         assertCanAddDecks(ctx, 1);
-        deckId = createDeck(deckName.trim() || baseName(name), noteTypeId, language);
+        deckId = createDeck(deckName.trim() || defaultDeckName, noteTypeId, language);
       }
       const outcome = await importCsvIntoDeck(ctx, text, deckId, {
         ankiRuby,
@@ -467,7 +532,7 @@ function CsvRoute({ name, text, detected, source, onBusyChange }: Readonly<CsvRo
   const noteType = state.noteTypes.get(deckNoteTypeId);
   return (
     <div data-testid="bring-csv-form" className="flex flex-col gap-2 text-xs">
-      <p className="break-words font-semibold">{csvLabel(detected, source)}</p>
+      <p className="break-words font-semibold">{label ?? csvLabel(detected, source, sheetName)}</p>
       <label className="flex min-w-0 flex-col gap-1">
         <span>Import into</span>
         <select
@@ -524,24 +589,34 @@ interface SheetsRouteProps {
   onBusyChange: BusyReporter;
 }
 
-function useGoogleConnected(): boolean | null {
+/**
+ * Whether Google is connected, and `recheck` to read it again. It is read on mount, after a sign-in
+ * (`recheck`) and whenever the window gets focus back, since a native or popup sign-in finishes
+ * outside this panel and Auth has no change event.
+ */
+function useGoogleConnected(): { connected: boolean | null; recheck: () => Promise<void> } {
   const { platform } = useApp();
   const [connected, setConnected] = useState<boolean | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    if (!platform.googleOAuthConfigured) return undefined;
-    void platform
+  const mountedRef = useRef(true);
+  const recheck = useCallback(async () => {
+    if (!platform.googleOAuthConfigured) return;
+    const value = await platform
       .getGoogleAuth()
       .then((auth) => auth.isConnected())
-      .catch(() => false)
-      .then((value) => {
-        if (!cancelled) setConnected(value);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => false);
+    if (mountedRef.current) setConnected(value);
   }, [platform]);
-  return connected;
+  useEffect(() => {
+    mountedRef.current = true;
+    void recheck();
+    const onFocus = () => void recheck();
+    globalThis.addEventListener?.('focus', onFocus);
+    return () => {
+      mountedRef.current = false;
+      globalThis.removeEventListener?.('focus', onFocus);
+    };
+  }, [recheck]);
+  return { connected, recheck };
 }
 
 const PICKER_HINT =
@@ -553,6 +628,8 @@ interface ReadSheet {
   file: GooglePickedFile;
   grid: string[][];
   title: string;
+  /** Its tab names, when the client lists them. */
+  tabs?: string[];
 }
 
 /** The deck this Sheet is already linked to, if any (its note type then can't change). */
@@ -622,9 +699,9 @@ function SheetMapping({
 }
 
 function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteProps>) {
-  const { platform, state, getEventFactory, emitEvents } = useApp();
+  const { platform, state, getState, getEventFactory, emitEvents } = useApp();
   const ctx = useImportContext();
-  const connected = useGoogleConnected();
+  const { connected, recheck } = useGoogleConnected();
   const [phase, setPhase] = useState<SheetsPhase>('idle');
   const [message, setMessage] = useState('');
   const [sheet, setSheet] = useState<ReadSheet | null>(null);
@@ -634,23 +711,26 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
   const busy = phase === 'reading' || phase === 'working';
   useReportBusy(busy, onBusyChange);
 
-  const runCtx = () => ({ platform, getState: () => state, getEventFactory, emitEvents });
+  // The live collection: a link pulls tab after tab while sync may replace the state.
+  const runCtx = () => ({ platform, getState, getEventFactory, emitEvents });
 
   const readSheet = async (file: GooglePickedFile, fromPicker: boolean) => {
     setPhase('reading');
     setMessage('Reading the Sheet…');
     try {
       const client = await platform.getGoogleSourcesClient();
-      const read = await client.readSheet(file.id);
-      if ((read.values[0] ?? []).every((cell) => cell.trim() === '')) {
-        setPhase('error');
-        setMessage('This Sheet’s first tab is empty. Add a row of column names and your cards.');
-        return;
-      }
+      // The first tab with cards is the one mapped here; each other tab is its own deck.
+      const read = await readFirstFilledSheetTab(client, file.id);
       const setup = guessDeckSetup(read.values, { hasHeaderRow: true });
       setNoteTypeId(initialNoteTypeId(state, setup.noteTypeId));
       setLanguage(setup.language);
-      setSheet({ file, grid: read.values, title: read.title || file.name });
+      const tabs = sheetTabNames(read);
+      setSheet({
+        file,
+        grid: read.values,
+        title: read.title || file.name,
+        ...(tabs ? { tabs } : {}),
+      });
       setPhase('mapping');
       setMessage('');
     } catch (err) {
@@ -681,8 +761,15 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
         return;
       }
       setPhase('done');
+      // What the decks now hold, not what this pull changed (notes synced in already count).
+      const totals = linkedFilesTotals(
+        getState(),
+        files.map((f) => f.id),
+      );
+      const notes = Math.max(totals.notes, summary.importedNotes);
+      const inDecks = totals.decks > 1 ? ` in ${totals.decks} decks` : '';
       setMessage(
-        `Linked ${files.length} Google file(s): ${summary.importedNotes} note(s). It stays linked under Sources and refreshes from there.`,
+        `Linked ${files.length} Google file(s): ${notes} note(s)${inDecks}. It stays linked: Settings › Linked sources refreshes it (with Advanced features on).`,
       );
     } catch (err) {
       setPhase('error');
@@ -710,6 +797,7 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
   const signIn = async () => {
     try {
       await (await platform.getGoogleAuth()).signIn({ intent: 'sources' });
+      await recheck();
     } catch (err) {
       setPhase('error');
       setMessage(describeImportError(err));
@@ -732,6 +820,7 @@ function SheetsRoute({ spreadsheetId, url, onBusyChange }: Readonly<SheetsRouteP
       <p className="break-all">
         <span className="font-semibold">Google Sheets link</span>: {sheet?.file.url ?? url}
       </p>
+      {configured && <TabsNotice text={sheetTabsNotice(sheet?.tabs)} />}
       {!configured && (
         <p className="text-[var(--muted)]">
           Google sign-in isn’t set up in this build, so Sheets can’t be linked here. Download the
@@ -823,8 +912,61 @@ const DETECTED_LABEL: Record<Exclude<Route['kind'], 'input' | 'reading'>, string
   anki: 'Anki package',
   flashpkg: '.flashpkg package',
   csv: 'Table',
+  workbook: 'Excel workbook',
   'google-sheets': 'Google Sheet',
 };
+
+interface WorkbookRouteProps {
+  name: string;
+  sheets: readonly WorkbookTable[];
+  onBusyChange: BusyReporter;
+}
+
+/** A workbook with several sheets: each sheet is mapped and imported as its own deck, in turn. */
+function WorkbookRoute({ name, sheets, onBusyChange }: Readonly<WorkbookRouteProps>) {
+  const [index, setIndex] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const report = useCallback(
+    (value: boolean) => {
+      setBusy(value);
+      onBusyChange(value);
+    },
+    [onBusyChange],
+  );
+  const sheet = sheets[index];
+  const nextSheet = sheets[index + 1];
+  if (!sheet) return null;
+  return (
+    <div className="flex flex-col gap-2 text-xs">
+      <TabsNotice text={workbookSheetsNotice(sheets.map((s) => s.sheet))} />
+      <p data-testid="bring-xlsx-step" className="font-semibold">
+        Sheet {index + 1} of {sheets.length}
+      </p>
+      <CsvRoute
+        key={index}
+        name={name}
+        text={sheet.text}
+        detected={sheet.detected}
+        source="xlsx"
+        sheetName={sheet.sheet}
+        onBusyChange={report}
+      />
+      {nextSheet && (
+        <div>
+          <button
+            type="button"
+            data-testid="bring-xlsx-next-btn"
+            disabled={busy}
+            onClick={() => setIndex(index + 1)}
+            className={BUTTON}
+          >
+            Next sheet: {nextSheet.sheet}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** The panel's subtitle once a format was detected, or `undefined` before that. */
 function detectedLabel(route: Route): string | undefined {
@@ -847,15 +989,26 @@ function RouteBody({ route, onBusyChange }: Readonly<RouteBodyProps>) {
     );
   }
   if (route.kind === 'csv') {
-    return (
+    const csv = (
       <CsvRoute
         name={route.name}
         text={route.text}
         detected={route.detected}
         source={route.source}
         onBusyChange={onBusyChange}
+        {...(route.firstSheetOnly ? { label: 'Excel workbook (first sheet)' } : {})}
       />
     );
+    if (!route.firstSheetOnly) return csv;
+    return (
+      <div className="flex flex-col gap-2 text-xs">
+        <TabsNotice text={FIRST_SHEET_ONLY_NOTICE} />
+        {csv}
+      </div>
+    );
+  }
+  if (route.kind === 'workbook') {
+    return <WorkbookRoute name={route.name} sheets={route.sheets} onBusyChange={onBusyChange} />;
   }
   if (route.kind === 'google-sheets') {
     return (
@@ -911,16 +1064,31 @@ function BringMyCardsPanel({ embedded = false }: Readonly<BringMyCardsPanelProps
     }
   };
 
-  /** Reads the first sheet of a workbook (lazy Excel reader) and maps it like a CSV file. */
+  /**
+   * Reads every sheet of a workbook (lazy Excel reader): each sheet with a first row becomes its
+   * own deck, mapped like a CSV file.
+   */
   const runXlsx = async (name: string, bytes: Uint8Array) => {
-    const grid = await readXlsxGrid(platform, name, bytes);
-    const headers = (grid[0] ?? []).map((h) => h.trim());
-    if (grid.length === 0 || headers.every((h) => h === '')) {
-      fail(`"${name}" has nothing in its first sheet's first row.`);
+    const sheets = (await readXlsxSheets(platform, name, bytes))
+      .map(workbookTable)
+      .filter((t): t is WorkbookTable => t !== undefined);
+    const [only] = sheets;
+    if (!only) {
+      fail(`"${name}" has nothing in the first row of any sheet.`);
       return;
     }
-    const detected: CsvDetection = { kind: 'csv', dialect: 'generic', delimiter: ',', headers };
-    setRoute({ kind: 'csv', name, text: gridToCsv(grid), detected, source: 'xlsx' });
+    if (sheets.length > 1) {
+      setRoute({ kind: 'workbook', name, sheets });
+      return;
+    }
+    setRoute({
+      kind: 'csv',
+      name,
+      text: only.text,
+      detected: only.detected,
+      source: 'xlsx',
+      ...(only.firstSheetOnly ? { firstSheetOnly: true } : {}),
+    });
   };
 
   const routeDetected = async (detected: DetectedImport, name: string, bytes: Uint8Array) => {

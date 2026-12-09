@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { unzipApkg } from '../../packages/core/src/import/anki/package.ts';
 import { ANKI_IMPORT_LIMITS } from '../../packages/core/src/import/anki/types.ts';
+import { createDeck } from './helpers/library.ts';
 
 /** Counts persisted events of one type in the device's IndexedDB event log. */
 async function countStoredEvents(page: Page, dbName: string, type: string): Promise<number> {
@@ -30,12 +31,12 @@ async function countStoredEvents(page: Page, dbName: string, type: string): Prom
   );
 }
 
-const browseHeading = (page: Page) => page.locator('h1', { hasText: 'Words' });
+const browseHeading = (page: Page) => page.locator('h1', { hasText: 'Library' });
 const row = (page: Page, text: string) =>
   page.locator('[data-testid^="browse-row-"]', { hasText: text });
 
 async function openBrowse(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Words' }).first().click();
+  await page.getByRole('button', { name: 'Library', exact: true }).first().click();
   await expect(page.getByTestId('browse-list')).toBeVisible();
 }
 
@@ -112,9 +113,7 @@ test.describe('Phase 9 organizing: tag manager, bulk edit, Due today, CSV export
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // A second Korean vocabulary deck to move notes into.
-    await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByPlaceholder('Deck name (e.g., TOPIK II Verbs)').fill('Korean Extra');
-    await page.getByRole('button', { name: 'Create Deck' }).click();
+    await createDeck(page, 'Korean Extra');
     await expect(page.getByText('Created deck "Korean Extra".')).toBeVisible();
 
     await openBrowse(page);

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const RECOGNITION = 'layout:vocab-ko:recognition';
-const browseHeading = (page: Page) => page.locator('h1', { hasText: 'Words' });
+const browseHeading = (page: Page) => page.locator('h1', { hasText: 'Library' });
 const row = (page: Page, text: string) =>
   page.locator('[data-testid^="browse-row-"]', { hasText: text });
 
@@ -18,7 +18,7 @@ async function setKoreanRecognitionRule(page: Page, value: string): Promise<void
 }
 
 async function openKoreanBrowse(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Words' }).first().click();
+  await page.getByRole('button', { name: 'Library', exact: true }).first().click();
   await expect(page.getByTestId('browse-list')).toBeVisible();
   await page.getByLabel('Filter by deck').selectOption({ label: 'Korean Core + Hanja' });
 }

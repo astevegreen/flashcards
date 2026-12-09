@@ -47,10 +47,25 @@ export interface StarterNote {
   meaningEdited?: true;
 }
 
+/**
+ * A photo a starter note's `image` field references (`media:<hash>`), embedded in the deck module
+ * so it ships with the lazily loaded deck and works offline. Credited in the catalog `sources`.
+ */
+export interface StarterMedia {
+  /** sha256 of the bytes, lower-case hex. */
+  hash: string;
+  ext: string;
+  mime: string;
+  size: number;
+  base64: string;
+}
+
 /** The lazily loaded content of one starter deck. */
 export interface StarterDeckContent {
   slug: string;
   notes: StarterNote[];
+  /** Photos the notes reference (absent when none). */
+  media?: readonly StarterMedia[];
 }
 
 /**

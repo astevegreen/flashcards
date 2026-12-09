@@ -1,4 +1,5 @@
 import type { RatingButtonMode } from '@flash/core';
+import { useLayoutEffect, useRef } from 'react';
 import {
   SWIPE_INTENT_LABEL,
   swipeIntentFor,
@@ -26,6 +27,55 @@ export function swipeGuideItems(mapping: SwipeMapping, ratingMode: RatingButtonM
     const intent = swipeIntentFor(mapping[direction], ratingMode);
     return intent ? [`${arrow} ${SWIPE_INTENT_LABEL[intent]}`] : [];
   });
+}
+
+/** The line shown in place of hidden rating buttons, e.g. `Swipe ← Good · ↓ Again`. */
+export function ratingSwipeHint(mapping: SwipeMapping, ratingMode: RatingButtonMode): string {
+  return `Swipe ${swipeGuideItems(mapping, ratingMode).join(' · ')}`;
+}
+
+export interface RatingSwipeHintProps {
+  ratingMode: RatingButtonMode;
+  mapping: SwipeMapping;
+  onShowRatings: () => void;
+}
+
+/**
+ * Settings › Hide rating buttons: the swipe hint that replaces them after the reveal. Swipes and
+ * the number keys rate; "Show ratings" brings the buttons back for this card (typed / choice /
+ * draw answers, mouse and screen-reader users). Lazily loaded with this module, so the study
+ * screen's initial bundle carries only the slot (§8).
+ */
+export function RatingSwipeHint({
+  ratingMode,
+  mapping,
+  onShowRatings,
+}: Readonly<RatingSwipeHintProps>) {
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  // A keyboard reveal that beat this chunk parked focus on the rating bar: take it over.
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    const bar = button?.parentElement?.parentElement;
+    if (button && bar && document.activeElement === bar) button.focus();
+  }, []);
+  return (
+    <p
+      data-testid="rating-swipe-hint"
+      className="flex flex-wrap items-center justify-center gap-x-3 py-2 text-xs text-[var(--muted)]"
+    >
+      <span>{ratingSwipeHint(mapping, ratingMode)}</span>
+      <button
+        ref={buttonRef}
+        type="button"
+        data-testid="show-ratings"
+        data-focus-default=""
+        onClick={onShowRatings}
+        className="font-medium text-[var(--fg)] underline"
+      >
+        Show ratings
+      </button>
+    </p>
+  );
 }
 
 /**

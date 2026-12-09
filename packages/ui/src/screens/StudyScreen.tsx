@@ -1,7 +1,6 @@
 import {
   buildStudyQueue,
   compareCodeUnits,
-  formatIntervalLabel,
   getStudyDayIndex,
   previewIntervals,
   resolveCardAudioTarget,
@@ -64,10 +63,14 @@ import {
 import { StudyOptionsBar } from '../study/StudyOptionsBar.tsx';
 import { useSessionStudyOrder } from '../study/studyOptionsStore.ts';
 import { readShowAnswerButton } from '../study/showAnswerButton.ts';
+import { hasRatingSwipe, readHideRatingButtons } from '../study/hideRatingButtons.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
 
 const LazySwipeGuideBanner = lazyWithRetry(() =>
   import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.SwipeGuideBanner })),
+);
+const LazyRatingSwipeHint = lazyWithRetry(() =>
+  import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.RatingSwipeHint })),
 );
 
 // The live region for the study flow (§10). Lazy, so it costs the initial bundle nothing; it only
@@ -80,7 +83,13 @@ const LazyNoteEditDialog = lazyWithRetry(
   () => import('../components/NoteEditDialog.tsx').then((m) => ({ default: m.NoteEditDialog })),
   { closeWith: 'onClose' },
 );
-// Phase 9 "Study this filter" panel is off the critical path (§8).
+// The "All caught up" panel shows only between sessions, so it stays off the critical path (§8);
+// its chunk is fetched after mount (below), so it is ready when the session ends.
+const importCaughtUpPanel = () => import('../study/CaughtUpPanel.tsx');
+const LazyCaughtUpPanel = lazyWithRetry(() =>
+  importCaughtUpPanel().then((m) => ({ default: m.CaughtUpPanel })),
+);
+// The Phase 9 Filter panel is off the critical path (§8).
 const LazyStudyFilterPanel = lazyWithRetry(
   () => import('../study/StudyFilterPanel.tsx').then((m) => ({ default: m.StudyFilterPanel })),
   { closeWith: 'onClose' },
@@ -107,6 +116,7 @@ function useDeferredSyncPromptModule(
   const [readyAtMount] = useState(() => loadedDeferredSyncPrompt !== undefined);
   const [mod, setMod] = useState(loadedDeferredSyncPrompt);
   useEffect(() => {
+    importCaughtUpPanel().catch(() => {}); // Warm the caught-up chunk; its own load retries.
     if (mod) return;
     let live = true;
     retryImport(() => import('../onboarding/DeferredSyncPromptSlot.tsx'))
@@ -210,88 +220,6 @@ function layoutLabelFor(layout: Layout, card: Card): string {
   return card.variant > 0 ? `${layout.name} · c${card.variant}` : layout.name;
 }
 
-function caughtUpMessage(
-  nextLearningDueAt: number | undefined,
-  nowMs: number,
-  studyFilter: ActiveStudyFilter | undefined,
-  buriedCount: number,
-): string {
-  if (nextLearningDueAt !== undefined) {
-    return `Next learning card is due in ${formatIntervalLabel(nextLearningDueAt, nowMs)}. It will appear automatically.`;
-  }
-  if (studyFilter) return `No cards in "${studyFilter.label}" are due right now.`;
-  if (buriedCount > 0) {
-    return `${buriedCount} sibling card(s) are buried until tomorrow's study day.`;
-  }
-  return 'You have finished all scheduled cards in this selection.';
-}
-
-const PANEL_ACCENT_BUTTON_CLASS =
-  'rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white';
-
-/** Nothing to study right now: why, and where to go next. */
-function CaughtUpPanel({
-  message,
-  learningPending,
-  hasFilter,
-  canStudyAll,
-  onStudyAll,
-  onStudyMore,
-  onOpenLibrary,
-}: Readonly<{
-  message: string;
-  learningPending: boolean;
-  hasFilter: boolean;
-  canStudyAll: boolean;
-  onStudyAll: () => void;
-  /** Opens custom study (extra new cards today, review ahead, practice). */
-  onStudyMore: () => void;
-  onOpenLibrary: () => void;
-}>) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
-      <h2 className="text-xl font-bold">
-        {learningPending ? 'Learning card coming up' : 'All caught up for today!'}
-      </h2>
-      <p className="max-w-sm text-sm text-[var(--muted)]">{message}</p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {hasFilter && (
-          <button
-            type="button"
-            data-testid="study-filter-clear-empty"
-            onClick={() => setStudyFilter(undefined)}
-            className={PANEL_ACCENT_BUTTON_CLASS}
-          >
-            Clear filter
-          </button>
-        )}
-        {canStudyAll && !hasFilter && (
-          <button type="button" onClick={onStudyAll} className={PANEL_ACCENT_BUTTON_CLASS}>
-            Study All Decks
-          </button>
-        )}
-        {!hasFilter && (
-          <button
-            type="button"
-            data-testid="study-more-btn"
-            onClick={onStudyMore}
-            className={PANEL_ACCENT_BUTTON_CLASS}
-          >
-            Study more
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onOpenLibrary}
-          className="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--surface-2)]"
-        >
-          Open Decks
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /**
  * Onboarding's starter deck: seeds only that sample deck (lazily) and studies it right away.
  * Rejects when the samples chunk cannot load (stale deploy, offline cache miss), so the caller
@@ -300,7 +228,7 @@ function CaughtUpPanel({
 // Onboarding decks live behind one seam (`onboarding/starterDecks.ts`), loaded only on demand.
 async function startOnboardingDeck(
   slug: string,
-  app: Pick<AppContextValue, 'getEventFactory' | 'setActiveDeckId' | 'emitEvents'>,
+  app: Pick<AppContextValue, 'getEventFactory' | 'setActiveDeckId' | 'emitEvents' | 'platform'>,
 ): Promise<void> {
   const decks = await retryImport(() => import('../onboarding/starterDecks.ts'));
   await decks.startOnboardingDeck(slug, app);
@@ -334,6 +262,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const [answerSeen, setAnswerSeen] = useState(false);
   const [showAnswerButton] = useState(readShowAnswerButton);
   const [swipeMapping] = useState(readSwipeMapping);
+  // Settings › Hide rating buttons, unless no swipe rates: then the buttons are the only way.
+  const [hideRatingButtons] = useState(
+    () => readHideRatingButtons() && hasRatingSwipe(swipeMapping),
+  );
   const [flipStyle] = useState(readFlipStyle);
   const deferredSyncPrompt = useDeferredSyncPromptModule(platform.storage);
   const [furiganaOverride, setFuriganaOverride] = useState<boolean | null>(null);
@@ -354,6 +286,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     storedStudyFilter && isStudyFilterInScope(storedStudyFilter, activeDeckId, state.decks)
       ? storedStudyFilter
       : undefined;
+  // The open filter panel owns the screen: the card it would squish below it is not mounted, so
+  // a drag never lands on the card's swipe area (touch-action: none) and the panel can scroll.
+  const filterPanelOpen = showFilterPanel && !studyFilter;
   useEffect(() => {
     if (storedStudyFilter && !studyFilter) setStudyFilter(undefined);
   }, [storedStudyFilter, studyFilter]);
@@ -372,6 +307,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   // Counts card showings, so a card that comes straight back (rated Again with nothing else due,
   // or undone) is shown afresh: reveal, typed input and Listen auto-play reset as for a new card (C10).
   const [showing, setShowing] = useState(0);
+  // The showing whose hidden rating buttons "Show ratings" brought back.
+  const [ratingsShownFor, setRatingsShownFor] = useState(-1);
 
   const decks = useMemo(
     () =>
@@ -787,7 +724,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
-      if (editingNote !== null || isEditableTarget(e.target)) return;
+      if (editingNote !== null || filterPanelOpen || isEditableTarget(e.target)) return;
       unlockAudio();
       const action = resolveStudyKeyAction(
         e,
@@ -806,6 +743,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     activeModePlugin.capturesFrontInteraction,
     currentNote,
     editingNote,
+    filterPanelOpen,
     handleRate,
     handleRevealNext,
     handleSpeak,
@@ -954,7 +892,12 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           onOpenLibrary={onOpenLibrary}
           onOpenSettings={onOpenSettings}
           onStartWithDeck={(deck) =>
-            startOnboardingDeck(deck.slug, { getEventFactory, setActiveDeckId, emitEvents })
+            startOnboardingDeck(deck.slug, {
+              getEventFactory,
+              setActiveDeckId,
+              emitEvents,
+              platform,
+            })
           }
         />
       </Suspense>
@@ -967,24 +910,28 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       <header className="flex flex-col gap-2">
         {/* Row 1: deck, Filter, study options, Edit. */}
         <div className="flex min-w-0 items-center gap-2">
-          <select
-            aria-label="Select deck to study"
-            value={activeDeckId ?? ''}
-            onChange={(e) => {
-              audio.stop();
-              setActiveDeckId(e.target.value || undefined);
-              setStudyFilter(undefined);
-              e.currentTarget.blur();
-            }}
-            className="min-w-0 max-w-[14rem] truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none sm:max-w-xs"
-          >
-            <option value="">All Decks</option>
-            {decks.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+          {/* A fixed "Study deck ▾" label under an invisible native select (the OS picker). */}
+          <label className="relative inline-flex shrink-0 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus-within:border-[var(--accent)] pointer-coarse:min-h-11">
+            Study deck ▾{' '}
+            <select
+              aria-label="Select deck to study"
+              value={activeDeckId ?? ''}
+              onChange={(e) => {
+                audio.stop();
+                setActiveDeckId(e.target.value || undefined);
+                setStudyFilter(undefined);
+                e.currentTarget.blur();
+              }}
+              className="absolute inset-0 opacity-0"
+            >
+              <option value="">All Decks</option>
+              {decks.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {studyFilter ? (
             <span
@@ -1008,7 +955,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               data-testid="study-filter-btn"
               aria-expanded={showFilterPanel}
               onClick={() => setShowFilterPanel((v) => !v)}
-              title="Study sets, filters and custom study (review ahead, extra new, practice)"
+              title="Filter, study sets, custom study"
               className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
             >
               Filter
@@ -1035,8 +982,14 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           <div
             aria-hidden="true"
             data-testid="study-counts"
-            className="flex items-center gap-1.5 text-xs font-semibold tabular-nums"
+            className="flex min-w-0 items-center gap-1.5 text-xs font-semibold tabular-nums"
           >
+            <span
+              data-testid="study-deck-name"
+              className="truncate font-normal text-[var(--muted)]"
+            >
+              {decks.find((d) => d.id === activeDeckId)?.name ?? 'All decks'}
+            </span>
             <span
               title="New cards"
               data-testid="count-new"
@@ -1111,7 +1064,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         />
       </Suspense>
 
-      {showFilterPanel && !studyFilter && (
+      {filterPanelOpen && (
         <Suspense
           fallback={<div className="py-4 text-center text-xs text-[var(--muted)]">Loading…</div>}
         >
@@ -1166,7 +1119,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       )}
 
       {/* One-time dismissible touch swipe tutorial hint (lazily loaded) */}
-      {showSwipeGuide && !caughtUp && (
+      {showSwipeGuide && !caughtUp && !filterPanelOpen && (
         <Suspense fallback={null}>
           <LazySwipeGuideBanner
             ratingMode={ratingMode}
@@ -1180,100 +1133,116 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       )}
 
       {/* Main Card Surface or Caught-Up State */}
-      {!currentCard || !currentNote || !currentLayout || !currentDeck ? (
-        <CaughtUpPanel
-          message={caughtUpMessage(
-            nextLearningDueAt,
-            nowMs,
-            studyFilter,
-            queueResult.buriedNoteIds.size,
-          )}
-          learningPending={nextLearningDueAt !== undefined}
-          hasFilter={Boolean(studyFilter)}
-          canStudyAll={activeDeckId !== undefined}
-          onStudyAll={() => setActiveDeckId(undefined)}
-          onStudyMore={() => setShowFilterPanel(true)}
-          onOpenLibrary={onOpenLibrary}
-        />
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 short:flex-row">
-          <StudyCard
-            answerMode={currentLayout.answer_mode}
-            rubyDisplay={currentLayout.ruby_display}
-            deckName={currentDeck.name}
-            layoutLabel={layoutLabelFor(currentLayout, currentCard)}
-            isRevealed={isRevealed}
-            isExtrasOpen={isExtrasOpen}
-            turnFace={turnCard && answerSeen ? revealStep : undefined}
-            capturesFront={activeModePlugin.capturesFrontInteraction}
-            canSwipe={canSwipeCard}
-            canUndo={undoAvailable}
-            bounceBack={bounceBack}
-            onBounceEnd={() => setBounceBack(false)}
-            scrollRef={cardScrollRef}
-            hint={revealHint(
-              isRevealed,
-              isFullyRevealed,
-              totalRevealSteps,
-              activeModePlugin.capturesFrontInteraction,
-              answerSeen,
-              turnCard,
-            )}
-            swipe={swipe}
-            swipeIntent={swipeIntent}
-            showSpeaker={Boolean(
-              currentAudioTarget?.attachedMediaHash || currentAudioTarget?.normalizedText,
-            )}
-            onSpeak={handleSpeak}
-            needsAiReview={needsAiReview}
-            onMarkReviewed={() => markNoteReviewed(currentNote)}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerCancel}
+      {/* While the filter panel is open the card stays mounted but hidden, so a half-typed answer
+        or drawn strokes survive, and a hidden card takes no touches (the panel scrolls freely). */}
+      {!(filterPanelOpen && caughtUp) &&
+        (!currentCard || !currentNote || !currentLayout || !currentDeck ? (
+          <Suspense fallback={null}>
+            <LazyCaughtUpPanel
+              nextLearningDueAt={nextLearningDueAt}
+              nowMs={nowMs}
+              studyFilter={studyFilter}
+              buriedCount={queueResult.buriedNoteIds.size}
+              canStudyAll={activeDeckId !== undefined}
+              onStudyAll={() => setActiveDeckId(undefined)}
+              onStudyMore={() => setShowFilterPanel(true)}
+              onOpenLibrary={onOpenLibrary}
+            />
+          </Suspense>
+        ) : (
+          <div
+            hidden={filterPanelOpen}
+            className="flex min-h-0 flex-1 flex-col gap-3 short:flex-row"
           >
-            {/* Pluggable Answer Mode renderer (§5.2). A card that throws keeps the rating bar,
-                so the queue can move past it (C2). */}
-            <LazyErrorBoundary key={showingKey}>
-              {activeModePlugin.render({
-                state,
-                card: currentCard,
-                note: currentNote,
-                deck: currentDeck,
-                layout: currentLayout,
-                noteType: currentNoteType,
-                fieldMetaByKey,
-                populatedRevealSteps,
-                revealStep,
+            <StudyCard
+              answerMode={currentLayout.answer_mode}
+              rubyDisplay={currentLayout.ruby_display}
+              deckName={currentDeck.name}
+              layoutLabel={layoutLabelFor(currentLayout, currentCard)}
+              isRevealed={isRevealed}
+              isExtrasOpen={isExtrasOpen}
+              turnFace={turnCard && answerSeen ? revealStep : undefined}
+              capturesFront={activeModePlugin.capturesFrontInteraction}
+              canSwipe={canSwipeCard}
+              canUndo={undoAvailable}
+              bounceBack={bounceBack}
+              onBounceEnd={() => setBounceBack(false)}
+              scrollRef={cardScrollRef}
+              hint={revealHint(
                 isRevealed,
                 isFullyRevealed,
-                turned,
-                hideFrontRuby,
-                pinyinToneColors: state.preferences.pinyin_tone_colors,
-                studyDayIndex,
-                evaluation,
-                onRevealNext: handleRevealNext,
-                onEvaluateAndReveal: handleEvaluateAndReveal,
-                onSpeak: handleSpeak,
-              })}
-            </LazyErrorBoundary>
-          </StudyCard>
+                totalRevealSteps,
+                activeModePlugin.capturesFrontInteraction,
+                answerSeen,
+                turnCard,
+              )}
+              swipe={swipe}
+              swipeIntent={swipeIntent}
+              showSpeaker={Boolean(
+                currentAudioTarget?.attachedMediaHash || currentAudioTarget?.normalizedText,
+              )}
+              onSpeak={handleSpeak}
+              needsAiReview={needsAiReview}
+              onMarkReviewed={() => markNoteReviewed(currentNote)}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerCancel}
+            >
+              {/* Pluggable Answer Mode renderer (§5.2). A card that throws keeps the rating bar,
+                so the queue can move past it (C2). */}
+              <LazyErrorBoundary key={showingKey}>
+                {activeModePlugin.render({
+                  state,
+                  card: currentCard,
+                  note: currentNote,
+                  deck: currentDeck,
+                  layout: currentLayout,
+                  noteType: currentNoteType,
+                  fieldMetaByKey,
+                  populatedRevealSteps,
+                  revealStep,
+                  isRevealed,
+                  isFullyRevealed,
+                  turned,
+                  hideFrontRuby,
+                  pinyinToneColors: state.preferences.pinyin_tone_colors,
+                  studyDayIndex,
+                  evaluation,
+                  onRevealNext: handleRevealNext,
+                  onEvaluateAndReveal: handleEvaluateAndReveal,
+                  onSpeak: handleSpeak,
+                })}
+              </LazyErrorBoundary>
+            </StudyCard>
 
-          <RatingBar
-            isRevealed={canRate}
-            showRevealButton={showAnswerButton}
-            isFullyRevealed={isFullyRevealed}
-            revealStep={revealStep}
-            totalRevealSteps={totalRevealSteps}
-            turn={turnCard}
-            ratingMode={ratingMode}
-            suggestedRating={suggestedRating}
-            intervals={intervals}
-            onRevealNext={handleRevealNext}
-            onRate={handleRate}
-          />
-        </div>
-      )}
+            <RatingBar
+              isRevealed={canRate}
+              showRevealButton={showAnswerButton}
+              isFullyRevealed={isFullyRevealed}
+              revealStep={revealStep}
+              totalRevealSteps={totalRevealSteps}
+              turn={turnCard}
+              ratingMode={ratingMode}
+              suggestedRating={suggestedRating}
+              intervals={intervals}
+              ratingsHint={
+                hideRatingButtons &&
+                ratingsShownFor !== showing && (
+                  <Suspense fallback={null}>
+                    <LazyRatingSwipeHint
+                      mapping={swipeMapping}
+                      ratingMode={ratingMode}
+                      onShowRatings={() => setRatingsShownFor(showing)}
+                    />
+                  </Suspense>
+                )
+              }
+              onRevealNext={handleRevealNext}
+              onRate={handleRate}
+            />
+          </div>
+        ))}
 
       {/* Deferred onboarding sync step: after the first finished session, below every control.
           One stable position in both branches, so it is mounted while a card is on screen. */}
