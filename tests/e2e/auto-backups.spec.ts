@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { readBackupArchive } from '../../packages/core/src/backup/archive.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Rolling backups: the app takes a dated snapshot on its own shortly after launch, the snapshot
@@ -34,6 +35,8 @@ async function readDownloadedBackup(download: Download) {
   expect(download.suggestedFilename()).toMatch(/^flashcards-backup-\d{4}-\d{2}-\d{2}\.flashpkg$/);
   return readBackupArchive(new Uint8Array(readFileSync((await download.path()) ?? '')));
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Automatic backups', () => {
   test('takes a daily snapshot on its own, survives a reset, and restores it', async ({ page }) => {

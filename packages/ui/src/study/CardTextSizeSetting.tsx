@@ -23,7 +23,7 @@ export function CardTextSizeSetting() {
       data-testid="display-settings-card"
       className="touch-scope flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
-      <h2 className="text-sm font-semibold">Display</h2>
+      <h3 className="text-sm font-semibold">Display</h3>
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <div>
           <div id="card-text-size-label" className="font-medium">

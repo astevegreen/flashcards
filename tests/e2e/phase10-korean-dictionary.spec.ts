@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 10 Korean dictionary (KRDict starter pack)', () => {
   test('offline Korean lookup: inflected forms, 초성, romanization, English, and Korean entry details', async ({

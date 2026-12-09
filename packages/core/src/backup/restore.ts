@@ -404,7 +404,7 @@ interface ReviewLookups {
 
 /**
  * One review the backup holds: record it again, undo it, or note that it can't come back (undone
- * since, or older than a delete of its deck since: the restored deck gets new cards).
+ * since, or older than a delete of its deck this device has: the restored deck gets new cards).
  */
 function planBackupReview(ctx: PlanContext, r: ReviewRecord, lookups: ReviewLookups): void {
   const { backup, current, steps, summary } = ctx;
@@ -420,7 +420,10 @@ function planBackupReview(ctx: PlanContext, r: ReviewRecord, lookups: ReviewLook
   const deckId = lookups.backupDeckOf(r.card_id);
   // A review the backup hides too (taken after a delete of its deck) stays hidden.
   if (!isReviewActive(backup, r, deckId)) return;
-  if (undoneNow || (known && !isReviewActive(current, r, deckId))) {
+  // Older than a tombstone this device has: hidden here whether or not this device has it. One it
+  // lacks is not recorded again either, since a new event's HLC would pass the tombstone here while
+  // a device holding the original (same `review_id`, old HLC) keeps it hidden.
+  if (undoneNow || !isReviewActive(current, r, deckId)) {
     summary.reviewsNotRestorable += 1;
   } else if (!known) {
     steps.push({ type: 'ReviewRecorded', payload: reviewPayload(r) });

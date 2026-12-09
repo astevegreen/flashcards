@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Decks & Library UX (library-ux)', () => {
   test('uses Decks / Library / My cards labels with subtitles and View words deck filter', async ({

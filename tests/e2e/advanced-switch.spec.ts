@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Settings > Advanced features: a new collection hides courses, lesson pages, linked sources (in
@@ -40,6 +41,8 @@ async function expectAdvancedSections(page: Page, shown: boolean): Promise<void>
   // The optimizer panel shows its eligible-review count.
   await expect(row.locator('[data-testid="fsrs-optimizer-count"]')).toHaveCount(count);
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Advanced features switch', () => {
   test('a new collection hides the expert sections; the switch shows them and is remembered', async ({

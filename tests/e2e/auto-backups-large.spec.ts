@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PRODUCTION_CSP } from '../../apps/web/csp.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
 import { readStoredCards } from './helpers/stored-cards.ts';
 
 /**
@@ -79,6 +80,8 @@ async function seedReviews(page: Page): Promise<number> {
     { dbName: dbNameFor(page), perCard: REVIEWS_PER_CARD, cards },
   );
 }
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Automatic backups of a large collection under the production CSP', () => {
   test.use({ serviceWorkers: 'block' });

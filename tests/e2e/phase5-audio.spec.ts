@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 // Minimal valid 44-byte WAV (PCM 8kHz mono) for upload & playback tests
 const VALID_WAV_BUFFER = Buffer.from([
@@ -115,11 +116,14 @@ async function afterEarlierDbTransactions(
   );
 }
 
+test.beforeEach(({ context }) => keepSettingsOpen(context));
+
 test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
   test('Attached audio upload, spoof rejection, 1.0x/0.75x playback, and 2-device offline sync', async ({
     browser,
   }) => {
     const context = await browser.newContext();
+    await keepSettingsOpen(context);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 
@@ -214,6 +218,7 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
     browser,
   }) => {
     const context = await browser.newContext();
+    await keepSettingsOpen(context);
     let apiCalls = 0;
 
     await context.route(

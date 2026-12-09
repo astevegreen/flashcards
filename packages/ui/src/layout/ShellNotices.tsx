@@ -1,6 +1,7 @@
 import type { CollectionState } from '@flash/core';
 import type { DeviceMeta } from '@flash/platform';
 import { useEffect, useRef, useState } from 'react';
+import { requestSettingsSection } from '../settings/sectionRequest.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { SECURE_KEYS_LOST_KV_KEY } from '../state/secureKeysNotice.ts';
@@ -115,6 +116,7 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
               type="button"
               onClick={() => {
                 dismissKeysLost();
+                requestSettingsSection('sync');
                 onSelectTab('settings');
               }}
               className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-white"
@@ -139,7 +141,10 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => onSelectTab('settings')}
+              onClick={() => {
+                requestSettingsSection('data');
+                onSelectTab('settings');
+              }}
               className="rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-white"
             >
               Export Backup

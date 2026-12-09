@@ -1,3 +1,4 @@
+import { requestSettingsSection } from '../settings/sectionRequest.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { useAddDeviceExpectation } from './addDeviceExpectation.ts';
@@ -205,7 +206,10 @@ export function SyncMyDevicesPanel({
       {isPanel && onOpenSettings && (
         <button
           type="button"
-          onClick={onOpenSettings}
+          onClick={() => {
+            requestSettingsSection('sync');
+            onOpenSettings();
+          }}
           className="min-h-11 self-start rounded-lg px-1 py-2 text-sm font-medium text-[var(--muted)] hover:text-[var(--fg)]"
         >
           All sync settings

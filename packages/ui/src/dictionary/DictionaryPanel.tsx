@@ -26,6 +26,7 @@ import type {
 import { Fragment, useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { RichText } from '../components/RichText.tsx';
 import { DrawLookupPanel } from '../drawing/DrawLookupPanel.tsx';
+import { requestSettingsSection } from '../settings/sectionRequest.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
 import {
@@ -1440,7 +1441,10 @@ export function DictionaryPanel({
             <button
               type="button"
               data-testid="dict-go-settings-btn"
-              onClick={onOpenSettings}
+              onClick={() => {
+                requestSettingsSection('languages');
+                onOpenSettings();
+              }}
               className="rounded-xl border border-[var(--border)] px-4 py-2 text-xs font-medium hover:bg-[var(--surface-2)]"
             >
               More dictionaries and stroke packs in Settings

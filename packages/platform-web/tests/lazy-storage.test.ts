@@ -312,6 +312,39 @@ describe('connections and ordering', () => {
     lazy.close();
   });
 
+  it('keeps issue order: a write issued after a read the reader has not opened for waits for it', async () => {
+    const slug = freshSlug('order');
+    await seedCollection(slug);
+    // The reader's open stalls (databases() held back) while Dexie loads at once.
+    let releaseOpen: () => void = () => undefined;
+    const opening = new Promise<void>((r) => {
+      releaseOpen = r;
+    });
+    const idb = withoutDatabases(indexedDB);
+    (idb as { databases?: () => Promise<IDBDatabaseInfo[]> }).databases = async () => {
+      await opening;
+      return indexedDB.databases();
+    };
+    const lazy = new LazyWebStorage(slug, { idb });
+    const hlc = createHlcState('dev-a', 5);
+
+    const before = lazy.getDeviceMeta();
+    let written = false;
+    const write = lazy.setDeviceMeta({ deviceId: 'dev-a', seq: 9, hlc }).then(() => {
+      written = true;
+    });
+    const after = lazy.getDeviceMeta();
+    await new Promise((r) => setTimeout(r, 50));
+    // Dexie is up by now, but the write waits for the read issued before it.
+    expect(written).toBe(false);
+
+    releaseOpen();
+    expect((await before)?.seq).toBe(2);
+    await write;
+    expect((await after)?.seq).toBe(9);
+    lazy.close();
+  });
+
   it('closes for good: a Dexie that loads after close is closed too', async () => {
     const slug = freshSlug('closed');
     await seedCollection(slug);
@@ -326,15 +359,25 @@ describe('connections and ordering', () => {
   it('retries a Dexie chunk that failed to load', async () => {
     const slug = freshSlug('retry');
     let attempts = 0;
+    // The boot-time load fails only once the first call is waiting on it.
+    let failFirst!: (err: Error) => void;
+    const firstLoad = new Promise<never>((_, reject) => {
+      failFirst = reject;
+    });
     const lazy = new LazyWebStorage(slug, {
       loadDexie: async () => {
         attempts++;
-        if (attempts === 1) throw new Error('chunk failed');
+        if (attempts === 1) return firstLoad;
         return import('../src/storage/dexie-storage.ts');
       },
     });
-    // A call during the failed load fails with it; the next one loads again.
-    await expect(lazy.setKv('k', 'v')).rejects.toThrow('chunk failed');
+    const first = lazy.setKv('k', 'v');
+    // Let the call reach the shared load before it fails.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attempts).toBe(1);
+    failFirst(new Error('chunk failed'));
+    // A call that shares the failed load fails with it; the next one loads again.
+    await expect(first).rejects.toThrow('chunk failed');
     await lazy.setKv('k', 'v');
     expect(await lazy.getKv('k')).toBe('v');
     expect(attempts).toBe(2);

@@ -14,6 +14,7 @@ import {
   encodeEventsSegment,
   encodeManifest,
 } from '../../packages/core/src/sync/codec.ts';
+import { keepSettingsOpen, newContextKeepingSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Waits until the service worker has precached the app and controls `page`. Going offline before
@@ -33,11 +34,13 @@ function bytesToBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64');
 }
 
+test.beforeEach(({ context }) => keepSettingsOpen(context));
+
 test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
   test('2-device live sync (?device=a <-> ?device=b): study, rate, undo, inline edit, and deck settings converge identically', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 
@@ -166,7 +169,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
   test('offline queue and reconnect convergence across concurrent edits on two devices', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 
@@ -420,10 +423,9 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     expect(id2).not.toBe('device-local');
     expect(id1).not.toBe(id2);
 
-    // Reloading page1 keeps the same persistent device ID
+    // Reloading page1 keeps the same persistent device ID (and About & legal stays open)
     await page1.reload();
     await page1.getByRole('button', { name: 'Settings' }).first().click();
-    await page1.getByTestId('about-legal-toggle').click();
     await expect(page1.getByTestId('device-id-value')).toHaveText(id1);
 
     // Resetting local device data assigns a brand-new unique device ID so it cannot collide with old cloud segments
@@ -441,7 +443,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
   test('device reset + own-event recovery advances seq cleanly and format_version gate renders read-only banner', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
+    const context = await newContextKeepingSettingsOpen(browser);
     const pageA = await context.newPage();
     const pageB = await context.newPage();
 

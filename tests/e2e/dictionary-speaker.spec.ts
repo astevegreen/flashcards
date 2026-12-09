@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 interface SpokenCall {
   text: string;
@@ -35,6 +36,8 @@ async function stubKoreanVoice(page: Page): Promise<void> {
 
 const spokenCalls = (page: Page): Promise<SpokenCall[]> =>
   page.evaluate(() => (window as unknown as { __spoken: SpokenCall[] }).__spoken);
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test('the dictionary speaks a headword from the keyboard, offline', async ({ page, context }) => {
   await stubKoreanVoice(page);
