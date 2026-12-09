@@ -19,7 +19,8 @@ export const SETTINGS_JUMP = 'flash:settings:jump';
 
 /**
  * Asks Settings to open and scroll to a section: now when it is on screen, otherwise when it next
- * mounts. Only lazy chunks import this, so it costs the study screen nothing (§8).
+ * mounts. AppShell's sync badge imports it, so this file and SETTINGS_SECTIONS load with the
+ * study screen (§8): keep both small.
  */
 export function requestSettingsSection(id: SettingsSectionId): void {
   try {
