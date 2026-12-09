@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
+import { storedPayloads } from './helpers/stored-events.ts';
 
 /**
  * The Study screen on phones (owner, 8 Dec 2026): below 400 px Edit moves into a ⋯ menu so the
  * header's first row stays on one line; touch devices read words on the count chips; in short
  * landscape the card is centred while the rating column is empty; a first-use hint explains
  * "Reveal more"; the Listen prompt keeps its buttons inside the card at 320 px; and a session
- * shows one ask at most, so the sync prompt stands in for "All caught up" and the swipe guide
- * waits for a later session.
+ * shows one ask at most: the swipe guide on the device's first study session (owner, 9 Dec 2026),
+ * then the sync prompt, standing in for "All caught up".
  */
 
 const overflow = (page: Page) =>
@@ -176,7 +177,7 @@ test.describe('Listen prompt at 320 px', () => {
 test.describe('One ask per session on a touch phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test('the sync prompt takes the first session: no swipe guide, then the prompt instead of "All caught up"', async ({
+  test('the swipe guide takes the first study session; the sync prompt takes the next one, instead of "All caught up"', async ({
     page,
   }) => {
     // The production preview without `?device=`: no sync provider, so the prompt is still owed.
@@ -185,10 +186,23 @@ test.describe('One ask per session on a touch phone', () => {
     await expect(page.getByTestId('study-card')).toBeVisible();
     const prompt = page.getByTestId('onboarding-sync-prompt');
     const card = page.getByTestId('study-card');
+    const swipeGuide = page.getByTestId('swipe-guide');
+
+    // The device's first study session: the swipe guide goes first. One card, then a relaunch.
+    await expect(swipeGuide).toBeVisible();
+    await page.keyboard.press('Space');
+    await page.getByTestId('rate-easy').tap();
+    await expect
+      .poll(async () => (await storedPayloads(page, 'flashcards-db', 'ReviewRecorded')).length)
+      .toBe(1);
+    await page.reload();
+
+    // A later session: the guide (never dismissed) waits, and the sync prompt takes the session.
+    await expect(card).toBeVisible();
     for (let i = 0; i < 40; i++) {
       await expect(prompt.or(card).first()).toBeVisible();
       if (await prompt.isVisible()) break;
-      await expect(page.getByTestId('swipe-guide')).toHaveCount(0);
+      await expect(swipeGuide).toHaveCount(0);
       await page.keyboard.press('Space');
       await page.getByTestId('rate-easy').tap();
     }

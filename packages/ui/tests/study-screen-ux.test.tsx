@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Study screen UX batch (owner, 8 Dec 2026): one ask per app session (sync prompt, then swipe
-// guide, then the deck language offer) with "All caught up" waiting for the sync prompt; Edit in
+// guide, then the deck language offer; the swipe guide first on a phone's very first study
+// session, owner 9 Dec 2026) with "All caught up" waiting for the sync prompt; Edit in
 // a ⋯ menu below 400 px; a first-use hint under "Reveal more"; words on the count chips on touch
 // devices; the landscape rating column only when it holds something; a compact Listen prompt.
 import {
@@ -20,6 +21,7 @@ import {
   canShowAsk,
   markAskShown,
   mayShowAsk,
+  putAskFirst,
   releaseAsk,
   setAskWanted,
 } from '../src/state/sessionAsks.ts';
@@ -69,6 +71,31 @@ function oneCardDeck(): FlashEvent[] {
       T0 + 1,
     ),
   ];
+}
+
+/**
+ * `events` plus a review answered "Again" before this app session: the device studied before, so
+ * this is not its first study session, and the card is due again.
+ */
+function studiedBefore(events: FlashEvent[]): FlashEvent[] {
+  const card = must([...replayAllEvents(events).cards.values()][0]);
+  const f = createEventFactory('earlier', 0, createHlcState('earlier', T0 + 5));
+  const review = f.create(
+    'ReviewRecorded',
+    {
+      review_id: 'earlier-review',
+      card_id: card.id,
+      rating: 1,
+      reviewed_at: T0 + 5,
+      tz_offset: 0,
+      duration_ms: 1200,
+      answer_mode: 'flip',
+      fsrs_params_version: 0,
+      resulting_due_at: T0 + 60_000,
+    },
+    T0 + 5,
+  );
+  return [...events, review];
 }
 
 /** A Sentence deck in English holding Korean text: the Library offers to set its language. */
@@ -186,11 +213,53 @@ describe('one ask per app session', () => {
     expect(mayShowAsk(key, 'sync')).toBe(true);
   });
 
-  it('touch: the swipe guide waits while the sync prompt still wants the session', async () => {
+  it('putAskFirst puts one ask ahead for this session only, and only before any ask showed', () => {
+    const key = {};
+    setAskWanted(key, 'sync', true);
+    setAskWanted(key, 'swipe', true);
+    putAskFirst(key, 'swipe');
+    expect(mayShowAsk(key, 'swipe')).toBe(true);
+    expect(mayShowAsk(key, 'sync')).toBe(false);
+    // The others keep their order behind it.
+    setAskWanted(key, 'swipe', false);
+    expect(mayShowAsk(key, 'sync')).toBe(true);
+    expect(mayShowAsk(key, 'language')).toBe(false);
+    // Another session starts from the usual order.
+    const next = {};
+    setAskWanted(next, 'sync', true);
+    setAskWanted(next, 'swipe', true);
+    expect(mayShowAsk(next, 'swipe')).toBe(false);
+    // Once an ask showed, the order no longer matters.
+    markAskShown(next, 'sync');
+    putAskFirst(next, 'swipe');
+    expect(mayShowAsk(next, 'swipe')).toBe(false);
+  });
+
+  it("touch, the device's first study session: the swipe guide goes first, the sync prompt waits", async () => {
     setPointer(true);
-    const m = await mountStudy(createMemoryStorage());
+    const storage = createMemoryStorage();
+    const m = await mountStudy(storage);
+    await waitForId(m, 'swipe-guide');
+    expect(mayShowAsk(storage, 'sync')).toBe(false);
+
+    // Rating the cards keeps it the first session: "All caught up", and no sync prompt.
+    await finishSession(m);
+    await vi.waitFor(async () => {
+      await flush(1);
+      expect(m.container.textContent).toContain('All caught up for today!');
+    });
+    expect(byTestId(m, 'onboarding-sync-prompt')).toBeNull();
+  }, 30_000);
+
+  it('touch, a later session: the swipe guide waits for the sync prompt, which takes the session', async () => {
+    setPointer(true);
+    const m = await mountStudy(createMemoryStorage(), studiedBefore(oneCardDeck()));
     await flush(5);
     expect(byTestId(m, 'study-card')).not.toBeNull();
+    expect(byTestId(m, 'swipe-guide')).toBeNull();
+
+    await finishSession(m);
+    await waitForId(m, 'onboarding-sync-prompt');
     expect(byTestId(m, 'swipe-guide')).toBeNull();
   }, 30_000);
 
@@ -265,7 +334,7 @@ describe('one ask per app session', () => {
   it('touch: a study session left before "All caught up" releases the session for the swipe guide', async () => {
     setPointer(true);
     const storage = createMemoryStorage();
-    const m = await mountStudy(storage, sampleEvents());
+    const m = await mountStudy(storage, studiedBefore(sampleEvents()));
     await flush(5);
     expect(byTestId(m, 'study-card')).not.toBeNull();
     expect(byTestId(m, 'swipe-guide')).toBeNull();
