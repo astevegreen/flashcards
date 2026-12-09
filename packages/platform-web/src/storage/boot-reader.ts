@@ -32,7 +32,14 @@ export interface BootReader {
 const STORES = ['events', 'meta', 'kv', 'snapshots'];
 const EVENT_INDEXES = ['hlc', 'local_seq', '[device+seq]'];
 
-/** No database (fresh install): every read answers empty. */
+/**
+ * No database (fresh install): every read answers empty, from then until Dexie is up, without
+ * looking again. That stays true because nothing else creates the database meanwhile: boot reads
+ * only once it holds the single-writer lock (`writer-lock.ts`), so no other tab of this profile
+ * writes, and this tab's own first write goes through Dexie and sends every later read there
+ * (`lazy-storage.ts`). A browser without Web Locks has no such guard; there two tabs booting at once
+ * could already race on a fresh install before this reader existed.
+ */
 const ABSENT = 'absent';
 type Opened = IDBDatabase | typeof ABSENT | undefined;
 
