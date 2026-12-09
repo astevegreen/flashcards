@@ -12,10 +12,8 @@ import {
   type SourceColumnMapping,
   type SourceRef,
 } from '@flash/core';
-import { parseDelimitedText } from '@flash/core/csv';
 import { importFlashpkg } from '@flash/core/flashpkg';
 import {
-  applyCardIdsToGridAndSerialize,
   assertSafeHttpsUrl,
   diffTabularSource,
   filterSafeWriteBackCells,
@@ -26,10 +24,8 @@ import {
   parseAndValidateFamilyCatalog,
   parseImageCellValue,
   sha256Hex,
-  sha256String,
 } from '@flash/core/sources';
 import type {
-  CachedLocalFileEntry,
   CatalogPackageInfo,
   FamilyCatalogSubscription,
   GooglePickedFile,
@@ -54,6 +50,7 @@ import {
   type CloudFileRowOutcome,
 } from './cloudFileSource.ts';
 import { deckLimitReason, newDeckIds } from './deckLimit.ts';
+import { scanFolderTable } from './folderTableScan.ts';
 import {
   GOOGLE_DRIVE_FILES,
   GOOGLE_RECONNECT_MESSAGE,
@@ -75,6 +72,7 @@ import {
   type SourceRunContext,
   withSourcesLock,
 } from './sourcesRegistry.ts';
+import { deletedDeck, deletedDeckRefreshMessage } from './workbookSheets.ts';
 
 export {
   isArchiveCancel,
@@ -609,13 +607,18 @@ function skipArchivedGoogleSheet(
   restoreArchived = false,
 ): boolean {
   if (restoreArchived || source.kind !== 'google_sheets') return false;
-  const deck = state.decks.get(source.deckId ?? sheetDeckId(source.fileId));
-  if (!deck?.archived) return false;
+  const mainId = source.deckId ?? sheetDeckId(source.fileId);
+  const deck = state.decks.get(mainId);
+  // A deck the user deleted is left alone until the Sheet is linked again (owner, 8 Dec 2026).
+  const gone = deck ? undefined : deletedDeck(state, mainId);
+  if (!deck?.archived && !gone) return false;
   // Every tab its own deck: the Sheet still refreshes while one of its decks is not archived.
   if (source.allTabs && sheetTabDecks(state, source.fileId).some((d) => !d.archived)) return false;
   source.lastStatus = 'idle';
-  source.lastError = archivedDeckRefreshMessage(deck.name);
-  source.skipReason = 'archived';
+  source.lastError = gone
+    ? deletedDeckRefreshMessage(gone.name)
+    : archivedDeckRefreshMessage(deck?.name ?? '');
+  source.skipReason = gone ? 'deleted' : 'archived';
   return true;
 }
 
@@ -1135,7 +1138,8 @@ function mainSheetTabId(
   if (source.sheetId !== undefined) return source.sheetId;
   // A re-link after Unlink has no saved row: the main deck's synced tab id still says which tab
   // it reads, so reordered or newly filled tabs don't pull another tab into it.
-  const synced = state.decks.get(sheetDeckId(source.fileId))?.source?.sheet_id;
+  const mainId = sheetDeckId(source.fileId);
+  const synced = (state.decks.get(mainId) ?? state.deletedDecks.get(mainId))?.source?.sheet_id;
   if (synced !== undefined && tabs.some((t) => t.sheetId === synced)) return synced;
   return (tabs.find((t) => sheetTabHasContent(grids.get(t.sheetId))) ?? tabs[0])?.sheetId;
 }
@@ -1251,6 +1255,11 @@ function sheetTabSkip(
   if (deck?.archived)
     return { code: 'deck_archived', message: archivedDeckRefreshMessage(deck.name) };
   if (deck) return undefined;
+  // A tab whose deck was deleted stays out until the Sheet is linked again (owner, 8 Dec 2026).
+  const gone = deletedDeck(state, deckId);
+  if (gone && !run.restoreArchived) {
+    return { code: 'deck_deleted', message: deletedDeckRefreshMessage(gone.name) };
+  }
   if (!sheetTabHasContent(grid)) return null;
   const limit = deckLimitReason(run.ctx.entitlement, state, [deckId], run.pendingDecks);
   if (limit) return { code: 'deck_limit', message: `"${tab.title}" was not added: ${limit}` };
@@ -1382,7 +1391,10 @@ export async function linkAndScanLocalFolder(
     };
     registry.localFolders.push(folder);
 
-    const scanRes = await scanSingleLocalFolder(folder, ctx, { requestPermission: true });
+    const scanRes = await scanSingleLocalFolder(folder, ctx, {
+      requestPermission: true,
+      relink: true,
+    });
     await saveSourcesRegistry(ctx.platform, registry);
 
     return {
@@ -1431,6 +1443,13 @@ export async function scanSingleLocalFolder(
     requestPermission?: boolean;
     force?: boolean;
     xlsxRenameMaps?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    /**
+     * The deck each `xlsxRenameMaps` entry answers (a workbook has one deck per sheet): the file's
+     * other sheets with likely renames stay held.
+     */
+    xlsxRenameDeckIds?: Readonly<Record<string, string>>;
+    /** Linking the folder (not a refresh): decks the user deleted come back (owner, 8 Dec 2026). */
+    relink?: boolean;
   },
 ): Promise<{
   updated: boolean;
@@ -1702,212 +1721,31 @@ export async function scanSingleLocalFolder(
         continue;
       }
 
-      // 4. Tabular files: .csv, .tsv, or read-only .xlsx
-      // A file whose deck is archived is left alone, like linked Sheets and OneDrive files. The
-      // cache isn't updated, so the file is read again once the deck is restored.
-      const tabularDeck = state.decks.get(
-        cached?.deckId ?? uuidv5(FLASH_NAMESPACE_UUID, `local:${folder.id}:${file.relativePath}`),
+      // 4. Tabular files: .csv, .tsv, or read-only .xlsx (one deck per sheet)
+      const table = await scanFolderTable(
+        {
+          folder,
+          ctx,
+          adapter,
+          canWrite,
+          nowMs,
+          warnings,
+          pendingReconciliations,
+          scanDecks,
+          relink: opts?.relink === true,
+          ...(opts?.xlsxRenameMaps?.[file.relativePath]
+            ? { renameMap: opts.xlsxRenameMaps[file.relativePath] }
+            : {}),
+          ...(opts?.xlsxRenameDeckIds?.[file.relativePath]
+            ? { renameDeckId: opts.xlsxRenameDeckIds[file.relativePath] }
+            : {}),
+        },
+        file,
+        bytes,
+        contentHash,
       );
-      if (tabularDeck?.archived) {
-        warnings.push({
-          code: 'deck_archived',
-          message: archivedDeckRefreshMessage(tabularDeck.name),
-          file: file.relativePath,
-        });
-        continue;
-      }
-      const isXlsx = file.kind === 'xlsx';
-      let grid: string[][];
-      let delimiter: ',' | '\t' = file.kind === 'tsv' ? '\t' : ',';
-
-      if (isXlsx) {
-        grid = await adapter.parseXlsxBytes(bytes);
-      } else {
-        const parsed = parseDelimitedText(decodeUtf8(bytes), { delimiter });
-        delimiter = parsed.delimiter;
-        grid = parsed.headers.length > 0 ? [parsed.headers, ...parsed.rows] : [];
-      }
-
-      if (grid.length === 0) continue;
-
-      const deckName = file.name.replace(/\.(csv|tsv|xlsx)$/i, '');
-      const deckId =
-        cached?.deckId ?? uuidv5(FLASH_NAMESPACE_UUID, `local:${folder.id}:${file.relativePath}`);
-      const existingDeck = state.decks.get(deckId);
-      // A new file's deck: checked before any Card ID write-back touches the file.
-      if (!existingDeck && !scanDecks.has(deckId)) {
-        if (overDeckLimit(state, [deckId], file.relativePath)) continue;
-      }
-      const inferred = inferPresetNoteTypeId(
-        grid[0] ?? [],
-        cached?.noteTypeId ?? BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
-        grid.slice(1),
-      );
-      const noteType = resolveNoteType(
-        state,
-        existingDeck?.note_type_id ?? cached?.noteTypeId ?? inferred.noteTypeId,
-      );
-      const language = existingDeck?.language ?? cached?.language ?? inferred.language;
-      const renameMap = opts?.xlsxRenameMaps?.[file.relativePath];
-
-      // First pass to discover any relative media paths
-      const allowCsvWriteBack = !isXlsx && folder.writeCardIds && canWrite;
-      let diff = diffTabularSource({
-        deckId,
-        noteType,
-        state,
-        eventFactory: factory,
-        grid,
-        identityMode: isXlsx ? 'sort_key' : 'card_id',
-        canWriteBack: allowCsvWriteBack,
-        allowRelativeMediaPaths: true,
-        ...(renameMap !== undefined ? { renameMap } : {}),
-        nowMs,
-      });
-
-      const mediaEvents: KnownEvent[] = [];
-      if (diff.referencedRelativeMediaPaths.length > 0) {
-        const mediaPathMap: Record<string, string> = {};
-        for (const relMedia of diff.referencedRelativeMediaPaths) {
-          const loaded = await adapter.readRelativeMedia(folder.id, file.relativePath, relMedia);
-          if (!loaded) continue;
-          const mHash = sha256Hex(loaded.bytes);
-          const blob = { hash: mHash, mime: loaded.mime, bytes: loaded.bytes };
-          // One file at a time, right after it is fetched or read.
-          await putMediaTracked(ctx.platform.storage, blob); // NOSONAR (S9382)
-          mediaPathMap[relMedia] = `media:${mHash}`;
-          if (!state.media.has(mHash)) {
-            mediaEvents.push(
-              factory.create(
-                'MediaAdded',
-                {
-                  media: {
-                    hash: mHash,
-                    ext: loaded.ext,
-                    mime: loaded.mime,
-                    size: loaded.bytes.byteLength,
-                  },
-                },
-                nowMs,
-              ),
-            );
-          }
-        }
-        if (Object.keys(mediaPathMap).length > 0) {
-          diff = diffTabularSource({
-            deckId,
-            noteType,
-            state,
-            eventFactory: factory,
-            grid,
-            identityMode: isXlsx ? 'sort_key' : 'card_id',
-            canWriteBack: allowCsvWriteBack,
-            allowRelativeMediaPaths: true,
-            mediaPathMap,
-            ...(renameMap !== undefined ? { renameMap } : {}),
-            nowMs,
-          });
-        }
-      }
-
-      // If `.xlsx` has potential renames and user hasn't reconciled yet, defer applying until user resolves
-      if (isXlsx && diff.reconciliationCandidates && !renameMap) {
-        pendingReconciliations.push({
-          folderId: folder.id,
-          relativePath: file.relativePath,
-          deckId,
-          deckName: existingDeck?.name ?? deckName,
-          missingNotes: diff.reconciliationCandidates.missingNotes,
-          addedRows: diff.reconciliationCandidates.addedRows,
-        });
-        continue;
-      }
-
-      // Optional `.csv`/`.tsv` Card ID write-back when folder has write permission
-      let finalHash = contentHash;
-      let finalSize = file.size;
-      let finalMtime = file.lastModified;
-      if (allowCsvWriteBack && diff.writeBackPlan.cells.length > 0) {
-        const guarded = filterSafeWriteBackCells(diff.writeBackPlan, grid, noteType);
-        if (guarded.safeCells.length > 0) {
-          const nextText = applyCardIdsToGridAndSerialize(
-            grid,
-            delimiter,
-            guarded,
-            diff.writeBackPlan,
-          );
-          await adapter.writeFileText(folder.id, file.relativePath, nextText);
-          finalHash = sha256String(nextText);
-          finalSize = new TextEncoder().encode(nextText).byteLength;
-          finalMtime = Date.now();
-        }
-      }
-
-      const events: KnownEvent[] = [...mediaEvents];
-      const sourceRef = {
-        kind: 'local_file' as const,
-        external_id: `${folder.id}:${file.relativePath}`,
-        read_only: isXlsx || !allowCsvWriteBack,
-        content_hash: finalHash,
-        last_synced_at: nowMs,
-      };
-      if (!existingDeck) {
-        events.push(
-          factory.create(
-            'DeckCreated',
-            {
-              deck_id: deckId,
-              name: deckName,
-              note_type_id: noteType.id,
-              language,
-              source: sourceRef,
-              created_at: nowMs,
-            },
-            nowMs,
-          ),
-        );
-      } else {
-        events.push(
-          factory.create(
-            'SourceLinked',
-            {
-              target_kind: 'deck',
-              target_id: deckId,
-              source: sourceRef,
-            },
-            nowMs,
-          ),
-        );
-      }
-      events.push(...diff.events);
-
-      if (events.length > 0) {
-        ctx.emitEvents(events);
-      }
-      for (const w of diff.warnings) {
-        warnings.push({
-          code: w.code,
-          message: w.message,
-          file: file.relativePath,
-          ...(w.row !== undefined ? { row: w.row } : {}),
-          ...(w.header !== undefined ? { header: w.header } : {}),
-        });
-      }
-
-      const fileEntry: CachedLocalFileEntry = {
-        relativePath: file.relativePath,
-        kind: file.kind,
-        lastModified: finalMtime,
-        size: finalSize,
-        contentHash: finalHash,
-        deckId,
-        noteTypeId: noteType.id,
-        language,
-      };
-      folder.files[file.relativePath] = fileEntry;
-      notesTouched +=
-        diff.stats.added + diff.stats.updated + diff.stats.archived + diff.stats.restored;
-      updated = true;
+      notesTouched += table.notesTouched;
+      updated ||= table.updated;
     }
 
     folder.lastScannedAt = nowMs;

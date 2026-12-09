@@ -366,7 +366,7 @@ export function markGoogleDriveFilesDisconnected(
 export function refreshGoogleDriveFileRow(
   id: string,
   ctx: SourceRunContext,
-  opts?: Pick<CloudFileRefreshOptions, 'renameMap'>,
+  opts?: Pick<CloudFileRefreshOptions, 'renameMap' | 'renameDeckId'>,
 ): Promise<{ registry: SourcesRegistry; outcome: CloudFileRowOutcome } | null> {
   return refreshCloudFileRow(GOOGLE_DRIVE_FILES, id, ctx, opts);
 }

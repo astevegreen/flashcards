@@ -11,6 +11,13 @@ import { canCreateOrImportDeck, type EntitlementState } from '@flash/core/licens
 import type { PickedFile, PlatformServices } from '@flash/platform';
 import { describeImportWarnings } from '../import/importWarnings.ts';
 import { putMediaListTracked } from '../state/recentMedia.ts';
+import {
+  excelUnreadableError,
+  FIRST_SHEET_ONLY_NOTICE,
+  readXlsxSheets,
+  workbookDeckName,
+  type XlsxSheet,
+} from './workbookSheets.ts';
 
 /**
  * One-shot import of a file picked from OneDrive or Dropbox (§15 Phase 12): `.csv` / `.tsv` / `.xlsx` become a
@@ -60,51 +67,11 @@ export async function readXlsxGrid(
   bytes: Uint8Array,
 ): Promise<string[][]> {
   const adapter = await platform.getLocalFolderSources();
-  if (adapter.canParseXlsx && !adapter.canParseXlsx()) {
-    throw new Error(
-      `Excel files can't be read on this device. Save "${name}" as CSV in Excel and import that instead.`,
-    );
-  }
+  if (adapter.canParseXlsx && !adapter.canParseXlsx()) throw excelUnreadableError(name, 'import');
   return adapter.parseXlsxBytes(bytes);
 }
 
-/** One sheet of a workbook being imported. */
-export interface XlsxSheet {
-  name: string;
-  rows: string[][];
-  /** Read by a reader that gives only the first sheet (the desktop shell's): the rest are lost. */
-  firstSheetOnly?: true;
-}
-
-/** Said wherever a workbook was read by a reader that gives only its first sheet. */
-export const FIRST_SHEET_ONLY_NOTICE =
-  'Only the first sheet of a workbook is read on this device. Save each other sheet as CSV to bring it in.';
-
-function sheetHasCells(rows: readonly (readonly string[])[]): boolean {
-  return rows.some((row) => row.some((cell) => cell.trim() !== ''));
-}
-
-/**
- * The sheets of an `.xlsx` file being imported that hold anything, in workbook order: each becomes
- * its own deck. A reader that gives only the first sheet gives one, named "Sheet1".
- */
-export async function readXlsxSheets(
-  platform: PlatformServices,
-  name: string,
-  bytes: Uint8Array,
-): Promise<XlsxSheet[]> {
-  const adapter = await platform.getLocalFolderSources();
-  if (!adapter.parseXlsxSheets || (adapter.canParseXlsx && !adapter.canParseXlsx())) {
-    const rows = await readXlsxGrid(platform, name, bytes);
-    return [{ name: 'Sheet1', rows, firstSheetOnly: true }];
-  }
-  return (await adapter.parseXlsxSheets(bytes)).filter((s) => sheetHasCells(s.rows));
-}
-
-/** `words.xlsx` + sheet "Verbs" -> "words – Verbs"; a one-sheet workbook keeps the file's name. */
-export function workbookDeckName(base: string, sheet: string, sheetCount: number): string {
-  return sheetCount > 1 ? `${base} – ${sheet}` : base;
-}
+export { FIRST_SHEET_ONLY_NOTICE, readXlsxSheets, workbookDeckName, type XlsxSheet };
 
 async function importSpreadsheet(
   picked: PickedFile,

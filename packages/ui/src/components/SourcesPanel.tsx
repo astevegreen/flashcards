@@ -1,6 +1,7 @@
 import { compareCodeUnits, type Deck } from '@flash/core';
 import { canCreateOrImportDeck } from '@flash/core/license';
 import type {
+  LinkedFileSkipReason,
   CatalogPackageInfo,
   LinkedDropboxSource,
   LinkedGoogleDriveFileSource,
@@ -83,12 +84,13 @@ function getStatusPillClass(status?: SourceSyncStatus): string {
 
 interface SourceRowStatus {
   lastStatus?: SourceSyncStatus;
-  skipReason?: 'archived' | 'unreadable';
+  skipReason?: LinkedFileSkipReason;
 }
 
 /** A row the last refresh left alone says why (its `lastError` has the full sentence). */
 function rowPillLabel(src: SourceRowStatus): string {
   if (src.skipReason === 'archived') return 'Deck archived';
+  if (src.skipReason === 'deleted') return 'Deck deleted';
   if (src.skipReason === 'unreadable') return "Can't read here";
   return formatStatusLabel(src.lastStatus);
 }
@@ -852,6 +854,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
           requestPermission: true,
           force: true,
           xlsxRenameMaps: { [rec.relativePath]: renameMap },
+          xlsxRenameDeckIds: { [rec.relativePath]: rec.deckId },
         });
         await runner.saveSourcesRegistry(platform, nextReg);
         setRegistry(nextReg);
