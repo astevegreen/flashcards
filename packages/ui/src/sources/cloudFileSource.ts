@@ -202,7 +202,7 @@ export async function readCloudTable(
     try {
       grid = await (await platform.getLocalFolderSources()).parseXlsxBytes(picked.bytes);
     } catch {
-      // Native shells have no Excel reader (the phone folder adapter is PC-only, Tauri has no parser).
+      // The phone shells have no Excel reader yet; the web and desktop shells do.
       throw new Error(excelUnreadableMessage(picked.name));
     }
   } else if (lower.endsWith('.csv') || lower.endsWith('.tsv')) {
