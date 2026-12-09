@@ -144,6 +144,8 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
                 type="button"
                 data-testid={`choice-option-${idx + 1}`}
                 data-correct={opt.isCorrect ? 'true' : 'false'}
+                // Long meanings clamp to two lines below; the full text stays in the tooltip.
+                title={opt.text}
                 disabled={isRevealed}
                 onClick={() => handleSelectOption(opt.id, opt.isCorrect)}
                 className={`flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-colors [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:rounded-xl [@media(max-height:700px)]:px-2 [@media(max-height:700px)]:py-1.5 [@media(max-height:700px)]:text-[13px] ${stateClasses}`}
@@ -151,7 +153,10 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
                 <span className="flex h-6 w-6 shrink-0 [@media(max-height:700px)]:h-5 [@media(max-height:700px)]:w-5 [@media(max-height:700px)]:text-[10px] items-center justify-center rounded-full border border-current/30 text-xs font-bold tabular-nums">
                   {idx + 1}
                 </span>
-                <span className="min-w-0 flex-1 break-words">
+                <span
+                  data-testid={`choice-text-${idx + 1}`}
+                  className="line-clamp-2 min-w-0 flex-1 break-words"
+                >
                   <RichText
                     text={opt.text}
                     lang={opt.lang}
