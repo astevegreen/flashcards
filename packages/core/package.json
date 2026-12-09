@@ -121,12 +121,12 @@
   "dependencies": {
     "@flash/content-schema": "workspace:*",
     "fflate": "^0.8.3",
-    "ts-fsrs": "^6.0.0",
+    "ts-fsrs": "^6.0.1",
     "wanakana": "^5.3.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "fast-check": "^4.11.0",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
