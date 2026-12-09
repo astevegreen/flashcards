@@ -401,33 +401,41 @@ export function BrowseScreen({
                 ✎ Draw
               </button>
             )}
-            <select
-              aria-label="Filter by deck"
-              value={deckFilter}
-              onChange={(e) => setDeckFilter(e.target.value)}
-              className="min-w-[8rem] max-w-full flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm sm:flex-none"
-            >
-              <option value="">All Decks</option>
-              {decks.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter by card state"
-              data-testid="browse-state-filter"
-              value={stateFilter}
-              onChange={(e) => setStateFilter(e.target.value as CardStateKind | '')}
-              className="min-w-[8rem] max-w-full flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm sm:flex-none"
-            >
-              <option value="">Any state</option>
-              {STATE_FILTER_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            {/* Visible words beside the two filters ("Deck", "State"); the select keeps its longer
+                accessible name. */}
+            <label className="flex min-w-[10rem] max-w-full flex-1 items-center gap-1.5 text-xs font-semibold text-[var(--muted)] sm:flex-none">
+              <span data-testid="browse-deck-filter-label">Deck</span>
+              <select
+                aria-label="Filter by deck"
+                value={deckFilter}
+                onChange={(e) => setDeckFilter(e.target.value)}
+                className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-normal text-[var(--fg)]"
+              >
+                <option value="">All Decks</option>
+                {decks.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-[10rem] max-w-full flex-1 items-center gap-1.5 text-xs font-semibold text-[var(--muted)] sm:flex-none">
+              <span data-testid="browse-state-filter-label">State</span>
+              <select
+                aria-label="Filter by card state"
+                data-testid="browse-state-filter"
+                value={stateFilter}
+                onChange={(e) => setStateFilter(e.target.value as CardStateKind | '')}
+                className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-normal text-[var(--fg)]"
+              >
+                <option value="">Any state</option>
+                {STATE_FILTER_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               data-testid="needs-review-filter"
