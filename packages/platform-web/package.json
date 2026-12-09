@@ -32,6 +32,10 @@
     "./base64": {
       "types": "./src/base64.ts",
       "default": "./src/base64.ts"
+    },
+    "./xlsx": {
+      "types": "./src/sources/xlsx-reader.ts",
+      "default": "./src/sources/xlsx-reader.ts"
     }
   },
   "scripts": {
