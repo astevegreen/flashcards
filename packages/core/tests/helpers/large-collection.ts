@@ -4,6 +4,7 @@ import {
   replayAllEvents,
   type CollectionState,
 } from '../../src/events/replay.ts';
+import { ReviewLog } from '../../src/events/review-log.ts';
 import type { KnownEvent } from '../../src/events/types.ts';
 import { createHlcState } from '../../src/hlc.ts';
 import { deriveCardId, deriveNoteId } from '../../src/ids.ts';
@@ -18,12 +19,12 @@ const LAYOUT_ID = 'layout:vocab-ko:recognition';
 /** Noon UTC, well clear of the 04:00 rollover. */
 export const NOW = Date.UTC(2026, 10, 25, 12, 0, 0);
 
-/** `Map.get` calls on `reviewsByCard`, the per-card history walk P2 is about. */
-export class CountingMap<K, V> extends Map<K, V> {
+/** `get` calls on `reviewsByCard`, the per-card history walk P2 is about. */
+export class CountingReviewLog extends ReviewLog {
   gets = 0;
-  override get(key: K): V | undefined {
+  override get(cardId: string): ReviewRecord[] | undefined {
     this.gets += 1;
-    return super.get(key);
+    return super.get(cardId);
   }
 }
 
@@ -38,7 +39,7 @@ export function buildLargeCollection(
   reviewLimit = REVIEW_LIMIT,
 ): {
   state: CollectionState;
-  reviews: CountingMap<string, ReviewRecord[]>;
+  reviews: CountingReviewLog;
 } {
   const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', NOW - 400 * DAY));
   const deckId = 'deck-perf';
@@ -76,7 +77,7 @@ export function buildLargeCollection(
     );
   }
   const state = replayAllEvents(events);
-  const reviews = new CountingMap<string, ReviewRecord[]>();
+  const reviews = new CountingReviewLog();
   for (let i = 0; i < cards; i++) {
     const cardId = deriveCardId(deriveNoteId(deckId, `n${i}`), LAYOUT_ID, 0);
     const list: ReviewRecord[] = [];

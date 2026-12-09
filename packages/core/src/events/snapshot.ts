@@ -17,6 +17,7 @@ import {
   type PendingDeckPatch,
   type PendingPagePatch,
 } from './replay.ts';
+import { ReviewLog } from './review-log.ts';
 import {
   applyDeckDeletesFromUnknown,
   canonicalizeAllStarterUpgradeNotes,
@@ -205,9 +206,9 @@ export function serializeCollectionState(
 
   const reviewsByCard: Record<string, ReviewRecord[]> = {};
   for (const cardId of [...state.reviewsByCard.keys()].sort(compareCodeUnits)) {
-    const list = state.reviewsByCard.get(cardId);
+    const list = state.reviewsByCard.copyOf(cardId);
     if (list && list.length > 0) {
-      reviewsByCard[cardId] = list.map((r) => ({ ...r }));
+      reviewsByCard[cardId] = list;
     }
   }
 
@@ -390,12 +391,10 @@ export function deserializeCollectionState(serialized: SerializedCollectionState
     addToMapSet(cardIdsByDeck, c.deck_id, c.id);
   }
 
-  const reviewsByCard = new Map<string, ReviewRecord[]>();
+  const reviewsByCard = new ReviewLog();
   const reviewIdToCardId = new Map<string, string>();
   for (const [cardId, list] of Object.entries(serialized.reviewsByCard)) {
-    const cloned = list.map((r) => ({ ...r }));
-    reviewsByCard.set(cardId, cloned);
-    for (const r of cloned) {
+    for (const r of reviewsByCard.setCopy(cardId, list)) {
       reviewIdToCardId.set(r.review_id, cardId);
     }
   }

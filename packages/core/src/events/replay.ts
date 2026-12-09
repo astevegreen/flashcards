@@ -28,6 +28,7 @@ import {
   type ReviewRecord,
   type SourceRef,
 } from '../model/types.ts';
+import { ReviewLog } from './review-log.ts';
 import { applySuspensionRegister, isCardSuspendedIn } from './suspension.ts';
 import {
   applyStarterNoteUpgrades,
@@ -81,7 +82,7 @@ export interface CollectionState {
   deletedDecks: Map<string, Deck>;
   deletedNotes: Map<string, Note>;
   cards: Map<string, Card>;
-  reviewsByCard: Map<string, ReviewRecord[]>;
+  reviewsByCard: ReviewLog;
   undoneReviewIds: Set<string>;
   deckFsrsParams: Map<string, DeckFSRSParamsVersion[]>;
   pages: Map<string, Page>;
@@ -202,7 +203,7 @@ export function createEmptyState(): CollectionState {
     deletedDecks: new Map(),
     deletedNotes: new Map(),
     cards: new Map(),
-    reviewsByCard: new Map(),
+    reviewsByCard: new ReviewLog(),
     undoneReviewIds: new Set(),
     deckFsrsParams: new Map(),
     pages: new Map(),
