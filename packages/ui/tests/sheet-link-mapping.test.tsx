@@ -169,6 +169,35 @@ describe('linking a Google Sheet from the Sources panel', () => {
     expect(m.container.querySelector('[data-testid="gdrive-file-link-panel"]')).toBeNull();
   }, 20_000);
 
+  it('puts Link this file at the top beside Skip, above the columns and preview', async () => {
+    // Owner, 6 Dec 2026: below the preview a tablet clipped it, and a picked Sheet was never linked.
+    const { m } = await mountPanel();
+    await openMapping(m);
+    const link = must(
+      m.container.querySelector<HTMLButtonElement>('[data-testid="gdrive-link-confirm-btn"]'),
+    );
+    const actions = must(m.container.querySelector('[data-testid="gdrive-link-actions"]'));
+    expect(actions.contains(link)).toBe(true);
+    expect([...actions.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
+      'Link this file',
+      'Skip',
+    ]);
+    const before = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    for (const later of ['bring-map-target-0', 'bring-map-preview']) {
+      expect(before(link, must(m.container.querySelector(`[data-testid="${later}"]`)))).toBe(true);
+    }
+    expect(link.disabled).toBe(false);
+    expect(m.container.querySelector('[data-testid="gdrive-link-guard"]')).toBeNull();
+
+    // A mapping with no front field disables it, and says why beside it.
+    await choose(m, 0, 'ignore');
+    expect(link.disabled).toBe(true);
+    const guard = must(m.container.querySelector('[data-testid="gdrive-link-guard"]'));
+    expect(actions.contains(guard)).toBe(true);
+    expect(guard.textContent).toBe('Fix the column choices below first.');
+  }, 20_000);
+
   it('Columns on a linked Sheet reopens the mapping and re-imports with the new one', async () => {
     const { m } = await mountPanel();
     await openMapping(m);
