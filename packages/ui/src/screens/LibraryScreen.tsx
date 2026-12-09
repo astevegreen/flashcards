@@ -1,5 +1,6 @@
 import {
   buildStudyQueue,
+  buildStudyQueuesByDeck,
   compareCodeUnits,
   deckLanguageOffer,
   getDeckDescription,
@@ -961,8 +962,17 @@ export function LibraryScreen({
   // Ticks once a minute while the page shows, and reads the clock again on every collection change
   // (a sync, a rating), so due counts stay current on an open screen.
   const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
-  const queues = new Map(
-    decks.map((d) => [d.id, buildStudyQueue(state, { deckId: d.id, nowMs, tzOffsetMinutes })]),
+  // One shared pass for every deck's counts, rebuilt only when the collection or the clock moves
+  // (not on every render: opening a panel, typing in a field).
+  const queues = useMemo(
+    () =>
+      buildStudyQueuesByDeck(
+        state,
+        decks.map((d) => d.id),
+        { nowMs, tzOffsetMinutes },
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, stateVersion, decks, nowMs, tzOffsetMinutes],
   );
 
   const viewingPage = viewingPageId ? state.pages.get(viewingPageId) : undefined;
