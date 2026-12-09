@@ -46,7 +46,23 @@ replaying them. Events are what [`sync/v1`](./sync-v1.md) segments carry. Types 
     before `T(D)`.
   - A **review** counts only when it is newer than the tombstone of the deck its note is in now:
     a note moved to another deck after the delete keeps its reviews, one that comes back to `D`
-    starts fresh.
+    starts fresh. Backup counts and the restore summary count only these reviews; restoring a
+    backup taken before the delete brings the deck and its notes back with new cards, and counts
+    their older reviews under `reviewsNotRestorable` (the tombstone keeps hiding them).
+  - A note **written into `D` after the delete by a device that had not seen it** is newer than
+    `T(D)`, so it shows in `notes`, but `D` itself stays hidden (only a `DeckCreated` shows it), so
+    the note has no deck and no cards. Browse, its category list and counts, and MCP
+    `search_notes` leave such a note out (`isNoteInShownDeck`); the per-deck screens (Library and
+    its Words link, exports, the duplicate finder) never reach it, and Study and Stats walk cards. It comes
+    back with `D` when a later create shows the deck again.
+  - A **linked Sheet** is not unlinked by the delete: the device's own source list (local, not
+    synced) keeps its row. The runner skips a Sheet only while its deck is archived, and a deleted
+    deck is not in `decks` at all, so on a device whose list still has the row, the row's own
+    Refresh (forced), or any refresh after the Sheet was edited since its last sync (Refresh all,
+    the launch check), pulls the Sheet as new; an unchanged Sheet is skipped by those two: it writes a `DeckCreated`
+    after `T(D)` and re-upserts every row, which shows the deck again with its old settings and
+    fresh cards (old reviews stay hidden). A device that never had the Sheet in its list does
+    not recreate it.
 
 ## Types
 

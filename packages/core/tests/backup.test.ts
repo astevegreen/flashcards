@@ -4,6 +4,7 @@ import {
   BACKUP_KEEP_COUNT,
   buildBackupAsync,
   chooseBackupKind,
+  countBackupContents,
   FULL_BACKUP_INTERVAL_MS,
   isAutoBackupDue,
   mediaHashesUsedByBackups,
@@ -547,6 +548,76 @@ describe('backup archive validation and async packing', () => {
     ).toThrow(BackupArchiveError);
     // The untouched archive still reads.
     expect(await tamper(() => undefined)).not.toThrow();
+  });
+});
+
+/** Archives and deletes the deck of the first reviewed card; returns it and how many reviews it hid. */
+function deleteReviewedDeck(state: CollectionState, factory: EventFactory, at: number) {
+  const reviewed = [...state.reviewsByCard.keys()];
+  const deckId = state.cards.get(reviewed[0] ?? '')?.deck_id ?? '';
+  const hidden = reviewed.filter((id) => state.cards.get(id)?.deck_id === deckId).length;
+  applyEvents(state, [
+    factory.create('DeckSettingsChanged', { deck_id: deckId, archived: true }, at),
+    factory.create('DeckDeleted', { deck_id: deckId }, at + 1),
+  ]);
+  return { deckId, hidden };
+}
+
+describe('backup counts and restore after a deck delete', () => {
+  it('counts only the reviews the collection shows', () => {
+    const { state, factory } = buildCollection();
+    expect(countBackupContents(state).reviews).toBe(4);
+    const { hidden } = deleteReviewedDeck(state, factory, T0 + DAY);
+    expect(hidden).toBeGreaterThan(0);
+    expect(countBackupContents(state).reviews).toBe(4 - hidden);
+  });
+
+  it('a review made after the backup in a deck deleted since is not among the reviews kept', async () => {
+    const { state, factory } = buildCollection();
+    const read = readBackupArchive((await backupOf(state)).bytes);
+    const reviewed = [...state.reviewsByCard.keys()][0] ?? '';
+    applyEvents(state, [review(factory, reviewed, T0 + DAY / 2)]);
+    expect(planBackupRestore(state, read.state).summary.reviewsKept).toBe(1);
+    deleteReviewedDeck(state, factory, T0 + DAY);
+    expect(planBackupRestore(state, read.state).summary.reviewsKept).toBe(0);
+  });
+
+  it('keeps no hidden review among the reviews kept', async () => {
+    const { state, factory } = buildCollection();
+    const before = readBackupArchive((await backupOf(state)).bytes);
+    const { hidden } = deleteReviewedDeck(state, factory, T0 + DAY);
+    // A backup taken after the delete: its own counts and the reviews kept skip the hidden ones.
+    const after = readBackupArchive((await backupOf(state, 'daily', T0 + 2 * DAY)).bytes);
+    expect(after.manifest.counts.reviews).toBe(4 - hidden);
+    const plan = planBackupRestore(state, after.state);
+    expect(plan.summary.reviewsKept).toBe(0);
+    expect(plan.summary.reviewsNotRestorable).toBe(0);
+    expect(plan.steps.filter((s) => s.type === 'ReviewRecorded')).toHaveLength(0);
+    expect(before.manifest.counts.reviews).toBe(4);
+  });
+
+  it('a backup from before a delete brings the deck back with new cards and says its reviews stay hidden', async () => {
+    const { state, factory } = buildCollection();
+    const read = readBackupArchive((await backupOf(state)).bytes);
+    const { deckId, hidden } = deleteReviewedDeck(state, factory, T0 + DAY);
+
+    const plan = planBackupRestore(state, read.state, { nowMs: T0 + 10 * DAY });
+    expect(plan.summary.decksAdded).toBe(1);
+    expect(plan.summary.reviewsNotRestorable).toBe(hidden);
+    expect(plan.summary.reviewsAdded).toBe(0);
+    expect(plan.summary.reviewsKept).toBe(0);
+
+    restore(state, read.state, factory);
+    expect(state.decks.has(deckId)).toBe(true);
+    expect(activeNotes(state)).toEqual(activeNotes(read.state));
+    expect(countBackupContents(state).reviews).toBe(4 - hidden);
+    for (const card of state.cards.values()) {
+      if (card.deck_id === deckId) expect(card.schedule.reps).toBe(0);
+    }
+    // Planning again says the same: those reviews still can't come back.
+    const again = planBackupRestore(state, read.state);
+    expect(again.steps).toHaveLength(0);
+    expect(again.summary.reviewsNotRestorable).toBe(hidden);
   });
 });
 

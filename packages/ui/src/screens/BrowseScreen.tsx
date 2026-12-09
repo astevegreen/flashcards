@@ -3,6 +3,7 @@ import {
   filterBrowseNoteIds,
   isCardSuspended,
   isLeechCard,
+  isNoteInShownDeck,
   LEECH_CATEGORY,
   listCategories,
   normalizeCardFilter,
@@ -189,7 +190,7 @@ export function BrowseScreen({
   const needsReviewCount = useMemo(() => {
     let count = 0;
     for (const note of state.notes.values()) {
-      if (note.archived) continue;
+      if (note.archived || !isNoteInShownDeck(state, note)) continue;
       if (deckFilter && note.deck_id !== deckFilter) continue;
       if (note.provenance.source === 'ai' && !note.provenance.reviewed) {
         count += 1;
@@ -202,7 +203,7 @@ export function BrowseScreen({
   const archivedNotesCount = useMemo(() => {
     let count = 0;
     for (const note of state.notes.values()) {
-      if (!note.archived) continue;
+      if (!note.archived || !isNoteInShownDeck(state, note)) continue;
       if (deckFilter && note.deck_id !== deckFilter) continue;
       count += 1;
     }

@@ -53,6 +53,15 @@ export function applyFilterPreset(base: CardFilter, presetId: BuiltinFilterPrese
 }
 
 /**
+ * True when the note's deck is one the collection shows. A note a device wrote into a deck after
+ * another device deleted it (before the delete reached it) is newer than the tombstone, so replay
+ * keeps it, but its deck stays hidden and it has no cards: the note-level views leave it out.
+ */
+export function isNoteInShownDeck(state: CollectionState, note: Note): boolean {
+  return state.decks.has(note.deck_id);
+}
+
+/**
  * Note-level view for Browse: a note matches when its deck and categories match and, if the
  * filter has card-level criteria, at least one of its cards matches. With `archived: true`
  * only archived notes are considered (they have no cards, so only deck / category apply).
@@ -73,7 +82,7 @@ export function filterNoteIds(
     return out;
   }
   for (const note of state.notes.values()) {
-    if (note.archived !== wantArchived) continue;
+    if (note.archived !== wantArchived || !isNoteInShownDeck(state, note)) continue;
     if (deckSet && !deckSet.has(note.deck_id)) continue;
     if (!matchesCategoryCriterion(note.tags.map(normalizeTag), filter.categories)) continue;
     out.add(note.id);
@@ -109,7 +118,7 @@ export function listCategories(
   const deckSet = options.deckIds && options.deckIds.length > 0 ? new Set(options.deckIds) : null;
   const counts = new Map<string, number>();
   for (const note of state.notes.values()) {
-    if (note.archived) continue;
+    if (note.archived || !isNoteInShownDeck(state, note)) continue;
     if (deckSet && !deckSet.has(note.deck_id)) continue;
     for (const tag of noteCategoriesWithParents(note)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   }

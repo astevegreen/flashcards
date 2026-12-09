@@ -2,11 +2,13 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import {
+  applyEvents,
   createEmptyState,
   createEventFactory,
   getActiveReviews,
   type CollectionState,
 } from '../src/events/replay.ts';
+import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
 import type { FlashEvent } from '../src/events/types.ts';
 import { createHlcState } from '../src/hlc.ts';
 import { deriveCardId, deriveNoteId } from '../src/ids.ts';
@@ -107,6 +109,21 @@ function viaWorkerPatches(list: readonly FlashEvent[], chunk: number): Collectio
     mergeStatePatch(main, structuredClone(computeStatePatch(worker, list.slice(i, i + chunk))));
   }
   return main;
+}
+
+/**
+ * Replays the first `at` events of `list`, saves a snapshot (serialized through JSON, as storage
+ * keeps it), loads it into a fresh state, and replays the rest on top, `chunk` at a time.
+ */
+function viaSnapshot(list: readonly FlashEvent[], at: number, chunk: number): CollectionState {
+  const split = at % (list.length + 1);
+  const saved = JSON.parse(
+    JSON.stringify(serializeCollectionState(replayChunked(list.slice(0, split), chunk))),
+  ) as ReturnType<typeof serializeCollectionState>;
+  const state = deserializeCollectionState(saved);
+  const rest = list.slice(split);
+  for (let i = 0; i < rest.length; i += chunk) applyEvents(state, rest.slice(i, i + chunk));
+  return state;
 }
 
 const noteId = (i: number) => deriveNoteId(DECKS[0], KEYS[i] ?? 'n1');
@@ -322,7 +339,8 @@ describe('DeckDeleted convergence (fast-check property test)', () => {
         actionsArb,
         fc.nat(),
         fc.integer({ min: 1, max: 10_000 }),
-        (actions, at, seed) => {
+        fc.nat(),
+        (actions, at, seed, snapshotAt) => {
           const events = buildEvents(withDelete(actions, at));
           const reference = canonical(replayChunked(events, events.length));
           const orders = [
@@ -333,6 +351,9 @@ describe('DeckDeleted convergence (fast-check property test)', () => {
               [...shuffleWithSeed(events, seed + 1), ...shuffleWithSeed(events.slice(0, 8), seed)],
               2,
             ),
+            // Through a snapshot mid-stream: before or after the delete, whichever the split lands on.
+            viaSnapshot(shuffleWithSeed(events, seed + 3), snapshotAt, 2),
+            viaSnapshot(events, snapshotAt, 1),
           ];
           for (const state of orders) expect(canonical(state)).toEqual(reference);
         },
