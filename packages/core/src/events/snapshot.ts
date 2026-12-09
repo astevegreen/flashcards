@@ -17,6 +17,7 @@ import {
   type PendingDeckPatch,
   type PendingPagePatch,
 } from './replay.ts';
+import { ReviewLog } from './review-log.ts';
 import {
   applyDeckDeletesFromUnknown,
   canonicalizeAllStarterUpgradeNotes,
@@ -205,9 +206,9 @@ export function serializeCollectionState(
 
   const reviewsByCard: Record<string, ReviewRecord[]> = {};
   for (const cardId of [...state.reviewsByCard.keys()].sort(compareCodeUnits)) {
-    const list = state.reviewsByCard.get(cardId);
+    const list = state.reviewsByCard.copyOf(cardId);
     if (list && list.length > 0) {
-      reviewsByCard[cardId] = list.map((r) => ({ ...r }));
+      reviewsByCard[cardId] = list;
     }
   }
 
@@ -355,11 +356,24 @@ export function serializeCollectionState(
   };
 }
 
+export interface DeserializeOptions {
+  /**
+   * The caller owns `serialized`: a fresh copy nothing else holds or will hydrate again (a
+   * storage read, a worker message). The state then takes its notes, cards and reviews as they
+   * are instead of copying them, and later edits change `serialized` too. Leave it off for any
+   * object that may hydrate twice (a backup read returns both, a storage stub hands out one).
+   */
+  owned?: boolean;
+}
+
 /**
  * Hydrates a `CollectionState` from a `SerializedCollectionState` in a single O(N) pass
  * with zero FSRS recalculation, rebuilding all secondary indexes deterministically.
  */
-export function deserializeCollectionState(serialized: SerializedCollectionState): CollectionState {
+export function deserializeCollectionState(
+  serialized: SerializedCollectionState,
+  { owned = false }: DeserializeOptions = {},
+): CollectionState {
   const noteTypes = new Map<string, NoteType>();
   for (const nt of serialized.noteTypes) {
     noteTypes.set(nt.id, { ...nt, fields: nt.fields.map((f) => ({ ...f })) });
@@ -375,9 +389,10 @@ export function deserializeCollectionState(serialized: SerializedCollectionState
   }
 
   const decks = mapById(serialized.decks, cloneDeck);
-  const notes = mapById(serialized.notes, cloneNote);
+  const noteOf = owned ? (n: Note) => n : cloneNote;
+  const notes = mapById(serialized.notes, noteOf);
   const deletedDecks = mapById(serialized.deletedDecks ?? [], cloneDeck);
-  const deletedNotes = mapById(serialized.deletedNotes ?? [], cloneNote);
+  const deletedNotes = mapById(serialized.deletedNotes ?? [], noteOf);
   const noteIdsByDeck = new Map<string, Set<string>>();
   for (const n of serialized.notes) addToMapSet(noteIdsByDeck, n.deck_id, n.id);
 
@@ -385,17 +400,16 @@ export function deserializeCollectionState(serialized: SerializedCollectionState
   const cardIdsByNote = new Map<string, Set<string>>();
   const cardIdsByDeck = new Map<string, Set<string>>();
   for (const c of serialized.cards) {
-    cards.set(c.id, { ...c, schedule: { ...c.schedule } });
+    cards.set(c.id, owned ? c : { ...c, schedule: { ...c.schedule } });
     addToMapSet(cardIdsByNote, c.note_id, c.id);
     addToMapSet(cardIdsByDeck, c.deck_id, c.id);
   }
 
-  const reviewsByCard = new Map<string, ReviewRecord[]>();
+  const reviewsByCard = new ReviewLog();
   const reviewIdToCardId = new Map<string, string>();
   for (const [cardId, list] of Object.entries(serialized.reviewsByCard)) {
-    const cloned = list.map((r) => ({ ...r }));
-    reviewsByCard.set(cardId, cloned);
-    for (const r of cloned) {
+    if (owned) reviewsByCard.set(cardId, list);
+    for (const r of owned ? list : reviewsByCard.setCopy(cardId, list)) {
       reviewIdToCardId.set(r.review_id, cardId);
     }
   }

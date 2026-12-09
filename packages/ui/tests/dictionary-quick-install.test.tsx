@@ -160,6 +160,8 @@ describe('Dictionary empty state quick install', () => {
       'dict-quick-install-dict-krdict',
     ]);
     expect(must(byTestId(m, 'dict-quick-install')).textContent).toContain('7.9 MB');
+    // Korean words in the card keep whole at a line end (no mid-word split).
+    expect(must(byTestId(m, 'dict-quick-install')).querySelectorAll('.break-keep')).toHaveLength(2);
     // The full pack manager stays one tap away.
     expect(byTestId(m, 'dict-go-settings-btn')).not.toBeNull();
 

@@ -278,6 +278,41 @@ describe('check database', () => {
     expect(cmp.rebuiltEvents).toBe(cmp.currentEvents);
   });
 
+  it('reports no difference when a synced review arrives after a later local one', async () => {
+    const { events, f, state } = sample();
+    const cardId = [...state.cards.keys()][0] ?? '';
+    const review = (by: EventFactory, id: string, at: number): KnownEvent =>
+      by.create(
+        'ReviewRecorded',
+        {
+          review_id: id,
+          card_id: cardId,
+          rating: 3,
+          reviewed_at: at,
+          tz_offset: 0,
+          duration_ms: 1000,
+          answer_mode: 'flip',
+          fsrs_params_version: 0,
+          resulting_due_at: at + 60_000,
+        },
+        at,
+      );
+    const onB = review(factoryFor('dev-b'), 'review-b', T0); // studied offline on B first
+    const onA = review(f, 'review-a', T0 + 1000); // then here
+
+    // Here the card lists A's review first, B's arrives by sync; a rebuild replays them in order.
+    const running = applyEvents(createEmptyState(), events);
+    applyEvents(running, [onA]);
+    applyEvents(running, [onB]);
+    const rebuilt = await rebuildFromEventsAsync([...events, onA, onB]);
+
+    expect(running.reviewsByCard.get(cardId)?.map((r) => r.review_id)).toEqual([
+      'review-a',
+      'review-b',
+    ]);
+    expect((await compareCollectionStatesAsync(rebuilt, running)).total).toBe(0);
+  });
+
   it('lists drifted entries by area', async () => {
     const { events } = sample();
     const rebuilt = await rebuildFromEventsAsync(events);

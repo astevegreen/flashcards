@@ -134,8 +134,8 @@ export function computeStatePatch(
 
   const reviewsByCard: Record<string, ReviewRecord[]> = {};
   for (const cardId of collector.reviewCardIds) {
-    const list = state.reviewsByCard.get(cardId);
-    if (list) reviewsByCard[cardId] = list.map((r) => ({ ...r }));
+    const list = state.reviewsByCard.copyOf(cardId);
+    if (list) reviewsByCard[cardId] = list;
   }
 
   const deckFsrsParams: Record<string, DeckFSRSParamsVersion[]> = {};
@@ -353,9 +353,7 @@ export function mergeStatePatch(
   }
 
   for (const [cardId, list] of Object.entries(patch.reviewsByCard)) {
-    const cloned = list.map((r) => ({ ...r }));
-    target.reviewsByCard.set(cardId, cloned);
-    for (const r of cloned) {
+    for (const r of target.reviewsByCard.setCopy(cardId, list)) {
       target.reviewIdToCardId.set(r.review_id, cardId);
     }
   }
