@@ -467,26 +467,6 @@ function DeckOptionsPanel({
                 className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm"
               />
             </label>
-
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="text-[var(--muted)]">Target retention (0.70–0.99)</span>
-              <input
-                type="number"
-                step={0.01}
-                min={0.7}
-                max={0.99}
-                aria-label="Target retention"
-                value={retentionDraft}
-                onChange={(e) => setRetentionDraft(e.target.value)}
-                onBlur={commitRetention}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    commitRetention();
-                  }
-                }}
-                className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm"
-              />
-            </label>
           </>
         )}
 
@@ -505,76 +485,112 @@ function DeckOptionsPanel({
             <option value="random">Random (daily)</option>
           </select>
         </label>
-
-        <label className="flex flex-col gap-1 text-xs">
-          <span className="text-[var(--muted)]">New study day starts at</span>
-          <select
-            aria-label="Deck day start hour"
-            data-testid={`deck-day-start-${deck.id}`}
-            value={
-              deck.settings.day_start_hour !== undefined &&
-              deck.settings.day_start_hour >= 0 &&
-              deck.settings.day_start_hour <= 23
-                ? String(deck.settings.day_start_hour)
-                : 'default'
-            }
-            onChange={(e) =>
-              onUpdateSettings(deck.id, {
-                settings: {
-                  // LWW settings can't be unset, so -1 means "use the collection default".
-                  day_start_hour: e.target.value === 'default' ? -1 : Number(e.target.value),
-                },
-              })
-            }
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm"
-          >
-            <option value="default">
-              Collection default ({String(state.preferences.day_start_hour).padStart(2, '0')}:00)
-            </option>
-            {Array.from({ length: 24 }, (_, h) => (
-              <option key={h} value={String(h)}>
-                {String(h).padStart(2, '0')}:00
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <button
-          type="button"
-          data-testid={`reschedule-deck-${deck.id}`}
-          onClick={() => {
-            if (
-              typeof window !== 'undefined' &&
-              !window.confirm(
-                `Reschedule every card in "${deck.name}" using the current target retention (${deck.settings.target_retention})? Past review history is kept; only due dates are recalculated.`,
-              )
-            ) {
-              return;
-            }
-            rescheduleDeck(deck.id);
-            setRescheduleStatus('Existing cards rescheduled with the current weights.');
-          }}
-          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium hover:bg-[var(--surface-2)]"
-        >
-          Reschedule existing cards with new weights
-        </button>
-        <span className="text-[var(--muted)]">
-          {rescheduleStatus ??
-            'Retention changes apply to future reviews only unless you reschedule.'}
-        </span>
-      </div>
+      <details
+        data-testid={`deck-more-options-${deck.id}`}
+        className="rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+      >
+        <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold">
+          More options
+        </summary>
+        <div className="flex flex-col gap-4 border-t border-[var(--border)] p-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {!deckPreset && (
+              <>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="text-[var(--muted)]">Target retention (0.70–0.99)</span>
+                  <input
+                    type="number"
+                    step={0.01}
+                    min={0.7}
+                    max={0.99}
+                    aria-label="Target retention"
+                    value={retentionDraft}
+                    onChange={(e) => setRetentionDraft(e.target.value)}
+                    onBlur={commitRetention}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        commitRetention();
+                      }
+                    }}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm"
+                  />
+                </label>
+              </>
+            )}
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="text-[var(--muted)]">New study day starts at</span>
+              <select
+                aria-label="Deck day start hour"
+                data-testid={`deck-day-start-${deck.id}`}
+                value={
+                  deck.settings.day_start_hour !== undefined &&
+                  deck.settings.day_start_hour >= 0 &&
+                  deck.settings.day_start_hour <= 23
+                    ? String(deck.settings.day_start_hour)
+                    : 'default'
+                }
+                onChange={(e) =>
+                  onUpdateSettings(deck.id, {
+                    settings: {
+                      // LWW settings can't be unset, so -1 means "use the collection default".
+                      day_start_hour: e.target.value === 'default' ? -1 : Number(e.target.value),
+                    },
+                  })
+                }
+                className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm"
+              >
+                <option value="default">
+                  Collection default ({String(state.preferences.day_start_hour).padStart(2, '0')}
+                  :00)
+                </option>
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={String(h)}>
+                    {String(h).padStart(2, '0')}:00
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-      {advanced && (
-        <Suspense fallback={null}>
-          {deckPreset ? (
-            <LazyFsrsOptimizerPanel preset={deckPreset} />
-          ) : (
-            <LazyFsrsOptimizerPanel deck={deck} />
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              data-testid={`reschedule-deck-${deck.id}`}
+              onClick={() => {
+                if (
+                  typeof window !== 'undefined' &&
+                  !window.confirm(
+                    `Reschedule every card in "${deck.name}" using the current target retention (${deck.settings.target_retention})? Past review history is kept; only due dates are recalculated.`,
+                  )
+                ) {
+                  return;
+                }
+                rescheduleDeck(deck.id);
+                setRescheduleStatus('Existing cards rescheduled with the current weights.');
+              }}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium hover:bg-[var(--surface-2)]"
+            >
+              Reschedule existing cards with new weights
+            </button>
+            <span className="text-[var(--muted)]">
+              {rescheduleStatus ??
+                'Retention changes apply to future reviews only unless you reschedule.'}
+            </span>
+          </div>
+
+          {advanced && (
+            <Suspense fallback={null}>
+              {deckPreset ? (
+                <LazyFsrsOptimizerPanel preset={deckPreset} />
+              ) : (
+                <LazyFsrsOptimizerPanel deck={deck} />
+              )}
+            </Suspense>
           )}
-        </Suspense>
-      )}
+        </div>
+      </details>
 
       {advanced && (
         <>

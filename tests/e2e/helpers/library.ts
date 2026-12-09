@@ -50,3 +50,10 @@ export async function openFolderSettings(page: Page): Promise<Locator> {
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   return page.getByTestId('deck-organization-panel');
 }
+
+/** Opens a deck row's "More options" disclosure (target retention, day start, optimizer). */
+export async function openMoreOptions(row: Locator): Promise<void> {
+  const details = row.locator('[data-testid^="deck-more-options-"]');
+  if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
+  await expect(details).toHaveAttribute('open', '');
+}
