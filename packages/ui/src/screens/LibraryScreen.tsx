@@ -497,27 +497,25 @@ function DeckOptionsPanel({
         <div className="flex flex-col gap-4 border-t border-[var(--border)] p-3">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {!deckPreset && (
-              <>
-                <label className="flex flex-col gap-1 text-xs">
-                  <span className="text-[var(--muted)]">Target retention (0.70–0.99)</span>
-                  <input
-                    type="number"
-                    step={0.01}
-                    min={0.7}
-                    max={0.99}
-                    aria-label="Target retention"
-                    value={retentionDraft}
-                    onChange={(e) => setRetentionDraft(e.target.value)}
-                    onBlur={commitRetention}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        commitRetention();
-                      }
-                    }}
-                    className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm"
-                  />
-                </label>
-              </>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="text-[var(--muted)]">Target retention (0.70–0.99)</span>
+                <input
+                  type="number"
+                  step={0.01}
+                  min={0.7}
+                  max={0.99}
+                  aria-label="Target retention"
+                  value={retentionDraft}
+                  onChange={(e) => setRetentionDraft(e.target.value)}
+                  onBlur={commitRetention}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      commitRetention();
+                    }
+                  }}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm"
+                />
+              </label>
             )}
             <label className="flex flex-col gap-1 text-xs">
               <span className="text-[var(--muted)]">New study day starts at</span>
