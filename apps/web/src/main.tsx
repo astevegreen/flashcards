@@ -252,7 +252,8 @@ async function boot(): Promise<void> {
 
   if (localSnapshot) {
     const [, { deserializeCollectionState, serializeCollectionState }] = await coldStartChunks;
-    initialState = deserializeCollectionState(localSnapshot.snapshot);
+    // A fresh read from storage that nothing else holds: hydrate it without copying.
+    initialState = deserializeCollectionState(localSnapshot.snapshot, { owned: true });
     const delta = await storage.getEventsAfterLocalSeq(localSnapshot.localSeq);
     if (delta.events.length > 0) {
       applyEventsWithDiff(initialState, delta.events);
