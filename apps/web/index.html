@@ -5,11 +5,92 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0f172a" />
+    <script src="/theme-boot.js"></script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <title>Flashcards</title>
+    <!--
+      Boot splash, painted before any JS or CSS file arrives; React's first render (the app, the
+      other-tab screen) replaces it. It reads the theme's --bg/--fg when a pre-paint theme script
+      sets them, else the defaults of styles.css. Its background matches the Android launch theme
+      (apps/mobile/android/.../values{,-night}/colors.xml) and its icon sits where that one does.
+    -->
+    <style>
+      :root {
+        --boot-bg: #f8fafc;
+        --boot-fg: #0f172a;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --boot-bg: #0b1120;
+          --boot-fg: #f1f5f9;
+        }
+      }
+      html {
+        background: var(--bg, var(--boot-bg));
+        color: var(--fg, var(--boot-fg));
+      }
+      .boot-splash {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: var(--bg, var(--boot-bg));
+        color: var(--fg, var(--boot-fg));
+        font:
+          600 1.25rem/1.2 system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+      }
+      .boot-splash svg {
+        width: 128px;
+        height: 128px;
+      }
+      .boot-splash p {
+        position: absolute;
+        top: calc(50% + 84px);
+        margin: 0 1rem;
+        text-align: center;
+      }
+      /* No script turns it on (§8 budget): a boot that succeeds replaces the splash long before. */
+      #boot-late {
+        top: calc(50% + 120px);
+        font-weight: 400;
+        font-size: 1rem;
+        visibility: hidden;
+        animation: boot-late 0s 15s forwards;
+      }
+      @keyframes boot-late {
+        to {
+          visibility: visible;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .boot-splash svg {
+          animation: boot-pulse 1.6s ease-in-out 1.2s infinite;
+        }
+      }
+      @keyframes boot-pulse {
+        50% {
+          opacity: 0.6;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-splash" aria-busy="true">
+        <svg viewBox="0 0 128 128" aria-hidden="true">
+          <rect width="128" height="128" rx="28" fill="#0f172a" />
+          <rect x="24" y="34" width="80" height="58" rx="12" fill="#2563eb" />
+          <rect x="34" y="48" width="44" height="8" rx="4" fill="#fff" />
+          <rect x="34" y="64" width="60" height="6" rx="3" fill="#bfdbfe" />
+        </svg>
+        <p>Flashcards</p>
+        <p id="boot-late">Still starting. If nothing happens, reload the page.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -62,9 +62,91 @@ describe('WebGoogleSourcesClient reply caps (P8)', () => {
       return json({ spreadsheetId: 's1', sheets: [{ properties: { title: 'Cards' } }] });
     });
 
+  it('imports what a formula shows, keeping =IMAGE formulas as written', async () => {
+    const renders: (string | null)[] = [];
+    const formulaSheet = client((url) => {
+      if (url.hostname === 'www.googleapis.com') return json(meta);
+      if (url.pathname.includes('/values/')) {
+        const render = url.searchParams.get('valueRenderOption');
+        renders.push(render);
+        return json(
+          render === 'FORMULA'
+            ? {
+                values: [
+                  ['Passive Verb', 'English Translation', 'Image'],
+                  [
+                    '걸리다',
+                    '=GOOGLETRANSLATE(A2, "ko", "en")',
+                    '=IMAGE("https://img.example/a.png")',
+                  ],
+                  ['잡히다', '=GOOGLETRANSLATE(A3, "ko", "en")'],
+                ],
+              }
+            : {
+                values: [
+                  ['Passive Verb', 'English Translation', 'Image'],
+                  ['걸리다', 'to be hung', ''],
+                ],
+              },
+        );
+      }
+      return json({ spreadsheetId: 's1', sheets: [{ properties: { title: 'Cards' } }] });
+    });
+    const grid = await formulaSheet.readSheet('s1');
+    expect(grid.values).toEqual([
+      ['Passive Verb', 'English Translation', 'Image'],
+      ['걸리다', 'to be hung', '=IMAGE("https://img.example/a.png")'],
+      // A formula the shown values leave out (a short reply) imports as empty, never as its text.
+      ['잡히다', ''],
+    ]);
+    expect(renders).toEqual(['FORMULA', 'FORMATTED_VALUE']);
+  });
+
+  const twoRenderSheet = (formula: unknown[][], shown: unknown[][] | 'fail') =>
+    client((url) => {
+      if (url.hostname === 'www.googleapis.com') return json(meta);
+      if (url.pathname.includes('/values/')) {
+        if (url.searchParams.get('valueRenderOption') === 'FORMULA')
+          return json({ values: formula });
+        return shown === 'fail' ? new Response('nope', { status: 400 }) : json({ values: shown });
+      }
+      return json({ spreadsheetId: 's1', sheets: [{ properties: { title: 'Cards' } }] });
+    });
+
+  it('matches a formula header by the name it shows, and keeps formulas in Card ID and around IMAGE', async () => {
+    const grid = await twoRenderSheet(
+      [
+        ['=CONCAT("Wo","rd")', 'Image', 'Card ID'],
+        ['개', '=IF(A2<>"", IMAGE("https://img.example/a.png"), "")', '=IF(FALSE,"x","")'],
+        ['고양이', '= image ("https://img.example/b.png")', 'cid-2'],
+      ],
+      [
+        ['Word', 'Image', 'Card ID'],
+        ['개', '', ''],
+        ['고양이', '', 'cid-2'],
+      ],
+    ).readSheet('s1');
+    expect(grid.values).toEqual([
+      ['Word', 'Image', 'Card ID'],
+      // The IMAGE-wrapping formula still reaches the image parser (which warns about it), and the
+      // Card ID formula is never read as an empty cell that write-back would fill.
+      ['개', '=IF(A2<>"", IMAGE("https://img.example/a.png"), "")', '=IF(FALSE,"x","")'],
+      ['고양이', '= image ("https://img.example/b.png")', 'cid-2'],
+    ]);
+  });
+
+  it('fails the read when the shown values cannot be read, never importing formula text', async () => {
+    await expect(
+      twoRenderSheet([['Meaning'], ['=GOOGLETRANSLATE("개")']], 'fail').readSheet('s1'),
+    ).rejects.toThrow(/Failed to read Google Sheet values \(HTTP 400\)/);
+  });
+
   it('reads a normal sheet-values reply, asking for compact JSON', async () => {
+    valuesUrls.length = 0;
     await expect(sheetClient().readSheet('s1')).resolves.toMatchObject({ values: values.values });
     expect(valuesUrls.at(-1)?.searchParams.get('prettyPrint')).toBe('false');
+    // No formula in the sheet: one values read, not two.
+    expect(valuesUrls.map((u) => u.searchParams.get('valueRenderOption'))).toEqual(['FORMULA']);
   });
 
   it('reads a sheet as big as a linked CSV may be, as JSON (just under the CSV cap)', async () => {

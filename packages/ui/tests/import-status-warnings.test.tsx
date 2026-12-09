@@ -5,6 +5,11 @@ import { zipSync } from 'fflate';
 import { act, createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LibraryScreen } from '../src/screens/LibraryScreen.tsx';
+import { SettingsScreen } from '../src/screens/SettingsScreen.tsx';
+// Settings lazy-loads Linked sources, which lazy-loads its source runner on mount; loading both
+// module graphs up front keeps those loads from outliving the test environment.
+import '../src/components/SourcesPanel.tsx';
+import '../src/sources/sourceRunner.ts';
 import {
   createMemoryStorage,
   createTestPlatform,
@@ -62,6 +67,16 @@ async function mountLibrary(overrides: Record<string, unknown>): Promise<HTMLEle
   return mounted.container;
 }
 
+/** Linked sources (OneDrive import among them) live in Settings, which has its own status line. */
+async function mountSettings(overrides: Record<string, unknown>): Promise<HTMLElement> {
+  const platform = createTestPlatform(createMemoryStorage(), overrides as never);
+  mounted = await mountWithApp(createElement(SettingsScreen), {
+    platform,
+    initialEvents: sampleEvents(),
+  });
+  return mounted.container;
+}
+
 /**
  * Flushes React work until `read` returns something, so lazy chunks, the picker's listing and the
  * import (all async) can take as long as a loaded CI machine needs. Fails naming `what` after 10 s.
@@ -85,13 +100,13 @@ async function click(container: HTMLElement, testId: string): Promise<void> {
 }
 
 /** The status line once an import has written to it. */
-const importStatus = (container: HTMLElement) =>
+const importStatus = (container: HTMLElement, statusId = 'library-status') =>
   waitFor(() => {
-    const text = container.querySelector('[data-testid="library-status"]')?.textContent ?? '';
+    const text = container.querySelector(`[data-testid="${statusId}"]`)?.textContent ?? '';
     return text.startsWith('Imported') ? text : undefined;
   }, 'the import status line');
 
-describe('package warnings reach the Library status line (C9)', () => {
+describe('package warnings reach the Library or Settings status line (C9)', () => {
   it('a .flashpkg picked from the Import / Export panel', async () => {
     const pickFile = vi.fn(async () => picked());
     const container = await mountLibrary({ files: { pickFile } });
@@ -118,16 +133,17 @@ describe('package warnings reach the Library status line (C9)', () => {
       listFolder: async () => [item],
       downloadFile: vi.fn(async () => picked()),
     };
-    const container = await mountLibrary({
+    const container = await mountSettings({
       oneDriveConfigured: true,
       getOneDrivePicker: async () => picker,
     });
     await click(container, 'onedrive-import-btn');
     await click(container, 'onedrive-file-warned.flashpkg');
-    const status = await importStatus(container);
+    const status = await importStatus(container, 'settings-status');
     expect(picker.downloadFile).toHaveBeenCalledWith(item);
     expect(status).toContain('Imported "Warned" from OneDrive');
     expect(status).toContain('1 warning:');
     expect(status).toContain('reuse an id');
-  });
+    // The whole Settings screen mounts, so allow more than 5 s on a loaded machine.
+  }, 30_000);
 });

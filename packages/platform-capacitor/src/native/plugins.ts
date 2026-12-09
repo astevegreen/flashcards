@@ -25,7 +25,11 @@ import {
   CapacitorDeviceSpeechPlayer,
   type NativeTtsPlugin,
 } from '../audio/native-device-speech.ts';
-import { createGoogleSignIn, type GoogleSignInOptions } from '../auth/google-social-login.ts';
+import {
+  createGoogleSignIn,
+  googleLoginOptions,
+  type GoogleSignInOptions,
+} from '../auth/google-social-login.ts';
 import type { NativeGoogleSignInPlugin } from '../auth/native-google-auth.ts';
 import type { MlKitDigitalInkPlugin } from '../drawing/mlkit-ink-recognizer.ts';
 import type { CapacitorFileBridge } from '../files/capacitor-files.ts';
@@ -44,7 +48,13 @@ import type { SystemBrowserLauncher } from '../sources/native-picker-bridge.ts';
 import type { SqliteDriver } from '../storage/sqlite-storage.ts';
 import { adaptSecureStoragePlugin, type NativeSecureStorage } from '../secure/secure-store.ts';
 import type { ICloudDocumentPlugin } from '../sync/icloud-transport.ts';
-import { ADD_DEVICE_HOST, APP_URL_SCHEME, isAppDeepLink, isPickerCallback } from './deep-links.ts';
+import {
+  ADD_DEVICE_HOST,
+  APP_URL_SCHEME,
+  isAppDeepLink,
+  PICKER_CALLBACK_REFUSED,
+  pickerCallbackOutcome,
+} from './deep-links.ts';
 
 // ---------------------------------------------------------------------------
 // SQLite (@capacitor-community/sqlite)
@@ -112,10 +122,7 @@ export async function createGoogleSignInPlugin(
       login: async ({ scopes, silent }) => {
         const res = await SocialLogin.login({
           provider: 'google',
-          options: {
-            scopes,
-            ...(silent ? { filterByAuthorizedAccounts: true, autoSelectEnabled: true } : {}),
-          },
+          options: googleLoginOptions(scopes, silent),
         });
         return res.result;
       },
@@ -132,7 +139,13 @@ export async function createGoogleSignInPlugin(
 // ---------------------------------------------------------------------------
 
 /** Opens the hosted `picker.html` in the system browser and resolves with the deep-link URL. */
-export function createSystemBrowserLauncher(): SystemBrowserLauncher {
+export function createSystemBrowserLauncher(
+  plugins: {
+    app: Pick<typeof App, 'addListener'>;
+    browser: Pick<typeof Browser, 'addListener' | 'open' | 'close'>;
+  } = { app: App, browser: Browser },
+): SystemBrowserLauncher {
+  const { app, browser } = plugins;
   return {
     openAndAwaitDeepLink: async ({ url, callbackScheme, state }) => {
       return new Promise<string>((resolve, reject) => {
@@ -142,18 +155,22 @@ export function createSystemBrowserLauncher(): SystemBrowserLauncher {
           for (const h of handles) void h.then((x) => x.remove());
         };
         handles.push(
-          App.addListener('appUrlOpen', (event) => {
+          app.addListener('appUrlOpen', (event) => {
             // Exact scheme + host and this pick's `state`: other deep links (e.g. the OneDrive
-            // sign-in redirect, or a callback this pick did not start) are ignored.
-            if (settled || !isPickerCallback(event.url, callbackScheme, state)) return;
+            // sign-in redirect) are ignored, and a Picker callback without this pick's `state`
+            // ends the pick unlinked rather than leaving it waiting on a tab that never closes.
+            if (settled) return;
+            const outcome = pickerCallbackOutcome(event.url, callbackScheme, state);
+            if (outcome === 'ignore') return;
             settled = true;
             cleanup();
-            void Browser.close().catch(() => undefined);
-            resolve(event.url);
+            void browser.close().catch(() => undefined);
+            if (outcome === 'accept') resolve(event.url);
+            else reject(new Error(PICKER_CALLBACK_REFUSED));
           }),
         );
         handles.push(
-          Browser.addListener('browserFinished', () => {
+          browser.addListener('browserFinished', () => {
             // The custom tab / SFSafariViewController was dismissed without a callback.
             setTimeout(() => {
               if (settled) return;
@@ -163,7 +180,7 @@ export function createSystemBrowserLauncher(): SystemBrowserLauncher {
             }, 1500);
           }),
         );
-        Browser.open({ url }).catch((err: unknown) => {
+        browser.open({ url }).catch((err: unknown) => {
           if (settled) return;
           settled = true;
           cleanup();

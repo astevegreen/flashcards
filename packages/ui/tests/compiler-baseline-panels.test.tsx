@@ -401,6 +401,8 @@ describe('GoogleDriveFileLinkPanel steps', () => {
       />,
     );
     expect(byTestId(mounted, 'gdrive-package-link-btn')).not.toBeNull();
+    // The panel caps its height, so its body must scroll or a long mapping clips its Link button.
+    expect(byTestId(mounted, 'gdrive-file-link-body')?.className).toContain('overflow-y-auto');
 
     const skip = [...mounted.container.querySelectorAll('button')].find(
       (b) => b.textContent === 'Skip',

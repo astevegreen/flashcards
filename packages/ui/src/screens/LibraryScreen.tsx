@@ -31,22 +31,23 @@ import { describeImportError } from '../components/describeImportError.ts';
 import { LayoutRequiredFieldList } from '../library/LayoutRequiredFieldList.tsx';
 import { RubyDisplaySelect } from '../library/RubyDisplaySelect.tsx';
 import { DeckDescriptionField, DeckOverview } from '../library/DeckDescription.tsx';
-import { DeckOrganizationPanel } from '../library/DeckOrganizationPanel.tsx';
+import { FOLDERS_EXPLAINER } from '../library/folderExplainer.ts';
 import { IMPORT_EXPORT_PANEL_HEIGHT } from '../library/import-export-layout.ts';
 import type { ImportExportTab } from '../library/ImportExportPanel.tsx';
 import DeckLanguageOffer, { type DeckLanguageChange } from '../library/DeckLanguageOffer.tsx';
 import { runPresetCatchUp } from '../library/presetCatchUp.ts';
 import { DeckLayoutControls } from '../library/DeckLayoutControls.tsx';
+import { deckCardCount } from '../library/deckCardCount.ts';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { setStudyFilter } from '../study/filterStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
-import { SourcesPanel } from '../components/SourcesPanel.tsx';
 import { isExportCancelled } from '../export/exportCancelled.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { importFlashpkgBytes, type LibraryImportContext } from '../import/libraryImports.ts';
 import { useNow } from '../state/useNow.ts';
+import { wasSourceUnlinked } from '../sources/unlinkedDeck.ts';
 
 const LazyPageViewer = lazyWithRetry(() => import('../pages/PageViewer.tsx'), {
   closeWith: 'onBack',
@@ -60,6 +61,13 @@ const LazyAddNoteDialog = lazyWithRetry(
   () => import('../browse/AddNoteDialog.tsx').then((m) => ({ default: m.AddNoteDialog })),
   { closeWith: 'onClose' },
 );
+// A chunk that can't load offers Close, which answers Cancel (`onAnswer()` with no argument).
+const LazyUnlinkDecksDialog = lazyWithRetry(() => import('../sources/UnlinkDecksDialog.tsx'), {
+  closeWith: 'onAnswer',
+});
+const LazyDeleteDeckDialog = lazyWithRetry(() => import('../library/DeleteDeckDialog.tsx'), {
+  closeWith: 'onAnswer',
+});
 
 /** Furigana only exists in Japanese text, so only Japanese decks hide it on the front by default. */
 function isJapaneseLanguage(language: string): boolean {
@@ -364,6 +372,12 @@ function DeckOptionsPanel({
               </option>
             ))}
           </select>
+          <span
+            data-testid={`deck-folder-hint-${deck.id}`}
+            className="text-[11px] text-[var(--muted)]"
+          >
+            Make or rename folders in Settings › Folders and option presets.
+          </span>
         </label>
 
         <label className="flex flex-col gap-1 text-xs">
@@ -827,7 +841,7 @@ export function LibraryScreen({
     markBackupCompleted,
     meta,
   } = useApp();
-  const { createDeck, setStudyDirection, toggleDeckLayout, upsertLayout, upsertPage } =
+  const { deleteDeck, setStudyDirection, toggleDeckLayout, upsertLayout, upsertPage } =
     useLibraryActions();
   const [advanced] = useAdvancedFeatures();
   const syncState = useSyncState();
@@ -841,6 +855,10 @@ export function LibraryScreen({
   }, []);
 
   const [expandedDeckId, setExpandedDeckId] = useState<string | null>(null);
+  // Unlinked deck whose yellow "archived" flag was tapped: asks before archiving it.
+  const [archiveAskDeck, setArchiveAskDeck] = useState<Deck | null>(null);
+  // Archived deck whose Delete was tapped: asks before deleting it for good.
+  const [deleteAsk, setDeleteAsk] = useState<{ deck: Deck; cardCount: number } | null>(null);
   // Deck whose "Add card" editor is open.
   const [addingDeckId, setAddingDeckId] = useState<string | null>(null);
   // Deck whose overview (description before study) is open.
@@ -848,9 +866,6 @@ export function LibraryScreen({
   // The deck language just set from the one-time offer, while its Undo is shown.
   const [languageChange, setLanguageChange] = useState<DeckLanguageChange | null>(null);
   const [showArchivedDecks, setShowArchivedDecks] = useState(false);
-  const [newDeckName, setNewDeckName] = useState('');
-  const [newDeckNoteTypeId, setNewDeckNoteTypeId] = useState('preset:vocab-ko');
-  const [newDeckLang, setNewDeckLang] = useState('ko');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [importExportPanel, setImportExportPanel] = useState<{
@@ -878,6 +893,10 @@ export function LibraryScreen({
       });
     }
   }
+
+  const openCreateDeck = () => {
+    setImportExportPanel((prev) => ({ open: true, tab: 'create', nonce: prev.nonce + 1 }));
+  };
 
   const openDeckExport = (deck: Deck) => {
     setImportExportPanel((prev) => ({
@@ -920,12 +939,6 @@ export function LibraryScreen({
     [state, stateVersion],
   );
 
-  const noteTypes = useMemo(
-    () => [...state.noteTypes.values()],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, stateVersion],
-  );
-
   // Ticks once a minute while the page shows, and reads the clock again on every collection change
   // (a sync, a rating), so due counts stay current on an open screen.
   const { nowMs, tzOffsetMinutes } = useNow({ refreshOn: stateVersion });
@@ -946,20 +959,6 @@ export function LibraryScreen({
     return map;
   };
 
-  const handleCreateDeck = (e: FormEvent) => {
-    e.preventDefault();
-    if (!newDeckName.trim()) return;
-    const gate = canCreateOrImportDeck(decks.length, entitlement);
-    if (!gate.allowed) {
-      setErrorMessage(gate.reason ?? 'Free tier deck limit reached.');
-      return;
-    }
-    createDeck(newDeckName, newDeckNoteTypeId, newDeckLang);
-    setNewDeckName('');
-    setStatusMessage(`Created deck "${newDeckName.trim()}".`);
-    setErrorMessage(null);
-  };
-
   const handleArchiveDeck = (deck: Deck) => {
     updateDeckSettings(deck.id, { archived: true });
     if (expandedDeckId === deck.id) setExpandedDeckId(null);
@@ -975,6 +974,12 @@ export function LibraryScreen({
     }
     updateDeckSettings(deck.id, { archived: false });
     setStatusMessage(`Restored deck "${deck.name}" with full review history.`);
+    setErrorMessage(null);
+  };
+
+  const handleDeleteDeck = (deck: Deck) => {
+    deleteDeck(deck.id);
+    setStatusMessage(`Deleted “${deck.name}”.`);
     setErrorMessage(null);
   };
 
@@ -1166,6 +1171,17 @@ export function LibraryScreen({
                         : 'Package'}
                 </span>
               )}
+              {wasSourceUnlinked(state, deck) && (
+                <button
+                  type="button"
+                  data-testid={`unlinked-deck-flag-${deck.id}`}
+                  title="Its linked source was unlinked. Tap to archive this deck."
+                  onClick={() => setArchiveAskDeck(deck)}
+                  className="rounded-md bg-yellow-500/10 px-1.5 py-0.5 text-[10px] font-medium text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400"
+                >
+                  archived
+                </button>
+              )}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
               <span>{noteCount} notes</span>
@@ -1210,7 +1226,7 @@ export function LibraryScreen({
                 onClick={() => onViewWords(deck.id)}
                 className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-2)]"
               >
-                View words
+                View cards
               </button>
             )}
 
@@ -1339,6 +1355,13 @@ export function LibraryScreen({
     const { folderByDeck } = getDeckOrganization(state);
     const unfiled = decks.filter((d) => !folderByDeck.has(d.id));
     return [
+      <p
+        key="folders-explainer"
+        data-testid="folders-explainer"
+        className="px-1 text-xs text-[var(--muted)]"
+      >
+        {FOLDERS_EXPLAINER}
+      </p>,
       ...folders.map((f) =>
         renderFolderSection(
           f.id,
@@ -1353,6 +1376,33 @@ export function LibraryScreen({
 
   return (
     <section className="flex flex-col gap-6">
+      {archiveAskDeck && (
+        <Suspense fallback={null}>
+          <LazyUnlinkDecksDialog
+            mode="archive"
+            name={archiveAskDeck.name}
+            deckNames={[archiveAskDeck.name]}
+            onAnswer={(answer) => {
+              const deck = archiveAskDeck;
+              setArchiveAskDeck(null);
+              if (answer === 'archive') handleArchiveDeck(deck);
+            }}
+          />
+        </Suspense>
+      )}
+      {deleteAsk && (
+        <Suspense fallback={null}>
+          <LazyDeleteDeckDialog
+            name={deleteAsk.deck.name}
+            cardCount={deleteAsk.cardCount}
+            onAnswer={(answer) => {
+              const { deck } = deleteAsk;
+              setDeleteAsk(null);
+              if (answer === 'delete') handleDeleteDeck(deck);
+            }}
+          />
+        </Suspense>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Decks</h1>
@@ -1374,7 +1424,7 @@ export function LibraryScreen({
             }
             className="rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
           >
-            Import / Export
+            Import / Export / Create
           </button>
         </div>
       </div>
@@ -1447,21 +1497,28 @@ export function LibraryScreen({
         </Suspense>
       )}
 
-      {/* Phase 3 Sources & Subscriptions */}
-      {advanced && (
-        <SourcesPanel
-          onStatusMessage={(msg) => {
-            setStatusMessage(msg);
-            setErrorMessage(null);
-          }}
-          onErrorMessage={(msg) => setErrorMessage(msg)}
-        />
-      )}
-
-      <DeckOrganizationPanel />
-
       {/* Deck List */}
       <div className="flex flex-col gap-3">
+        {/* An empty collection: Create lives in the Import / Export / Create panel, so point at it. */}
+        {decks.length === 0 && !importExportPanel.open && (
+          <div
+            data-testid="library-empty"
+            className="flex flex-col items-start gap-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-4"
+          >
+            <h2 className="text-sm font-semibold">No decks yet</h2>
+            <p className="text-xs text-[var(--muted)]">
+              Create an empty deck, or import cards from a spreadsheet, a file or Anki.
+            </p>
+            <button
+              type="button"
+              data-testid="create-first-deck-btn"
+              onClick={openCreateDeck}
+              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+            >
+              Create a deck
+            </button>
+          </div>
+        )}
         {renderDeckList()}
 
         {archivedDecks.length > 0 && (
@@ -1493,14 +1550,26 @@ export function LibraryScreen({
                         {deck.language}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      data-testid={`restore-deck-btn-${deck.id}`}
-                      onClick={() => handleRestoreDeck(deck)}
-                      className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
-                    >
-                      Restore Deck
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        data-testid={`restore-deck-btn-${deck.id}`}
+                        onClick={() => handleRestoreDeck(deck)}
+                        className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
+                      >
+                        Restore Deck
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`delete-deck-btn-${deck.id}`}
+                        onClick={() =>
+                          setDeleteAsk({ deck, cardCount: deckCardCount(state, deck) })
+                        }
+                        className="rounded-lg bg-rose-600 px-2.5 py-1 font-semibold text-white hover:opacity-90"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1602,55 +1671,6 @@ export function LibraryScreen({
           )}
         </section>
       )}
-
-      {/* Create Deck (tables, pasted rows and files come in through Bring my cards) */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <form
-          onSubmit={handleCreateDeck}
-          className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
-        >
-          <h2 className="text-sm font-semibold">Create New Deck</h2>
-          <input
-            type="text"
-            placeholder="Deck name (e.g., TOPIK II Verbs)"
-            value={newDeckName}
-            onChange={(e) => setNewDeckName(e.target.value)}
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              aria-label="Note type"
-              value={newDeckNoteTypeId}
-              onChange={(e) => setNewDeckNoteTypeId(e.target.value)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs"
-            >
-              {noteTypes.map((nt) => (
-                <option key={nt.id} value={nt.id}>
-                  {nt.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Primary language"
-              value={newDeckLang}
-              onChange={(e) => setNewDeckLang(e.target.value)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs"
-            >
-              <option value="ko">Korean (ko)</option>
-              <option value="ja">Japanese (ja)</option>
-              <option value="zh-Hans">Mandarin (zh-Hans)</option>
-              <option value="en">English (en)</option>
-            </select>
-          </div>
-          <button
-            type="submit"
-            disabled={!newDeckName.trim()}
-            className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
-          >
-            Create Deck
-          </button>
-        </form>
-      </div>
     </section>
   );
 }

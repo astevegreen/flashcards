@@ -59,7 +59,7 @@ function firstImageFile(data: DataTransfer | null): { file: File | null; hasFile
  * no Archive button, and Save creates the note through `onCreate` instead of `onSave`.
  */
 export interface NoteEditAddMode {
-  /** Shown above the fields (the deck picker, when Words has no deck chosen). */
+  /** Shown above the fields (the deck picker, when Library has no deck chosen). */
   header?: ReactNode;
   /** Field keys of which at least one must be filled; each is marked with an asterisk. */
   requiredFields: readonly string[];

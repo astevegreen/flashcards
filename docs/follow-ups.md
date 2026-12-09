@@ -2,26 +2,57 @@
 
 Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner's decisions of 2026-11-22 are recorded below; items marked **To build** are approved work. Tick an item off, or delete it, once it is resolved. Product decisions belong to the owner. Until one is made, the shipped default is the least-committal, reversible option described here. Decision lists hold only what needs the owner (design, scope, money, identity, deleting data), each with a recommendation; a technical default an agent picks is recorded in its pull request.
 
+## agy audit owed
+
+Pull requests that merged on the reviewer, CI and Sonar while agy could not answer (`gemini-audit.mjs pr` printed `retry` with `"owed":true`; owner, 4 Dec 2026). The next `node tools/gemini-audit.mjs batch --owed <n,n>` that agy answers reads them whole; strike off each number it lists under `owed` (CLAUDE.md "Finishing a pull request").
+
+- None owed.
+
+## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
+
+- [x] **A, C, E, F, H landed in #245.** The CI round on #245 took 8 min 25 s, down from 12-13 min: `checks` and `e2e` now run in parallel. Pre-push runs fast checks on the branch's changes (15-35 s here, down from 4+ min). agy's unavailability no longer holds non-rail PRs (see "agy audit owed" above). A `merge` with notes merges. Docs-only PRs skip the heavy CI jobs.
+- [ ] **Pre-push gaps agy noted on #245** (minor; CI's full `pnpm verify` catches both):
+  - The diff in `.githooks/pre-push` doesn't pass `--no-renames`, so a file moved out of a package doesn't typecheck the package it left.
+  - `toolTests` in `tools/hooks/push-check.mjs` runs only the test beside a changed tool script, so changing a shared helper (`tools/gemini/rails.mjs`) doesn't run `tools/gemini-audit.test.mjs`.
+  - Changed `scripts/*.mjs` get no tool test either.
+
 ## Owner decisions open
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
-### Decisions needed (UX batch, 2026-12-04: #229–#233)
+### Open from the 6 Dec test-notes batch (#255)
 
-Each item is what shipped (the least-committal default), with a recommendation.
+- [ ] **"Mark reviewed" is now "Mark checked" (#255),** to match the "Check AI card" badge. Recommend keeping it.
+- [ ] **Starter photos (#255): cat (고양이), dog (개) and banana (바나나)** in the Korean Starter deck, CC0 photos from Wikimedia Commons. Recommend keeping them.
 
-- [ ] **Where a hand-added card goes (#229, Add card).** Shipped: the end of the deck's new-card queue, as in Anki. Recommend keep.
-- [ ] **What "Required" means when adding a card (#229).** Shipped: the fields on the front of the deck's enabled layouts (marked \*); a note is refused only when all are empty. Recommend keep; the stricter option is requiring every enabled layout's front.
-- [ ] **Add card on decks linked to a source (#229).** Shipped: decks linked to a Sheet, cloud file or package still show Add card, with a notice that a card typed only here may be archived at the next refresh. Recommend keep over hiding the button.
-- [ ] **Keys in the Add card form (#229).** Shipped: Enter = Save and close; "Save and add another" keeps the tags. Recommend keep.
-- [ ] **Arrow keys and swipe actions (#230).** Shipped: arrow keys stay fixed; only swipes are remappable. Recommend keep.
-- [ ] **A swipe mapped to a hidden button (#230).** Shipped: when Hard or Easy buttons are hidden, a swipe mapped to them falls back to Good. Recommend keep.
-- [ ] **Flip style on answer-typing cards (#230, #233).** Shipped: cards whose front holds the learner's own answer (typed, choice, draw, and typed cloze since #233) ignore "Turn the card" and keep Add below, so the answer feedback stays visible. Recommend keep.
-- [ ] **Deck-row layout toggles with the Advanced switch off (#231).** Shipped: the toggles (Draw, custom layouts) stay visible. Recommend keep.
-- [ ] **What counts as "uses advanced features" for a linked deck (#231).** Shipped: a deck linked to a non-native source (package, local_file, Google Sheets) turns the switch on. Recommend keep.
-- [ ] **Auto-on is never saved (#231).** Shipped: it is computed live and saved only when the user flips the switch. Linking a Sheet through "Bring my cards" turns all advanced sections on, and deleting the last course or lesson page (with no explicit choice) hides the Courses/Pages panels, including the place to create one. Recommend: save the auto-on result once it is first detected (sticky on), so features never vanish on their own.
-- [ ] **"Other layouts only" direction (#232).** Shipped: a fourth study-direction option appears when another layout (Draw, Typed, custom) is on, so studying only those stays possible. Recommend keep.
-- [ ] **A deck with no direction enabled (#232).** Shipped: it shows a disabled "Choose a direction" and writes nothing until the user picks. Recommend keep.
+### Open from the 5 Dec Android batch (#250–#252)
+
+- [ ] **Empty collection card (#250).** Shipped: a "No decks yet" card with "Create a deck". Recommend keeping.
+- [ ] **Create as a tab beside Import and Export (#250).** Recommend keeping.
+- [ ] **Device-language hiding (#250).** Shipped for any device language, so a Korean phone hides Korean until it has decks. Recommend keeping.
+- [ ] **Per-deck folder select says to make or rename folders in Settings (#250).** Recommend keeping.
+- [ ] **No Undo on the duplicates archive (#250).** Notes are restored from Archived, as for other archives in Library. Recommend keeping.
+- [ ] **Suggested set name format "deck · tags · preset" (#251).** Recommend keeping.
+- [ ] **Excel files linked (not imported) still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up (see the backlog under the 5 Dec section).
+- [ ] **Changing the column mapping later covers only the first tab (#252).** The other tabs keep the guessed or reused mapping. Recommend leaving it until someone asks.
+- [ ] **Clear the Google Drive sync folder before re-linking Cloud Sync (owner's call: deleting data).** Both Android devices were reset and re-linked to the curated "Korean 2 — Consolidated Flashcards" Sheet on 5 Dec, but the sync folder still holds the pre-reset collection, so re-linking Cloud Sync to it would bring the old decks back. Recommend clearing the sync folder first.
+
+### Decided 2026-12-04 (UX batch, #229–#233)
+
+Owner in chat, 4 Dec, answering all 12: "Approve all recommended." Eleven are kept as shipped; the auto-on item was built in the follow-up PR.
+
+- [x] **Where a hand-added card goes (#229, Add card).** Shipped: the end of the deck's new-card queue, as in Anki. Kept.
+- [x] **What "Required" means when adding a card (#229).** Shipped: the fields on the front of the deck's enabled layouts (marked \*); a note is refused only when all are empty. Kept; the stricter option is requiring every enabled layout's front.
+- [x] **Add card on decks linked to a source (#229).** Shipped: decks linked to a Sheet, cloud file or package still show Add card, with a notice that a card typed only here may be archived at the next refresh. Kept, over hiding the button.
+- [x] **Keys in the Add card form (#229).** Shipped: Enter = Save and close; "Save and add another" keeps the tags. Kept.
+- [x] **Arrow keys and swipe actions (#230).** Shipped: arrow keys stay fixed; only swipes are remappable. Kept.
+- [x] **A swipe mapped to a hidden button (#230).** Shipped: when Hard or Easy buttons are hidden, a swipe mapped to them falls back to Good. Kept.
+- [x] **Flip style on answer-typing cards (#230, #233).** Shipped: cards whose front holds the learner's own answer (typed, choice, draw, and typed cloze since #233) ignore "Turn the card" and keep Add below, so the answer feedback stays visible. Kept.
+- [x] **Deck-row layout toggles with the Advanced switch off (#231).** Shipped: the toggles (Draw, custom layouts) stay visible. Kept.
+- [x] **What counts as "uses advanced features" for a linked deck (#231).** Shipped: a deck linked to a non-native source (package, local_file, Google Sheets) turns the switch on. Kept.
+- [x] **Auto-on is never saved (#231).** Was: it is computed live and saved only when the user flips the switch. Linking a Sheet through "Bring my cards" turns all advanced sections on, and deleting the last course or lesson page (with no explicit choice) hides the Courses/Pages panels, including the place to create one. Decided: save the auto-on result once it is first detected (sticky on), so features never vanish on their own; built in `feat/advanced-sticky-auto-on`.
+- [x] **"Other layouts only" direction (#232).** Shipped: a fourth study-direction option appears when another layout (Draw, Typed, custom) is on, so studying only those stays possible. Kept.
+- [x] **A deck with no direction enabled (#232).** Shipped: it shows a disabled "Choose a direction" and writes nothing until the user picks. Kept.
 
 ### Decided 2026-12-04 (#227)
 
@@ -82,6 +113,24 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - [x] **Old sync snapshots stay in the cloud (#120).** Big collections upload a ~5 MiB snapshot every 500 events and never delete old ones. Recommend: delete nothing remote until a real collection shows the space matters, as already decided for segment files. Scaling the upload interval with the snapshot size needs no owner call. Decided 2026-11-27: Nothing remote is deleted; the threshold scaling stays listed under "Sync engine (#120)".
 - [x] **Dependabot alert 3 (`glib`, Linux desktop only).** No fix until Tauri moves to gtk-rs 0.20+, and app code never calls the unsound API. Recommend: dismiss it as tolerable risk with that note, and bump when Tauri does. Decided 2026-11-27: Dismissed as tolerable risk on GitHub, 2026-11-27.
 - [x] **Security jobs as required checks.** Recommend yes, once `dependency-review` tolerates being skipped outside pull requests. Decided 2026-11-27: **To build:** make `dependency-review` tolerate a skip outside pull requests, then the owner-approved ruleset change makes the Security jobs required.
+
+## 6 Dec test-notes batch: what landed (#255)
+
+- Settings: the sunset promise, licences and attributions, and device ID moved into a collapsed "About & legal" section at the bottom; the licence card, Load Sample Decks and Reset stay visible.
+- Themes: System (default), Light, Dark, Paper and Midnight, plus custom themes per device (background, surface, text, accent; live preview; contrast warning; JSON export/import). `apps/web/public/theme-boot.js` applies the theme before first paint; `data-scheme` is always set, and System follows the OS.
+- Study: the deck button always reads "Study deck ▾" with the active deck as muted text; the Filter panel shows tags at once, adds New / Learning / Due / Leech chips, offers one study action only after a choice, and keeps presets, sets and custom study under "More ways to study"; "Needs review" became "Check AI card" ("AI cards to check (N)" in the Library).
+- Boot: a splash (icon and "Flashcards") paints from `index.html` before any JS; the Android launch splash uses the same colours; boot reads go out together. First paint went from none to about 0.1 s; time to the app is unchanged within noise.
+- Starter decks: release 1.3.0 adds three photo cards to the Korean Starter deck; a user's own image edit wins.
+- Bundle: initial study-screen JS 159.56 KB before, 159.71 KB after (about 0.29 KB left).
+
+## Backlog from the 6 Dec test-notes batch
+
+- [ ] **Labels on the Study count chips (deferred by the owner, 6 Dec).** The blue/orange/green numbers are new, learning and due-review cards; only a hover tooltip explains them, so touch users can't tell. Proposed: words on the chips ("3 new · 5 learning · 12 due"). Owner, 6 Dec: "let's defer any changes to the colored numbers to a later date".
+- [ ] **Image import gaps (deferred by the owner, 6 Dec).** (a) Report images an import drops or can't find in its summary (Anki missing media is dropped silently today). (b) Save Sheets `=IMAGE("https://…")` / https image links into the collection at import, so they work offline (native through CapacitorHttp for any host; web only where the host allows CORS). (c) Flashcards Deluxe media folder / zip import. Images embedded in a Sheets cell stay unsupported. Owner, 6 Dec: "Also defer E (image import) for a later date".
+- [ ] **Shrink or restructure the local snapshot to cut boot time (#255).** On a 5,000-card collection the stored snapshot is 10.5 MB; reading it from IndexedDB (~240 ms at 4x CPU) and hydrating it (~160 ms) is most of boot, so overlapping the other reads saved nothing measurable.
+- [ ] **Core sample card text still says "verify nuance and mark reviewed" (#255).** Reword to "mark checked" in the core sample data.
+- [ ] **Core-level tests for the 1.3.0 starter upgrade (#255, agy batch note).** `packages/ui/tests/starter-upgrade.test.ts` covers 1.2.0 → 1.3.0, a cleared image surviving and `MediaAdded` after the bytes are stored; `packages/core/tests/starter-upgrade.test.ts` has no direct test of `addNewStarterFields` / the `MediaAdded` ordering.
+- [ ] **Check on the Pixel and Galaxy Tab (#255):** the "Study deck" picker over its invisible select and how TalkBack reads it; the splash hand-off in dark mode; theme export/import pickers and the status-bar colour; how the starter photos look; at 320 px the Study header's Edit button wraps to a second row.
 
 ## UX batch: what landed (2026-12-04)
 
@@ -196,6 +245,20 @@ Only Chromium Playwright with faked endpoints has covered these.
 - [ ] Stats wording is jargon-heavy.
 - [ ] (#231) "Reset local data" leaves the `flash.advancedFeatures` choice in localStorage, and the cross-tab `storage` listener has no test.
 - [ ] (#233) A plain cloze switched to typing on the card, then revealed by tap before typing, still turns (nothing hidden, but untested).
+
+### Deleting an archived deck (reviewer notes on the DeckDeleted PR, 6 Dec 2026)
+
+Owner, 6 Dec 2026: Delete reaches every device, and a deck that comes back (a relinked Sheet, a starter deck re-added) keeps its old settings; only `archived` resets.
+
+- [ ] Backup and restore counts include the hidden reviews of deleted decks: `countReviews` / `countBackupContents` (`packages/core/src/backup/archive.ts`) and `reviewsKept` (`backup/restore.ts`). Count only `isReviewActive` reviews.
+- [ ] Restoring a backup taken before a delete brings the deck and notes back with new cards; their old reviews stay hidden (older than the tombstone) and the summary does not say so. Count them under `reviewsNotRestorable`, and add a test.
+- [ ] A note written into a deleted deck after the delete, by a device that had not seen it yet, stays as a note with no visible deck, and Browse lists it (`BrowseScreen.tsx` walks `state.notes`). Filter it out, or document it in `docs/formats/events.md`. A source runner still linked to the deck's Sheet may cause this too, and can recreate the deck.
+- [ ] The convergence property test has no delivery order that goes through a snapshot mid-stream (serialize, deserialize, then the rest).
+- [ ] The bundle is 35 B under the 160 KB budget after this change (163,805 B in a local build): the next change to the initial chunk must find room first.
+
+### Linking a file: put "Link this file" at the top (owner, 6 Dec 2026)
+
+- [ ] In the column-mapping step (`packages/ui/src/sources/LinkedFileMapping.tsx`, used by Link from Google Drive and by the OneDrive and Dropbox pickers), move **Link this file** to the top beside Skip, so it shows as soon as the file loads. On the tablet it sat below the clip and the owner saw only Close and Skip, so a picked Sheet was never linked. #261 made the panel scroll, but the button is still at the bottom. Keep the "Choose a note type" guard visible next to the button when it is disabled.
 
 ### Small code follow-ups
 
@@ -651,6 +714,30 @@ Proposed scheme:
 - [x] **Review order is collection-wide.** `study_order` orders reviews in every deck; only new-card order can differ per deck. Add a per-deck review order only if users ask for it. Kept (2026-11-27): built only if users ask.
 - [x] **"Newest first" order** (suggested in the Android review) is not built; the three orders above cover the decided scope. Kept (2026-11-27): built only if users ask.
 
+## Android test notes, 5 Dec 2026 (#250–#253)
+
+The owner gave 15 Android test notes on 5 Dec and approved all, in their words: "Approve all except for 2-- let's do C for that one, but have a notification when users go to import/link that each tab will become its own deck." Sheets linked before this change are obsolete (owner: "we don't need to worry about them"), so nothing migrates them.
+
+- [x] **Settings and Decks reorg (#250).** Settings order reset (About and Data licenses last, one Backups card); Linked sources and the folder panel moved from Decks to Settings; Create is a tab in Import / Export / Create; the device's own language is hidden unless it has decks. Squash-merged: a merge-commit conflict fix made rebase impossible.
+- [x] **Words renamed Library (#250).** "My words" is "My cards"; the tag picker has its own full-width row.
+- [x] **Bulk actions on duplicates (#250).** Per-note checkboxes, "Select extra copies", "Select none", "Archive selected" (confirm for two or more), "Tag selected". Archive only.
+- [x] **Hide rating buttons (#251).** Per-device setting, off by default; a swipe hint replaces the buttons and "Show ratings" brings them back for that card.
+- [x] **Tag search and set names (#251).** The tag picker filters by substring; "Save as set" suggests "deck · tags · preset"; saved sets show "Study ▶".
+- [x] **Filter freeze fixed (#251).** An open Filter panel owns the screen; the card, rating bar and swipe guide are removed and study keys pause.
+- [x] **Each Sheet tab and Excel sheet is its own deck (#252).** One linked source and one deck per tab; Excel imports make one deck per sheet; the "Each tab becomes its own deck" notice shows in the Drive link panel and in Bring my cards.
+- [x] **Duplicates selection limited to shown groups (#253).** "Select extra copies" no longer reaches groups beyond the 50 on screen.
+- [x] **Rating-bar focus and Filter keeps the card (#253).** Focus never lands in the hidden toolbar; opening Filter keeps a half-typed answer or drawn strokes.
+- [x] **Bring my cards notices Google sign-in (#253).** It rechecks after "Connect Google" and on window focus.
+- [x] **Link message counts every note (#253).** "22347 note(s) in 3 decks", not only the notes the link changed.
+
+### Backlog from the 5 Dec batch
+
+- [ ] **agy's notes on older Sheet code.** Columns on an archived linked Sheet reports 0 changes; a failed link leaves the in-memory sources registry stale; formula text is kept only under a "card id" header.
+- [ ] **Excel files linked from OneDrive, Dropbox, Drive or a local folder still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up.
+- [ ] **`SourcesPanel.tsx:303` passes `getState: () => state` (`packages/ui/src/components/`).** The same stale-state pattern #253 fixed in Bring my cards.
+- [ ] **`useGoogleConnected` in `BringMyCardsPanel`: the window-focus recheck has no test (#253 reviewer).**
+- [ ] **`SwipeGuideBanner.tsx:52-56` (`packages/ui/src/study/`) finds the rating bar through `parentElement.parentElement` (#253 reviewer).** Fragile if RatingBar ever wraps the hint.
+
 ## Burn-down wave 2 follow-ups (2026-11-26)
 
 Left over from #72–#75 and #79–#85, which burned down the 2026-11-25 code review. Each item is small and none blocks a release.
@@ -892,6 +979,8 @@ Open items, grouped by PR. Dependabot and CI come last.
 - [x] Dependabot #66, #67 and #76 merged. #68 closed: @types/node 26, and Dependabot ignores that major because the runtime is Node 24.
 - [ ] **Waiting on upstream:** #77 (sqlx 0.9) is closed; reopen when upstream ships (tauri-plugin-sql on sqlx 0.9).
 - [ ] **Waiting on upstream:** #78 (Gradle 9.9) is closed; reopen when upstream ships (an AGP supporting Gradle 9.6+).
+- [ ] **Waiting on upstream:** `apps/desktop/src-tauri` pulls `rsa` 0.9.10 (vulnerable; fixed in 0.10.0) through `sqlx-mysql`. It waits until sqlx adopts `rsa` 0.10.
+- [ ] When the Capacitor bump from the closed group #239 comes back, run `cap sync` on it and commit the generated `android/` and `ios/` files.
 - [x] CI: watch the next `publish-packs` run on main. wrangler-action 4 (#66) and actions/cache 6 (#67) haven't run there yet. It ran green on main on 2026-11-27.
 - [x] Dependabot 2026-11-27: #126 (codeql-action pins) and #127 (mdast-util-directive) merged; #125 (Gradle 9.9) closed, like #78, until AGP supports Gradle 9.6+; #128 (@types/node 25) closed with "ignore this major version", because the runtime is Node 24.
 - [x] **To build (owner, 2026-11-27): make `dependency-review` tolerate a skip, then the Security jobs become required.** Making the Security jobs (`security.yml`) required checks needs a `dependency-review` that tolerates a skip, because it runs only on pull requests. Done in #139: the job runs on every event and reports success outside pull requests; the ruleset change is the owner's next step.

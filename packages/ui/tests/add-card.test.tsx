@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// "Add card": the note editor opened empty from a deck row (Decks) or from Words. Save appends one
+// "Add card": the note editor opened empty from a deck row (Decks) or from Library. Save appends one
 // NoteUpserted for the right deck, which replay turns into a new card; an all-blank note is
 // refused and a same-deck duplicate is only warned about.
 import {
@@ -70,7 +70,7 @@ function collection(): FlashEvent[] {
 const typedNotes = (m: Mounted): Note[] =>
   [...m.app().state.notes.values()].filter((n) => !/^n\d$/.test(n.source_key));
 
-/** The open editor (Words keeps a closed Edit Note dialog mounted beside it). */
+/** The open editor (Library keeps a closed Edit Note dialog mounted beside it). */
 const openDialog = (m: Mounted) => m.container.querySelector<HTMLDialogElement>('dialog[open]');
 
 const field = (m: Mounted, key: string) =>
@@ -167,7 +167,7 @@ describe('Add card', () => {
     });
   }, 30_000);
 
-  it('from Words with All Decks: picks a deck first, then uses that deck’s note type', async () => {
+  it('from Library with All Decks: picks a deck first, then uses that deck’s note type', async () => {
     mounted = await mountWithApp(<BrowseScreen />, { initialEvents: collection() });
     const m = mounted;
     await whenLaunchCheckDone(10_000);
@@ -200,7 +200,7 @@ describe('Add card', () => {
     expect(again.value).toBe(OTHER_DECK);
   }, 30_000);
 
-  it('from Words with a deck chosen: no picker, adds to that deck', async () => {
+  it('from Library with a deck chosen: no picker, adds to that deck', async () => {
     mounted = await mountWithApp(<BrowseScreen initialDeckId={DECK} />, {
       initialEvents: collection(),
     });

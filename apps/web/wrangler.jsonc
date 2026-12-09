@@ -1,0 +1,17 @@
+// The hosted PWA and the picker.html/picker.js that the Android and desktop shells open for Link from
+// Google Drive: https://flashcards-localfirst-dev.yodc.workers.dev. A static-assets Worker with no script.
+// .github/workflows/deploy-web.yml deploys it from main; by hand (after `pnpm build`):
+//   pnpm --filter @flash/token-helper exec wrangler deploy --config ../web/wrangler.jsonc
+// Not the token helper: that Worker is apps/token-helper/wrangler.toml.
+{
+  "name": "flashcards-localfirst-dev",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "assets": {
+    // `pnpm build` output; its _headers (CSP) comes from public/_headers.
+    "directory": "./dist",
+    // A missing path is a plain 404 (no SPA fallback), as the hand-deployed Worker served.
+    "not_found_handling": "none",
+  },
+  "observability": { "enabled": false },
+}

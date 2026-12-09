@@ -75,7 +75,7 @@ test('a sync mid-question keeps the Choice options as they were (§11)', async (
   }
   expect(distractor).not.toBe('');
 
-  await pageB.getByRole('button', { name: 'Words' }).first().click();
+  await pageB.getByRole('button', { name: 'Library', exact: true }).first().click();
   await pageB.getByLabel('Filter by deck').selectOption({ label: 'Korean Core + Hanja' });
   await pageB.getByTestId('browse-select-all').check();
   await pageB.getByTestId('bulk-find-replace').click();

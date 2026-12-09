@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 async function openBrowse(page: Page, device: string): Promise<void> {
   await page.goto(`/?device=${device}`);
   await expect(page.getByTestId('study-card')).toBeVisible();
-  await page.getByRole('button', { name: 'Words' }).first().click();
+  await page.getByRole('button', { name: 'Library', exact: true }).first().click();
   await expect(page.getByTestId('browse-list')).toBeVisible();
 }
 
@@ -63,7 +63,7 @@ test.describe('How tags work', () => {
     // Dismissal is remembered on this device.
     await page.reload();
     await expect(page.getByTestId('study-card')).toBeVisible();
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByTestId('open-tag-manager').click();
     await expect(page.getByTestId('tag-manager')).toBeVisible();
     await expect(page.getByTestId('tags-guide')).toHaveCount(0);
@@ -102,4 +102,33 @@ test.describe('How tags work', () => {
     await dropCsv(page, 'ptagsguide6', 'word,definition\n나무,tree\n');
     await expect(page.getByTestId('bring-map-tags-hint')).toHaveCount(0);
   });
+
+  for (const viewport of [
+    { width: 360, height: 780 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`the open tag list spans the Library content width at ${viewport.width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openBrowse(page, `ptagswidth${viewport.width}`);
+      const toggle = page.getByTestId('browse-category-toggle');
+      await toggle.click();
+      const panel = page.getByTestId('browse-category-panel');
+      await expect(panel).toBeVisible();
+      const row = await page.getByTestId('browse-category-row').boundingBox();
+      const rowParent = await page
+        .getByTestId('browse-category-row')
+        .locator('xpath=..')
+        .boundingBox();
+      const box = await panel.boundingBox();
+      const toggleBox = await toggle.boundingBox();
+      if (!row || !rowParent || !box || !toggleBox) throw new Error('no layout');
+      // The picker row and its panel take the whole toolbar width, not what the buttons leave.
+      expect(row.width).toBeGreaterThan(rowParent.width - 2);
+      expect(box.width).toBeGreaterThan(rowParent.width - 2);
+      // The Tags toggle keeps its own width instead of stretching across.
+      expect(toggleBox.width).toBeLessThan(rowParent.width / 2);
+    });
+  }
 });

@@ -8,7 +8,8 @@ import {
   swipeIntentFor,
   type SwipeMapping,
 } from '../src/study/studyGestures.ts';
-import { swipeGuideItems } from '../src/study/SwipeGuideBanner.tsx';
+import { hasRatingSwipe } from '../src/study/hideRatingButtons.ts';
+import { ratingSwipeHint, swipeGuideItems } from '../src/study/SwipeGuideBanner.tsx';
 import {
   isDefaultSwipeMapping,
   resetSwipeMapping,
@@ -129,6 +130,23 @@ describe('swipe guide hint', () => {
     expect(swipeGuideItems({ left: 'none', right: 'none', up: 'none', down: 'none' }, '3')).toEqual(
       [],
     );
+  });
+
+  it('builds the line that replaces hidden rating buttons', () => {
+    expect(ratingSwipeHint(DEFAULT_SWIPE_MAPPING, '3')).toBe(
+      'Swipe ← Good · ↓ Again · ↑ Easy · → Back',
+    );
+    expect(ratingSwipeHint({ left: 'again', right: 'good', up: 'none', down: 'none' }, '3')).toBe(
+      'Swipe ← Again · → Good',
+    );
+  });
+
+  it('keeps the buttons when no swipe rates (only Back / Nothing)', () => {
+    const onlyBack: SwipeMapping = { left: 'back', right: 'none', up: 'none', down: 'none' };
+    expect(hasRatingSwipe(onlyBack)).toBe(false);
+    expect(hasRatingSwipe({ ...onlyBack, left: 'none' })).toBe(false);
+    expect(hasRatingSwipe({ ...onlyBack, up: 'hard' })).toBe(true);
+    expect(hasRatingSwipe(DEFAULT_SWIPE_MAPPING)).toBe(true);
   });
 });
 

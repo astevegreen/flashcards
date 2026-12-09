@@ -60,7 +60,7 @@ export interface AppShellProps {
 const NAV_ITEMS: readonly { id: NavTab; label: string; icon: string }[] = [
   { id: 'study', label: 'Study', icon: '◫' },
   { id: 'library', label: 'Decks', icon: '▤' },
-  { id: 'browse', label: 'Words', icon: '⌕' },
+  { id: 'browse', label: 'Library', icon: '⌕' },
   { id: 'stats', label: 'Stats', icon: '▥' },
   { id: 'settings', label: 'Settings', icon: '⚙' },
 ];

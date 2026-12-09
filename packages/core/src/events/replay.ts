@@ -74,6 +74,12 @@ export interface CollectionState {
   layouts: Map<string, Layout>;
   decks: Map<string, Deck>;
   notes: Map<string, Note>;
+  /**
+   * Decks and notes a `DeckDeleted` hides (`syncDeleted`), kept whole out
+   * of `decks` / `notes` so later events still apply to them and a move or relink brings them back.
+   */
+  deletedDecks: Map<string, Deck>;
+  deletedNotes: Map<string, Note>;
   cards: Map<string, Card>;
   reviewsByCard: Map<string, ReviewRecord[]>;
   undoneReviewIds: Set<string>;
@@ -193,6 +199,8 @@ export function createEmptyState(): CollectionState {
     layouts,
     decks: new Map(),
     notes: new Map(),
+    deletedDecks: new Map(),
+    deletedNotes: new Map(),
     cards: new Map(),
     reviewsByCard: new Map(),
     undoneReviewIds: new Set(),
@@ -253,6 +261,83 @@ function shouldApplyLww(
 }
 
 /**
+ * The deck's tombstone: the HLC of its newest `DeckDeleted` (docs/formats/events.md), or `''`
+ * without one. HLCs compare as strings (`compareHlc`), and no HLC is empty, so `''` is older than
+ * any.
+ */
+function deckDeletedAt(state: CollectionState, deckId: string): string {
+  return state.fieldHlcs.get(`deck:${deckId}:deleted`) ?? '';
+}
+
+/** True when the deck `deckId` has a tombstone newer than the register `key` (or `key` is unset). */
+function writtenBeforeDelete(state: CollectionState, deckId: string, key: string): boolean {
+  return (state.fieldHlcs.get(key) ?? '') < deckDeletedAt(state, deckId);
+}
+
+/** Moves `item` to `hidden` or back to `shown`. */
+function moveHidden<T>(
+  shown: Map<string, T>,
+  hidden: Map<string, T>,
+  id: string,
+  item: T,
+  hide: boolean,
+) {
+  (hide ? shown : hidden).delete(id);
+  (hide ? hidden : shown).set(id, item);
+}
+
+/** A note, shown or hidden by a deck delete. */
+function findNote(state: CollectionState, noteId: string): Note | undefined {
+  return state.notes.get(noteId) ?? state.deletedNotes.get(noteId);
+}
+
+/** A deck, shown or hidden by a deck delete. */
+function findDeck(state: CollectionState, deckId: string): Deck | undefined {
+  return state.decks.get(deckId) ?? state.deletedDecks.get(deckId);
+}
+
+/**
+ * True when a review counts: not undone, and newer than the tombstone of `deckId`, the deck its
+ * card's note is in now. A note moved out of a deleted deck keeps its reviews; a note that comes
+ * back to it keeps only those after the delete.
+ */
+export function isReviewActive(state: CollectionState, review: ReviewRecord, deckId: string) {
+  return !state.undoneReviewIds.has(review.review_id) && review.hlc > deckDeletedAt(state, deckId);
+}
+
+/**
+ * Hides each deck while its newest `DeckCreated` (its `note_type_id` register, which only a create
+ * writes) is older than its tombstone, and shows it otherwise; an `archived` written before the
+ * tombstone reads false. Hides each note while it sits in a deleted deck by a `deck_id` register
+ * older than the deck's tombstone, and shows it otherwise (a move or relink after the delete),
+ * keeping `noteIdsByDeck` to shown notes. A pure function of the registers, so any delivery order
+ * agrees.
+ */
+function syncDeleted(
+  state: CollectionState,
+  deckIds: Set<string>,
+  noteIds: Set<string>,
+  collector?: ApplyMutationCollector,
+) {
+  for (const deckId of deckIds) {
+    const deck = findDeck(state, deckId);
+    if (!deck) continue;
+    const hide = writtenBeforeDelete(state, deckId, `deck:${deckId}:note_type_id`);
+    moveHidden(state.decks, state.deletedDecks, deckId, deck, hide);
+    if (writtenBeforeDelete(state, deckId, `deck:${deckId}:archived`)) deck.archived = false;
+    collector?.deckIds.add(deckId);
+  }
+  for (const noteId of noteIds) {
+    const note = findNote(state, noteId);
+    if (!note) continue;
+    const hide = writtenBeforeDelete(state, note.deck_id, `note:${noteId}:deck_id`);
+    moveHidden(state.notes, state.deletedNotes, noteId, note, hide);
+    (hide ? removeFromMapSet : addToMapSet)(state.noteIdsByDeck, note.deck_id, noteId);
+    collector?.noteIds.add(noteId);
+  }
+}
+
+/**
  * Deterministic ordering of reviews per blueprint §4.1:
  * strictly by (reviewed_at, hlc, review_id) — never wall clock alone.
  */
@@ -260,12 +345,7 @@ export function compareReviewRecords(a: ReviewRecord, b: ReviewRecord): number {
   if (a.reviewed_at !== b.reviewed_at) {
     return a.reviewed_at - b.reviewed_at;
   }
-  const hlcCmp = compareHlc(a.hlc, b.hlc);
-  if (hlcCmp !== 0) {
-    return hlcCmp;
-  }
-  if (a.review_id === b.review_id) return 0;
-  return a.review_id < b.review_id ? -1 : 1;
+  return compareHlc(a.hlc, b.hlc) || compareCodeUnits(a.review_id, b.review_id);
 }
 
 /**
@@ -406,15 +486,18 @@ export function getEnabledLayoutsForDeck(state: CollectionState, deck: Deck): La
       matching.push(layout);
     }
   }
-  matching.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  matching.sort((a, b) => compareCodeUnits(a.id, b.id));
   return matching;
 }
 
-/** A card's active (not undone) reviews, in replay order `(reviewed_at, hlc, review_id)`. */
+/**
+ * A card's active reviews (`isReviewActive`), in replay order `(reviewed_at, hlc, review_id)`.
+ */
 export function getActiveReviews(state: CollectionState, cardId: string): ReviewRecord[] {
-  const all = state.reviewsByCard.get(cardId);
-  if (!all || all.length === 0) return [];
-  return all.filter((r) => !state.undoneReviewIds.has(r.review_id)).sort(compareReviewRecords);
+  const deckId = state.cards.get(cardId)?.deck_id ?? '';
+  return (state.reviewsByCard.get(cardId) ?? [])
+    .filter((r) => isReviewActive(state, r, deckId))
+    .sort(compareReviewRecords);
 }
 
 /**
@@ -487,13 +570,6 @@ export function getVariantsForNoteLayout(note: Note, layout: Layout): number[] {
   return [...found].sort((a, b) => a - b);
 }
 
-/** True when the card has at least one review that is not undone. */
-function hasActiveReviews(state: CollectionState, cardId: string): boolean {
-  const list = state.reviewsByCard.get(cardId);
-  if (!list) return false;
-  return list.some((r) => !state.undoneReviewIds.has(r.review_id));
-}
-
 interface DerivedCardSets {
   rebuiltIds: Set<string>;
   replayedCards: Set<string>;
@@ -526,7 +602,12 @@ export function planNoteCards(
     const ruleMet = layoutRuleMet(note, layout, state.noteTypes.get(layout.note_type_id));
     for (const variant of getVariantsForNoteLayout(note, layout)) {
       const cardId = deriveCardId(note.id, layout.id, variant);
-      if (!ruleMet && !hasActiveReviews(state, cardId)) continue;
+      // A card with no rule met is kept only while it has an active review.
+      if (
+        !ruleMet &&
+        !state.reviewsByCard.get(cardId)?.some((r) => isReviewActive(state, r, note.deck_id))
+      )
+        continue;
       out.push({ cardId, layout, variant, empty: !ruleMet });
     }
   }
@@ -894,7 +975,7 @@ function createDeckFromPending(
 
 function applyDeckCreated(ctx: ApplyEventContext, p: EventPayloadMap['DeckCreated']): void {
   const { state, hlc, collector, dirtyDecks } = ctx;
-  let deck = state.decks.get(p.deck_id);
+  let deck = findDeck(state, p.deck_id);
   const initialRet = p.settings?.target_retention ?? DEFAULT_FSRS_CONFIG.request_retention;
   if (!deck) {
     deck = createDeckFromPending(ctx, p, initialRet);
@@ -941,7 +1022,7 @@ function applyDeckSettingsChanged(
   p: EventPayloadMap['DeckSettingsChanged'],
 ): void {
   const { state, hlc, collector, dirtyCards, dirtyDecks } = ctx;
-  const deck = state.decks.get(p.deck_id);
+  const deck = findDeck(state, p.deck_id);
   if (!deck) {
     bufferPendingDeckSettings(ctx, p);
     return;
@@ -1105,7 +1186,7 @@ function applyNoteUpserted(ctx: ApplyEventContext, p: EventPayloadMap['NoteUpser
   const { state, hlc, collector, dirtyNotes } = ctx;
   // Registers (fields, tags, deck): LWW, except that an edit always beats a starter seed.
   const seed = isStarterSeedWrite(p, hlc);
-  let note = state.notes.get(p.note_id);
+  let note = findNote(state, p.note_id);
   if (!note) {
     note = createUpsertedNote(ctx, p, seed);
   } else {
@@ -1145,7 +1226,7 @@ function applyNoteArchived(ctx: ApplyEventContext, p: EventPayloadMap['NoteArchi
   if (shouldApplyLww(state, `note:${p.note_id}:archived`, hlc, collector)) {
     state.noteArchivedState.set(p.note_id, true);
     collector?.noteArchivedKeys.add(p.note_id);
-    const note = state.notes.get(p.note_id);
+    const note = findNote(state, p.note_id);
     if (note) {
       note.archived = true;
       collector?.noteIds.add(p.note_id);
@@ -1159,7 +1240,7 @@ function applyNoteRestored(ctx: ApplyEventContext, p: EventPayloadMap['NoteResto
   if (shouldApplyLww(state, `note:${p.note_id}:archived`, hlc, collector)) {
     state.noteArchivedState.set(p.note_id, false);
     collector?.noteArchivedKeys.add(p.note_id);
-    const note = state.notes.get(p.note_id);
+    const note = findNote(state, p.note_id);
     if (note) {
       note.archived = false;
       collector?.noteIds.add(p.note_id);
@@ -1352,7 +1433,7 @@ export function applyMediaRemoved(
 function linkDeckSource(ctx: ApplyEventContext, p: EventPayloadMap['SourceLinked']): void {
   const { state, hlc, collector } = ctx;
   if (shouldApplyLww(state, `deck:${p.target_id}:source`, hlc, collector)) {
-    const deck = state.decks.get(p.target_id);
+    const deck = findDeck(state, p.target_id);
     if (deck) {
       deck.source = { ...p.source };
       collector?.deckIds.add(p.target_id);
@@ -1406,7 +1487,7 @@ export function applySourceUnlinkedAt(
   >;
   if ((kind !== 'deck' && kind !== 'page') || typeof id !== 'string' || id === '') return;
   if (!shouldApplyLww(state, `${kind}:${id}:source`, hlc, collector)) return;
-  const target = kind === 'deck' ? state.decks.get(id) : state.pages.get(id);
+  const target = kind === 'deck' ? findDeck(state, id) : state.pages.get(id);
   if (target) {
     delete target.source;
     (kind === 'deck' ? collector?.deckIds : collector?.pageIds)?.add(id);
@@ -1605,7 +1686,7 @@ function applyNoteTagsAdded(ctx: ApplyEventContext, payload: unknown): void {
   const applied = applyTagAddRegisters(ctx.state, payload, ctx.hlc);
   if (!applied || applied.keys.length === 0) return;
   for (const key of applied.keys) ctx.collector?.fieldHlcKeys.add(key);
-  const note = ctx.state.notes.get(applied.noteId);
+  const note = findNote(ctx.state, applied.noteId);
   if (note && canonicalizeNoteTags(ctx.state, note)) {
     ctx.collector?.noteIds.add(note.id);
     ctx.dirtyNotes.add(note.id);
@@ -1638,6 +1719,15 @@ function applyKnownEvent(
     case 'DeckCreated':
       applyDeckCreated(ctx, event.payload);
       break;
+    case 'DeckDeleted': {
+      // The tombstone only; the batch's end hides what it covers (`syncDeleted`).
+      const id = event.payload.deck_id;
+      if (shouldApplyLww(state, `deck:${id}:deleted`, event.hlc, collector)) {
+        dirtyDecks.add(id);
+        for (const noteId of state.noteIdsByDeck.get(id) ?? []) dirtyNotes.add(noteId);
+      }
+      break;
+    }
     case 'DeckSettingsChanged':
       applyDeckSettingsChanged(ctx, event.payload);
       break;
@@ -1725,7 +1815,7 @@ function applyRetainedStarterUpgrade(
       ? starterUpgradedNoteIds(state)
       : [starterUpgradeNoteId(event)];
   for (const noteId of noteIds) {
-    const note = noteId === undefined ? undefined : state.notes.get(noteId);
+    const note = noteId === undefined ? undefined : findNote(state, noteId);
     if (!note || !applyStarterNoteUpgrades(state, note)) continue;
     collector?.noteIds.add(note.id);
     dirtyNotes.add(note.id);
@@ -1745,11 +1835,9 @@ export function applyEventsWithCollector(
   }
 
   // Sort incoming events by (hlc, id) so entity creation before updates works even if chunks arrive out of order
-  const sorted = [...events].sort((a, b) => {
-    const hlcCmp = compareHlc(a.hlc, b.hlc);
-    if (hlcCmp !== 0) return hlcCmp;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
+  const sorted = [...events].sort(
+    (a, b) => compareHlc(a.hlc, b.hlc) || compareCodeUnits(a.id, b.id),
+  );
 
   const dirtyCards = new Set<string>();
   const dirtyDecks = new Set<string>();
@@ -1774,6 +1862,9 @@ export function applyEventsWithCollector(
       applyRetainedStarterUpgrade(state, event, dirtyNotes, collector);
     }
   }
+  // A delete, create, move or late write may change what a tombstone hides; decide it once all
+  // the batch's registers are in, so the result is the same in any delivery order.
+  syncDeleted(state, dirtyDecks, dirtyNotes, collector);
 
   const changedCards = new Set<string>();
   const removedCards = new Set<string>();

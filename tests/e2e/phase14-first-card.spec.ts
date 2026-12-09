@@ -104,6 +104,7 @@ test.describe('Phase 14 onboarding decisions (approved 2026-11-22)', () => {
 
     await page.getByRole('button', { name: 'Settings' }).first().click();
     const reset = page.getByRole('button', { name: 'Reset Local Device Data' });
+    await page.getByTestId('about-legal-toggle').click();
     const eventsStored = page.getByTestId('device-id-value').locator('..').locator('strong');
     const eventsBefore = await eventsStored.textContent();
 

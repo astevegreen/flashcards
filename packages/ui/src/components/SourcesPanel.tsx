@@ -1,4 +1,4 @@
-import { compareCodeUnits } from '@flash/core';
+import { compareCodeUnits, type Deck } from '@flash/core';
 import { canCreateOrImportDeck } from '@flash/core/license';
 import type {
   CatalogPackageInfo,
@@ -15,7 +15,7 @@ import type {
 } from '@flash/platform';
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
-import type { PickedDriveFile } from '../sources/googleDriveFileSource.ts';
+import type { DriveLinkItem } from '../sources/GoogleDriveFileLinkPanel.tsx';
 import { GoogleDriveFileRows } from '../sources/GoogleDriveFileRows.tsx';
 import type * as SourceRunner from '../sources/sourceRunner.ts';
 import type { ArchivePreviewRequest } from '../sources/sourcesRegistry.ts';
@@ -26,6 +26,8 @@ import { useApp } from '../state/AppContext.tsx';
 const LazyOneDrivePickerPanel = lazyWithRetry(() => import('../sources/OneDrivePickerPanel.tsx'), {
   closeWith: 'onClose',
 });
+const GOOGLE_SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+
 const LazyGoogleDriveFileLinkPanel = lazyWithRetry(
   () => import('../sources/GoogleDriveFileLinkPanel.tsx'),
   { closeWith: 'onClose' },
@@ -37,6 +39,10 @@ const LazyArchivePreviewDialog = lazyWithRetry(
     closeWith: 'onAnswer',
   },
 );
+// A chunk that can't load offers Close, which answers Cancel (`onAnswer()` with no argument).
+const LazyUnlinkDecksDialog = lazyWithRetry(() => import('../sources/UnlinkDecksDialog.tsx'), {
+  closeWith: 'onAnswer',
+});
 const LazyDropboxPickerPanel = lazyWithRetry(() => import('../sources/DropboxPickerPanel.tsx'), {
   closeWith: 'onClose',
 });
@@ -155,7 +161,15 @@ function refreshAllStatusMessage(summary: {
 }
 
 export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<SourcesPanelProps>) {
-  const { platform, state, stateVersion, entitlement, emitEvents, getEventFactory } = useApp();
+  const {
+    platform,
+    state,
+    stateVersion,
+    entitlement,
+    emitEvents,
+    getEventFactory,
+    updateDeckSettings,
+  } = useApp();
 
   const activeDeckCount = useMemo(
     () => [...state.decks.values()].filter((d) => !d.archived).length,
@@ -182,7 +196,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
   const [showSubscribeForm, setShowSubscribeForm] = useState(false);
   const [showOneDrivePicker, setShowOneDrivePicker] = useState(false);
   /** Plain Drive files picked with Link from Google Drive, waiting for their link step. */
-  const [driveFileQueue, setDriveFileQueue] = useState<PickedDriveFile[] | null>(null);
+  const [driveFileQueue, setDriveFileQueue] = useState<DriveLinkItem[] | null>(null);
   const [showDropboxPicker, setShowDropboxPicker] = useState(false);
   const [subscribeUrl, setSubscribeUrl] = useState('');
   const [subscribeKind, setSubscribeKind] = useState<'auto' | 'package' | 'catalog'>('auto');
@@ -284,6 +298,13 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
     request: ArchivePreviewRequest;
     resolve: (proceed: boolean) => void;
   } | null>(null);
+  /** A source whose Unlink waits on the keep-or-archive question for the decks it made. */
+  const [pendingUnlink, setPendingUnlink] = useState<{
+    kind: SourceRunner.UnlinkSourceKind;
+    id: string;
+    name: string;
+    decks: Deck[];
+  } | null>(null);
   const confirmArchive = useCallback(
     (request: ArchivePreviewRequest) =>
       new Promise<boolean>((resolve) => setArchivePreview({ request, resolve })),
@@ -370,14 +391,21 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       const { linkPickedGoogleFiles, rejectedDriveFilesMessage, splitPickedGoogleFiles } =
         await import('../sources/sourceRunner.ts');
       const { workspace, files, rejected } = splitPickedGoogleFiles(picked);
-      // Plain files get their own link step (column mapping / package) below the action row.
-      if (files.length > 0) setDriveFileQueue(files);
+      // Sheets and plain files get their own link step (column mapping / package) below the
+      // action row; only Docs link straight away.
+      const sheets = workspace.filter((f) => f.mimeType === GOOGLE_SHEET_MIME);
+      const docs = workspace.filter((f) => f.mimeType !== GOOGLE_SHEET_MIME);
+      const queue: DriveLinkItem[] = [
+        ...sheets.map((f) => ({ ...f, format: 'sheet' as const })),
+        ...files,
+      ];
+      if (queue.length > 0) setDriveFileQueue(queue);
       const problems = rejected.length > 0 ? [rejectedDriveFilesMessage(rejected)] : [];
-      if (workspace.length === 0) {
+      if (docs.length === 0) {
         if (problems.length > 0) onErrorMessage(problems.join(' | '));
         return;
       }
-      const summary = await linkPickedGoogleFiles(workspace, makeRunnerCtx());
+      const summary = await linkPickedGoogleFiles(docs, makeRunnerCtx());
       setRegistry(summary.registry);
       problems.push(...summary.errors);
       if (problems.length > 0) {
@@ -386,7 +414,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
         const warnSuffix =
           summary.warningsCount > 0 ? ` (${summary.warningsCount} warning(s))` : '';
         onStatusMessage(
-          `Linked ${workspace.length} Google file(s): ${summary.importedNotes} note(s), ${summary.importedPages} page(s)${warnSuffix}.`,
+          `Linked ${docs.length} Google Doc(s): ${summary.importedPages} page(s), ${summary.importedNotes} note(s)${warnSuffix}.`,
         );
       }
     } catch (err) {
@@ -737,16 +765,43 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       }
     });
 
-  const handleUnlink = async (kind: SourceRunner.UnlinkSourceKind, id: string) => {
+  const runUnlink = async (kind: SourceRunner.UnlinkSourceKind, id: string, archive: boolean) => {
     onErrorMessage(null);
     try {
-      const { unlinkSource } = await import('../sources/sourceRunner.ts');
+      const { activeDecksForSource, unlinkSource } = await import('../sources/sourceRunner.ts');
+      const ctx = makeRunnerCtx();
+      // Read now, not when the question opened: a refresh or sync may have added a deck since.
+      const archiveDecks = archive ? activeDecksForSource(registry, ctx.getState(), kind, id) : [];
       // Synced sources are unlinked on every device (SourceUnlinked), not just here.
-      setRegistry(await unlinkSource(kind, id, makeRunnerCtx()));
-      onStatusMessage('Source unlinked. Local decks and review history remain intact.');
+      setRegistry(await unlinkSource(kind, id, ctx));
+      // Archiving goes the Decks screen's way (DeckSettingsChanged), so Restore brings a deck back.
+      for (const deck of archiveDecks) updateDeckSettings(deck.id, { archived: true });
+      const archivedCount = archiveDecks.length === 1 ? '1 deck' : `${archiveDecks.length} decks`;
+      onStatusMessage(
+        archiveDecks.length > 0
+          ? `Source unlinked and ${archivedCount} archived.`
+          : 'Source unlinked. Local decks and review history remain intact.',
+      );
     } catch (err) {
       onErrorMessage(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  /** Unlink asks first whether the decks the source made go too; a source with none unlinks at once. */
+  const handleUnlink = async (kind: SourceRunner.UnlinkSourceKind, id: string, name?: string) => {
+    let decks: Deck[];
+    try {
+      const { activeDecksForSource } = await import('../sources/sourceRunner.ts');
+      decks = activeDecksForSource(registry, state, kind, id);
+    } catch (err) {
+      onErrorMessage(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (decks.length === 0) {
+      await runUnlink(kind, id, false);
+      return;
+    }
+    setPendingUnlink({ kind, id, name: name ?? decks[0]?.name ?? '', decks });
   };
 
   const dropPendingReconciliation = (rec: PendingXlsxReconciliation) => {
@@ -938,7 +993,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
               disabled={busy || !platform.googlePickerConfigured}
               title={
                 platform.googlePickerConfigured
-                  ? 'Pick Google Sheets, Docs, or .csv/.tsv/.xlsx/.flashpkg files with Google Picker (drive.file: only the files you pick)'
+                  ? 'Pick Google Sheets, Docs, or .csv/.tsv/.xlsx/.flashpkg files with Google Picker (drive.file: only the files you pick). Each tab of a Google Sheet becomes its own deck.'
                   : 'Configure VITE_GOOGLE_API_KEY to enable Google Picker'
               }
               onClick={() => void handleLinkGooglePicker()}
@@ -1018,6 +1073,24 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             onAnswer={(proceed) => {
               archivePreview.resolve(proceed === true);
               setArchivePreview(null);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Unlink: keep the source's decks or archive them too, before anything is written (lazy). */}
+      {pendingUnlink && (
+        <Suspense fallback={null}>
+          <LazyUnlinkDecksDialog
+            mode="unlink"
+            name={pendingUnlink.name}
+            deckNames={pendingUnlink.decks.map((d) => d.name)}
+            onAnswer={(answer) => {
+              const { kind, id } = pendingUnlink;
+              setPendingUnlink(null);
+              if (answer === 'keep' || answer === 'archive') {
+                void runUnlink(kind, id, answer === 'archive');
+              }
             }}
           />
         </Suspense>
@@ -1299,6 +1372,28 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                       Open ↗
                     </a>
                   )}
+                  {src.kind === 'google_sheets' && (
+                    <button
+                      type="button"
+                      data-testid={`source-columns-${src.fileId}`}
+                      disabled={busy}
+                      title="Choose where each column of the Sheet goes"
+                      onClick={() =>
+                        setDriveFileQueue([
+                          {
+                            id: src.fileId,
+                            name: src.name,
+                            mimeType: GOOGLE_SHEET_MIME,
+                            format: 'sheet',
+                            url: src.uri,
+                          },
+                        ])
+                      }
+                      className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] font-medium hover:bg-[var(--surface-2)] disabled:opacity-40"
+                    >
+                      Columns
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busy}
@@ -1310,7 +1405,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleUnlink('google', src.id)}
+                    onClick={() => void handleUnlink('google', src.id, src.name)}
                     className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:text-rose-600"
                   >
                     Unlink
@@ -1325,7 +1420,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             sources={registry.googleDriveFiles ?? []}
             busy={busy}
             onRefresh={(src) => void handleRefreshDriveFileOne(src)}
-            onUnlink={(src) => void handleUnlink('gdrive_file', src.id)}
+            onUnlink={(src) => void handleUnlink('gdrive_file', src.id, src.name)}
             pillLabel={rowPillLabel}
             pillClass={rowPillClass}
             renderWarnings={(src) => <WarningsDisclosure warnings={src.warnings} />}
@@ -1387,7 +1482,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleUnlink('onedrive', src.id)}
+                    onClick={() => void handleUnlink('onedrive', src.id, src.name)}
                     className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:text-rose-600"
                   >
                     Unlink
@@ -1454,7 +1549,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleUnlink('dropbox', src.id)}
+                    onClick={() => void handleUnlink('dropbox', src.id, src.name)}
                     className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:text-rose-600"
                   >
                     Unlink
@@ -1580,7 +1675,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleUnlink('package', sub.id)}
+                    onClick={() => void handleUnlink('package', sub.id, sub.title)}
                     className="rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:text-rose-600"
                   >
                     Unlink

@@ -2,14 +2,18 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Layout bugs found by the viewport QA sweep (320 to 1920 px, wave 6 follow-up):
- * - Words (Browse) toolbar from 640 px up: the filters must wrap inside the row, not push the page
+ * - Library (Browse) toolbar from 640 px up: the filters must wrap inside the row, not push the page
  *   sideways (768 px tablet portrait overflowed by 253 px, 844 px landscape phone by 17 px).
  * - Typed answer on a 320 px phone: the Check button must stay inside the card.
  * - Deck Options "Layouts: optional cards" on a 320 px phone: layout names must show in full.
  */
 
-async function openWords(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Words' }).filter({ visible: true }).first().click();
+async function openLibraryTab(page: Page): Promise<void> {
+  await page
+    .getByRole('button', { name: 'Library', exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
   await expect(page.getByTestId('browse-state-filter')).toBeVisible();
 }
 
@@ -29,13 +33,13 @@ const TOOLBAR_SIZES = [
 ] as const;
 
 for (const viewport of TOOLBAR_SIZES) {
-  test.describe(`Words toolbar at ${viewport.width}x${viewport.height}`, () => {
+  test.describe(`Library toolbar at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
     test('wraps inside the page: no sideways scroll, every filter on screen', async ({ page }) => {
       await page.goto(`/?device=browsebar${viewport.width}`);
       await expect(page.getByTestId('study-card')).toBeVisible();
-      await openWords(page);
+      await openLibraryTab(page);
 
       const overflow = await page.evaluate(
         () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
@@ -54,7 +58,7 @@ for (const viewport of TOOLBAR_SIZES) {
       }
 
       // The controls never sit on top of the title and mode switcher.
-      const header = await page.getByRole('tablist', { name: 'Words mode' }).boundingBox();
+      const header = await page.getByRole('tablist', { name: 'Library mode' }).boundingBox();
       const search = await page.getByLabel('Search notes by text or tag').boundingBox();
       const deck = await page.getByLabel('Filter by deck').boundingBox();
       expect(header && search && deck).toBeTruthy();
@@ -64,7 +68,7 @@ for (const viewport of TOOLBAR_SIZES) {
           Math.min(header.x + header.width, box.x + box.width) - Math.max(header.x, box.x);
         const overlapY =
           Math.min(header.y + header.height, box.y + box.height) - Math.max(header.y, box.y);
-        expect(overlapX > 1 && overlapY > 1, 'filter overlaps the Words header').toBe(false);
+        expect(overlapX > 1 && overlapY > 1, 'filter overlaps the Library header').toBe(false);
       }
     });
   });
@@ -167,7 +171,7 @@ test.describe('320 px phone', () => {
     await expect(page.getByTestId('pack-installed-badge-dict-krdict')).toBeVisible({
       timeout: 10_000,
     });
-    await openWords(page);
+    await openLibraryTab(page);
     await page.getByTestId('browse-tab-dictionary').click();
     await page.getByTestId('dictionary-search-input').fill('ㅎㄱ');
     const entry = page.getByTestId('dictionary-results').getByTestId('dict-entry-한국').first();

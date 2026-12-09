@@ -4,6 +4,8 @@
  * Example: "01936a4e2f10-0001-device-a"
  */
 
+import { compareCodeUnits } from './compare.ts';
+
 export interface HlcState {
   wallMs: number;
   counter: number;
@@ -62,7 +64,4 @@ export function tickHlc(
  * Total deterministic ordering over two HLC strings.
  * Fixed-width hex prefixes ensure standard UTF-16 code unit comparison matches (wallMs, counter, deviceId).
  */
-export function compareHlc(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
-}
+export const compareHlc: (a: string, b: string) => number = compareCodeUnits;

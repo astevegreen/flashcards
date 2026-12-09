@@ -76,6 +76,8 @@ function byId<T>(items: readonly T[], key: (item: T) => string): Keyed {
   return out;
 }
 
+const hiddenKey = (x: { id: string }) => `deleted:${x.id}`;
+
 function byRecord(record: Record<string, unknown> | undefined, prefix = '', into?: Keyed): Keyed {
   const out: Keyed = into ?? new Map();
   for (const [k, v] of Object.entries(record ?? {})) out.set(prefix + k, canonical(v));
@@ -91,8 +93,9 @@ function areaMaps(s: SerializedCollectionState): Record<CollectionArea, Keyed> {
   return {
     noteTypes: byId(s.noteTypes, (x) => x.id),
     layouts: byId(s.layouts, (x) => x.id),
-    decks: byId(s.decks, (x) => x.id),
-    notes: byId(s.notes, (x) => x.id),
+    // A deck delete's hidden decks and notes count with them, keyed apart.
+    decks: new Map([...byId(s.decks, (x) => x.id), ...byId(s.deletedDecks ?? [], hiddenKey)]),
+    notes: new Map([...byId(s.notes, (x) => x.id), ...byId(s.deletedNotes ?? [], hiddenKey)]),
     cards: byId(s.cards, (x) => x.id),
     reviews: byRecord(s.reviewsByCard),
     undoneReviews: new Map(s.undoneReviewIds.map((id) => [id, '1'])),

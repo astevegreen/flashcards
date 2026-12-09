@@ -225,7 +225,7 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
       )}
 
       {summary.tags.length === 0 ? (
-        <p className="text-sm text-[var(--muted)]">No tags yet. Add them to notes in Words.</p>
+        <p className="text-sm text-[var(--muted)]">No tags yet. Add them to notes in Library.</p>
       ) : (
         <ul className="flex max-h-[50dvh] flex-col overflow-y-auto" data-testid="tag-manager-list">
           {summary.tags.map((tag) => {

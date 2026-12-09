@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Settings > Advanced features: a new collection hides courses, lesson pages, linked sources, the
- * FSRS optimizer and the layout builders until the switch is on; a collection that already uses
+ * Settings > Advanced features: a new collection hides courses, lesson pages, linked sources (in
+ * Settings), the FSRS optimizer and the layout builders until the switch is on; a collection that
+ * already uses
  * them (the sample decks hold courses and pages) starts with it on; a choice made on the switch
  * beats that detection and survives a reload.
  */
@@ -31,7 +32,8 @@ async function expectAdvancedSections(page: Page, shown: boolean): Promise<void>
   const count = shown ? 1 : 0;
   await expect(page.getByTestId('courses-panel')).toHaveCount(count);
   await expect(page.getByTestId('pages-panel')).toHaveCount(count);
-  await expect(page.getByTestId('sources-panel')).toHaveCount(count);
+  // Linked sources live in Settings now, never on Decks.
+  await expect(page.getByTestId('sources-panel')).toHaveCount(0);
   const row = page.locator('[data-testid^="deck-row-"]').first();
   await row.getByRole('button', { name: 'Options' }).click();
   await expect(row.locator('[data-testid^="add-layout-form-"]')).toHaveCount(count);
@@ -46,6 +48,7 @@ test.describe('Advanced features switch', () => {
     await onboardKorean(page);
     await openSettings(page);
     await expect(page.getByTestId(SWITCH)).not.toBeChecked();
+    await expect(page.getByTestId('sources-panel')).toHaveCount(0);
 
     await openLibrary(page);
     await expectAdvancedSections(page, false);
@@ -54,6 +57,7 @@ test.describe('Advanced features switch', () => {
 
     await openSettings(page);
     await page.getByTestId(SWITCH).check();
+    await expect(page.getByTestId('sources-panel')).toBeVisible();
     await openLibrary(page);
     await expectAdvancedSections(page, true);
 

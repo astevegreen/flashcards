@@ -40,17 +40,20 @@ import {
 
 /**
  * `contentHash` of each older release, from the catalog committed with it (1.0.0: 40a6a79,
- * Phase 14; 1.1.0: 03ec0fe, PR #28): sha256 of the JSON of its `{ key, fields, tags }` notes.
- * Matching them proves the upgrade rebuilds every older value exactly, not just a sample.
+ * Phase 14; 1.1.0: 03ec0fe, PR #28; 1.2.0: fb325a5): sha256 of the JSON of its notes, which were
+ * `{ key, fields, tags }` before 1.2.0 added `meaningSource`/`meaningEdited`. Matching them proves
+ * the upgrade rebuilds every older value exactly, not just a sample.
  */
 const RELEASE_HASHES: Record<string, Record<LegacyStarterVersion, string>> = {
   'starter-ko-core': {
     '1.0.0': '58bd853d525abe03c1bec52fe82ffd50ebca33d13b840c94486ac5c4001419a0',
     '1.1.0': 'ad426ef9a1bb5410ada98073604bdbb8ce735920e8d5444e8ff5ccdb10bb3daa',
+    '1.2.0': '3bc9dee82bc11d93349770e4c2cf8e4bf12a70148a684120cb4adee85e7adf63',
   },
   'starter-zh-common': {
     '1.0.0': '26a08bc5ecbd38a13d3f5cd439d3fa8ff43f9daffb56963ffc05fe637cd6e6bc',
     '1.1.0': 'bd074cc957f5558757a6ea74a6de2a89a185e07f912f2d3ac3364c786273495a',
+    '1.2.0': '9b3d5c25bc68184e912b68a3609b458095671b533d45e9087ddd5a0c94f9be68',
   },
 };
 
@@ -187,15 +190,16 @@ function noteFields(state: CollectionState, slug: string): Record<string, Record
 const SLUGS = STARTER_DECKS.map((d) => d.slug);
 
 describe('older starter releases are rebuilt exactly', () => {
-  it.each(SLUGS.flatMap((slug) => (['1.0.0', '1.1.0'] as const).map((v) => [slug, v] as const)))(
+  it.each(
+    SLUGS.flatMap((slug) => (['1.0.0', '1.1.0', '1.2.0'] as const).map((v) => [slug, v] as const)),
+  )(
     '%s %s: the rebuilt notes hash to that release’s catalog contentHash',
     async (slug, version) => {
       const { content, legacy } = await deck(slug);
-      const notes = content.notes.map((n) => ({
-        key: n.key,
-        fields: legacyStarterFields(slug, n, legacy, version),
-        tags: n.tags,
-      }));
+      const notes = content.notes.map((n) => {
+        const fields = legacyStarterFields(slug, n, legacy, version);
+        return version === '1.2.0' ? { ...n, fields } : { key: n.key, fields, tags: n.tags };
+      });
       const hash = createHash('sha256').update(JSON.stringify(notes)).digest('hex');
       expect(hash).toBe(must(RELEASE_HASHES[slug], slug)[version]);
     },
@@ -278,9 +282,10 @@ describe('starter-deck upgrade', () => {
     expect(events.some((e) => e.type === 'NoteUpserted')).toBe(false);
     for (const ev of events) {
       if (ev.type !== 'StarterNoteUpgraded') continue;
-      expect(Object.keys(ev.payload.fields).every((f) => f === 'meaning' || f === 'notes')).toBe(
-        true,
-      );
+      // `image`: the photos 1.3.0 added to a few Korean notes.
+      expect(
+        Object.keys(ev.payload.fields).every((f) => ['meaning', 'notes', 'image'].includes(f)),
+      ).toBe(true);
       expect(Object.keys(ev.payload)).toEqual(['note_id', 'fields', 'package_version']);
       expect(ev.payload.package_version).toBe(info.version);
     }
@@ -494,7 +499,7 @@ describe('starter-deck upgrade', () => {
   it('a later release it has no older values for gets no upgrade, not a stale stamp', async () => {
     const { info, content, legacy } = await deck('starter-ko-core');
     const state = replay(await legacySeed(device('dev-a'), info.slug, '1.0.0'));
-    const later = { ...info, version: '1.3.0' };
+    const later = { ...info, version: '1.4.0' };
     expect(planStarterDeckUpgrade(state, later, content, legacy)).toBeUndefined();
     expect(starterDeckVersion(state, info)).toBe('1.0.0');
   });
@@ -985,7 +990,8 @@ describe('seed markers order a seed by release, not by the device clock', () => 
         return [{ ...e, payload: { note_id: e.payload.note_id, fields } }];
       }
       if (e.type === 'StarterDeckUpgraded') {
-        return [{ ...e, payload: { deck_id: e.payload.deck_id, package_version: '1.2.0' } }];
+        const release = STARTER_UPGRADE_TARGET;
+        return [{ ...e, payload: { deck_id: e.payload.deck_id, package_version: release } }];
       }
       return [e];
     });

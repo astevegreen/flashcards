@@ -1,24 +1,40 @@
 #!/bin/sh
 # 1. main takes pull requests only (AGENTS.md "Workflow"): refuse a push to main from anyone.
-# 2. Run `pnpm verify` before the push: the same script as CI's required job (typecheck, lint, format, starter
-#    packs, unit tests with the coverage thresholds, tool tests, build, bundle size); only e2e is left to CI.
+# 2. Fast checks on what this branch changed since it left origin/main (tools/hooks/push-check.mjs): Prettier, ESLint,
+#    tsc in the changed packages, the related unit tests and the changed tool tests, in about a minute. CI's required
+#    `verify` check runs the whole of `pnpm verify` and e2e on the pull request (owner, 4 Dec 2026, item C).
 # Runs for every agent and person (Claude Code, Antigravity, the owner).
+zero=0000000000000000000000000000000000000000
+pushed=
 while read -r local_ref local_sha remote_ref remote_sha; do
   if [ "$remote_ref" = "refs/heads/main" ]; then
     echo "pre-push: main takes no direct pushes. Push a branch and open a pull request (AGENTS.md \"Workflow\")." >&2
     exit 1
   fi
+  # The commit being pushed (a branch deletion pushes none).
+  [ "$local_sha" != "$zero" ] && pushed=$local_sha
 done
+[ -z "$pushed" ] && exit 0
 
 root=$(git rev-parse --show-toplevel) || exit 0
 if [ ! -d "$root/node_modules" ]; then
-  echo "pre-push: no node_modules in this worktree, so pnpm verify was skipped (run: pnpm install --frozen-lockfile)." >&2
+  echo "pre-push: no node_modules in this worktree, so the checks were skipped (run: pnpm install --frozen-lockfile)." >&2
   exit 0
 fi
-# git exports the repository's GIT_* variables to its hooks (an absolute GIT_DIR in a worktree). verify's tool
-# tests run git in throwaway repositories, so with these inherited they would commit into this one.
+# git exports the repository's GIT_* variables to its hooks (an absolute GIT_DIR in a worktree). The tool tests run git
+# in throwaway repositories, so with these inherited they would commit into this one.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
-cd "$root" && pnpm --silent verify || {
-  echo "pre-push: pnpm verify failed; fix the failures above before pushing." >&2
+cd "$root" || exit 1
+if ! base=$(git merge-base "$pushed" origin/main 2>/dev/null); then
+  echo "pre-push: no origin/main to compare with, so pnpm gate runs instead." >&2
+  pnpm --silent gate || {
+    echo "pre-push: pnpm gate failed; fix the failures above before pushing." >&2
+    exit 1
+  }
+  exit 0
+fi
+# Deleted files are listed too: the checks typecheck the package they left.
+git diff --name-only --diff-filter=ACMRD -z "$base" "$pushed" | node tools/hooks/push-check.mjs || {
+  echo "pre-push: the checks above failed; fix them before pushing." >&2
   exit 1
 }

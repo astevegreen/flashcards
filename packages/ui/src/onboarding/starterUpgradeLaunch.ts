@@ -1,4 +1,5 @@
 import type { CollectionState, EventFactory, KnownEvent } from '@flash/core';
+import type { Storage } from '@flash/platform';
 import { useEffect, useRef, useState } from 'react';
 import { isLeechBackfillReady } from '../state/leechBackfillGate.ts';
 import type { SyncUiState } from '../state/useSyncController.ts';
@@ -17,6 +18,8 @@ export interface StarterUpgradeLaunch {
   /** Read after the lazy loads, so a collection reset meanwhile is respected. */
   factory: { readonly current: EventFactory };
   emitEvents: { readonly current: (events: readonly KnownEvent[]) => void };
+  /** Where the photos an upgrade adds are stored. */
+  storage: Storage;
 }
 
 /** Whether any deck was seeded from the starter catalog (its source `package_id`). */
@@ -37,7 +40,7 @@ export async function runStarterDeckUpgradeAtLaunch(
 ): Promise<boolean> {
   if (!hasStarterDeck(launch.getState())) return false;
   const { runStarterDeckUpgrade } = await load();
-  await runStarterDeckUpgrade(launch.getState, launch.factory, launch.emitEvents);
+  await runStarterDeckUpgrade(launch.getState, launch.factory, launch.emitEvents, launch.storage);
   return true;
 }
 
@@ -50,6 +53,7 @@ export function useStarterDeckUpgradeAtLaunch(
   stateRef: { readonly current: CollectionState },
   factory: StarterUpgradeLaunch['factory'],
   emitEvents: StarterUpgradeLaunch['emitEvents'],
+  storage: Storage,
 ): void {
   // SyncRuntime mounts before this launch's first sync can complete (it runs the controller).
   const [launchedAtMs] = useState(() => Date.now());
@@ -58,8 +62,11 @@ export function useStarterDeckUpgradeAtLaunch(
   useEffect(() => {
     if (!ready || doneRef.current) return;
     doneRef.current = true;
-    runStarterDeckUpgradeAtLaunch({ getState: () => stateRef.current, factory, emitEvents }).catch(
-      (err: unknown) => console.warn('Starter-deck upgrade failed', err),
-    );
-  }, [ready, stateRef, factory, emitEvents]);
+    runStarterDeckUpgradeAtLaunch({
+      getState: () => stateRef.current,
+      factory,
+      emitEvents,
+      storage,
+    }).catch((err: unknown) => console.warn('Starter-deck upgrade failed', err));
+  }, [ready, stateRef, factory, emitEvents, storage]);
 }

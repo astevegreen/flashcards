@@ -8,10 +8,10 @@ export const STARTER_CATALOG: readonly StarterDeckInfo[] = [
     language: 'ko',
     noteTypeId: 'preset:vocab-ko',
     noteCount: 145,
-    version: '1.2.0',
-    contentHash: '3bc9dee82bc11d93349770e4c2cf8e4bf12a70148a684120cb4adee85e7adf63',
+    version: '1.3.0',
+    contentHash: 'a51d29c3d1aaf1b2b9d5a90224abaf47ad4c72fa87577deade1a09cc96d45c88',
     description:
-      'Beginner (level A) Korean words from the NIKL learning vocabulary list, most frequent first, with Hanja for Sino-Korean words and English meanings from Wikidata. Credits: word list by the National Institute of Korean Language (국립국어원), 한국어 학습용 어휘 목록 (2003), KOGL Type 1; English meanings from Wikidata lexemes (CC0), some reworded by this app.',
+      'Beginner (level A) Korean words from the NIKL learning vocabulary list, most frequent first, with Hanja for Sino-Korean words and English meanings from Wikidata. Credits: word list by the National Institute of Korean Language (국립국어원), 한국어 학습용 어휘 목록 (2003), KOGL Type 1; English meanings from Wikidata lexemes (CC0), some reworded by this app; photos on a few cards from Wikimedia Commons (CC0).',
     sources: [
       {
         name: 'NIKL Korean learning vocabulary list (한국어 학습용 어휘 목록, 2003)',
@@ -32,6 +32,15 @@ export const STARTER_CATALOG: readonly StarterDeckInfo[] = [
         changes:
           'Up to three English glosses per word, matched by spelling, part of speech and Hanja. Glosses that read as definitions, grammar labels or the wrong sense are replaced with the app’s own wording.',
       },
+      {
+        name: 'Wikimedia Commons photos',
+        licence: 'CC0 1.0',
+        licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+        sourceUrl: 'https://commons.wikimedia.org/',
+        attribution:
+          'Photos from Wikimedia Commons, each dedicated to the public domain (CC0 1.0) by its author: “Cat at Market Market 20190605.jpg” by Ian Lopez (Ianlopez1115); “Dog in Chacachacare.jpg” by Wilfredo Rodríguez (Wilfredor); “Bunch of bananas on sale.jpg” by Wilfredo Rodríguez (Wilfredor).',
+        changes: 'The 330 px thumbnail Wikimedia Commons serves for each photo, unchanged.',
+      },
     ],
     module: 'ko-core',
   },
@@ -41,7 +50,7 @@ export const STARTER_CATALOG: readonly StarterDeckInfo[] = [
     language: 'zh-Hans',
     noteTypeId: 'preset:vocab-zh',
     noteCount: 150,
-    version: '1.2.0',
+    version: '1.3.0',
     contentHash: '9b3d5c25bc68184e912b68a3609b458095671b533d45e9087ddd5a0c94f9be68',
     description:
       'The most frequent characters of modern Mandarin, with pinyin and English definitions from the Unicode Unihan database. Credits: Unicode Unihan 17.0.0, © Unicode, Inc., Unicode License v3; some meanings reworded by this app.',

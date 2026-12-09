@@ -8,6 +8,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
+import { openLibrary, openLinkedSources } from './helpers/library.ts';
 import { addTestOverrides } from './helpers/test-overrides.ts';
 
 async function waitForOfflinePrecacheReady(page: Page): Promise<void> {
@@ -169,6 +170,7 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
     await jaModeSelect.selectOption('lookup');
 
     // Verify About & Data Licenses attribution entries (§6.3, ADR 0001 Spike 0.6)
+    await page.getByTestId('about-legal-toggle').click();
     const licensesCard = page.getByTestId('about-licenses-card');
     await expect(licensesCard).toBeVisible();
     await expect(licensesCard).toContainText('Unicode License v3');
@@ -200,7 +202,7 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
 
     // 2. Go OFFLINE and open Browse -> Dictionary & Draw
     await context.setOffline(true);
-    await page.getByRole('button', { name: 'Words' }).first().click();
+    await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await page.getByTestId('browse-tab-dictionary').click();
     await expect(page.getByTestId('dictionary-panel')).toBeVisible();
 
@@ -295,13 +297,16 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
     await page.goto('/?device=p6starter');
     await expect(page.getByTestId('study-card')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Decks' }).first().click();
+    // The catalog sits in Linked sources, which lives in Settings (Advanced features).
+    await openLinkedSources(page);
     const starterSection = page.getByTestId('starter-decks-section');
     await expect(starterSection).toBeVisible({ timeout: 10_000 });
     await expect(starterSection).toContainText('Official Starter Decks');
 
     // 1-tap Install without connecting Google Drive or Dropbox
     await page.getByTestId('starter-install-pkg:starter-hanja-101').click();
+    await expect(page.getByTestId('starter-install-pkg:starter-hanja-101')).toContainText('Update');
+    await openLibrary(page);
     const installedDeckRow = page.locator('[data-testid^="deck-row-"]', {
       hasText: 'Starter Hanja 101',
     });

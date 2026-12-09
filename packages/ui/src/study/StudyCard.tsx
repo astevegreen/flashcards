@@ -245,7 +245,7 @@ export function StudyCard({
                   data-testid="needs-review-badge"
                   className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
                 >
-                  Needs review
+                  Check AI card
                 </span>
                 <button
                   type="button"
@@ -256,7 +256,7 @@ export function StudyCard({
                   }}
                   className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
                 >
-                  Mark reviewed
+                  Mark checked
                 </button>
               </>
             )}

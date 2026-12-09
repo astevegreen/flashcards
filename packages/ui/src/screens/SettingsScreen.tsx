@@ -2,7 +2,6 @@ import { useAdvancedFeatures } from '../library/advancedFeatures.ts';
 import {
   DEFAULT_AZURE_VOICES,
   DEFAULT_GOOGLE_VOICES,
-  getTotalAppliedEventCount,
   type DrawingMode,
   type RatingButtonMode,
 } from '@flash/core';
@@ -15,9 +14,12 @@ import { StudyRemindersSetting } from '../reminders/StudyRemindersSetting.tsx';
 import { useApp, type SyncUiStatus } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
+import { ThemeSetting } from '../theme/ThemeSetting.tsx';
+import { AboutLegalSection } from './AboutLegalSection.tsx';
 import { CardTextSizeSetting } from '../study/CardTextSizeSetting.tsx';
 import { FlipStyleSetting } from '../study/FlipStyleSetting.tsx';
 import { LeechAutoSuspendSetting } from '../study/LeechSettings.tsx';
+import { HideRatingButtonsSetting } from '../study/HideRatingButtonsSetting.tsx';
 import { ShowAnswerButtonSetting } from '../study/ShowAnswerButtonSetting.tsx';
 import { SwipeActionsSetting } from '../study/SwipeActionsSetting.tsx';
 import { StudyDefaultsSettings } from '../study/StudyDefaultsSettings.tsx';
@@ -32,9 +34,6 @@ import { describeSyncProvider } from '../sync/syncProviderLabel.ts';
 const LazyPackManagerPanel = lazyWithRetry(() =>
   import('../packs/PackManagerPanel.tsx').then((m) => ({ default: m.PackManagerPanel })),
 );
-const LazyAboutLicensesCard = lazyWithRetry(() =>
-  import('../packs/AboutLicensesCard.tsx').then((m) => ({ default: m.AboutLicensesCard })),
-);
 const LazyBackupsPanel = lazyWithRetry(() =>
   import('../backups/BackupsPanel.tsx').then((m) => ({ default: m.BackupsPanel })),
 );
@@ -43,6 +42,14 @@ const LazyCheckPanel = lazyWithRetry(() =>
 );
 const LazyUnlockAndSunsetCard = lazyWithRetry(() =>
   import('../packs/UnlockAndSunsetCard.tsx').then((m) => ({ default: m.UnlockAndSunsetCard })),
+);
+const LazySourcesPanel = lazyWithRetry(() =>
+  import('../components/SourcesPanel.tsx').then((m) => ({ default: m.SourcesPanel })),
+);
+const LazyDeckOrganizationPanel = lazyWithRetry(() =>
+  import('../library/DeckOrganizationPanel.tsx').then((m) => ({
+    default: m.DeckOrganizationPanel,
+  })),
 );
 
 function formatSyncStatusLabel(status: SyncUiStatus): string {
@@ -420,6 +427,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       {status && (
         <div
           role="status"
+          data-testid="settings-status"
           className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300"
         >
           {status}
@@ -688,6 +696,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
 
         <ShowAnswerButtonSetting />
 
+        <HideRatingButtonsSetting />
+
         <SwipeActionsSetting />
 
         <FlipStyleSetting />
@@ -769,6 +779,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       </div>
 
       <CardTextSizeSetting />
+
+      <ThemeSetting />
 
       {/* Audio & TTS (Phase 5, §7) */}
       <div
@@ -1023,6 +1035,24 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </div>
       )}
 
+      {/* Linked sources (moved from Decks): advanced features only */}
+      {advancedFeatures && (
+        <Suspense fallback={null}>
+          <LazySourcesPanel
+            onStatusMessage={(msg) => {
+              setStatus(msg);
+              setError(null);
+            }}
+            onErrorMessage={setError}
+          />
+        </Suspense>
+      )}
+
+      {/* Folders and option presets (moved from Decks) */}
+      <Suspense fallback={null}>
+        <LazyDeckOrganizationPanel />
+      </Suspense>
+
       {/* Offline Dictionaries & Stroke Packs (Phase 6, §6.3) */}
       <Suspense
         fallback={
@@ -1033,14 +1063,20 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       >
         <LazyPackManagerPanel onInstalledPacksChanged={setInstalledPacks} />
         <LazyUnlockAndSunsetCard />
-        <LazyAboutLicensesCard installedPacks={installedPacks} />
       </Suspense>
 
-      {/* Local Backup & Restore */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      {/* Backups: the manual .flashpkg backup and the automatic snapshots, in one card */}
+      <section
+        data-testid="backups-card"
+        aria-labelledby="backups-card-heading"
+        className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
+      >
+        <h2 id="backups-card-heading" className="text-sm font-semibold">
+          Backups
+        </h2>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold">Local Backup (.flashpkg)</h2>
+            <h3 className="text-sm font-semibold">Local Backup (.flashpkg)</h3>
             <p className="text-xs text-[var(--muted)]">
               Last backup:{' '}
               {meta?.lastBackupAt ? new Date(meta.lastBackupAt).toLocaleString() : 'Never'} · Export
@@ -1058,25 +1094,18 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             </button>
           )}
         </div>
-      </div>
+        <Suspense fallback={null}>
+          <LazyBackupsPanel />
+        </Suspense>
+      </section>
 
       <Suspense fallback={null}>
-        <LazyBackupsPanel />
         <LazyCheckPanel />
       </Suspense>
 
       {/* Device / Dev Mode panel */}
       <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <h2 className="text-sm font-semibold">Device & Data</h2>
-        <div className="text-xs text-[var(--muted)]">
-          Device ID:{' '}
-          <code data-testid="device-id-value" className="font-mono text-[var(--fg)]">
-            {meta?.deviceId ?? platform.deviceId}
-          </code>{' '}
-          · Events stored:{' '}
-          <strong className="text-[var(--fg)]">{getTotalAppliedEventCount(state)}</strong>
-        </div>
-
         {platform.isDevMode && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-[var(--muted)]">Dev device switcher:</span>
@@ -1125,6 +1154,9 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           </button>
         </div>
       </div>
+
+      {/* The informational content, collapsed, last */}
+      <AboutLegalSection installedPacks={installedPacks} />
     </section>
   );
 }

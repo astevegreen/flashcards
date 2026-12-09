@@ -12,9 +12,11 @@ const DECK_NAME = 'Korean Starter: Beginner Words';
 /** Reveals and rates Easy until the day's queue is empty (the first session is finished). */
 async function finishSession(page: Page): Promise<void> {
   const caughtUp = page.getByRole('heading', { name: 'All caught up for today!' });
+  const card = page.getByTestId('study-card');
   for (let i = 0; i < 40; i++) {
+    // The caught-up panel is a lazy chunk: wait for the card or the panel, then check which.
+    await expect(caughtUp.or(card)).toBeVisible();
     if (await caughtUp.isVisible()) return;
-    await expect(page.getByTestId('study-card')).toBeVisible();
     await page.keyboard.press('Space');
     await page.getByTestId('rate-easy').click();
   }
@@ -143,6 +145,7 @@ test.describe('Phase 13 first-run onboarding', () => {
     );
     await expect(page.getByTestId('onboarding-sync-prompt')).toHaveCount(0);
     await panel.getByRole('button', { name: 'All sync settings' }).click();
+    await page.getByTestId('about-legal-toggle').click();
     await expect(page.getByTestId('device-id-value')).toBeVisible();
 
     await page.getByRole('button', { name: 'Study', exact: true }).first().click();

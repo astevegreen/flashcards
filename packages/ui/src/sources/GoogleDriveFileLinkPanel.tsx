@@ -6,7 +6,9 @@ import { useApp } from '../state/AppContext.tsx';
 import type { PickedDriveFile } from './googleDriveFileSource.ts';
 import { linkedFileDeck } from './linkedFileDeck.ts';
 import type { LinkedFileMappingChoice } from './LinkedFileMapping.tsx';
+import { readFirstFilledSheetTab, sheetTabNames, sheetTabsNotice } from './sheetTabs.ts';
 import type { SourceRunContext } from './sourcesRegistry.ts';
+import { TabsNotice } from './TabsNotice.tsx';
 
 const LazyLinkedFileMapping = lazyWithRetry(() => import('./LinkedFileMapping.tsx'), {
   closeWith: 'onCancel',
@@ -14,12 +16,74 @@ const LazyLinkedFileMapping = lazyWithRetry(() => import('./LinkedFileMapping.ts
 
 type Step =
   | { kind: 'loading' }
-  | { kind: 'mapping'; grid: string[][] }
+  /** `tabs`: a Sheet's tab names, when the client lists them. */
+  | { kind: 'mapping'; grid: string[][]; tabs?: string[] }
   | { kind: 'package' }
   | { kind: 'error'; message: string };
 
+/**
+ * A native Google Sheet picked with Link from Google Drive (or reopened with Columns): read
+ * through the Sheets API and mapped like a plain table, so headers the importer doesn't know
+ * (say "Passive Verb") are mapped by hand instead of every row being skipped.
+ */
+export interface PickedGoogleSheet {
+  id: string;
+  name: string;
+  mimeType: string;
+  format: 'sheet';
+  url?: string;
+}
+
+export type DriveLinkItem = PickedDriveFile | PickedGoogleSheet;
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+function deckKind(file: DriveLinkItem): 'google_sheets' | 'google_drive_file' {
+  return file.format === 'sheet' ? 'google_sheets' : 'google_drive_file';
+}
+
+async function readGrid(
+  platform: SourceRunContext['platform'],
+  file: DriveLinkItem,
+): Promise<{ grid: string[][]; tabs?: string[] }> {
+  if (file.format === 'sheet') {
+    // The first tab with cards: the one this mapping is for (each other tab is its own deck).
+    const client = await platform.getGoogleSourcesClient();
+    const read = await readFirstFilledSheetTab(client, file.id);
+    const tabs = sheetTabNames(read);
+    return tabs ? { grid: read.values, tabs } : { grid: read.values };
+  }
+  // Through sourceRunner, so the Drive source shares its lazy chunk (no extra preload entry).
+  const { downloadGoogleDriveFile, readGoogleDriveTable } = await import('./sourceRunner.ts');
+  return {
+    grid: await readGoogleDriveTable(platform, await downloadGoogleDriveFile(platform, file.id)),
+  };
+}
+
+/** Links a mapped Sheet the Sheets way (Card ID write-back), saving the mapping on its source. */
+async function linkSheet(
+  file: PickedGoogleSheet,
+  ctx: SourceRunContext,
+  choice: LinkedFileMappingChoice,
+): Promise<{ registry: SourcesRegistry; notesTouched: number; warnings: number }> {
+  const { linkPickedGoogleFiles } = await import('./sourceRunner.ts');
+  const summary = await linkPickedGoogleFiles(
+    [{ id: file.id, name: file.name, mimeType: file.mimeType, url: file.url ?? '' }],
+    ctx,
+    {
+      defaultNoteTypeId: choice.noteTypeId,
+      defaultLanguage: choice.language,
+      columnMap: choice.columnMap,
+    },
+  );
+  if (summary.errors.length > 0) throw new Error(summary.errors.join(' | '));
+  return {
+    registry: summary.registry,
+    notesTouched: summary.importedNotes,
+    warnings: summary.warningsCount,
+  };
 }
 
 function activeDeckCount(state: { decks: ReadonlyMap<string, { archived: boolean }> }): number {
@@ -42,7 +106,7 @@ export default function GoogleDriveFileLinkPanel({
   onRegistry,
   confirmArchive,
 }: Readonly<{
-  files: readonly PickedDriveFile[];
+  files: readonly DriveLinkItem[];
   onClose: () => void;
   onStatusMessage: (msg: string) => void;
   onErrorMessage: (msg: string | null) => void;
@@ -58,7 +122,7 @@ export default function GoogleDriveFileLinkPanel({
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const file = files[index];
-  const firstStep = (f: PickedDriveFile): Step =>
+  const firstStep = (f: DriveLinkItem): Step =>
     f.format === 'flashpkg' ? { kind: 'package' } : { kind: 'loading' };
   const [step, setStep] = useState<Step>(() => (file ? firstStep(file) : { kind: 'loading' }));
   // The next file (or a new platform) starts at its first step in the same render.
@@ -77,11 +141,8 @@ export default function GoogleDriveFileLinkPanel({
     let cancelled = false;
     void (async () => {
       try {
-        // Through sourceRunner, so the Drive source shares its lazy chunk (no extra preload entry).
-        const { downloadGoogleDriveFile, readGoogleDriveTable } = await import('./sourceRunner.ts');
-        const picked = await downloadGoogleDriveFile(platform, file.id);
-        const grid = await readGoogleDriveTable(platform, picked);
-        if (!cancelled) setStep({ kind: 'mapping', grid });
+        const read = await readGrid(platform, file);
+        if (!cancelled) setStep({ kind: 'mapping', ...read });
       } catch (err) {
         if (!cancelled) setStep({ kind: 'error', message: errorText(err) });
       }
@@ -97,8 +158,7 @@ export default function GoogleDriveFileLinkPanel({
   const next = () => setIndex((i) => i + 1);
 
   const link = async (choice?: LinkedFileMappingChoice) => {
-    const isNewDeck =
-      file.format === 'flashpkg' || !linkedFileDeck(state, 'google_drive_file', file.id);
+    const isNewDeck = file.format === 'flashpkg' || !linkedFileDeck(state, deckKind(file), file.id);
     if (isNewDeck) {
       const gate = canCreateOrImportDeck(activeDeckCount(state), entitlement);
       if (!gate.allowed) {
@@ -108,20 +168,28 @@ export default function GoogleDriveFileLinkPanel({
     }
     setBusy(true);
     onErrorMessage(null);
+    const ctx: SourceRunContext = {
+      platform,
+      getState: () => state,
+      getEventFactory,
+      emitEvents,
+      entitlement,
+      ...(confirmArchive ? { confirmArchive } : {}),
+    };
     try {
+      if (file.format === 'sheet') {
+        if (!choice) return;
+        const res = await linkSheet(file, ctx, choice);
+        onRegistry(res.registry);
+        const warned = res.warnings > 0 ? `, ${res.warnings} warning(s) on its row below` : '';
+        onStatusMessage(
+          `Linked "${file.name}" from Google Sheets: ${res.notesTouched} note change(s)${warned}. It refreshes with your other sources.`,
+        );
+        next();
+        return;
+      }
       const { linkGoogleDriveFile } = await import('./sourceRunner.ts');
-      const res = await linkGoogleDriveFile(
-        file,
-        {
-          platform,
-          getState: () => state,
-          getEventFactory,
-          emitEvents,
-          entitlement,
-          ...(confirmArchive ? { confirmArchive } : {}),
-        },
-        choice,
-      );
+      const res = await linkGoogleDriveFile(file, ctx, choice);
       onRegistry(res.registry);
       if (res.pending) onPendingReconciliation(res.pending);
       onStatusMessage(
@@ -156,7 +224,9 @@ export default function GoogleDriveFileLinkPanel({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1">
+      {/* The panel only caps its height, so the body scrolls: a Sheet's tab notice and columns
+          would otherwise clip "Link this file" off the bottom (owner, 6 Dec 2026). */}
+      <div data-testid="gdrive-file-link-body" className="min-h-0 flex-1 overflow-y-auto">
         {step.kind === 'loading' && (
           <p role="status" className="text-[11px] text-[var(--muted)]">
             Reading “{file.name}” from Google Drive…
@@ -207,13 +277,16 @@ export default function GoogleDriveFileLinkPanel({
           </div>
         )}
 
+        {step.kind === 'mapping' && file.format === 'sheet' && (
+          <TabsNotice text={sheetTabsNotice(step.tabs)} />
+        )}
         {step.kind === 'mapping' && (
           <Suspense fallback={null}>
             <LazyLinkedFileMapping
               key={file.id}
               fileName={file.name}
               grid={step.grid}
-              existingDeck={linkedFileDeck(state, 'google_drive_file', file.id)}
+              existingDeck={linkedFileDeck(state, deckKind(file), file.id)}
               busy={busy}
               testIdPrefix="gdrive"
               cancelLabel="Skip"

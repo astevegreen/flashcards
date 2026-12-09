@@ -5,6 +5,7 @@ import type {
   GoogleDriveFileInfo,
   GoogleDriveFileMeta,
   GoogleSheetGrid,
+  GoogleSheetTab,
   GoogleSourcesClient,
   PickedFile,
 } from '@flash/platform';
@@ -71,12 +72,79 @@ function cellToString(val: unknown): string {
   return '';
 }
 
+/**
+ * A formula using IMAGE stays a formula: the importer reads `=IMAGE("https://…")`'s URL and warns
+ * about any other image formula (`parseImageCellValue`).
+ */
+const IMAGE_CALL = /\bimage\s*\(/i;
+
+function isComputedFormula(cell: string): boolean {
+  return cell.startsWith('=') && !IMAGE_CALL.test(cell);
+}
+
+/** The app's own Card ID column keeps formula text, so write-back never sees it as empty. */
+function isCardIdHeader(cell: string | undefined): boolean {
+  return (
+    (cell ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, ' ') === 'card id'
+  );
+}
+
+/**
+ * Swaps each other formula for the value the Sheet shows, so a column of
+ * `=GOOGLETRANSLATE(B2, "ko", "en")` imports the English, not the formula text.
+ */
+function withComputedValues(
+  formulas: string[][],
+  shown: readonly (readonly string[])[],
+): string[][] {
+  const shownCell = (r: number, c: number): string => shown[r]?.[c] ?? '';
+  // The header row first, so a formula header is matched by the name it shows.
+  const header = (formulas[0] ?? []).map((cell, c) =>
+    isComputedFormula(cell) ? shownCell(0, c) : cell,
+  );
+  return formulas.map((row, r) => {
+    if (r === 0) return header;
+    return row.map((cell, c) => {
+      if (!isComputedFormula(cell) || isCardIdHeader(header[c])) return cell;
+      return shownCell(r, c);
+    });
+  });
+}
+
 interface SpreadsheetMetaResponse {
   spreadsheetId?: string;
   properties?: { title?: string };
   sheets?: Array<{
-    properties?: { title?: string };
+    properties?: { title?: string; sheetId?: number };
   }>;
+}
+
+/** The Sheet's tabs in tab order; a tab without a title is left out. */
+function sheetTabsOf(info: SpreadsheetMetaResponse): GoogleSheetTab[] {
+  const tabs: GoogleSheetTab[] = [];
+  for (const sheet of info.sheets ?? []) {
+    const title = sheet.properties?.title;
+    if (!title) continue;
+    // Google gives every tab a sheetId; the first tab of an old Sheet is 0.
+    tabs.push({ title, sheetId: sheet.properties?.sheetId ?? 0 });
+  }
+  return tabs;
+}
+
+/** The tab with id `sheetId`, else the one titled `sheetTab`, else the first. */
+function pickTab(
+  tabs: readonly GoogleSheetTab[],
+  sheetTab: string | undefined,
+  sheetId: number | undefined,
+): GoogleSheetTab {
+  return (
+    (sheetId === undefined ? undefined : tabs.find((t) => t.sheetId === sheetId)) ??
+    (sheetTab ? tabs.find((t) => t.title === sheetTab) : undefined) ??
+    tabs[0] ?? { title: 'Sheet1', sheetId: 0 }
+  );
 }
 
 interface SpreadsheetValuesResponse {
@@ -99,7 +167,8 @@ interface EmbeddedImageGridResponse {
 
 /**
  * Lazy-loaded Google Sheets & Google Docs API client over `drive.file` (§3.1).
- * Uses cheap Drive `modifiedTime` checks, `valueRenderOption=FORMULA`,
+ * Uses cheap Drive `modifiedTime` checks, `valueRenderOption=FORMULA` (plus the shown values
+ * when a cell holds a formula other than IMAGE, which then imports as what it shows),
  * single `values:batchUpdate` Card ID write-back, and Docs `text/markdown` export.
  */
 export class WebGoogleSourcesClient implements GoogleSourcesClient {
@@ -150,11 +219,11 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
     };
   }
 
-  async readSheet(fileId: string, sheetTab?: string): Promise<GoogleSheetGrid> {
+  async readSheet(fileId: string, sheetTab?: string, sheetId?: number): Promise<GoogleSheetGrid> {
     const [meta, sheetInfoRes] = await Promise.all([
       this.getFileMetadata(fileId),
       this.authorizedFetch(
-        `${SHEETS_API}/${encodeURIComponent(fileId)}?fields=spreadsheetId,properties.title,sheets.properties.title`,
+        `${SHEETS_API}/${encodeURIComponent(fileId)}?fields=spreadsheetId,properties.title,sheets.properties(title,sheetId)`,
       ),
     ]);
 
@@ -170,15 +239,40 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       MAX_META_JSON_BYTES,
       'spreadsheet metadata',
     )) as SpreadsheetMetaResponse;
-    const availableTabs = (sheetInfo.sheets ?? [])
-      .map((s) => s.properties?.title)
-      .filter((t): t is string => Boolean(t));
-    const targetTab =
-      sheetTab && availableTabs.includes(sheetTab) ? sheetTab : (availableTabs[0] ?? 'Sheet1');
+    const tabs = sheetTabsOf(sheetInfo);
+    const target = pickTab(tabs, sheetTab, sheetId);
+    const targetTab = target.title;
 
-    const range = `${quoteSheetTab(targetTab)}!A1:ZZ`;
+    const formulas = await this.readValues(fileId, targetTab, 'FORMULA');
+    // A second read only when a cell holds a formula the importer can't use as written.
+    const values = formulas.some((row) => row.some(isComputedFormula))
+      ? withComputedValues(formulas, await this.readValues(fileId, targetTab, 'FORMATTED_VALUE'))
+      : formulas;
+
+    // Optional lightweight check for unsupported embedded in-cell images when an Image/Picture column exists
+    const embeddedImageRows = await this.detectEmbeddedImageRows(fileId, targetTab, values);
+
+    return {
+      spreadsheetId: sheetInfo.spreadsheetId ?? fileId,
+      title: sheetInfo.properties?.title ?? meta.name,
+      sheetTitle: targetTab,
+      sheetId: target.sheetId,
+      tabs,
+      ...(meta.modifiedTime !== undefined ? { modifiedTime: meta.modifiedTime } : {}),
+      values,
+      readOnly: !meta.canEdit,
+      embeddedImageRows,
+    };
+  }
+
+  private async readValues(
+    fileId: string,
+    sheetTab: string,
+    render: 'FORMULA' | 'FORMATTED_VALUE',
+  ): Promise<string[][]> {
+    const range = `${quoteSheetTab(sheetTab)}!A1:ZZ`;
     const valuesRes = await this.authorizedFetch(
-      `${SHEETS_API}/${encodeURIComponent(fileId)}/values/${encodeURIComponent(range)}?valueRenderOption=FORMULA&prettyPrint=false`,
+      `${SHEETS_API}/${encodeURIComponent(fileId)}/values/${encodeURIComponent(range)}?valueRenderOption=${render}&prettyPrint=false`,
     );
     if (!valuesRes.ok) {
       throw new SyncTransportError(
@@ -192,20 +286,7 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       MAX_VALUES_JSON_BYTES,
       'sheet values',
     )) as SpreadsheetValuesResponse;
-    const values: string[][] = (valuesData.values ?? []).map((row) => row.map(cellToString));
-
-    // Optional lightweight check for unsupported embedded in-cell images when an Image/Picture column exists
-    const embeddedImageRows = await this.detectEmbeddedImageRows(fileId, targetTab, values);
-
-    return {
-      spreadsheetId: sheetInfo.spreadsheetId ?? fileId,
-      title: sheetInfo.properties?.title ?? meta.name,
-      sheetTitle: targetTab,
-      ...(meta.modifiedTime !== undefined ? { modifiedTime: meta.modifiedTime } : {}),
-      values,
-      readOnly: !meta.canEdit,
-      embeddedImageRows,
-    };
+    return (valuesData.values ?? []).map((row) => row.map(cellToString));
   }
 
   private async detectEmbeddedImageRows(
