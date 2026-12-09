@@ -979,6 +979,8 @@ Open items, grouped by PR. Dependabot and CI come last.
 - [x] Dependabot #66, #67 and #76 merged. #68 closed: @types/node 26, and Dependabot ignores that major because the runtime is Node 24.
 - [ ] **Waiting on upstream:** #77 (sqlx 0.9) is closed; reopen when upstream ships (tauri-plugin-sql on sqlx 0.9).
 - [ ] **Waiting on upstream:** #78 (Gradle 9.9) is closed; reopen when upstream ships (an AGP supporting Gradle 9.6+).
+- [ ] **Waiting on upstream:** `apps/desktop/src-tauri` pulls `rsa` 0.9.10 (vulnerable; fixed in 0.10.0) through `sqlx-mysql`. It waits until sqlx adopts `rsa` 0.10.
+- [ ] When the Capacitor bump from the closed group #239 comes back, run `cap sync` on it and commit the generated `android/` and `ios/` files.
 - [x] CI: watch the next `publish-packs` run on main. wrangler-action 4 (#66) and actions/cache 6 (#67) haven't run there yet. It ran green on main on 2026-11-27.
 - [x] Dependabot 2026-11-27: #126 (codeql-action pins) and #127 (mdast-util-directive) merged; #125 (Gradle 9.9) closed, like #78, until AGP supports Gradle 9.6+; #128 (@types/node 25) closed with "ignore this major version", because the runtime is Node 24.
 - [x] **To build (owner, 2026-11-27): make `dependency-review` tolerate a skip, then the Security jobs become required.** Making the Security jobs (`security.yml`) required checks needs a `dependency-review` that tolerates a skip, because it runs only on pull requests. Done in #139: the job runs on every event and reports success outside pull requests; the ruleset change is the owner's next step.
