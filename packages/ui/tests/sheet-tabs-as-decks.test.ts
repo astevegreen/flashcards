@@ -531,3 +531,53 @@ describe('the tabs notice', () => {
     );
   });
 });
+
+describe('a linked Sheet whose deck was deleted (#260)', () => {
+  async function linkedThenDeleted(tabs: Tab[], deckId: string) {
+    const run = setup(tabs);
+    const summary = await linkPickedGoogleFiles(PICKED, run.ctx);
+    const source = summary.registry.googleSources[0] as LinkedGoogleSource;
+    const f = run.ctx.getEventFactory();
+    run.ctx.emitEvents([
+      f.create(
+        'DeckSettingsChanged',
+        { deck_id: deckId, settings: { new_cards_per_day: 3 } },
+        8000,
+      ),
+      f.create('DeckDeleted', { deck_id: deckId }, 9000),
+    ]);
+    return { ...run, source };
+  }
+
+  it('a refresh leaves the deck deleted, and linking again brings it back with its settings', async () => {
+    const tabs = [nouns()];
+    const { ctx, state, source } = await linkedThenDeleted(tabs, sheetDeckId(FILE));
+    tabs[0]?.values.push(['물', 'water', 'c-7']);
+    const res = await refreshSingleGoogleSource(source, ctx, { force: true });
+    expect(res.updated).toBe(false);
+    expect(state.decks.has(sheetDeckId(FILE))).toBe(false);
+    expect(source.skipReason).toBe('deleted');
+    expect(source.lastError).toMatch(/was deleted\. Link this source again/);
+
+    await linkPickedGoogleFiles(PICKED, ctx);
+    const back = state.decks.get(sheetDeckId(FILE));
+    expect(back?.archived).toBe(false);
+    expect(back?.settings.new_cards_per_day).toBe(3);
+    expect(liveWords(state, sheetDeckId(FILE))).toEqual(['나무', '물']);
+  });
+
+  it("a deleted tab's deck stays deleted while the other tabs refresh, until the Sheet is linked again", async () => {
+    const tabs = [nouns(), verbs()];
+    const { ctx, state, source } = await linkedThenDeleted(tabs, sheetDeckId(FILE, 812));
+    (tabs[0] as Tab).values.push(['물', 'water', 'c-7']);
+    const res = await refreshSingleGoogleSource(source, ctx, { force: true });
+    expect(liveWords(state, sheetDeckId(FILE))).toEqual(['나무', '물']);
+    expect(state.decks.has(sheetDeckId(FILE, 812))).toBe(false);
+    expect(res.warnings.some((w) => w.code === 'deck_deleted')).toBe(true);
+    expect(source.skipReason).toBeUndefined();
+
+    await linkPickedGoogleFiles(PICKED, ctx);
+    expect(state.decks.get(sheetDeckId(FILE, 812))?.archived).toBe(false);
+    expect(liveWords(state, sheetDeckId(FILE, 812))).toEqual(['먹다']);
+  });
+});

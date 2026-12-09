@@ -27,6 +27,65 @@ import type {
 export const LINKED_SOURCES_KV_KEY = 'linked_sources_v1';
 
 /**
+ * Each linked-file kind's prefix: a file's main deck (its first sheet) is
+ * `uuidv5(prefix + fileId)`, and a held rename review's `folderId` is `prefix + fileId`.
+ */
+export const LINKED_FILE_PREFIX = {
+  onedrive_file: 'onedrive:',
+  dropbox_file: 'dropbox:',
+  google_drive_file: 'gdrive:',
+} as const;
+
+/**
+ * The deck a linked file's row is rebuilt from on a device without one: the file's main deck, in
+ * study, archived or deleted. A workbook has one deck per sheet, and another sheet's deck would
+ * give the row the wrong deck, so the next refresh would make the main sheet a new deck.
+ */
+function linkedFileMainDeck(
+  state: CollectionState,
+  deck: Deck,
+  kind: keyof typeof LINKED_FILE_PREFIX,
+  externalId: string,
+): Deck {
+  const id = uuidv5(FLASH_NAMESPACE_UUID, `${LINKED_FILE_PREFIX[kind]}${externalId}`);
+  return state.decks.get(id) ?? state.deletedDecks.get(id) ?? deck;
+}
+
+/** A OneDrive or Dropbox row's fields from the file's main deck. */
+function syncedFileRowFields(state: CollectionState, main: Deck) {
+  return {
+    name: linkedFileRowName(state, main),
+    deckId: main.id,
+    noteTypeId: main.note_type_id,
+    language: main.language,
+    ...(main.source?.last_synced_at !== undefined
+      ? { lastSyncedAt: main.source.last_synced_at }
+      : {}),
+    lastStatus: 'idle' as const,
+  };
+}
+
+/**
+ * The file's name, from a deck named after its sheet: "words – Nouns" (sheet "Nouns") -> "words".
+ * A deck keeps its name when its sheet is renamed, so every deck of the file is tried, the main
+ * one first; with none named that way, the main deck's name.
+ */
+function linkedFileRowName(state: CollectionState, main: Deck): string {
+  const src = main.source;
+  const decks = [main];
+  for (const d of state.decks.values()) {
+    if (d.source?.kind === src?.kind && d.source?.external_id === src?.external_id) decks.push(d);
+  }
+  for (const d of decks) {
+    const suffix = ` – ${d.source?.sheet_tab}`;
+    if (d.source?.sheet_tab !== undefined && d.name.endsWith(suffix)) {
+      return d.name.slice(0, -suffix.length);
+    }
+  }
+  return main.name;
+}
+
+/**
  * A linked Sheet's deck id: its main tab's deck has the id every Sheet deck had before tabs became
  * decks; each other tab's comes from the tab's numeric id, so renaming the tab keeps its deck, and
  * every device derives the same one.
@@ -258,44 +317,36 @@ export async function loadSourcesRegistry(
           registry.googleSources.push(syncedSheetRow(state, deck, deck.source.external_id));
         }
       } else if (deck.source.kind === 'onedrive_file' && deck.source.external_id) {
-        if (!knownOneDriveIds.has(deck.source.external_id)) {
-          knownOneDriveIds.add(deck.source.external_id);
+        const itemId = deck.source.external_id;
+        if (!knownOneDriveIds.has(itemId)) {
+          knownOneDriveIds.add(itemId);
+          const main = linkedFileMainDeck(state, deck, 'onedrive_file', itemId);
           registry.oneDriveSources ??= [];
           registry.oneDriveSources.push({
-            id: `onedrive:${deck.source.external_id}`,
-            itemId: deck.source.external_id,
-            name: deck.name,
-            ...(deck.source.uri !== undefined ? { uri: deck.source.uri } : {}),
-            deckId: deck.id,
-            noteTypeId: deck.note_type_id,
-            language: deck.language,
-            ...(deck.source.last_synced_at !== undefined
-              ? { lastSyncedAt: deck.source.last_synced_at }
-              : {}),
-            lastStatus: 'idle',
+            id: `onedrive:${itemId}`,
+            itemId,
+            ...syncedFileRowFields(state, main),
+            ...(main.source?.uri !== undefined ? { uri: main.source.uri } : {}),
           });
         }
       } else if (deck.source.kind === 'google_drive_file' && deck.source.external_id) {
-        mergeSyncedGoogleDriveFile(registry, knownDriveFileIds, deck, {
-          ...deck.source,
-          external_id: deck.source.external_id,
+        const fileId = deck.source.external_id;
+        const main = linkedFileMainDeck(state, deck, 'google_drive_file', fileId);
+        mergeSyncedGoogleDriveFile(state, registry, knownDriveFileIds, main, {
+          ...(main.source ?? deck.source),
+          external_id: fileId,
         });
       } else if (deck.source.kind === 'dropbox_file' && deck.source.external_id) {
-        if (!knownDropboxIds.has(deck.source.external_id)) {
-          knownDropboxIds.add(deck.source.external_id);
+        const fileId = deck.source.external_id;
+        if (!knownDropboxIds.has(fileId)) {
+          knownDropboxIds.add(fileId);
+          const main = linkedFileMainDeck(state, deck, 'dropbox_file', fileId);
           registry.dropboxSources ??= [];
           registry.dropboxSources.push({
-            id: `dropbox:${deck.source.external_id}`,
-            fileId: deck.source.external_id,
-            name: deck.name,
-            ...(deck.source.uri !== undefined ? { pathDisplay: deck.source.uri } : {}),
-            deckId: deck.id,
-            noteTypeId: deck.note_type_id,
-            language: deck.language,
-            ...(deck.source.last_synced_at !== undefined
-              ? { lastSyncedAt: deck.source.last_synced_at }
-              : {}),
-            lastStatus: 'idle',
+            id: `dropbox:${fileId}`,
+            fileId,
+            ...syncedFileRowFields(state, main),
+            ...(main.source?.uri !== undefined ? { pathDisplay: main.source.uri } : {}),
           });
         }
       } else if (deck.source.kind === 'package_url' && deck.source.uri) {
@@ -442,6 +493,7 @@ function stillCarries(
 
 /** Adds Drive files linked on another device (their decks synced here) to this registry. */
 function mergeSyncedGoogleDriveFile(
+  state: CollectionState,
   registry: SourcesRegistry,
   known: Set<string>,
   deck: Deck,
@@ -454,7 +506,7 @@ function mergeSyncedGoogleDriveFile(
   registry.googleDriveFiles.push({
     id: `gdrive:${src.external_id}`,
     fileId: src.external_id,
-    name: deck.name,
+    name: linkedFileRowName(state, deck),
     format: isPackage ? 'flashpkg' : 'table',
     ...(src.uri !== undefined ? { uri: src.uri } : {}),
     deckId: deck.id,

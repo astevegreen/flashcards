@@ -15,6 +15,7 @@ import {
 import { parseDelimitedText } from '@flash/core/csv';
 import { diffTabularSource, inferPresetNoteTypeId, sha256Hex } from '@flash/core/sources';
 import type {
+  LinkedFileSkipReason,
   PendingXlsxReconciliation,
   PickedFile,
   PlatformServices,
@@ -32,6 +33,24 @@ import {
   type SourceRunContext,
   withSourcesLock,
 } from './sourcesRegistry.ts';
+import { deckLimitReason } from './deckLimit.ts';
+import {
+  archiveRemovedSheetDecks,
+  deletedDeck,
+  deletedDeckRefreshMessage,
+  FIRST_SHEET_ONLY_NOTICE,
+  linkedFileSkip,
+  planWorkbookSheets,
+  prefixSheetWarnings,
+  namedSheets,
+  readLinkedWorkbook,
+  removedSheetDecks,
+  sameHeaderRow,
+  workbookDeckName,
+  type SheetDeckDefaults,
+  type WorkbookSheetPlan,
+  type XlsxSheet,
+} from './workbookSheets.ts';
 
 /**
  * Linked cloud FILES (§3.1, §15 Phase 12): one `.csv` / `.tsv` / `.xlsx` in OneDrive, Dropbox or
@@ -54,7 +73,7 @@ export interface CloudFileRow {
   columnMap?: SourceColumnMapping[];
   columnMapUnsaved?: true;
   contentTag?: string;
-  skipReason?: 'archived' | 'unreadable';
+  skipReason?: LinkedFileSkipReason;
   lastSyncedAt?: number;
   lastStatus?: SourceSyncStatus;
   lastError?: string;
@@ -79,6 +98,10 @@ export interface CloudFileRefreshOptions {
   columnMap?: SourceColumnMapping[];
   /** existing note id -> new first-field value, from the reconciliation prompt. */
   renameMap?: Readonly<Record<string, string>>;
+  /** The deck the prompt asked about: other sheets with likely renames stay held. */
+  renameDeckId?: string;
+  /** Linking the file (not a refresh): a deck the user deleted comes back (owner, 8 Dec 2026). */
+  relink?: boolean;
 }
 
 export interface CloudFileRefreshResult {
@@ -227,19 +250,26 @@ export function markPermissionRequired(source: CloudFileRow, message: string): v
 }
 
 /**
- * Leaves a table row whose deck is archived alone and says so on the row (returns true). Package
- * rows are never skipped here: their decks are checked by the import.
+ * Leaves a table row alone and says so on the row (returns true) when its deck is archived, or was
+ * deleted and this is not a link (owner, 8 Dec 2026), and no other sheet's deck is in study.
+ * Package rows are never skipped here: their decks are checked by the import.
  */
 export function skipIfArchived<
   S extends CloudFileRow,
   I extends CloudFileInfo,
   C,
   F extends { id: string; name: string },
->(p: CloudFileProvider<S, I, C, F>, source: S, state: CollectionState): boolean {
+>(p: CloudFileProvider<S, I, C, F>, source: S, state: CollectionState, relink = false): boolean {
   if (p.isPackage?.(source)) return false;
-  const deck = state.decks.get(cloudFileDeckId(p.prefix, p.idOf(source), source.deckId));
-  if (!deck?.archived) return false;
-  markSkipped(source, 'archived', archivedDeckRefreshMessage(deck.name));
+  const fileId = p.idOf(source);
+  const mainDeckId = cloudFileDeckId(p.prefix, fileId, source.deckId);
+  const skip = linkedFileSkip(state, mainDeckId, p.kind, fileId, relink);
+  if (!skip) return false;
+  const message =
+    skip.reason === 'archived'
+      ? archivedDeckRefreshMessage(skip.deckName)
+      : deletedDeckRefreshMessage(skip.deckName);
+  markSkipped(source, skip.reason, message);
   return true;
 }
 
@@ -265,7 +295,7 @@ async function preparePull<
   const unchanged = unchangedResult(source);
   const isPackage = p.isPackage?.(source) ?? false;
   // Before any network call, so the row keeps saying why even when the file is unchanged.
-  if (skipIfArchived(p, source, ctx.getState())) return { result: unchanged };
+  if (skipIfArchived(p, source, ctx.getState(), opts?.relink)) return { result: unchanged };
   if (!isOnline()) {
     source.lastStatus = 'offline';
     return { result: unchanged };
@@ -313,7 +343,7 @@ function resolveColumnMap(
 /** The deck's note type and language, else the ones chosen when linking, else guessed. */
 function resolveDeckShape(
   state: CollectionState,
-  source: CloudFileRow,
+  source: SheetDeckDefaults,
   existingDeck: Deck | undefined,
   grid: readonly (readonly string[])[],
 ): { noteType: NoteType; language: string } {
@@ -343,6 +373,7 @@ function deckEvent(
     prev?.kind === next.kind &&
     prev.content_hash === next.content_hash &&
     prev.uri === next.uri &&
+    prev.sheet_tab === next.sheet_tab &&
     JSON.stringify(prev.column_map ?? null) === JSON.stringify(next.column_map ?? null);
   if (sameRef) return null;
   return factory.create(
@@ -364,10 +395,287 @@ function toSourceWarnings(
 }
 
 /**
- * Downloads, diffs and applies one table. Applying a likely rename now would archive the old note
- * (and its review history) and add a new one, so it holds the pull instead; the content tag stays
- * old, so the next refresh asks again. A mapping chosen for this pull is kept on the row until it
- * lands on the deck.
+ * The sheets of a downloaded table: one per non-empty sheet of an `.xlsx` (owner, 8 Dec 2026),
+ * else the `.csv` / `.tsv` file as one unnamed sheet. Sheets with no column names are dropped with
+ * a warning; a file with none left fails as before.
+ */
+async function readCloudSheets<
+  S extends CloudFileRow,
+  I extends CloudFileInfo,
+  C,
+  F extends { id: string; name: string },
+>(
+  p: CloudFileProvider<S, I, C, F>,
+  ctx: SourceRunContext,
+  info: I,
+  picked: PickedFile,
+): Promise<{ sheets: XlsxSheet[]; xlsx: boolean; warnings: SourceWarning[] }> {
+  if (!p.isXlsx(info)) {
+    return {
+      sheets: [{ name: '', rows: await p.readTable(ctx.platform, picked) }],
+      xlsx: false,
+      warnings: [],
+    };
+  }
+  const sheets = await readLinkedWorkbook(
+    ctx.platform,
+    picked.name,
+    picked.bytes,
+    excelUnreadableMessage(info.name),
+  );
+  const { sheets: named, warnings } = namedSheets(sheets);
+  if (named.length === 0) throw new Error(`"${info.name}" has no column names in its first row.`);
+  if (sheets[0]?.firstSheetOnly)
+    warnings.push({ code: 'first_sheet_only', message: FIRST_SHEET_ONLY_NOTICE });
+  return { sheets: named, xlsx: true, warnings };
+}
+
+/** One linked-file refresh, shared by its sheets. */
+interface CloudTableRun<S extends CloudFileRow> {
+  source: S;
+  ctx: SourceRunContext;
+  opts: CloudFileRefreshOptions | undefined;
+  kind: CloudFileKind;
+  prefix: string;
+  fileId: string;
+  uri: string | undefined;
+  contentHash: string;
+  fileName: string;
+  /** More than one sheet: deck names and warnings name their sheet. */
+  several: boolean;
+  xlsx: boolean;
+  nowMs: number;
+  /** Decks this run is adding, for the free tier's deck limit. */
+  pendingDecks: Set<string>;
+  warnings: SourceWarning[];
+  held: PendingXlsxReconciliation[];
+  /** A sheet was skipped (archived, deleted, deck limit): keep the old tag so it is read again. */
+  deferred: boolean;
+  main?: {
+    rows: string[][];
+    noteTypeId: string;
+    language: string;
+    columnMap?: SourceColumnMapping[];
+  };
+  /** Some sheet's pull landed. */
+  applied: boolean;
+  updated: boolean;
+  notesTouched: number;
+}
+
+/**
+ * Why a sheet is not pulled: a warning (its deck is archived or deleted, or a new deck would pass
+ * the deck limit), or `undefined` to pull it. Linking the file again brings a deleted deck back.
+ */
+function cloudSheetSkip<S extends CloudFileRow>(
+  run: CloudTableRun<S>,
+  plan: WorkbookSheetPlan,
+): SourceWarning | undefined {
+  const state = run.ctx.getState();
+  const deck = state.decks.get(plan.deckId);
+  if (deck?.archived) {
+    run.deferred = true;
+    return { code: 'deck_archived', message: archivedDeckRefreshMessage(deck.name) };
+  }
+  if (deck) return undefined;
+  const gone = deletedDeck(state, plan.deckId);
+  if (gone && !run.opts?.relink) {
+    return { code: 'deck_deleted', message: deletedDeckRefreshMessage(gone.name) };
+  }
+  const limit = deckLimitReason(run.ctx.entitlement, state, [plan.deckId], run.pendingDecks);
+  if (limit) {
+    run.deferred = true;
+    return { code: 'deck_limit', message: `"${plan.sheet.name}" was not added: ${limit}` };
+  }
+  run.pendingDecks.add(plan.deckId);
+  return undefined;
+}
+
+/** A sheet's starting choices: the row's for the main sheet, the main sheet's for the same headers. */
+function cloudSheetDefaults<S extends CloudFileRow>(
+  run: CloudTableRun<S>,
+  plan: WorkbookSheetPlan,
+): SheetDeckDefaults {
+  if (plan.isMain) {
+    const s = run.source;
+    return {
+      ...(s.noteTypeId !== undefined ? { noteTypeId: s.noteTypeId } : {}),
+      ...(s.language !== undefined ? { language: s.language } : {}),
+    };
+  }
+  const main = run.main;
+  if (!main || !sameHeaderRow(main.rows, plan.sheet.rows)) return {};
+  return {
+    noteTypeId: main.noteTypeId,
+    language: main.language,
+    ...(main.columnMap ? { columnMap: main.columnMap } : {}),
+  };
+}
+
+/** A held rename review applies only to the deck it was asked for. */
+function renameMapFor(
+  opts: CloudFileRefreshOptions | undefined,
+  deckId: string,
+): Readonly<Record<string, string>> | undefined {
+  if (!opts?.renameMap) return undefined;
+  return opts.renameDeckId === undefined || opts.renameDeckId === deckId
+    ? opts.renameMap
+    : undefined;
+}
+
+/**
+ * Diffs and applies one sheet into its deck. Applying a likely rename now would archive the old
+ * note (and its review history) and add a new one, so it holds that sheet instead (`run.held`).
+ */
+function pullCloudSheet<S extends CloudFileRow>(
+  run: CloudTableRun<S>,
+  plan: WorkbookSheetPlan,
+): void {
+  const { source, ctx, opts, nowMs } = run;
+  const state = ctx.getState();
+  const factory = ctx.getEventFactory();
+  const grid = plan.sheet.rows;
+  const existingDeck = state.decks.get(plan.deckId);
+  const defaults = cloudSheetDefaults(run, plan);
+  const { noteType, language } = resolveDeckShape(state, defaults, existingDeck, grid);
+  // The mapping step covers the main sheet only (owner kept that, #252).
+  const columnMap = plan.isMain
+    ? resolveColumnMap(source, opts, existingDeck?.source)
+    : sheetColumnMap(existingDeck, defaults);
+  const renameMap = renameMapFor(opts, plan.deckId);
+
+  // Read-only, so rows are matched by their first field (like a linked local `.xlsx`).
+  const diff = diffTabularSource({
+    deckId: plan.deckId,
+    noteType,
+    state,
+    eventFactory: factory,
+    grid,
+    identityMode: 'sort_key',
+    canWriteBack: false,
+    ...(renameMap ? { renameMap } : {}),
+    ...(columnMap ? { columnMap } : {}),
+    nowMs,
+  });
+  if (plan.isMain) {
+    run.main = {
+      rows: grid,
+      noteTypeId: noteType.id,
+      language,
+      ...(columnMap ? { columnMap } : {}),
+    };
+  }
+
+  if (existingDeck && diff.reconciliationCandidates && !renameMap) {
+    holdCloudSheet(run, plan, existingDeck, diff.reconciliationCandidates);
+    return;
+  }
+
+  const event = deckEvent(
+    factory,
+    existingDeck,
+    {
+      deck_id: plan.deckId,
+      name: run.several ? workbookDeckName(source.name, plan.sheet.name, 2) : source.name,
+      note_type_id: noteType.id,
+      language,
+      source: cloudSheetRef(run, plan, existingDeck, columnMap),
+      created_at: nowMs,
+    },
+    nowMs,
+  );
+  const events: KnownEvent[] = event ? [event, ...diff.events] : [...diff.events];
+  if (events.length > 0) ctx.emitEvents(events);
+
+  const warnings = toSourceWarnings(diff.warnings);
+  run.warnings.push(...(run.several ? prefixSheetWarnings(plan.sheet.name, warnings) : warnings));
+  const notesTouched =
+    diff.stats.added + diff.stats.updated + diff.stats.archived + diff.stats.restored;
+  run.applied = true;
+  run.updated ||= !existingDeck || notesTouched > 0;
+  run.notesTouched += notesTouched;
+  if (plan.isMain) recordMainSheet(source, plan.deckId, noteType.id, language, columnMap);
+}
+
+/**
+ * Holds a sheet with likely renames for the reconciliation prompt. A mapping chosen at link time
+ * for the main sheet is kept on the row meanwhile, even when other sheets land.
+ */
+function holdCloudSheet<S extends CloudFileRow>(
+  run: CloudTableRun<S>,
+  plan: WorkbookSheetPlan,
+  existingDeck: Deck,
+  candidates: Pick<PendingXlsxReconciliation, 'missingNotes' | 'addedRows'>,
+): void {
+  run.held.push({
+    folderId: `${run.prefix}${run.fileId}`,
+    relativePath: run.fileName,
+    deckId: plan.deckId,
+    deckName: existingDeck.name,
+    missingNotes: candidates.missingNotes,
+    addedRows: candidates.addedRows,
+  });
+  const chosen = run.opts?.columnMap;
+  if (plan.isMain && chosen) {
+    run.source.columnMap = [...chosen];
+    run.source.columnMapUnsaved = true;
+  }
+}
+
+/** Another sheet's mapping: its deck's synced one, else the main sheet's for the same headers. */
+function sheetColumnMap(
+  existingDeck: Deck | undefined,
+  defaults: SheetDeckDefaults,
+): SourceColumnMapping[] | undefined {
+  return existingDeck?.source?.column_map ?? defaults.columnMap;
+}
+
+/** The row keeps the main sheet's deck and choices. */
+function recordMainSheet(
+  source: CloudFileRow,
+  deckId: string,
+  noteTypeId: string,
+  language: string,
+  columnMap: SourceColumnMapping[] | undefined,
+): void {
+  source.deckId = deckId;
+  source.noteTypeId = noteTypeId;
+  source.language = language;
+  if (columnMap) source.columnMap = [...columnMap];
+  delete source.columnMapUnsaved;
+}
+
+/**
+ * A sheet's deck source. `sheet_tab` is set for workbooks, so a renamed or deleted sheet is
+ * noticed; a reader that gives only the first sheet keeps what the deck had.
+ */
+function cloudSheetRef<S extends CloudFileRow>(
+  run: CloudTableRun<S>,
+  plan: WorkbookSheetPlan,
+  existingDeck: Deck | undefined,
+  columnMap: SourceColumnMapping[] | undefined,
+): SourceRef {
+  let sheetTab: string | undefined;
+  if (run.xlsx)
+    sheetTab = plan.sheet.firstSheetOnly ? existingDeck?.source?.sheet_tab : plan.sheet.name;
+  return {
+    kind: run.kind,
+    ...(run.uri ? { uri: run.uri } : {}),
+    external_id: run.fileId,
+    ...(sheetTab !== undefined ? { sheet_tab: sheetTab } : {}),
+    read_only: true,
+    content_hash: run.contentHash,
+    last_synced_at: run.nowMs,
+    ...(columnMap ? { column_map: [...columnMap] } : {}),
+  };
+}
+
+/**
+ * Downloads a linked file and applies each sheet into its own deck (a `.csv` / `.tsv` is one
+ * sheet). A sheet with likely renamed rows is held for the reconciliation prompt and the content
+ * tag stays old, so the next refresh asks again; the other sheets still land. A sheet added later
+ * gets a deck; a deleted sheet's notes are archived through the archive preview. A mapping chosen
+ * for this pull is kept on the row until it lands on the main deck.
  */
 async function pullTable<
   S extends CloudFileRow,
@@ -383,90 +691,65 @@ async function pullTable<
 ): Promise<CloudFileRefreshResult> {
   const { client, info, nowMs } = ready;
   const picked = await p.download(client, source, info);
-  const grid = await p.readTable(ctx.platform, picked);
-
-  const state = ctx.getState();
-  const factory = ctx.getEventFactory();
+  const book = await readCloudSheets(p, ctx, info, picked);
   const fileId = p.idOf(source);
-  const deckId = cloudFileDeckId(p.prefix, fileId, source.deckId);
-  const existingDeck = state.decks.get(deckId);
-  const { noteType, language } = resolveDeckShape(state, source, existingDeck, grid);
-  const columnMap = resolveColumnMap(source, opts, existingDeck?.source);
-
-  // Read-only, so rows are matched by their first field (like a linked local `.xlsx`).
-  const diff = diffTabularSource({
-    deckId,
-    noteType,
-    state,
-    eventFactory: factory,
-    grid,
-    identityMode: 'sort_key',
-    canWriteBack: false,
-    ...(opts?.renameMap ? { renameMap: opts.renameMap } : {}),
-    ...(columnMap ? { columnMap } : {}),
+  const mainDeckId = cloudFileDeckId(p.prefix, fileId, source.deckId);
+  const plans = planWorkbookSheets(ctx.getState(), book.sheets, mainDeckId, `${p.prefix}${fileId}`);
+  const run: CloudTableRun<S> = {
+    source,
+    ctx,
+    opts,
+    kind: p.kind,
+    prefix: p.prefix,
+    fileId,
+    uri: p.uriOf(info, source),
+    contentHash: sha256Hex(picked.bytes),
+    fileName: picked.name,
+    several: plans.length > 1,
+    xlsx: book.xlsx,
     nowMs,
-  });
-
-  if (existingDeck && diff.reconciliationCandidates && !opts?.renameMap) {
+    pendingDecks: new Set(),
+    warnings: [...book.warnings],
+    held: [],
+    deferred: false,
+    applied: false,
+    updated: false,
+    notesTouched: 0,
+  };
+  for (const plan of plans) {
+    const skip = cloudSheetSkip(run, plan);
+    if (skip)
+      run.warnings.push(
+        run.several ? (prefixSheetWarnings(plan.sheet.name, [skip])[0] ?? skip) : skip,
+      );
+    else pullCloudSheet(run, plan);
+  }
+  const pending = run.held[0];
+  if (pending && !run.applied) {
     if (opts?.columnMap) {
       source.columnMap = [...opts.columnMap];
       source.columnMapUnsaved = true;
     }
-    return {
-      ...unchangedResult(source),
-      pending: {
-        folderId: `${p.prefix}${fileId}`,
-        relativePath: picked.name,
-        deckId,
-        deckName: existingDeck.name,
-        missingNotes: diff.reconciliationCandidates.missingNotes,
-        addedRows: diff.reconciliationCandidates.addedRows,
-      },
-    };
+    return { ...unchangedResult(source), pending };
   }
+  const removed = removedSheetDecks(ctx.getState(), p.kind, fileId, plans);
+  const archived = await archiveRemovedSheetDecks(ctx, removed, nowMs);
+  run.notesTouched += archived.notesTouched;
+  run.updated ||= archived.notesTouched > 0;
+  run.warnings.push(...archived.warnings);
 
-  const uri = p.uriOf(info, source);
-  const sourceRef: SourceRef = {
-    kind: p.kind,
-    ...(uri ? { uri } : {}),
-    external_id: fileId,
-    read_only: true,
-    content_hash: sha256Hex(picked.bytes),
-    last_synced_at: nowMs,
-    ...(columnMap ? { column_map: [...columnMap] } : {}),
-  };
-  const event = deckEvent(
-    factory,
-    existingDeck,
-    {
-      deck_id: deckId,
-      name: source.name,
-      note_type_id: noteType.id,
-      language,
-      source: sourceRef,
-      created_at: nowMs,
-    },
-    nowMs,
-  );
-  const events: KnownEvent[] = event ? [event, ...diff.events] : [...diff.events];
-  if (events.length > 0) ctx.emitEvents(events);
-
-  source.deckId = deckId;
-  source.noteTypeId = noteType.id;
-  source.language = language;
-  if (columnMap) source.columnMap = [...columnMap];
-  delete source.columnMapUnsaved;
-  if (uri) p.setUri(source, uri);
-  if (info.contentTag) source.contentTag = info.contentTag;
+  if (run.uri) p.setUri(source, run.uri);
+  // A held, archived or limited sheet, or a held deleted-sheet archive, keeps the old tag, so the
+  // next refresh reads it again. A deleted deck waits for a relink, which reads the file anyway.
+  const again = run.held.length > 0 || run.deferred || archived.warnings.length > 0;
+  if (info.contentTag && !again) source.contentTag = info.contentTag;
   markCloudFileSynced(source, nowMs);
-  source.warnings = toSourceWarnings(diff.warnings);
-
-  const notesTouched =
-    diff.stats.added + diff.stats.updated + diff.stats.archived + diff.stats.restored;
+  source.warnings = run.warnings;
   return {
-    updated: !existingDeck || notesTouched > 0,
-    notesTouched,
+    updated: run.updated,
+    notesTouched: run.notesTouched,
     warnings: source.warnings,
+    ...(pending ? { pending } : {}),
   };
 }
 
@@ -572,6 +855,7 @@ export async function linkCloudFile<
     try {
       const res = await refreshCloudFile(p, source, ctx, {
         force: true,
+        relink: true,
         ...(options?.columnMap ? { columnMap: options.columnMap } : {}),
       });
       if (source.lastStatus === 'permission_required') {
@@ -714,7 +998,7 @@ export function refreshCloudFileRow<
   p: CloudFileProvider<S, I, C, F>,
   id: string,
   ctx: SourceRunContext,
-  opts?: Pick<CloudFileRefreshOptions, 'renameMap'>,
+  opts?: Pick<CloudFileRefreshOptions, 'renameMap' | 'renameDeckId'>,
 ): Promise<{ registry: SourcesRegistry; outcome: CloudFileRowOutcome } | null> {
   return refreshMatchingRow(p, (s) => s.id === id, ctx, opts);
 }
@@ -729,7 +1013,7 @@ function refreshMatchingRow<
   p: CloudFileProvider<S, I, C, F>,
   matches: (row: S) => boolean,
   ctx: SourceRunContext,
-  opts?: Pick<CloudFileRefreshOptions, 'renameMap'>,
+  opts?: Pick<CloudFileRefreshOptions, 'renameMap' | 'renameDeckId'>,
 ): Promise<{ registry: SourcesRegistry; outcome: CloudFileRowOutcome } | null> {
   return withSourcesLock(async () => {
     const registry = await loadSourcesRegistry(ctx.platform, ctx.getState());
@@ -771,9 +1055,16 @@ export async function applyCloudFileReconciliation<
 ): Promise<{ registry: SourcesRegistry; applied: boolean; message: string } | null> {
   const fileId = rec.folderId.slice(p.prefix.length);
   // The row is looked up inside the lock, with the registry the refresh saves.
-  const res = await refreshMatchingRow(p, (s) => p.idOf(s) === fileId, ctx, { renameMap });
+  const res = await refreshMatchingRow(p, (s) => p.idOf(s) === fileId, ctx, {
+    renameMap,
+    renameDeckId: rec.deckId,
+  });
   if (!res) return null;
   const { outcome } = res;
+  // Another sheet of the workbook is still held: this one landed, and the next refresh asks again.
+  if (outcome.kind === 'pending' && outcome.pending.deckId !== rec.deckId) {
+    return { registry: res.registry, applied: true, message: outcome.message };
+  }
   if (outcome.kind !== 'ok') {
     return { registry: res.registry, applied: false, message: outcome.message };
   }

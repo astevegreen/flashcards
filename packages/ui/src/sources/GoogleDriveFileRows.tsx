@@ -1,4 +1,8 @@
-import type { LinkedGoogleDriveFileSource, SourceSyncStatus } from '@flash/platform';
+import type {
+  LinkedFileSkipReason,
+  LinkedGoogleDriveFileSource,
+  SourceSyncStatus,
+} from '@flash/platform';
 import type { ReactNode } from 'react';
 
 const DRIVE_LINK_HOSTS = new Set(['drive.google.com', 'docs.google.com']);
@@ -41,14 +45,8 @@ export function GoogleDriveFileRows({
   busy: boolean;
   onRefresh: (src: LinkedGoogleDriveFileSource) => void;
   onUnlink: (src: LinkedGoogleDriveFileSource) => void;
-  pillLabel: (src: {
-    lastStatus?: SourceSyncStatus;
-    skipReason?: 'archived' | 'unreadable';
-  }) => string;
-  pillClass: (src: {
-    lastStatus?: SourceSyncStatus;
-    skipReason?: 'archived' | 'unreadable';
-  }) => string;
+  pillLabel: (src: { lastStatus?: SourceSyncStatus; skipReason?: LinkedFileSkipReason }) => string;
+  pillClass: (src: { lastStatus?: SourceSyncStatus; skipReason?: LinkedFileSkipReason }) => string;
   renderWarnings: (src: LinkedGoogleDriveFileSource) => ReactNode;
 }>) {
   return (

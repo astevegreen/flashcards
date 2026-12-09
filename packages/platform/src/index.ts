@@ -312,8 +312,11 @@ export interface LinkedGoogleSource {
   columnMap?: SourceColumnMapping[];
   readOnly?: boolean;
   lastModifiedTime?: string;
-  /** The last refresh left the Sheet alone because its deck is archived (`lastError` says so). */
-  skipReason?: 'archived';
+  /**
+   * The last refresh left the Sheet alone: its deck is archived, or deleted until the Sheet is
+   * linked again (`lastError` says so).
+   */
+  skipReason?: 'archived' | 'deleted';
   lastSyncedAt?: number;
   lastStatus?: SourceSyncStatus;
   lastError?: string;
@@ -324,9 +327,13 @@ export interface LinkedGoogleSource {
   localizedAudio?: Record<string, string>;
 }
 
+/** Why a linked file was left alone on the last refresh (see {@link LinkedOneDriveSource}). */
+export type LinkedFileSkipReason = 'archived' | 'deleted' | 'unreadable';
+
 /**
  * A `.csv` / `.tsv` / `.xlsx` file in the user's personal OneDrive, linked like a Google Sheet:
- * it refreshes into one deck. Read-only: the app never writes to the user's OneDrive files.
+ * it refreshes into one deck (an `.xlsx`, one deck per sheet). Read-only: the app never writes to
+ * the user's OneDrive files.
  */
 export interface LinkedOneDriveSource {
   id: string;
@@ -348,10 +355,11 @@ export interface LinkedOneDriveSource {
   contentTag?: string;
   /**
    * Why the last refresh left the file alone on this device (`lastError` says it in words):
-   * `archived` = its deck is archived; `unreadable` = an `.xlsx` this device cannot read (phone
-   * and Tauri shells). Cleared by the next pull that lands.
+   * `archived` = its deck is archived; `deleted` = its deck was deleted (until the file is linked
+   * again); `unreadable` = an `.xlsx` this device cannot read (phone and Tauri shells).
+   * Cleared by the next pull that lands.
    */
-  skipReason?: 'archived' | 'unreadable';
+  skipReason?: LinkedFileSkipReason;
   lastSyncedAt?: number;
   lastStatus?: SourceSyncStatus;
   lastError?: string;
@@ -387,7 +395,7 @@ export interface LinkedGoogleDriveFileSource {
   packageId?: string;
   version?: string;
   /** Why the last refresh left the file alone (same meanings as {@link LinkedOneDriveSource}). */
-  skipReason?: 'archived' | 'unreadable';
+  skipReason?: LinkedFileSkipReason;
   lastSyncedAt?: number;
   lastStatus?: SourceSyncStatus;
   lastError?: string;
@@ -421,10 +429,11 @@ export interface LinkedDropboxSource {
   contentTag?: string;
   /**
    * Why the last refresh left the file alone on this device (`lastError` says it in words):
-   * `archived` = its deck is archived; `unreadable` = an `.xlsx` this device cannot read (phone
-   * and Tauri shells). Cleared by the next pull that lands.
+   * `archived` = its deck is archived; `deleted` = its deck was deleted (until the file is linked
+   * again); `unreadable` = an `.xlsx` this device cannot read (phone and Tauri shells).
+   * Cleared by the next pull that lands.
    */
-  skipReason?: 'archived' | 'unreadable';
+  skipReason?: LinkedFileSkipReason;
   lastSyncedAt?: number;
   lastStatus?: SourceSyncStatus;
   lastError?: string;
