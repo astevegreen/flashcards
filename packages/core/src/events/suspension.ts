@@ -1,4 +1,5 @@
 import { compareHlc } from '../hlc.ts';
+import { registerDeletions } from './register-map.ts';
 
 /**
  * Card suspension (Phase 9) is stored as two grow-only HLC registers per card inside the
@@ -64,14 +65,15 @@ export function isCardSuspendedIn(fieldHlcs: ReadonlyMap<string, string>, cardId
 }
 
 /**
- * Per `fieldHlcs` map: its size when last scanned and the card ids with a `suspend` register
- * then. A new register (from replay, a Worker patch, hydration or a hand-built state) is a new
- * key and changes the size, so the next read rescans; keys are only ever added (the one delete,
- * a snapshot upgrade's deck register move, runs at hydration before any read). Only the
+ * Per `fieldHlcs` map: its size and delete count (`RegisterMap.deletions`) when last scanned, and
+ * the card ids with a `suspend` register then. A new register (from replay, a Worker patch,
+ * hydration or a hand-built state) is a new key and changes the size; a removed one bumps the
+ * delete count, even when an add brings the size back. Either makes the next read rescan. A plain
+ * `Map` (a hand-built state) has no delete count: there only the size is compared. Only the
  * candidates are cached: whether each is suspended is read from the registers on every call, so
  * an unsuspend or a newer suspend of a known card needs no bookkeeping.
  */
-const suspendCandidates = new WeakMap<ReadonlyMap<string, string>, [number, string[]]>();
+const suspendCandidates = new WeakMap<ReadonlyMap<string, string>, [number, number, string[]]>();
 
 /**
  * Every suspended card id (P2), in register insertion order. The scan for suspend registers is
@@ -80,13 +82,14 @@ const suspendCandidates = new WeakMap<ReadonlyMap<string, string>, [number, stri
  */
 export function listSuspendedCardIds(fieldHlcs: ReadonlyMap<string, string>): Set<string> {
   let cached = suspendCandidates.get(fieldHlcs);
-  if (cached?.[0] !== fieldHlcs.size) {
-    cached = [fieldHlcs.size, []];
+  const deletions = registerDeletions(fieldHlcs);
+  if (cached?.[0] !== fieldHlcs.size || cached[1] !== deletions) {
+    cached = [fieldHlcs.size, deletions, []];
     suspendCandidates.set(fieldHlcs, cached);
     for (const key of fieldHlcs.keys()) {
       const cardId = /^card:(.+):suspend$/.exec(key)?.[1];
-      if (cardId !== undefined) cached[1].push(cardId);
+      if (cardId !== undefined) cached[2].push(cardId);
     }
   }
-  return new Set(cached[1].filter((cardId) => isCardSuspendedIn(fieldHlcs, cardId)));
+  return new Set(cached[2].filter((cardId) => isCardSuspendedIn(fieldHlcs, cardId)));
 }

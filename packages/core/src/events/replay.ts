@@ -29,6 +29,7 @@ import {
   type SourceRef,
 } from '../model/types.ts';
 import { markEventApplied, type AppliedEventOrigins } from './applied-events.ts';
+import { RegisterMap } from './register-map.ts';
 import { ReviewLog } from './review-log.ts';
 import { applySuspensionRegister, isCardSuspendedIn } from './suspension.ts';
 import {
@@ -101,7 +102,10 @@ export interface CollectionState {
   media: Map<string, MediaEntry>;
   preferences: CollectionPreferences;
   unknownEvents: UnknownEvent[];
-  /** Per-field LWW HLC registry: fieldKey -> winning HLC string. */
+  /**
+   * Per-field LWW HLC registry: fieldKey -> winning HLC string. A `RegisterMap` in states made
+   * here and by hydration (it counts deletes for the suspended-card cache, ./register-map.ts).
+   */
   fieldHlcs: Map<string, string>;
   /** Pending/resolved archive tombstones for out-of-order NoteArchived/NoteRestored delivery. */
   noteArchivedState: Map<string, boolean>;
@@ -235,7 +239,7 @@ export function createEmptyState(): CollectionState {
     media: new Map(),
     preferences: { ...DEFAULT_COLLECTION_PREFERENCES },
     unknownEvents: [],
-    fieldHlcs: new Map(),
+    fieldHlcs: new RegisterMap(),
     noteArchivedState: new Map(),
     pendingDeckPatches: new Map(),
     pendingPagePatches: new Map(),
