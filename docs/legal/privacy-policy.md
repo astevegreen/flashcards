@@ -24,8 +24,8 @@ or settings.
 ## 2. What stays on your device
 
 Your decks, notes, cards, images and audio, your study history and scheduling data, your settings,
-and any sign-in tokens or API keys you add are stored on your device: in the browser's IndexedDB on
-the web and desktop versions, and in a local SQLite database on the Android, iOS and desktop apps.
+and any sign-in tokens or API keys you add are stored on your device: in the browser's IndexedDB in
+the web app, and in a local SQLite database on the Android, iOS and desktop apps.
 The app works fully offline. Dictionary and stroke-order data packs are downloaded as static files
 and used on the device; the download does not include anything about you.
 

@@ -198,9 +198,10 @@ export async function compareCollectionStatesAsync(
     total: 0,
     limit: opts.limit ?? 200,
   };
-  const want = areaMaps(serializeCollectionState(expected));
+  // `seenEvents` is bookkeeping no area compares.
+  const want = areaMaps(serializeCollectionState(expected, {}, { seenEvents: false }));
   await pause();
-  const have = areaMaps(serializeCollectionState(actual));
+  const have = areaMaps(serializeCollectionState(actual, {}, { seenEvents: false }));
   for (const area of AREA_ORDER) {
     await pause();
     compareArea(tally, area, want[area], have[area]);

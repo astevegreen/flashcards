@@ -16,7 +16,6 @@ import type { PickedFile, PlatformServices } from '@flash/platform';
 import { describeImportWarnings } from '../import/importWarnings.ts';
 import { putMediaListTracked } from '../state/recentMedia.ts';
 import {
-  excelUnreadableError,
   FIRST_SHEET_ONLY_NOTICE,
   readXlsxSheets,
   workbookDeckName,
@@ -57,20 +56,6 @@ function csvField(raw: string): string {
 /** Serializes an `.xlsx` grid as CSV so it takes the same import path as a `.csv` file. */
 export function gridToCsv(grid: readonly (readonly string[])[]): string {
   return grid.map((row) => row.map(csvField).join(',')).join('\n');
-}
-
-/**
- * Reads the first sheet of an `.xlsx` file being imported. The phone shells have no Excel reader
- * yet, so it says so instead of parsing; linked files check the same thing (C21).
- */
-export async function readXlsxGrid(
-  platform: PlatformServices,
-  name: string,
-  bytes: Uint8Array,
-): Promise<string[][]> {
-  const adapter = await platform.getLocalFolderSources();
-  if (adapter.canParseXlsx && !adapter.canParseXlsx()) throw excelUnreadableError(name, 'import');
-  return adapter.parseXlsxBytes(bytes);
 }
 
 export { FIRST_SHEET_ONLY_NOTICE, readXlsxSheets, workbookDeckName, type XlsxSheet };

@@ -5,6 +5,7 @@ import {
   createEmptyState,
   createEventFactory,
   getActiveReviews,
+  getTotalAppliedEventCount,
   replayAllEvents,
   type CollectionState,
   type EventFactory,
@@ -318,6 +319,21 @@ describe('DeckDeleted, version 5 snapshot upgrade', () => {
     const count = hydrated.snapshotEventCount + hydrated.appliedEventIds.size;
     applyEvents(hydrated, [del]);
     expect(hydrated.snapshotEventCount + hydrated.appliedEventIds.size).toBe(count);
+  });
+
+  it('keeps the count when a delete held in unknownEvents is also seeded from seenEvents', () => {
+    const a = factory('dev-a');
+    const before = [...archivedDeck(a), created(a, T0 + 5, OTHER, 'Other')];
+    const del = deleted(a, T0 + 10);
+    const old = replayAllEvents(before);
+    old.unknownEvents.push(del);
+    const serialized = {
+      ...serializeCollectionState(old, { 'dev-a': a.getSeq() }),
+      formatVersion: 5,
+      seenEvents: [[del.id, del.device, del.seq]] as [string, string, number][],
+    };
+    const hydrated = deserializeCollectionState(JSON.parse(JSON.stringify(serialized)));
+    expect(getTotalAppliedEventCount(hydrated)).toBe(serialized.totalEvents);
   });
 });
 

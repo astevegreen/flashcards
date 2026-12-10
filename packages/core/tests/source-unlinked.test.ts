@@ -147,9 +147,11 @@ describe('SourceUnlinked', () => {
     const hydrated = deserializeCollectionState(old);
     expect(hydrated.decks.get(deckId)?.source).toBeUndefined();
     expect(hydrated.unknownEvents).toEqual([]);
-    expect(serializeCollectionState(hydrated)).toEqual(
-      serializeCollectionState(replayAllEvents([s.created, s.refreshed, s.unlinked])),
-    );
+    // `seenEvents` is replay bookkeeping (event ids), not collection state: an older build wrote none.
+    expect({ ...serializeCollectionState(hydrated), seenEvents: undefined }).toEqual({
+      ...serializeCollectionState(replayAllEvents([s.created, s.refreshed, s.unlinked])),
+      seenEvents: undefined,
+    });
   });
 
   it('ignores a malformed payload', () => {
