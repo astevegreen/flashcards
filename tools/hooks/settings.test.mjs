@@ -320,7 +320,7 @@ test("CI's required verify check aggregates checks and e2e, never skips, and che
   // checks and e2e run side by side (item A), each skipped only on the docs-only answer.
   assert.match(job('checks', 'e2e'), /run: pnpm verify\n/);
   const e2e = job('e2e', 'verify');
-  for (const step of ['build', 'test:e2e'])
+  for (const step of ['build:e2e', 'test:e2e'])
     assert.match(e2e, new RegExp(`run: pnpm ${step}\n`), step);
   for (const heavyJob of [job('checks', 'e2e'), e2e]) {
     assert.match(heavyJob, /needs: \[changes\]/);

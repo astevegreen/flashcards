@@ -78,7 +78,8 @@ jobs:
         run: pnpm verify
 
   # Runs beside `checks` rather than after it (item A), so a round takes the longer of the two, not both.
-  # Playwright serves the production build (apps/web preview), so this job builds it too.
+  # Playwright serves the production build (apps/web preview) in Vite mode `e2e`, the only build that
+  # reads the specs' test overrides (apps/web/src/main.tsx); `checks` builds the release one.
   e2e:
     needs: [changes]
     if: needs.changes.outputs.heavy != 'false'
@@ -98,7 +99,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
-        run: pnpm build
+        run: pnpm build:e2e
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
