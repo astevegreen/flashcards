@@ -7,6 +7,7 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 Pull requests that merged on the reviewer, CI and Sonar while agy could not answer (`gemini-audit.mjs pr` printed `retry` with `"owed":true`; owner, 4 Dec 2026). The next `node tools/gemini-audit.mjs batch --owed <n,n>` that agy answers reads them whole; strike off each number it lists under `owed` (CLAUDE.md "Finishing a pull request").
 
 - [ ] #289 (merged 9 Dec 2026, non-rail): agy could not answer.
+- [ ] #290, #291, #292 (merged 9 Dec 2026, rail; the owner approved them by hand while agy could not run): agy's rail audit, including whether they loosen a check.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
@@ -159,7 +160,10 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - #289: core and sources fixes, plus the snapshot cadence scaling with collection size.
 - #293: Android Back closes the Study Filter and Import/Export panels.
 - #294: the tablet rail layout clears the bottom inset, and the document no longer scrolls.
-- Open, waiting on agy's rail audit (models back Sat 12 Dec) or the owner: #290 (tar exemption), #291 (Android release signing and workflow), #292 (desktop release workflow, updater, Microsoft Store build).
+- #290: the `tar@8.0.5` release-age exemption is dropped.
+- #291: signed Android release bundle, the `release-android` workflow and the Play release guide.
+- #292: the Windows release workflow, the in-app updater (inert until `TAURI_UPDATER_PUBKEY` is set) and the Microsoft Store build.
+- #290, #291 and #292 touch rails; agy could not run, so the owner approved them by hand in chat (9 Dec 2026) and they are on "agy audit owed".
 
 ## Release week, 9 Dec 2026: backlog
 
@@ -1359,4 +1363,4 @@ Only Chromium Playwright with faked endpoints has covered these (moved from "Not
 
 ### Dependency exemptions to remove
 
-- [ ] (#290, open, drops the first half; waits on agy's rail audit) Remove `tar@8.0.5` from `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` once it is past the release-age wait (published 2026-12-02 00:05 UTC; the owner accepted the exemption on #218 to clear GHSA-25mm-r35j-6hgm). Also drop the `@capacitor/cli>tar` and `miniflare>ws` overrides when those packages move to patched versions of their own, and run `cap add` once by hand on tar 8 (CI only runs `cap sync`).
+- [ ] (First half done in #290, 9 Dec 2026: the exemption is dropped; the overrides and the hand `cap add` remain.) Remove `tar@8.0.5` from `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` once it is past the release-age wait (published 2026-12-02 00:05 UTC; the owner accepted the exemption on #218 to clear GHSA-25mm-r35j-6hgm). Also drop the `@capacitor/cli>tar` and `miniflare>ws` overrides when those packages move to patched versions of their own, and run `cap add` once by hand on tar 8 (CI only runs `cap sync`).
