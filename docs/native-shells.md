@@ -119,7 +119,117 @@ Android-specific wiring that is checked in:
   `@capgo/capacitor-social-login` requires before it lets you request the Drive scopes.
 - Google Sign-In uses Credential Manager. Register the app's SHA-1 (debug and release) on an
   **Android** OAuth client in the same GCP project as `VITE_GOOGLE_CLIENT_ID`. The Web client
-  ID is used as the server client ID.
+  ID is used as the server client ID. A Play build needs two more; see Android release below.
+
+## Android release
+
+`apps/mobile/android/app/build.gradle` signs the release build only when it has all four signing
+values, each from an environment variable or, failing that, from the gitignored
+`apps/mobile/android/keystore.properties`:
+
+| Environment variable        | `keystore.properties` key | Value                                                              |
+| --------------------------- | ------------------------- | ------------------------------------------------------------------ |
+| `ANDROID_KEYSTORE_PATH`     | `storeFile`               | the keystore file (absolute, or relative to `apps/mobile/android`) |
+| `ANDROID_KEYSTORE_PASSWORD` | `storePassword`           | the keystore password                                              |
+| `ANDROID_KEY_ALIAS`         | `keyAlias`                | the key's alias (`upload`)                                         |
+| `ANDROID_KEY_PASSWORD`      | `keyPassword`             | the key's password (the keystore password, for a PKCS12 keystore)  |
+
+Without them `bundleRelease` still succeeds and writes an **unsigned** AAB, which Play refuses but
+which proves the build. A keystore path that does not exist fails the build. `*.jks`, `*.keystore`
+and `keystore.properties` are gitignored; never commit them. `minifyEnabled` stays `false`.
+
+### 1. Create the upload key (once, owner)
+
+Play App Signing keeps the key that signs what users install; you sign each upload with your own
+**upload key**. Create it outside the repository and back the file and its password up together (a
+password manager). If it is lost, Play support can reset the upload key; the app signing key is
+Google's and cannot be lost.
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\keys"
+keytool -genkeypair -v -keystore "$env:USERPROFILE\keys\flashcards-upload.jks" -alias upload -keyalg RSA -keysize 4096 -validity 10000
+```
+
+`keytool` asks for a password and your name and organisation. It writes a PKCS12 keystore, whose
+key password is the keystore password. Its fingerprints (SHA-1 and SHA-256):
+
+```powershell
+keytool -list -v -keystore "$env:USERPROFILE\keys\flashcards-upload.jks" -alias upload
+```
+
+### 2. Sign locally
+
+Copy `apps/mobile/android/keystore.properties.example` to `keystore.properties` beside it, fill it
+in (forward slashes in `storeFile`), then from the repository root:
+
+```powershell
+pnpm build
+pnpm --filter @flash/mobile exec cap sync android
+apps/mobile/android/gradlew.bat -p apps/mobile/android bundleRelease
+jarsigner -verify apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+```
+
+`jarsigner` prints `jar verified.` (its warnings about a self-signed certificate and no timestamp
+are normal for an upload key). `versionName` and `versionCode` come from the root `package.json`
+(One version above). The `VITE_*` settings come from `apps/web/.env.local`; run
+`pnpm release:check-env --target android --env-file apps/web/.env.local` first.
+
+### 3. Sign in CI
+
+`.github/workflows/release-android.yml` builds the AAB on a `v*` tag (the tag must equal `v` plus
+the root version, and `check-release-env --target android` must pass) or from **Run workflow**
+(inputs `personal`: no licence gate; `skip_env_check`: a build-only test without settings). The AAB
+is a run artifact (30 days); the workflow never uploads to Play. Repository secrets it reads:
+
+- Signing: `ANDROID_UPLOAD_KEYSTORE_BASE64` (the keystore file, base64), `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. None set: an unsigned AAB and a notice in the job
+  summary. Some but not all: the job fails.
+- Build settings, as in `deploy-web.yml`: `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY`,
+  `VITE_PICKER_PAGE_URL`, `VITE_ENABLE_LICENSE_GATE`, `VITE_STORE_LICENSE_KEYS`,
+  `VITE_LICENSE_PUBLIC_KEY`, and the optional `VITE_TOKEN_HELPER_URL`, `VITE_DROPBOX_APP_KEY`,
+  `VITE_MS_CLIENT_ID`, `VITE_MS_TENANT`, `VITE_PACK_CATALOG_URL`, `VITE_STARTER_CATALOG_URL`.
+
+Base64 the keystore and set the signing secrets (GitHub CLI, from the repository folder; each
+password `gh` asks for is pasted, not echoed):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\keys\flashcards-upload.jks")) | gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD
+gh secret set ANDROID_KEY_ALIAS --body upload
+gh secret set ANDROID_KEY_PASSWORD
+```
+
+```bash
+base64 -w0 ~/keys/flashcards-upload.jks | gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64   # macOS: base64 -i <file>
+```
+
+### 4. Play Console: App signing and Google sign-in
+
+1. Create the app in Play Console with package `app.flashcards.localfirst` and keep **Play App
+   Signing** on (the default: Google generates the app signing key).
+2. Upload the first signed AAB (step 5). Play then shows both certificates under **Test and release
+   → App integrity → App signing**: the **app signing key** and the **upload key**.
+3. Native Google sign-in checks the certificate of the installed app, which on a Play install is
+   Play's app signing key, not yours. In Google Cloud Console (the project of
+   `VITE_GOOGLE_CLIENT_ID`) → **APIs & Services → Credentials**, add an **Android** OAuth client for
+   package `app.flashcards.localfirst` with the **app signing key's SHA-1**, and another with the
+   **upload key's SHA-1** (for builds you install yourself from this AAB or a release APK). An
+   Android client holds one SHA-1, so each fingerprint (debug, upload, app signing) is its own
+   client with the same package name. Without the app signing one, Google sign-in fails in every
+   Play build while working in your own builds.
+
+### 5. Closed testing
+
+1. Fill in the store listing, content rating, data safety and target audience
+   (`docs/store-listing-and-sunset.md`), and the app's privacy policy URL.
+2. **Test and release → Testing → Closed testing**: create a track, add testers (an email list or a
+   Google Group), upload the AAB from the workflow run, write release notes and roll it out.
+   Testers join through the opt-in link.
+3. A new personal developer account must run a closed test with enough opted-in testers for long
+   enough (12 testers for 14 days when this was written) before it may apply for production; Play
+   Console shows the current rule and the progress.
+4. Each later upload needs a higher `versionCode`: bump the root `package.json` version, tag `v` plus
+   that version, and upload the new run's AAB.
 
 ## iOS (Capacitor 8): macOS only
 
