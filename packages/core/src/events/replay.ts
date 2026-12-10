@@ -132,8 +132,13 @@ export interface CollectionState {
   ttsMediaByLangKey: Map<string, string>;
   /** Per-device max compacted seq hydrated from a snapshot (skips already-compacted events). */
   snapshotWatermarks: Map<string, number>;
-  /** Total event count already compacted into a hydrated snapshot. */
+  /** Total event count already compacted into a hydrated snapshot (its `totalEvents`). */
   snapshotEventCount: number;
+  /**
+   * How many of `appliedEventIds` came from the hydrated snapshot's `seenEvents`: counted in
+   * `snapshotEventCount` already, so `getTotalAppliedEventCount` leaves them out.
+   */
+  snapshotSeenEventCount: number;
 }
 
 export interface ApplyEventsResult {
@@ -192,7 +197,7 @@ export function createMutationCollector(): ApplyMutationCollector {
 }
 
 export function getTotalAppliedEventCount(state: CollectionState): number {
-  return state.snapshotEventCount + state.appliedEventIds.size;
+  return state.snapshotEventCount + state.appliedEventIds.size - state.snapshotSeenEventCount;
 }
 
 export function createEmptyState(): CollectionState {
@@ -242,6 +247,7 @@ export function createEmptyState(): CollectionState {
     ttsMediaByLangKey: new Map(),
     snapshotWatermarks: new Map(),
     snapshotEventCount: 0,
+    snapshotSeenEventCount: 0,
   };
 }
 
