@@ -13,10 +13,25 @@ export function UnlockAndSunsetCard() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** A store build that refuses licence keys says how it unlocks instead of offering the field. */
+  const [keysOffMessage, setKeysOffMessage] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     void refreshEntitlement();
   }, [refreshEntitlement]);
+
+  useEffect(() => {
+    let live = true;
+    void platform
+      .getPurchase?.()
+      .then((purchase) => {
+        if (live) setKeysOffMessage(purchase.licenseKeysOffMessage);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [platform]);
 
   const handleActivateKey = async (e: FormEvent) => {
     e.preventDefault();
@@ -130,24 +145,33 @@ export function UnlockAndSunsetCard() {
             </div>
           ) : (
             <>
+              {keysOffMessage && (
+                <p data-testid="license-keys-off" className="text-xs text-[var(--muted)]">
+                  {keysOffMessage}
+                </p>
+              )}
               <form onSubmit={(e) => void handleActivateKey(e)} className="flex flex-wrap gap-2">
-                <input
-                  type="text"
-                  data-testid="license-key-input"
-                  aria-label="Ed25519 license key"
-                  placeholder="FLASH1.<payload>.<signature>"
-                  value={keyInput}
-                  onChange={(e) => setKeyInput(e.target.value)}
-                  className="min-w-[12rem] flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-mono text-xs text-[var(--fg)]"
-                />
-                <button
-                  type="submit"
-                  data-testid="license-activate-btn"
-                  disabled={busy || !keyInput.trim()}
-                  className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-                >
-                  Activate Offline Key
-                </button>
+                {!keysOffMessage && (
+                  <>
+                    <input
+                      type="text"
+                      data-testid="license-key-input"
+                      aria-label="Ed25519 license key"
+                      placeholder="FLASH1.<payload>.<signature>"
+                      value={keyInput}
+                      onChange={(e) => setKeyInput(e.target.value)}
+                      className="min-w-[12rem] flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-mono text-xs text-[var(--fg)]"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="license-activate-btn"
+                      disabled={busy || !keyInput.trim()}
+                      className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      Activate Offline Key
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   data-testid="license-restore-btn"

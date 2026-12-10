@@ -874,6 +874,11 @@ export interface DeviceSpeechPlayer {
 
 export interface Purchase {
   readonly isPersonalBuild: boolean;
+  /**
+   * Set when this build refuses licence keys (a store build without `VITE_STORE_LICENSE_KEYS`):
+   * says how it unlocks instead, and Settings shows it in place of the key field.
+   */
+  readonly licenseKeysOffMessage?: string;
   isUnlocked(): Promise<boolean>;
   restore(): Promise<boolean>;
   getEntitlement(): Promise<EntitlementState>;

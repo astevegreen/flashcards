@@ -78,7 +78,7 @@ function isStoreUnlock(cached: CachedStoreEntitlement): boolean {
 
 /** Why a store build refuses licence keys while `allowLicenseKeys` is off (the default). */
 export const STORE_LICENSE_KEYS_OFF_REASON =
-  'Licence keys are not accepted in the App Store / Google Play build; unlock it through the store.';
+  'This build unlocks through the App Store or Google Play, not with a licence key.';
 
 /**
  * StoreKit 2 / Google Play Billing non-consumable `unlock_full` adapter (§12.1, §15 Phase 8).
@@ -91,6 +91,7 @@ export class CapacitorStorePurchase implements Purchase {
   private readonly publicKeyHex: string | undefined;
   private readonly cryptoProvider?: Ed25519CryptoProvider;
   private readonly allowLicenseKeys: boolean;
+  readonly licenseKeysOffMessage?: string;
 
   constructor(options: {
     storage: Storage;
@@ -110,6 +111,7 @@ export class CapacitorStorePurchase implements Purchase {
     this.publicKeyHex = usableLicensePublicKey(options.publicKeyHex);
     if (options.cryptoProvider) this.cryptoProvider = options.cryptoProvider;
     this.allowLicenseKeys = options.allowLicenseKeys ?? false;
+    if (!this.allowLicenseKeys) this.licenseKeysOffMessage = STORE_LICENSE_KEYS_OFF_REASON;
     // Only a build that offers licence keys needs the key; the normal IAP build stays quiet.
     if (this.allowLicenseKeys && !this.publicKeyHex && !this.isPersonalBuild) {
       warnLicensePublicKeyMissing();

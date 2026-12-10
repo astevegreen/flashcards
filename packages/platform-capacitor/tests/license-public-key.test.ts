@@ -109,6 +109,22 @@ describe('licence public key (S12)', () => {
     expect(res.entitlement.unlocked).toBe(false);
   });
 
+  it('a keys-off store build tells Settings how it unlocks; a keys-on build does not', () => {
+    const storage = () => new CapacitorSqliteStorage(new InMemorySqliteDriver());
+    const off = new CapacitorStorePurchase({ storage: storage() });
+    expect(off.licenseKeysOffMessage).toBe(STORE_LICENSE_KEYS_OFF_REASON);
+    expect(STORE_LICENSE_KEYS_OFF_REASON).toMatch(
+      /App Store or Google Play, not with a licence key/,
+    );
+    const on = new CapacitorStorePurchase({
+      storage: storage(),
+      allowLicenseKeys: true,
+      publicKeyHex: 'ab'.repeat(32),
+      cryptoProvider: webCryptoEd25519Provider,
+    });
+    expect(on.licenseKeysOffMessage).toBeUndefined();
+  });
+
   it('with licence keys allowed, Capacitor passes the key and provider through so a phone can activate', async () => {
     const { key, publicKeyHex } = await signedLicence();
     const platform = createCapacitorPlatform({

@@ -423,6 +423,8 @@ Rust plugins registered in `src-tauri/src/lib.rs`, with their permissions in
 | `keyring` crate (app commands)               | `secure_store_*` commands in `src/secure_store.rs`: OS keychain        |
 | `objc2-foundation` (app commands, macOS)     | `icloud_*` commands in `src/icloud.rs`: iCloud Drive sync              |
 | `plist` crate (app commands)                 | `src/icloud.rs`: real file size from `.<name>.icloud` placeholders     |
+| `tauri-plugin-updater` (release builds only) | In-app updates from GitHub Releases (see "Desktop release" below)      |
+| `tauri-plugin-process`                       | Relaunch after an update installs (macOS, Linux)                       |
 
 Google OAuth on desktop needs a **Desktop app** client
 (`VITE_GOOGLE_DESKTOP_CLIENT_ID` / `_SECRET`).
@@ -529,6 +531,109 @@ is needed for the unsigned CI build, and none of it has been tried):
 `apps/desktop/` or `packages/platform-tauri/`: an unsigned `tauri build --debug --no-bundle` on
 `macos-latest` with warnings as errors, then `cargo test` (the iCloud file-layout tests also run
 on Windows and Linux against a temp folder). It does not sign, notarize or talk to iCloud.
+
+## Desktop release
+
+`.github/workflows/release-desktop.yml` builds the Windows app on a `v*` tag (it must equal
+`v` + the root `package.json` version) or by hand from the Actions tab (**Run workflow**; tick
+_skip_env_check_ for a test build without the sign-in and licence settings). Two jobs:
+
+- **`direct`, the direct-download build:** runs `scripts/check-release-env.mjs --target desktop`,
+  builds with `VITE_STORE_LICENSE_KEYS=true` (licence keys are its only unlock), bundles NSIS
+  (`Flashcards_<version>_x64-setup.exe`) and MSI, and uploads both, their updater signatures and
+  `latest.json` to a **draft** GitHub Release named for the tag (`tauri-apps/tauri-action`).
+  Nothing is published: open the draft under Releases, check it, and publish it. Only then does
+  `releases/latest/download/latest.json` serve it, so installed apps see the update.
+- **`store`, the Microsoft Store build:** `--target desktop-store` env check, then
+  `tauri build --bundles msi --config src-tauri/tauri.microsoftstore.conf.json`: MSI only, the
+  WebView2 offline installer bundled (`webviewInstallMode: offlineInstaller`, which the Store
+  requires), no updater artifacts. Licence keys stay off (`VITE_STORE_LICENSE_KEYS` unset). The MSI
+  is a workflow artifact only.
+
+`scripts/desktop-release-config.mjs` writes the extra `--config` each job merges: the updater and
+the code signing, each only when its settings exist. Without any of them the build still runs,
+unsigned and without in-app updates.
+
+### In-app updater
+
+The direct-download build checks GitHub Releases once after each launch and, when a newer version
+is out, shows a small banner with **Install and restart** (`apps/web/src/desktop-update.tsx`, a
+lazy chunk loaded only in the Tauri shell). The committed `tauri.conf.json` has no updater section:
+a build gets one only from the release config, so dev builds, CI builds, the Store build and any
+build without the key never register the updater plugin and never check.
+
+1. Generate the key pair once, on your own machine, outside the repo:
+
+   ```powershell
+   pnpm --filter @flash/desktop exec tauri signer generate -w $HOME\.tauri\flashcards-updater.key
+   ```
+
+   It asks for a password and writes `flashcards-updater.key` (private) and
+   `flashcards-updater.key.pub` (public). Keep both and the password safe: losing them means
+   installed apps can never update again (a new key needs a manual reinstall).
+
+2. Repository **variable** `TAURI_UPDATER_PUBKEY`: the contents of the `.pub` file. It is
+   public; the app embeds it to verify each update.
+3. Repository **secrets** `TAURI_SIGNING_PRIVATE_KEY` (the private key file's contents) and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+With only half of the pair set, the build skips the updater and says so in the log. The endpoint
+is this repository's `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`,
+taken from the workflow, so it follows a rename. Release assets must be publicly downloadable for
+this to work: keep the repository (or at least its releases) public.
+
+### Code signing (Windows)
+
+Unsigned installers work, but SmartScreen warns on each download. The workflow signs when one of
+these is set up (Azure wins if both are):
+
+- **Azure Artifact Signing** (formerly Trusted Signing; the cheaper option, identity-validated
+  certificate managed by Azure): secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
+  `AZURE_CLIENT_SECRET` (an App Registration given the certificate profile signer role on
+  the signing account), and variables `AZURE_SIGNING_ENDPOINT` (e.g. `https://eus.codesigning.azure.net`),
+  `AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_CERT_PROFILE`. The job installs
+  `artifact-signing-cli` and Tauri signs through `bundle.windows.signCommand`. Half a setup stops
+  the build rather than ship unsigned.
+- **A PFX certificate** (OV or EV code-signing certificate from a CA): secrets
+  `WINDOWS_CERTIFICATE_PFX_BASE64` (the `.pfx` file, base64:
+  `[Convert]::ToBase64String([IO.File]::ReadAllBytes('cert.pfx'))`) and
+  `WINDOWS_CERTIFICATE_PASSWORD`. The job imports it into the runner's certificate store and Tauri
+  signs with signtool by `certificateThumbprint` (SHA-256, DigiCert timestamp).
+
+### Microsoft Store
+
+The Store takes a Win32 app as an MSI or EXE installer that Partner Center downloads from an https
+URL you give it (it is not uploaded), and the installer must be code-signed by a CA in the
+Microsoft Trusted Root Program (either option above). To submit:
+
+1. Run the workflow and download the `flashcards-microsoft-store-msi` artifact.
+2. Host the MSI at a stable, versioned https URL (for example as an asset of the published
+   GitHub Release), then create the app in Partner Center as an **MSI or EXE app** and give it
+   that URL, with the silent-install switches Partner Center suggests for MSI.
+3. The Store updates this build itself: it has no in-app updater.
+
+The Store lists the installer's publisher; `bundle.publisher` is unset, so Tauri derives it from
+the identifier. Set it to the Partner Center publisher display name before the first submission.
+
+### Building a release locally
+
+```powershell
+pnpm --filter @flash/desktop exec tauri signer generate -w <scratch>\updater.key   # throwaway pair
+$env:TAURI_UPDATER_PUBKEY = Get-Content <scratch>\updater.key.pub -Raw
+$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content <scratch>\updater.key -Raw
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<its password>'
+$env:UPDATER_ENDPOINT = 'https://github.com/<owner>/<repo>/releases/latest/download/latest.json'
+$env:VITE_STORE_LICENSE_KEYS = 'true'
+node scripts/desktop-release-config.mjs --variant direct --out apps/desktop/src-tauri/release.conf.json
+pnpm --filter @flash/desktop exec tauri build --bundles nsis,msi --config src-tauri/release.conf.json
+```
+
+`--out` must be a `.json` file inside the repository (or the runner's `RUNNER_TEMP`);
+`apps/desktop/src-tauri/release.conf.json` is gitignored.
+
+The installers land in `apps/desktop/src-tauri/target/release/bundle/{nsis,msi}/`. For the Store
+variant: `pnpm --filter @flash/desktop exec tauri build --bundles msi --config src-tauri/tauri.microsoftstore.conf.json`.
+Never commit a key.
 
 ## Interfaces still waiting on a native plugin
 
