@@ -12,6 +12,7 @@ import {
   ruleLayoutsForDeck,
   type CollectionState,
 } from './replay.ts';
+import { forgetAppliedEvent } from './applied-events.ts';
 import { applyStarterNoteUpgrades, starterUpgradedNoteIds } from './starter-upgrades.ts';
 import { applySuspensionRegister, isSuspensionEventType } from './suspension.ts';
 import {
@@ -47,7 +48,7 @@ export function applyDeckDeletesFromUnknown(state: CollectionState): void {
     state,
     fresh.map((ev) => ({ ...ev, seq: 0 })),
   );
-  for (const ev of fresh) state.appliedEventIds.delete(ev.id);
+  for (const ev of fresh) forgetAppliedEvent(state, ev.id);
 }
 
 /**

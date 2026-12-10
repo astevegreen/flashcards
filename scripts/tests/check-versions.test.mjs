@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   androidVersionCode,
   checkVersions,
+  iosVersionXcconfig,
   parseReleaseVersion,
   PLAY_MAX_VERSION_CODE,
   REPO_ROOT,
@@ -16,13 +17,16 @@ const FILES = [
   'package.json',
   'apps/desktop/src-tauri/tauri.conf.json',
   'apps/mobile/android/app/build.gradle',
+  'apps/mobile/ios/version.xcconfig',
+  'apps/mobile/ios/debug.xcconfig',
+  'apps/mobile/ios/App/App.xcodeproj/project.pbxproj',
 ];
 
 describe('one version source', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'versions-'));
   afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-  it('the repo agrees: Tauri and Android read the root package.json', () => {
+  it('the repo agrees: Tauri, Android and iOS read the root package.json', () => {
     const { version, problems } = checkVersions();
     expect(problems).toEqual([]);
     expect(version).toBe(JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')).version);
@@ -67,6 +71,52 @@ describe('one version source', () => {
       rel.endsWith('build.gradle') ? text.replaceAll('patch * 100 + 99', 'patch * 100') : text,
     );
     expect(checkVersions(root).problems).toEqual([expect.stringContaining('formula')]);
+  });
+
+  it('fails when root is bumped without rewriting the iOS version.xcconfig', () => {
+    const root = copyWith((rel, text) =>
+      rel === 'package.json' ? text.replace(/"version": "[^"]+"/, '"version": "9.8.7"') : text,
+    );
+    expect(checkVersions(root).problems).toEqual([
+      expect.stringContaining('version.xcconfig: does not match the root version 9.8.7'),
+    ]);
+  });
+
+  it('the iOS xcconfig carries the version, and the Android versionCode as build number', () => {
+    expect(iosVersionXcconfig('1.2.3')).toContain('MARKETING_VERSION = 1.2.3\n');
+    expect(iosVersionXcconfig('1.2.3')).toContain('CURRENT_PROJECT_VERSION = 1020399\n');
+  });
+
+  it('fails when the Xcode project sets the version itself again', () => {
+    const root = copyWith((rel, text) =>
+      rel.endsWith('project.pbxproj')
+        ? text.replace(
+            'INFOPLIST_FILE = App/Info.plist;',
+            'INFOPLIST_FILE = App/Info.plist;\n\t\t\t\tMARKETING_VERSION = 1.0;\n\t\t\t\tCURRENT_PROJECT_VERSION = 1;',
+          )
+        : text,
+    );
+    const problems = checkVersions(root).problems;
+    expect(problems).toHaveLength(2);
+    expect(problems.join('\n')).toMatch(/sets MARKETING_VERSION/);
+    expect(problems.join('\n')).toMatch(/sets CURRENT_PROJECT_VERSION/);
+  });
+
+  it('fails when the iOS configurations stop reading version.xcconfig', () => {
+    const root = copyWith((rel, text) => {
+      if (rel.endsWith('debug.xcconfig')) return text.replace('#include "version.xcconfig"', '');
+      if (rel.endsWith('project.pbxproj')) {
+        return text.replace(
+          /\tbaseConfigurationReference = \w+ \/\* version\.xcconfig \*\/;\n/,
+          '',
+        );
+      }
+      return text;
+    });
+    const problems = checkVersions(root).problems;
+    expect(problems).toHaveLength(2);
+    expect(problems.join('\n')).toMatch(/debug\.xcconfig: must #include/);
+    expect(problems.join('\n')).toMatch(/Release configuration must be based on version\.xcconfig/);
   });
 
   it('fails when root holds a version the scheme cannot ship', () => {

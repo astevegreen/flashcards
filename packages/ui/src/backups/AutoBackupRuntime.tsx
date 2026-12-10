@@ -69,7 +69,7 @@ export function AutoBackupRuntime() {
       role="dialog"
       aria-label="Storage notice"
       data-testid="persist-notice"
-      className="fixed inset-x-4 bottom-20 z-30 rounded-xl border border-amber-500/40 bg-[var(--surface)] p-3 text-xs shadow-lg md:bottom-4 md:left-auto md:right-4 md:max-w-sm"
+      className="fixed inset-x-4 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem)] z-30 rounded-xl border border-amber-500/40 bg-[var(--surface)] p-3 text-xs shadow-lg md:bottom-[calc(env(safe-area-inset-bottom)+1rem)] md:left-auto md:right-4 md:max-w-sm short:bottom-[calc(env(safe-area-inset-bottom)+0.5rem)]"
     >
       <p>
         This browser may clear the app's data, backups included, when space runs low. Download a

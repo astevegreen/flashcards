@@ -28,6 +28,8 @@ import {
   type ReviewRecord,
   type SourceRef,
 } from '../model/types.ts';
+import { markEventApplied, type AppliedEventOrigins } from './applied-events.ts';
+import { RegisterMap } from './register-map.ts';
 import { ReviewLog } from './review-log.ts';
 import { applySuspensionRegister, isCardSuspendedIn } from './suspension.ts';
 import {
@@ -70,9 +72,6 @@ export interface PendingPagePatch {
   source?: SourceRef;
 }
 
-/** An applied event's `[device, seq]` (`CollectionState.appliedEventIds`). */
-export type AppliedEventOrigin = readonly [device: string, seq: number];
-
 /** An applied event in a mutation collector or Worker patch: `[id, device, seq]`. */
 export type AppliedEventRef = readonly [id: string, device: string, seq: number];
 
@@ -103,7 +102,10 @@ export interface CollectionState {
   media: Map<string, MediaEntry>;
   preferences: CollectionPreferences;
   unknownEvents: UnknownEvent[];
-  /** Per-field LWW HLC registry: fieldKey -> winning HLC string. */
+  /**
+   * Per-field LWW HLC registry: fieldKey -> winning HLC string. A `RegisterMap` in states made
+   * here and by hydration (it counts deletes for the suspended-card cache, ./register-map.ts).
+   */
   fieldHlcs: Map<string, string>;
   /** Pending/resolved archive tombstones for out-of-order NoteArchived/NoteRestored delivery. */
   noteArchivedState: Map<string, boolean>;
@@ -112,12 +114,15 @@ export interface CollectionState {
   /** Pending patches for out-of-order PageRead / SourceLinked before PageUpserted. */
   pendingPagePatches: Map<string, PendingPagePatch>;
   /**
-   * Seen event ids for idempotent event application since empty/snapshot hydration, each with its
-   * event's `[device, seq]`. A snapshot keeps the ids its watermarks don't cover
-   * (`SerializedCollectionState.seenEvents`), so an event it holds that is delivered again after
-   * hydration is skipped and not counted twice.
+   * Seen event ids for idempotent event application since empty/snapshot hydration. A snapshot
+   * keeps the ids its watermarks don't cover (`SerializedCollectionState.seenEvents`), so an event
+   * it holds that is delivered again after hydration is skipped and not counted twice. Change it
+   * only through `markEventApplied` / `forgetAppliedEvent` (./applied-events.ts), which keep
+   * `appliedEventOrigins` in step.
    */
-  appliedEventIds: Map<string, AppliedEventOrigin>;
+  appliedEventIds: Set<string>;
+  /** Device -> the ids and seqs of the applied events from it (./applied-events.ts). */
+  appliedEventOrigins: Map<string, AppliedEventOrigins>;
   /** Secondary index: noteId -> derived cardIds (O(layouts_per_note) rebuilds). */
   cardIdsByNote: Map<string, Set<string>>;
   /** Secondary index: deckId -> derived cardIds (O(cards_in_deck) rebuilds & param updates). */
@@ -234,11 +239,12 @@ export function createEmptyState(): CollectionState {
     media: new Map(),
     preferences: { ...DEFAULT_COLLECTION_PREFERENCES },
     unknownEvents: [],
-    fieldHlcs: new Map(),
+    fieldHlcs: new RegisterMap(),
     noteArchivedState: new Map(),
     pendingDeckPatches: new Map(),
     pendingPagePatches: new Map(),
-    appliedEventIds: new Map(),
+    appliedEventIds: new Set(),
+    appliedEventOrigins: new Map(),
     cardIdsByNote: new Map(),
     cardIdsByDeck: new Map(),
     noteIdsByDeck: new Map(),
@@ -1872,7 +1878,7 @@ export function applyEventsWithCollector(
 
   for (const event of sorted) {
     if (isEventAlreadyCompacted(state, event)) continue;
-    state.appliedEventIds.set(event.id, [event.device, event.seq]);
+    markEventApplied(state, event.id, event.device, event.seq);
     collector?.appliedEvents.push([event.id, event.device, event.seq]);
     appliedCount += 1;
     if (maxHlc === undefined || compareHlc(event.hlc, maxHlc) > 0) {
