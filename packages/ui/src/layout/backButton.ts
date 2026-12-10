@@ -4,6 +4,8 @@
  * returns false so the native shell minimizes the app.
  */
 
+import { BACK_DISMISS_ATTR } from './useBackDismiss.ts';
+
 interface BackDialog {
   close(): void;
   /** Fires `cancel` first, so a dialog can ask before it drops unsaved edits (C11). */
@@ -57,7 +59,9 @@ export function domBackButtonDeps(
       return open[open.length - 1];
     },
     ariaModal: () => {
-      const modals = document.querySelectorAll('[role="dialog"], [aria-modal="true"]');
+      const modals = document.querySelectorAll(
+        `[role="dialog"], [aria-modal="true"], [${BACK_DISMISS_ATTR}]`,
+      );
       return modals[modals.length - 1];
     },
     sendEscape: (modal) => {

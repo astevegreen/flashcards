@@ -1,6 +1,7 @@
 import { compareCodeUnits, type Deck } from '@flash/core';
 import { Suspense, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
+import { BACK_DISMISS_PROPS, useBackDismiss } from '../layout/useBackDismiss.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { CreateDeckForm } from './CreateDeckForm.tsx';
 import { IMPORT_EXPORT_PANEL_HEIGHT } from './import-export-layout.ts';
@@ -101,6 +102,7 @@ function ImportExportPanel({
   const [courseChoice, setCourseChoice] = useState('');
   const [pageChoice, setPageChoice] = useState('');
 
+  const backRef = useBackDismiss<HTMLElement>(onClose);
   const importTabRef = useRef<HTMLButtonElement | null>(null);
   const exportTabRef = useRef<HTMLButtonElement | null>(null);
   const createTabRef = useRef<HTMLButtonElement | null>(null);
@@ -162,6 +164,8 @@ function ImportExportPanel({
 
   return (
     <section
+      ref={backRef}
+      {...BACK_DISMISS_PROPS}
       data-testid="import-export-panel"
       aria-label="Import / Export / Create"
       className={`flex flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 ${IMPORT_EXPORT_PANEL_HEIGHT}`}
