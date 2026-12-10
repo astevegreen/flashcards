@@ -31,8 +31,6 @@ const DEVICE_PROJECTS: readonly {
 
 export default defineConfig({
   testDir: './tests/e2e',
-  // Serves `pnpm build:e2e` (Vite mode `e2e`), the only build that reads the specs' overrides.
-  globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,

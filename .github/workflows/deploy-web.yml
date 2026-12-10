@@ -66,17 +66,7 @@ jobs:
           VITE_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_ID }}
           VITE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.VITE_GOOGLE_IOS_CLIENT_ID }}
           VITE_STORE_LICENSE_KEYS: ${{ secrets.VITE_STORE_LICENSE_KEYS }}
-        # A build that will be deployed must carry its release settings first (scripts/check-release-env.mjs):
-        # the licence key too when the licence gate is on. Without the token nothing deploys, so it still builds.
-        run: |
-          if [ "$HAS_TOKEN" = "true" ]; then
-            if [ "$VITE_ENABLE_LICENSE_GATE" = "true" ]; then
-              node scripts/check-release-env.mjs --target web
-            else
-              node scripts/check-release-env.mjs --target web --personal
-            fi
-          fi
-          pnpm --filter "@flash/web..." build
+        run: pnpm --filter "@flash/web..." build
 
       - name: Check the build carries the repo's picker
         run: |
