@@ -6,7 +6,7 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Pull requests that merged on the reviewer, CI and Sonar while agy could not answer (`gemini-audit.mjs pr` printed `retry` with `"owed":true`; owner, 4 Dec 2026). The next `node tools/gemini-audit.mjs batch --owed <n,n>` that agy answers reads them whole; strike off each number it lists under `owed` (CLAUDE.md "Finishing a pull request").
 
-- None owed.
+- [ ] #289 (merged 9 Dec 2026, non-rail): agy could not answer.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
@@ -21,6 +21,13 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 Questions waiting for the owner, each with a recommendation and its PR.
 
 - Open, the owner is working on them: the app name and package ID, the production domain, and confirming the PC distribution order (all under 9 Dec below). The 8 Dec answers are below that.
+
+- [ ] **Release builds require the licence gate by default (`VITE_ENABLE_LICENSE_GATE`) (#287).** Recommend keep.
+- [ ] **The Microsoft Store build has no unlock path yet (#287, #292).** Recommend accepting licence keys in the Store build until a Store purchase exists.
+- [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Partner Center publisher identity.
+- [ ] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`.
+- [ ] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep.
+- [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec).
 
 ### Decided 2026-12-09 (owner in chat)
 
@@ -145,6 +152,29 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - [x] **Dependabot alert 3 (`glib`, Linux desktop only).** No fix until Tauri moves to gtk-rs 0.20+, and app code never calls the unsound API. Recommend: dismiss it as tolerable risk with that note, and bump when Tauri does. Decided 2026-11-27: Dismissed as tolerable risk on GitHub, 2026-11-27.
 - [x] **Security jobs as required checks.** Recommend yes, once `dependency-review` tolerates being skipped outside pull requests. Decided 2026-11-27: **To build:** make `dependency-review` tolerate a skip outside pull requests, then the owner-approved ruleset change makes the Security jobs required.
 
+## Release week, 9 Dec 2026: what landed
+
+- #287: release foundation (one version source, release env check, 1 free deck, starters free).
+- #288: legal and store drafts, plus a store screenshot script.
+- #289: core and sources fixes, plus the snapshot cadence scaling with collection size.
+- #293: Android Back closes the Study Filter and Import/Export panels.
+- #294: the tablet rail layout clears the bottom inset, and the document no longer scrolls.
+- Open, waiting on agy's rail audit (models back Sat 12 Dec) or the owner: #290 (tar exemption), #291 (Android release signing and workflow), #292 (desktop release workflow, updater, Microsoft Store build).
+
+## Release week, 9 Dec 2026: backlog
+
+- [ ] `LibraryScreen` `handleRestoreDeck`: the starter-restore branch is untested (#287).
+- [ ] iOS version drift: Android and Tauri read the root `package.json` version, iOS doesn't yet (#287).
+- [ ] A partly filled `keystore.properties` quietly gives an unsigned release build; warn or fail (#291).
+- [ ] The `release-android` and `release-desktop` workflows have no tests (#291, #292).
+- [ ] `appliedEventIds` allocates a Map per replay (#289).
+- [ ] Sync-pull snapshots at 20k cards (perf follow-up to item 5) (#289).
+- [ ] Two fixed banners (`BackgroundRuntime.tsx` `bottom-0`, `AutoBackupRuntime.tsx` `md:bottom-4`) ignore the bottom safe-area inset; short-landscape phones' main padding ignores it too (#294).
+- [ ] Cold boot on a 50k-card collection keeps the in-page splash up 4-8 s on a Galaxy Tab S10 Lite (see `docs/perf-boot-50k.md`; item 1b stays parked).
+- [ ] The social-login plugin brings a Facebook SDK receiver into the merged Android manifest; check whether it can be removed.
+- [ ] Library: the search box is indented ~60 px against its row; "SRS · Random" truncates at 320 px; Library details shows the word "Image" instead of a thumbnail.
+- [ ] Device QA owed: the typed-answer keyboard check (needs a typed layout without touching shared note types); starter photo cards in Study (the starter deck is archived on the test tablet); real-device checks of #293 (Back on Filter and Import/Export panels) and #294 (tablet bottom inset, no document scroll).
+
 ## 6 Dec test-notes batch: what landed (#255)
 
 - Settings: the sunset promise, licences and attributions, and device ID moved into a collapsed "About & legal" section at the bottom; the licence card, Load Sample Decks and Reset stay visible.
@@ -160,7 +190,7 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - [ ] **Image import gaps (deferred by the owner, 6 Dec).** (a) Report images an import drops or can't find in its summary (Anki missing media is dropped silently today). (b) Save Sheets `=IMAGE("https://…")` / https image links into the collection at import, so they work offline (native through CapacitorHttp for any host; web only where the host allows CORS). (c) Flashcards Deluxe media folder / zip import. Images embedded in a Sheets cell stay unsupported. Owner, 6 Dec: "Also defer E (image import) for a later date".
 - [ ] **Shrink or restructure the local snapshot to cut boot time (#255).** On a 5,000-card collection the stored snapshot is 10.5 MB; reading it from IndexedDB (~240 ms at 4x CPU) and hydrating it (~160 ms) is most of boot, so overlapping the other reads saved nothing measurable. Researched 8 Dec 2026: built as perf plan items 1a and 1b under "Performance plan (8 Dec 2026)" in "Still open"; tick this when 1b lands.
 - [x] **Core sample card text still says "verify nuance and mark reviewed" (#255).** Reword to "mark checked" in the core sample data. Done (9 Dec): no "mark reviewed" is left in `packages/core/src`.
-- [ ] **Core-level tests for the 1.3.0 starter upgrade (#255, agy batch note).** `packages/ui/tests/starter-upgrade.test.ts` covers 1.2.0 → 1.3.0, a cleared image surviving and `MediaAdded` after the bytes are stored; `packages/core/tests/starter-upgrade.test.ts` has no direct test of `addNewStarterFields` / the `MediaAdded` ordering. The `MediaAdded` ordering half is done (9 Dec): `packages/core/tests/starter-upgrade.test.ts:1197`. Still open: a core test of `addNewStarterFields` directly.
+- [x] **Core-level tests for the 1.3.0 starter upgrade (#255, agy batch note).** `packages/ui/tests/starter-upgrade.test.ts` covers 1.2.0 → 1.3.0, a cleared image surviving and `MediaAdded` after the bytes are stored; `packages/core/tests/starter-upgrade.test.ts` has no direct test of `addNewStarterFields` / the `MediaAdded` ordering. The `MediaAdded` ordering half is done (9 Dec): `packages/core/tests/starter-upgrade.test.ts:1197`. The `addNewStarterFields` test is done too (#289, 9 Dec 2026).
 - [ ] **Check on the Pixel and Galaxy Tab (#255):** the "Study deck" picker over its invisible select and how TalkBack reads it; the splash hand-off in dark mode; theme export/import pickers and the status-bar colour; how the starter photos look; at 320 px the Study header's Edit button wraps to a second row.
 
 ## UX batch: what landed (2026-12-04)
@@ -267,7 +297,7 @@ A research pass measured snapshot size, boot, bundle and the study hot paths on 
 - [x] **2. Boot reads without Dexie, Dexie loaded lazily (−27 KB gz initial JS).** Dexie is 26.9 KB gz of the initial chunk only because `DexieStorage` is imported eagerly; boot needs six reads (`kv`/`meta`/`snapshots` gets, `events` ranges on `local_seq` and `[device+seq]`). Add a ~120-line native IndexedDB boot reader in `platform-web` that opens without a version (aborts `onupgradeneeded`, so a fresh install gets empty results) and defers to Dexie when the db version is below Dexie's (declared × 10 = 40); start the Dexie import at once and send every write through it. Run the existing `DexieStorage` read tests against both; close the reader on `versionchange`. Initial JS 159.8 → ~133 KB. ~200 + 150 lines. Done in 1874949 (#271, 9 Dec): initial JS −28 KB gz.
 - [x] **1a. `ReviewLog` class in place of the `reviewsByCard` Map (refactor, no format change).** Prepares item 1b: a class with the Map surface the ~34 uses rely on (`get`, `set`, `has`, `keys`, `values`, `entries`, `size`), in-memory backing only, kept lean because `replay.ts` is in the initial chunk (~1 KB gz, or land item 2 first). Route `patch.ts` and the replay worker's per-card review copies through it. Add the fast-check property serialize → deserialize equals direct replay for random logs with undo, deleted decks and typed answers, delivered through a snapshot mid-stream (covers the open convergence-test follow-up). ~250 + 150 lines; agy's high-risk audit applies. Done in #280 (9 Dec): `ReviewLog` plus the serialize → deserialize round-trip property test (it also covers the "convergence via snapshot" follow-up under "Deleting an archived deck").
 - [ ] **1b. Packed local snapshot (format 7) with per-card lazy review decode.** Reviews are 69% of the snapshot (~260 bytes of JSON per ~40 bytes of data), and boot builds 50k review objects it doesn't need (schedules are already in `cards`). Back `ReviewLog` with typed-array columns (16-byte uuids, HLC wall/counter/device index, no `card_id`) plus an overlay of decoded lists; find `reviewIdToCardId` misses in the packed id column instead of building that map at hydration; serialize copies untouched packed rows. The prototype (`pack-proto.mts`) round-trips losslessly: 17.6 → 5.6 MB, boot read + hydrate at 5k ~230 → ~105 ms (about −200–250 ms on a phone), and the 200-event snapshot becomes O(changed cards). Migration: a new `snapshots` key (e.g. `latest-v7`), the v6 `latest` record left frozen so a rolled-back build still boots (`planColdStart` would crash on a v7 record); cloud snapshots stay v6 JSON (expand on upload); Capacitor sends the arrays as base64 in its JSON chunks; decide whether a v7-bootstrapped device also writes one v6 record. ~450 + 350 lines; high-risk audit and a `/boost`-level review.
-- [ ] **5. The snapshot every 200 events stalls a rating.** `packages/ui/src/state/AppContext.tsx:465-473` serializes synchronously inside `emitEvents`, then Dexie `put` structured-clones it on the main thread: ~150–290 ms at 5k cards, over 1 s at 20k. Item 1b removes most of it. If 1b slips, the ~10-line stopgap is to scale `LOCAL_SNAPSHOT_EVERY_EVENTS` (`localSnapshotCounter.ts`) with collection size, e.g. `max(200, cards / 10)` capped near 2,000 events (~60 ms of boot delta replay). Keep the D18 rule (serialize when the write is queued).
+- [ ] **5. The snapshot every 200 events stalls a rating.** Interim fix done in #289 (9 Dec 2026): the cadence scales with collection size, `ceil(cards/10)` clamped to 200..2000; the packed snapshot (1b) is still open. `packages/ui/src/state/AppContext.tsx:465-473` serializes synchronously inside `emitEvents`, then Dexie `put` structured-clones it on the main thread: ~150–290 ms at 5k cards, over 1 s at 20k. Item 1b removes most of it. If 1b slips, the ~10-line stopgap is to scale `LOCAL_SNAPSHOT_EVERY_EVENTS` (`localSnapshotCounter.ts`) with collection size, e.g. `max(200, cards / 10)` capped near 2,000 events (~60 ms of boot delta replay). Keep the D18 rule (serialize when the write is queued).
 - [x] **7. Skip hydration's defensive clones when storage owns the snapshot.** `deserializeCollectionState` re-clones every note, card schedule and review because a serialized snapshot can hydrate twice; at boot and in the replay worker the object is a fresh structured clone nothing else holds. Add `{ owned: true }` for those two callers, and a test that a non-owned hydrate still doesn't alias. Est. −15–30% of hydration (−10–30 ms on a phone). ~30 lines. After 1b (both touch `snapshot.ts`). Done in #282 (9 Dec).
 - [ ] **6. Pack cards and `fieldHlcs` in the local snapshot too.** Follow-on to 1b: the prototype shrinks cards 1.85 → 0.61 MB and `fieldHlcs` 2.36 → 0.54 MB (snapshot 5.6 → ~3.5 MB). Mostly a size win (fewer Capacitor bridge chunks); the web boot gain is small because the objects and the Map must still be built. ~200 lines.
 - [ ] **9. Lazy audio stack (−4–6 KB gz initial), only if item 2 is not built.** ~6.7 KB gz of audio code (`useAudioController`, `device-speech`, `web-audio-player`, core `audio/tts`, `SpeakerButton`, `sources/hash`) is in the initial chunk. Loading it at idle risks iOS Safari's user-gesture rule (a tap that awaits an import loses the gesture), so it needs preload-at-idle plus a "tap again" fallback.
@@ -275,7 +305,7 @@ A research pass measured snapshot size, boot, bundle and the study hot paths on 
 - [x] **Small: cheaper full replay (first install, import, rebuild).** 646 ms at 50k reviews in `pnpm bench`; `sha1` / `uuidToBytes` / `encodeUtf8` from `deriveCardId` are ~10%. Cache the layout-name bytes and reuse a scratch buffer. ~30 lines, maybe −5–10%. Done in #281 (cdae52e, 9 Dec): `deriveCardId` allocates less; replaying 20k cards went 141 → 83 ms.
 - [ ] **Small: overlap the Capacitor snapshot chunk reads** (`packages/platform-capacitor/src/storage/sqlite-storage.ts:389`, one bridge call per 512K chars, in sequence). After 1b (which cuts the chunk count ~3x), and only with an on-device timing showing the plugin doesn't serialize the calls anyway.
 - [ ] **Small: test the replay worker's `{ owned: true }` hydrate** (`packages/platform-web/src/workers/replay.worker.ts:47`). Safe today because the client always goes through `postMessage` (#282 review).
-- [ ] **agy's notes on #280:** add a `structuredClone` guard or a comment on `CollectionState` (it holds a `ReviewLog` class now); export `ReviewLog` from `@flash/core`; `totalEvents` double counts after a snapshot plus redelivery; the property test could place duplicate events mid-stream.
+- [x] **agy's notes on #280 (#289, 9 Dec 2026):** add a `structuredClone` guard or a comment on `CollectionState` (it holds a `ReviewLog` class now); export `ReviewLog` from `@flash/core`; `totalEvents` double counts after a snapshot plus redelivery; the property test could place duplicate events mid-stream.
 - Not planned: Preact/compat for react-dom (−55 KB gz, but React 19 APIs, act-based UI tests and a full device re-check), a hand-written IndexedDB `Storage` replacing Dexie (same bytes as item 2, ~400 lines and Dexie's v1–v4 upgrades to carry), and the native chunk reads that reopen the file per chunk (#193/#201: a correctness guard on rare cloud reads, no payoff). The 40 `NOSONAR` lines are all deliberate and hide no perf work.
 
 ### UX review backlog (2026-12-04 review, not yet built)
@@ -298,7 +328,7 @@ The owner decided each item on 8 Dec (see "Decided 2026-12-08" at the top): all 
 - [x] The Import screen has large empty space. Done in #276.
 - [x] Stats wording is jargon-heavy. Done in #274.
 - [x] (#231) "Reset local data" leaves the `flash.advancedFeatures` choice in localStorage, and the cross-tab `storage` listener has no test. Done in 698316c.
-- [ ] (#233) A plain cloze switched to typing on the card, then revealed by tap before typing, still turns (nothing hidden, but untested).
+- [x] (#233) A plain cloze switched to typing on the card, then revealed by tap before typing, still turns (nothing hidden, but untested). Already tested; ticked in #289 (9 Dec 2026).
 
 ### Deleting an archived deck (reviewer notes on the DeckDeleted PR, 6 Dec 2026)
 
@@ -786,11 +816,11 @@ The owner gave 15 Android test notes on 5 Dec and approved all, in their words: 
 
 ### Backlog from the 5 Dec batch
 
-- [ ] **agy's notes on older Sheet code (still open 9 Dec).** Columns on an archived linked Sheet report 0 changes (`sourceRunner.ts:675-677`); `SourcesPanel`'s catch blocks never call `setRegistry`, so a failed link can leave the in-memory sources registry stale; formula text is checked only under the "card id" header (`google-sheets-docs.ts:81-111`).
+- [x] **agy's notes on older Sheet code (#289, 9 Dec 2026).** Columns on an archived linked Sheet report 0 changes (`sourceRunner.ts:675-677`); `SourcesPanel`'s catch blocks never call `setRegistry`, so a failed link can leave the in-memory sources registry stale; formula text is checked only under the "card id" header (`google-sheets-docs.ts:81-111`).
 - [x] **Excel files linked from OneDrive, Dropbox, Drive or a local folder still read only the first sheet (#252).** Recommend one deck per sheet there too, in a follow-up. Owner, 8 Dec: approved (see "Decided 2026-12-08"). Done in #278 (9 Dec); the desktop app reads them too, one deck per sheet, in #284 (9 Dec).
-- [ ] **Linked Excel link preview throws "has no column names" when the first sheet is empty (9 Dec run),** although refresh picks the first sheet with headers (`CloudFilePickerPanel.tsx:254`, `GoogleDriveFileLinkPanel.tsx:59`). Make the preview pick the same sheet. `readXlsxGrid` in `cloudFileImport.ts:64` is dead in product code only: `packages/ui/tests/cloud-file-import.test.ts` still imports and tests it, so removing it means changing that test too.
+- [x] (#289, 9 Dec 2026) **Linked Excel link preview throws "has no column names" when the first sheet is empty (9 Dec run),** although refresh picks the first sheet with headers (`CloudFilePickerPanel.tsx:254`, `GoogleDriveFileLinkPanel.tsx:59`). Make the preview pick the same sheet. `readXlsxGrid` in `cloudFileImport.ts:64` is dead in product code only: `packages/ui/tests/cloud-file-import.test.ts` still imports and tests it, so removing it means changing that test too.
 - [x] **`SourcesPanel.tsx:303` passes `getState: () => state` (`packages/ui/src/components/`).** The same stale-state pattern #253 fixed in Bring my cards. Done in 2ed6b7c (9 Dec): Sources runs read the live collection.
-- [ ] **`useGoogleConnected` in `BringMyCardsPanel`: the window-focus recheck has no test (#253 reviewer).**
+- [x] **`useGoogleConnected` in `BringMyCardsPanel`: the window-focus recheck has no test (#253 reviewer).** The test already existed (#289, 9 Dec 2026).
 - [x] **`SwipeGuideBanner.tsx:52-56` (`packages/ui/src/study/`) finds the rating bar through `parentElement.parentElement` (#253 reviewer).** Fragile if RatingBar ever wraps the hint. Done (9 Dec): the banner no longer walks `parentElement.parentElement`.
 
 ## Burn-down wave 2 follow-ups (2026-11-26)
@@ -1329,4 +1359,4 @@ Only Chromium Playwright with faked endpoints has covered these (moved from "Not
 
 ### Dependency exemptions to remove
 
-- [ ] Remove `tar@8.0.5` from `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` once it is past the release-age wait (published 2026-12-02 00:05 UTC; the owner accepted the exemption on #218 to clear GHSA-25mm-r35j-6hgm). Also drop the `@capacitor/cli>tar` and `miniflare>ws` overrides when those packages move to patched versions of their own, and run `cap add` once by hand on tar 8 (CI only runs `cap sync`).
+- [ ] (first half dropped in #290, open: waits on agy rail audit) Remove `tar@8.0.5` from `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` once it is past the release-age wait (published 2026-12-02 00:05 UTC; the owner accepted the exemption on #218 to clear GHSA-25mm-r35j-6hgm). Also drop the `@capacitor/cli>tar` and `miniflare>ws` overrides when those packages move to patched versions of their own, and run `cap add` once by hand on tar 8 (CI only runs `cap sync`).

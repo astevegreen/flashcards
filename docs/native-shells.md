@@ -52,7 +52,8 @@ The root `package.json` `version` is the app's only version; a release bumps it 
 
 Prerequisites: Android Studio (latest stable), which bundles JDK 21 and the Android SDK.
 Set `ANDROID_HOME` (for example `%LOCALAPPDATA%\Android\Sdk`) and put the bundled JBR on
-`JAVA_HOME` if you build from the command line.
+`JAVA_HOME` if you build from the command line. Export `ANDROID_HOME` in the same shell that runs
+`gradlew`; otherwise Gradle stops with "SDK location not found".
 
 ```powershell
 pnpm --filter @flash/mobile exec cap sync android

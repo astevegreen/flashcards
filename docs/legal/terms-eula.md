@@ -18,7 +18,7 @@ app on devices you own or control, for your own study, including use by members 
 Where an app store's standard end-user terms apply to your copy (Google Play, Microsoft Store), the
 store's rules on the number of devices and sharing apply too. You may not sell, rent or sublicense
 the app, remove its notices, or work around the licence check, except as the law allows or a
-separate open-source licence in section 9 gives you the right to.
+separate open-source licence in section 10 gives you the right to.
 
 ## 2. Free tier and one-time unlock
 
