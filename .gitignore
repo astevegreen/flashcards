@@ -48,3 +48,6 @@ dist-packs/
 .claude/overnight/
 # Handoff notes (/handoff skill, tools/handoff-notes.mjs): shared by every worktree, never committed
 .handoff/
+
+# Store screenshots (pnpm screenshots:store): generated, never committed
+store-screenshots-out/
