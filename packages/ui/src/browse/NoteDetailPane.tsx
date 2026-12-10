@@ -10,10 +10,18 @@ import {
   deckNoteType,
   noteField,
 } from '@flash/core';
+import { Suspense } from 'react';
 import { PlainTerm } from '../components/Explain.tsx';
 import { RichText } from '../components/RichText.tsx';
+import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { useNow } from '../state/useNow.ts';
+
+// Lazy, as in Study: the image reader stays out of the initial bundle.
+const LazyMediaImage = lazyWithRetry(
+  () => import('../components/MediaImage.tsx').then((m) => ({ default: m.MediaImage })),
+  { quiet: true },
+);
 
 const STATE_LABEL: Record<'new' | 'learning' | 'review', string> = {
   new: 'New',
@@ -44,11 +52,15 @@ function FieldValue({
 }>) {
   if (!value.trim()) return <span className="text-[var(--muted)]">—</span>;
   // Media fields hold a `media:<sha256>` reference, never text worth showing.
-  if (field.kind === 'image' || field.kind === 'audio') {
+  if (field.kind === 'image') {
+    // A thumbnail: `MediaImage` reads the stored file and refuses any unsafe reference.
     return (
-      <span className="text-[var(--muted)]">{field.kind === 'image' ? 'Image' : 'Audio'}</span>
+      <Suspense fallback={<span className="text-[var(--muted)]">Image</span>}>
+        <LazyMediaImage src={value} alt={field.label} className="max-h-24! max-w-40" />
+      </Suspense>
     );
   }
+  if (field.kind === 'audio') return <span className="text-[var(--muted)]">Audio</span>;
   return (
     <RichText
       text={stripCloze(value)}

@@ -67,6 +67,29 @@ for (const width of SIZES) {
       ).toBeGreaterThanOrEqual(120);
     });
 
+    test('Library search starts at the title edge and the study chip shows its whole label', async ({
+      page,
+    }) => {
+      await page.goto(`/?device=miscsearch${width}`);
+      await expect(page.getByTestId('study-card')).toBeVisible();
+      // "SRS · Deck order" is cut short with an ellipsis when its button is squeezed.
+      const chip = page.getByTestId('study-options-btn');
+      await expect(chip).toBeVisible();
+      const clipped = await chip.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(clipped, 'study options label must not be truncated').toBeLessThanOrEqual(1);
+      await expectNoSidewaysScroll(page);
+      await page
+        .getByRole('button', { name: 'Library', exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
+      await expect(page.getByTestId('browse-state-filter')).toBeVisible();
+      const title = await page.locator('h1').boundingBox();
+      const search = await page.getByLabel('Search notes by text or tag').boundingBox();
+      expect(search?.x ?? 999).toBeLessThanOrEqual((title?.x ?? 0) + 1);
+      await expectNoSidewaysScroll(page);
+    });
+
     test('Deck options show the basics and keep the rest under More options', async ({ page }) => {
       await page.goto(`/?device=miscdeck${width}`);
       await expect(page.getByTestId('study-card')).toBeVisible();
@@ -134,3 +157,23 @@ for (const width of SIZES) {
     });
   });
 }
+
+test.describe('768 px tablet', () => {
+  test.use({ viewport: { width: 768, height: 800 } });
+
+  test('Library search is left-aligned with the title, not pushed right', async ({ page }) => {
+    await page.goto('/?device=miscsearch768');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Library', exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('browse-state-filter')).toBeVisible();
+    const title = await page.locator('h1').boundingBox();
+    const search = await page.getByLabel('Search notes by text or tag').boundingBox();
+    // The toolbar wraps under the title at this width: its first row starts at the title's edge.
+    expect(search?.y ?? 0).toBeGreaterThan(title?.y ?? 0);
+    expect(Math.abs((search?.x ?? 999) - (title?.x ?? 0))).toBeLessThanOrEqual(1);
+  });
+});
