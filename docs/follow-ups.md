@@ -8,6 +8,7 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 - [ ] #289 (merged 9 Dec 2026, non-rail): agy could not answer.
 - [ ] #290, #291, #292 (merged 9 Dec 2026, rail; the owner approved them by hand while agy could not run): agy's rail audit, including whether they loosen a check.
+- [ ] #298, #299 (merged 10 Dec 2026, non-rail): agy could not answer.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
@@ -33,6 +34,11 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [ ] **Files linked before #278 split into one deck per sheet on their next refresh (#278).** Recommend keep; the alternative is a setting.
 - [ ] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep.
 - [ ] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep.
+- [ ] **Release and deploy secrets are plain repository secrets (security audit, 9 Dec).** Any workflow on any branch can read them. Recommend: the owner creates a `release` environment (v* tags only, the owner as required reviewer) and a `deploy` environment (`main` only) and moves the signing, store and Cloudflare secrets into them; an agent then adds `environment:` to the jobs that use them.
+- [ ] **The CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to cells starting with `-`, `=`, `+` or `@`, which breaks round-tripping cards like "-ing" or "= equals". Recommend keep it off; it stays available under "For other apps".
+- [ ] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Recommend keep. Web deploys skip today anyway: the VITE_* and Cloudflare secrets are empty.
+- [ ] **Allow `pnpm build:e2e` in `.claude/settings.json` (#300).** The e2e build is now its own script; the settings file is the owner's. Recommend allowing it.
+- [ ] **A Words row whose notes are all hidden now shows the longer "Hidden from study" badge (#298).** Recommend keep; one line in `BrowseScreen.tsx` brings back the short form.
 
 ### Decided 2026-12-09 (owner in chat)
 
@@ -168,28 +174,39 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - #291: signed Android release bundle, the `release-android` workflow and the Play release guide.
 - #292: the Windows release workflow, the in-app updater (inert until `TAURI_UPDATER_PUBKEY` is set) and the Microsoft Store build.
 - #290, #291 and #292 touch rails; agy could not run, so the owner approved them by hand in chat (9 Dec 2026) and they are on "agy audit owed".
+- #298 (10 Dec): iOS follows the root version, a half-filled `keystore.properties` fails the release build, no Facebook SDK; applied-event ids packed per device, the suspended-card cache sees deletes, a one-deck-queue property test; "Hidden from study" wording and its tests, a #277 test; Library polish and a starter-restore test; banners clear the bottom inset.
+- #299 (10 Dec, from the 9 Dec security and optimization reviews): `.xlsx` files checked under zip caps (and a hang on sheets of 512 KB or more fixed: fflate's blob Worker was blocked by the CSP); synced media MIME from the checked extension; desktop SQLite refuses ATTACH; small sync pulls apply on the main thread, the pull snapshot scales with the collection, Library counts notes in one pass, the cloud snapshot serializes once.
+- Open, waiting for agy's rail audit (agy out of usage until Sat 12 Dec 22:16): #300, the test-only search override only in e2e builds, plus a verify check that release bundles drop it, and deploy-web's release env check; #301, tests for the release workflows.
 
 ## Release week, 9 Dec 2026: backlog
 
-- [ ] `LibraryScreen` `handleRestoreDeck`: the starter-restore branch is untested (#287).
-- [ ] iOS version drift: Android and Tauri read the root `package.json` version, iOS doesn't yet (#287).
-- [ ] A partly filled `keystore.properties` quietly gives an unsigned release build; warn or fail (#291).
-- [ ] The `release-android` and `release-desktop` workflows have no tests (#291, #292).
-- [ ] `appliedEventIds` allocates a Map per replay (#289).
-- [ ] Sync-pull snapshots at 20k cards (perf follow-up to item 5) (#289).
-- [ ] Two fixed banners (`BackgroundRuntime.tsx` `bottom-0`, `AutoBackupRuntime.tsx` `md:bottom-4`) ignore the bottom safe-area inset; short-landscape phones' main padding ignores it too (#294).
+- [x] `LibraryScreen` `handleRestoreDeck`: the starter-restore branch is untested (#287). Done in #298.
+- [x] iOS version drift: Android and Tauri read the root `package.json` version, iOS doesn't yet (#287). Done in #298 (generated `apps/mobile/ios/version.xcconfig`).
+- [x] A partly filled `keystore.properties` quietly gives an unsigned release build; warn or fail (#291). Done in #298 (fails `preReleaseBuild`).
+- [ ] The `release-android` and `release-desktop` workflows have no tests (#291, #292). Built in #301, waiting for agy's rail audit.
+- [x] `appliedEventIds` allocates a Map per replay (#289). Done in #298.
+- [x] Sync-pull snapshots at 20k cards (perf follow-up to item 5) (#289). Done in #299.
+- [x] Two fixed banners (`BackgroundRuntime.tsx` `bottom-0`, `AutoBackupRuntime.tsx` `md:bottom-4`) ignore the bottom safe-area inset; short-landscape phones' main padding ignores it too (#294). Done in #298.
 - [ ] Cold boot on a 50k-card collection keeps the in-page splash up 4-8 s on a Galaxy Tab S10 Lite (see `docs/perf-boot-50k.md`; item 1b stays parked).
-- [ ] The social-login plugin brings a Facebook SDK receiver into the merged Android manifest; check whether it can be removed.
-- [ ] Library: the search box is indented ~60 px against its row; "SRS · Random" truncates at 320 px; Library details shows the word "Image" instead of a thumbnail.
+- [x] The social-login plugin brings a Facebook SDK receiver into the merged Android manifest; check whether it can be removed. Done in #298 (`providers.facebook: false`).
+- [x] Library: the search box is indented ~60 px against its row; "SRS · Random" truncates at 320 px; Library details shows the word "Image" instead of a thumbnail. Done in #298, except the truncation: the Study header's first row never wraps, so at 320 px the chip still truncates (its title holds the full text) rather than push ⋯ off screen.
 - From the 8 Dec run (#272-#278), agy's and the reviewer's notes:
   - [ ] Writes wait for the boot reader (`packages/platform-web/src/storage/lazy-storage.ts`, the write path chained behind boot reads), and `openExisting` in `boot-reader.ts` has no timeout: on a WebView where `indexedDB.databases()` or `open()` never settles, writes hang with the reads. Add a timeout on the reader's open that falls back to Dexie (agy, #272).
-  - [ ] The suspended-card cache in `packages/core/src/events/suspension.ts` refreshes only when the `fieldHlcs` map changes size, so it assumes registers are never deleted. Assert that, or key the cache on a version counter (agy, #272).
-  - [ ] One-deck queues walk `state.cardIdsByDeck` (`packages/core/src/study/queue.ts`); a state built without that index drops cards. Add an equivalence test over the Worker patch path (agy, #272).
+  - [x] The suspended-card cache in `packages/core/src/events/suspension.ts` refreshes only when the `fieldHlcs` map changes size, so it assumes registers are never deleted. Assert that, or key the cache on a version counter (agy, #272). Done in #298 (`RegisterMap` counts deletes).
+  - [x] One-deck queues walk `state.cardIdsByDeck` (`packages/core/src/study/queue.ts`); a state built without that index drops cards. Add an equivalence test over the Worker patch path (agy, #272). Done in #298.
   - [ ] `planBackupReview` (`packages/core/src/backup/restore.ts`) resolves a review's deck only through `backupDeckOf`, so a review of a cloze variant removed before the backup (deck not deleted) resolves to `''`; and `CLOZE_VARIANTS_PROBED = 20` (`active-reviews.ts`) misses variants above 20. Test both edges (agy, #272).
-  - [ ] Hide-from-study wording (#274): one state reads "Hidden", "Hidden from study" and "Returned N notes to study"; use "Hidden from study" everywhere except the "N hidden" badge. "Mature remembered" as a Stats tile reads awkwardly ("Remembered (mature cards)"). The `suspended` → "Hidden" branch of `StudyFilterPanel.stateName`, the Auto-hide leeches copy and the Anki preview line have no test.
-  - [ ] #277: no test pins the `firstSession || !syncAskPending` override in `StudyScreen.tsx` (keep the deferred sync module pending to cover it); `isFirstStudySession` writes a module-level WeakMap during render (StrictMode-safe today).
+  - [x] Hide-from-study wording (#274), done in #298: one state reads "Hidden", "Hidden from study" and "Returned N notes to study"; use "Hidden from study" everywhere except the "N hidden" badge. "Mature remembered" as a Stats tile reads awkwardly ("Remembered (mature cards)"). The `suspended` → "Hidden" branch of `StudyFilterPanel.stateName`, the Auto-hide leeches copy and the Anki preview line have no test.
+  - [x] #277: no test pins the `firstSession || !syncAskPending` override in `StudyScreen.tsx` (keep the deferred sync module pending to cover it). Done in #298.
+  - [ ] #277: `isFirstStudySession` writes a module-level WeakMap during render (StrictMode-safe today).
   - [ ] #278: Excel has no sheet id, so a renamed sheet other than the first becomes a new deck and the old one goes through the archive preview; test a rename made in the same refresh as a new sheet. Real Dropbox and Google Drive workbooks are untested (OneDrive only against the fake server).
   - [ ] #276: with the Import panel's fixed height gone, its lazy tab's Suspense placeholder makes the panel jump as it loads; give the placeholder the panel's minimum height.
+- From the 9 Dec release run (#298-#302), reviewer notes and the optimization review:
+  - [ ] Since #299, the e2e sync test of 500 pulled events runs on the main thread, so the replay worker lost its e2e coverage. Built in #302 (a 2,000-event pull checks the worker hydrates and applies).
+  - [ ] `packages/core/src/events/tag-adds.ts` keeps an index that assumes registers are only added, the same assumption #298 fixed for the suspended-card cache; key it on deletes too or assert it.
+  - [ ] Perf: sort only the new cards a queue needs (`packages/core/src/study/queue.ts`) instead of all of them (optimization review P5).
+  - [ ] Perf: snapshot serialization sorts and copies every review (core, high-risk; optimization review P6).
+  - [ ] Perf: `appliedEventIds` is kept after a boot without a snapshot (`packages/core/src/events/replay.ts`); drop it once the log is replayed (optimization review P7).
+  - [ ] A workbook whose zip entry names start with "/" is refused by the zip safety check as unsafe (#299). Right under §13; revisit if a real exporter writes names that way.
 - [ ] Device QA owed: the typed-answer keyboard check (needs a typed layout without touching shared note types); starter photo cards in Study (the starter deck is archived on the test tablet); real-device checks of #293 (Back on Filter and Import/Export panels) and #294 (tablet bottom inset, no document scroll).
 
 ## 6 Dec test-notes batch: what landed (#255)
