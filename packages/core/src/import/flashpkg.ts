@@ -95,7 +95,16 @@ export interface FlashpkgImportResult {
    */
   notesArchived: number;
   extractedMedia: ExtractedPackageMedia[];
-  warnings: Array<PageNormalizeWarning | FlashpkgLayoutWarning | FlashpkgNoteWarning>;
+  warnings: FlashpkgImportWarning[];
+}
+
+export type FlashpkgImportWarning =
+  PageNormalizeWarning | FlashpkgLayoutWarning | FlashpkgNoteWarning | FlashpkgDeckWarning;
+
+/** A deck the user deleted that the import left deleted (only with `leaveDeletedDecks`). */
+export interface FlashpkgDeckWarning {
+  code: 'deck_deleted';
+  message: string;
 }
 
 /** A layout's `required_field` that the import dropped (see `model/optional-cards.ts`). */
@@ -478,6 +487,25 @@ function safeUnzipArchive(
 }
 
 /**
+ * The deleted deck (`DeckDeleted`, not brought back) this package's deck entry made, found the way
+ * `importFlashpkg` finds a live one: by its id, else by a legacy id that still carries the package.
+ */
+function deletedPackageDeck(
+  state: CollectionState,
+  packageId: string,
+  entryId: string,
+  deterministicDeckId: string,
+): Deck | undefined {
+  const byId = state.deletedDecks.get(deterministicDeckId);
+  if (byId) return byId;
+  const legacyDeckId = uuidv5(packageId, entryId);
+  for (const d of state.deletedDecks.values()) {
+    if (d.source?.package_id === packageId && (d.id === entryId || d.id === legacyDeckId)) return d;
+  }
+  return undefined;
+}
+
+/**
  * Events for re-importing into a deck that already exists. A full package renames, unarchives and
  * links the deck to itself. A subset package (`manifest.subset`, e.g. one exported category)
  * only unarchives it: the deck keeps its own name and source, since the package holds just part
@@ -529,6 +557,11 @@ export function importFlashpkg(
     limits?: Partial<ArchiveLimits>;
     sourceOverride?: Partial<SourceRef>;
     archiveRemovedOnUpgrade?: boolean;
+    /**
+     * A refresh of a subscribed or linked package (not an import or a link): a deck the user
+     * deleted stays deleted, with a `deck_deleted` warning, instead of coming back.
+     */
+    leaveDeletedDecks?: boolean;
   },
 ): FlashpkgImportResult {
   const limits = { ...FLASHPKG_SECURITY_LIMITS, ...options?.limits };
@@ -554,7 +587,7 @@ export function importFlashpkg(
 
   const events: KnownEvent[] = [];
   const extractedMedia: ExtractedPackageMedia[] = [];
-  const warnings: Array<PageNormalizeWarning | FlashpkgLayoutWarning | FlashpkgNoteWarning> = [];
+  const warnings: FlashpkgImportWarning[] = [];
   const packageNoteTypeFields = new Map<string, { key: string }[]>();
   let firstImportedNoteTypeId: string | undefined;
 
@@ -685,6 +718,18 @@ export function importFlashpkg(
 
     const targetDeckId = existingDeck ? existingDeck.id : deterministicDeckId;
     deckIdMap.set(deckEntry.id, targetDeckId);
+
+    const deleted =
+      existingDeck || !options?.leaveDeletedDecks
+        ? undefined
+        : deletedPackageDeck(state, manifest.package_id, deckEntry.id, deterministicDeckId);
+    if (deleted) {
+      warnings.push({
+        code: 'deck_deleted',
+        message: `The deck "${deleted.name}" was deleted. Link this source again to bring it back.`,
+      });
+      continue;
+    }
 
     if (existingDeck) {
       upgradedDecks += 1;

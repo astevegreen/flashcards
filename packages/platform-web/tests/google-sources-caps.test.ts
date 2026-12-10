@@ -135,6 +135,25 @@ describe('WebGoogleSourcesClient reply caps (P8)', () => {
     ]);
   });
 
+  it('keeps formula text in every header the importer reads as Card ID, and only there', async () => {
+    const grid = await twoRenderSheet(
+      [
+        ['ID', 'Meaning', 'Tags', 'card-id'],
+        ['=IF(FALSE,"x","")', '=GOOGLETRANSLATE("개")', '=LOWER("NOUN")', '=CONCAT("a","b")'],
+      ],
+      [
+        ['ID', 'Meaning', 'Tags', 'card-id'],
+        ['', 'dog', 'noun', 'ab'],
+      ],
+    ).readSheet('s1');
+    // "ID" is a Card ID column to the importer, so its formula stays; content columns, and a
+    // "card-id" header the importer reads as an ordinary field, import what the Sheet shows.
+    expect(grid.values).toEqual([
+      ['ID', 'Meaning', 'Tags', 'card-id'],
+      ['=IF(FALSE,"x","")', 'dog', 'noun', 'ab'],
+    ]);
+  });
+
   it('fails the read when the shown values cannot be read, never importing formula text', async () => {
     await expect(
       twoRenderSheet([['Meaning'], ['=GOOGLETRANSLATE("개")']], 'fail').readSheet('s1'),

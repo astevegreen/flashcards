@@ -155,6 +155,7 @@ export interface CloudFileProvider<
     source: S,
     ctx: SourceRunContext,
     ready: CloudFilePullReady<I, C>,
+    opts?: CloudFileRefreshOptions,
   ): Promise<CloudFileRefreshResult>;
   /** Turns an access failure into row state (true), or lets it throw (false). */
   onAccessError?(source: S, err: unknown): boolean;
@@ -197,22 +198,19 @@ export async function readCloudTable(
   picked: PickedFile,
 ): Promise<string[][]> {
   const lower = picked.name.toLowerCase();
-  let grid: string[][];
   if (lower.endsWith('.xlsx')) {
-    try {
-      grid = await (await platform.getLocalFolderSources()).parseXlsxBytes(picked.bytes);
-    } catch {
-      // The phone shells have no Excel reader yet; the web and desktop shells do.
-      throw new Error(excelUnreadableMessage(picked.name));
-    }
-  } else if (lower.endsWith('.csv') || lower.endsWith('.tsv')) {
-    const parsed = parseDelimitedText(decodeUtf8(picked.bytes), {
-      delimiter: lower.endsWith('.tsv') ? '\t' : ',',
-    });
-    grid = parsed.headers.length > 0 ? [parsed.headers, ...parsed.rows] : [];
-  } else {
+    // The sheet a refresh puts in the file's main deck: the first with column names, so a blank
+    // first sheet doesn't stop the link (each other sheet is its own deck).
+    const { sheets } = await readLinkedWorkbookSheets(platform, picked, picked.name);
+    return sheets[0]?.rows ?? [];
+  }
+  if (!lower.endsWith('.csv') && !lower.endsWith('.tsv')) {
     throw new Error(`"${picked.name}" is not a .csv, .tsv or .xlsx file.`);
   }
+  const parsed = parseDelimitedText(decodeUtf8(picked.bytes), {
+    delimiter: lower.endsWith('.tsv') ? '\t' : ',',
+  });
+  const grid = parsed.headers.length > 0 ? [parsed.headers, ...parsed.rows] : [];
   if ((grid[0] ?? []).every((cell) => cell.trim() === '')) {
     throw new Error(`"${picked.name}" has no column names in its first row.`);
   }
@@ -417,17 +415,30 @@ async function readCloudSheets<
       warnings: [],
     };
   }
+  return { ...(await readLinkedWorkbookSheets(ctx.platform, picked, info.name)), xlsx: true };
+}
+
+/**
+ * A linked workbook's sheets with column names in their first row, in workbook order, and a
+ * warning for each sheet left out; throws when none has any. The refresh reads every one, and the
+ * link preview maps the first (the file's main deck), so both pick the same sheet.
+ */
+export async function readLinkedWorkbookSheets(
+  platform: PlatformServices,
+  picked: PickedFile,
+  displayName: string,
+): Promise<{ sheets: XlsxSheet[]; warnings: SourceWarning[] }> {
   const sheets = await readLinkedWorkbook(
-    ctx.platform,
+    platform,
     picked.name,
     picked.bytes,
-    excelUnreadableMessage(info.name),
+    excelUnreadableMessage(displayName),
   );
   const { sheets: named, warnings } = namedSheets(sheets);
-  if (named.length === 0) throw new Error(`"${info.name}" has no column names in its first row.`);
+  if (named.length === 0) throw new Error(`"${displayName}" has no column names in its first row.`);
   if (sheets[0]?.firstSheetOnly)
     warnings.push({ code: 'first_sheet_only', message: FIRST_SHEET_ONLY_NOTICE });
-  return { sheets: named, xlsx: true, warnings };
+  return { sheets: named, warnings };
 }
 
 /** One linked-file refresh, shared by its sheets. */
@@ -773,7 +784,8 @@ export async function refreshCloudFile<
   try {
     const ready = await preparePull(p, source, ctx, opts);
     if ('result' in ready) return ready.result;
-    if (p.pullPackage && p.isPackage?.(source)) return await p.pullPackage(source, ctx, ready);
+    if (p.pullPackage && p.isPackage?.(source))
+      return await p.pullPackage(source, ctx, ready, opts);
     return await pullTable(p, source, ctx, opts, ready);
   } catch (err) {
     if (p.onAccessError?.(source, err)) return unchangedResult(source);

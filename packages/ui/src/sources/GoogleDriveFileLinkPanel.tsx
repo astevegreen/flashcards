@@ -67,7 +67,13 @@ async function linkSheet(
   file: PickedGoogleSheet,
   ctx: SourceRunContext,
   choice: LinkedFileMappingChoice,
-): Promise<{ registry: SourcesRegistry; notesTouched: number; warnings: number }> {
+): Promise<{
+  registry: SourcesRegistry;
+  notesTouched: number;
+  warnings: number;
+  /** Why nothing was pulled (its deck stays archived), instead of "0 note change(s)". */
+  skipped?: string;
+}> {
   const { linkPickedGoogleFiles } = await import('./sourceRunner.ts');
   const summary = await linkPickedGoogleFiles(
     [{ id: file.id, name: file.name, mimeType: file.mimeType, url: file.url ?? '' }],
@@ -79,10 +85,12 @@ async function linkSheet(
     },
   );
   if (summary.errors.length > 0) throw new Error(summary.errors.join(' | '));
+  const row = summary.registry.googleSources.find((s) => s.fileId === file.id);
   return {
     registry: summary.registry,
     notesTouched: summary.importedNotes,
     warnings: summary.warningsCount,
+    ...(row?.skipReason && row.lastError ? { skipped: row.lastError } : {}),
   };
 }
 
@@ -102,6 +110,7 @@ export default function GoogleDriveFileLinkPanel({
   onErrorMessage,
   onPendingReconciliation,
   onRegistry,
+  onLinkFailed,
   confirmArchive,
 }: Readonly<{
   files: readonly DriveLinkItem[];
@@ -110,6 +119,8 @@ export default function GoogleDriveFileLinkPanel({
   onErrorMessage: (msg: string | null) => void;
   onPendingReconciliation: (rec: PendingXlsxReconciliation) => void;
   onRegistry: (registry: SourcesRegistry) => void;
+  /** A failed link may still have saved its row (its error): the Sources panel reloads its list. */
+  onLinkFailed?: () => void;
   /**
    * The Sources panel's archive preview (C9): linking a `.flashpkg` that matches a deck already
    * here asks before archiving the notes the new version drops. Absent, such a link is held.
@@ -181,7 +192,9 @@ export default function GoogleDriveFileLinkPanel({
         onRegistry(res.registry);
         const warned = res.warnings > 0 ? `, ${res.warnings} warning(s) on its row below` : '';
         onStatusMessage(
-          `Linked "${file.name}" from Google Sheets: ${res.notesTouched} note change(s)${warned}. It refreshes with your other sources.`,
+          res.skipped
+            ? `Linked "${file.name}" but read nothing: ${res.skipped}`
+            : `Linked "${file.name}" from Google Sheets: ${res.notesTouched} note change(s)${warned}. It refreshes with your other sources.`,
         );
         next();
         return;
@@ -198,6 +211,7 @@ export default function GoogleDriveFileLinkPanel({
       next();
     } catch (err) {
       setStep({ kind: 'error', message: errorText(err) });
+      onLinkFailed?.();
     } finally {
       setBusy(false);
     }
