@@ -82,7 +82,11 @@ function isComputedFormula(cell: string): boolean {
   return cell.startsWith('=') && !IMAGE_CALL.test(cell);
 }
 
-/** The app's own Card ID column keeps formula text, so write-back never sees it as empty. */
+/**
+ * The app's own Card ID column keeps formula text, so write-back never sees it as empty. Only
+ * this header: every other column is content the user sees, so the shown value is what imports,
+ * and a user's own "ID" column numbered by formula (`=ROW()-1`) keeps importing keys 1, 2, 3.
+ */
 function isCardIdHeader(cell: string | undefined): boolean {
   return (
     (cell ?? '')

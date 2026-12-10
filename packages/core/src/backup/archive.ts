@@ -197,7 +197,10 @@ export async function buildBackupAsync(
 ): Promise<BuiltBackup> {
   const entries = backupEntries(state, options.nowMs);
   await pause();
-  const serialized = serializeCollectionState(state, options.watermarks ?? {});
+  // A backup is never a starting point later events are applied to: no `seenEvents`.
+  const serialized = serializeCollectionState(state, options.watermarks ?? {}, {
+    seenEvents: false,
+  });
   await pause();
   entries[BACKUP_STATE_PATH] = encodeUtf8(JSON.stringify(serialized));
   await pause();

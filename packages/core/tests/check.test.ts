@@ -8,6 +8,7 @@ import {
   planMediaRemoval,
   rebuildFromEventsAsync,
 } from '../src/check/index.ts';
+import { compareCodeUnits } from '../src/compare.ts';
 import { newlyReferencedMedia } from '../src/events/media-refs.ts';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import {
@@ -333,6 +334,54 @@ describe('check database', () => {
     expect(cmp.differences).toContainEqual({ area: 'cards', id: card.id, kind: 'changed' });
     expect(cmp.differences).toContainEqual({ area: 'notes', id: note.id, kind: 'missing' });
     expect(cmp.differences).toContainEqual({ area: 'decks', id: 'ghost', kind: 'extra' });
+  });
+
+  // #267: the decks and notes a deck delete hides are compared too, keyed apart (`deleted:<id>`).
+  it('compares the decks and notes a deck delete hides', async () => {
+    const { events, f, state } = sample();
+    const deckId = [...state.decks.keys()].sort(compareCodeUnits)[0] ?? '';
+    const log = [...events, f.create('DeckDeleted', { deck_id: deckId }, T0)];
+    const rebuilt = await rebuildFromEventsAsync(log);
+    const hiddenDeck = rebuilt.deletedDecks.get(deckId);
+    const hiddenNote = [...rebuilt.deletedNotes.values()].sort((a, b) =>
+      compareCodeUnits(a.id, b.id),
+    )[0];
+    if (!hiddenDeck || !hiddenNote) throw new Error('the delete hid nothing');
+
+    // The same log through a snapshot: no difference.
+    const running = deserializeCollectionState(
+      serializeCollectionState(applyEvents(createEmptyState(), log)),
+    );
+    expect((await compareCollectionStatesAsync(rebuilt, running)).total).toBe(0);
+
+    running.deletedDecks.set(deckId, { ...hiddenDeck, name: 'drifted' });
+    running.deletedNotes.delete(hiddenNote.id);
+    running.deletedNotes.set('ghost-note', { ...hiddenNote, id: 'ghost-note' });
+    const cmp = await compareCollectionStatesAsync(rebuilt, running);
+    expect(cmp.differences).toEqual([
+      { area: 'decks', id: `deleted:${deckId}`, kind: 'changed' },
+      { area: 'notes', id: `deleted:${hiddenNote.id}`, kind: 'missing' },
+      { area: 'notes', id: 'deleted:ghost-note', kind: 'extra' },
+    ]);
+    expect(cmp.byArea).toEqual({ decks: 1, notes: 2 });
+  });
+
+  it('tells a hidden deck from a shown one with the same id', async () => {
+    const { events, f, state } = sample();
+    const deckId = [...state.decks.keys()].sort(compareCodeUnits)[0] ?? '';
+    const log = [...events, f.create('DeckDeleted', { deck_id: deckId }, T0)];
+    const rebuilt = await rebuildFromEventsAsync(log);
+    const running = await rebuildFromEventsAsync(log);
+    const hidden = running.deletedDecks.get(deckId);
+    if (!hidden) throw new Error('the delete hid nothing');
+    // Drift: the deck shows though its delete is in the log.
+    running.deletedDecks.delete(deckId);
+    running.decks.set(deckId, hidden);
+    const cmp = await compareCollectionStatesAsync(rebuilt, running);
+    expect(cmp.differences).toEqual([
+      { area: 'decks', id: deckId, kind: 'extra' },
+      { area: 'decks', id: `deleted:${deckId}`, kind: 'missing' },
+    ]);
   });
 
   it('rebuilds and compares in steps with the same result as in one go', async () => {

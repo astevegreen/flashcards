@@ -334,6 +334,21 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
     [emitEvents, getEventFactory, platform, getState, entitlement, confirmArchive],
   );
 
+  /**
+   * After a failed link, subscribe or refresh: the run may still have saved the registry (a row's
+   * error, a row dropped or added), so show the saved one, not the list from before the run.
+   */
+  const reloadRegistry = useCallback(() => {
+    void import('../sources/sourceRunner.ts')
+      .then(({ loadSourcesRegistry }) => loadSourcesRegistry(platform, getState()))
+      .then(setRegistry, () => undefined);
+  }, [platform, getState]);
+
+  const showRunError = (err: unknown) => {
+    onErrorMessage(err instanceof Error ? err.message : String(err));
+    reloadRegistry();
+  };
+
   // Load persisted source registry & check Google auth state on mount
   useEffect(() => {
     let cancelled = false;
@@ -424,7 +439,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
         );
       }
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     } finally {
       setBusy(false);
     }
@@ -460,7 +475,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
         onErrorMessage(res.error);
       }
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     } finally {
       setBusy(false);
     }
@@ -492,7 +507,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
         );
       }
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     } finally {
       setBusy(false);
     }
@@ -532,7 +547,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       setSubscribeUrl('');
       setShowSubscribeForm(false);
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     } finally {
       setBusy(false);
     }
@@ -562,7 +577,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       setRegistry(res.registry);
       onStatusMessage(`Subscribed to "${res.subscription.title}" (v${pkg.version}).`);
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     } finally {
       setBusy(false);
     }
@@ -586,7 +601,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
         onStatusMessage(refreshAllStatusMessage(summary));
       }
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     } finally {
       setBusy(false);
     }
@@ -616,7 +631,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             : `"${target.name}" is already up to date.`,
         );
       } catch (err) {
-        onErrorMessage(err instanceof Error ? err.message : String(err));
+        showRunError(err);
       } finally {
         setBusy(false);
       }
@@ -661,7 +676,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
         onStatusMessage(outcome.message);
       }
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     } finally {
       setBusy(false);
     }
@@ -716,7 +731,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
           onStatusMessage(folderScanStatusMessage(target, res));
         }
       } catch (err) {
-        onErrorMessage(err instanceof Error ? err.message : String(err));
+        showRunError(err);
       } finally {
         setBusy(false);
       }
@@ -765,7 +780,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             : `"${target.title}" is already up to date.`,
         );
       } catch (err) {
-        onErrorMessage(err instanceof Error ? err.message : String(err));
+        showRunError(err);
       } finally {
         setBusy(false);
       }
@@ -789,7 +804,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
           : 'Source unlinked. Local decks and review history remain intact.',
       );
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     }
   };
 
@@ -864,7 +879,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       dropPendingReconciliation(rec);
       onStatusMessage(`Applied .xlsx reconciliation for "${rec.deckName}".`);
     } catch (err) {
-      onErrorMessage(err instanceof Error ? err.message : String(err));
+      showRunError(err);
     } finally {
       setBusy(false);
     }
@@ -1125,6 +1140,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             onStatusMessage={onStatusMessage}
             onErrorMessage={onErrorMessage}
             onRegistry={setRegistry}
+            onLinkFailed={reloadRegistry}
             confirmArchive={confirmArchive}
             onPendingReconciliation={(held) =>
               setPendingReconciliations((prev) => [
@@ -1153,6 +1169,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             onStatusMessage={onStatusMessage}
             onErrorMessage={onErrorMessage}
             onClose={() => setShowOneDrivePicker(false)}
+            onLinkFailed={reloadRegistry}
             confirmArchive={confirmArchive}
             onPendingReconciliation={(held) =>
               setPendingReconciliations((prev) => [
@@ -1180,6 +1197,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             onStatusMessage={onStatusMessage}
             onErrorMessage={onErrorMessage}
             onClose={() => setShowDropboxPicker(false)}
+            onLinkFailed={reloadRegistry}
             confirmArchive={confirmArchive}
             onPendingReconciliation={(held) =>
               setPendingReconciliations((prev) => [

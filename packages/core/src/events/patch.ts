@@ -14,6 +14,7 @@ import type {
 import {
   applyEventsWithCollector,
   createMutationCollector,
+  type AppliedEventRef,
   type CollectionState,
   type PendingDeckPatch,
   type PendingPagePatch,
@@ -28,7 +29,8 @@ import { addToMapSet, removeFromMapSet } from '../map-set.ts';
  */
 export interface CollectionStatePatch {
   appliedCount: number;
-  appliedEventIds: string[];
+  /** `[id, device, seq]` of each applied event (`CollectionState.appliedEventIds`). */
+  appliedEvents: AppliedEventRef[];
   maxHlc?: string;
   noteTypes: NoteType[];
   layouts: Layout[];
@@ -232,7 +234,7 @@ export function computeStatePatch(
 
   return {
     appliedCount: res.appliedCount,
-    appliedEventIds: collector.appliedEventIds,
+    appliedEvents: collector.appliedEvents,
     ...(res.maxHlc !== undefined ? { maxHlc: res.maxHlc } : {}),
     noteTypes,
     layouts,
@@ -283,8 +285,8 @@ export function mergeStatePatch(
   target: CollectionState,
   patch: CollectionStatePatch,
 ): MergePatchResult {
-  for (const id of patch.appliedEventIds) {
-    target.appliedEventIds.add(id);
+  for (const [id, device, seq] of patch.appliedEvents) {
+    target.appliedEventIds.set(id, [device, seq]);
   }
 
   for (const nt of patch.noteTypes) {

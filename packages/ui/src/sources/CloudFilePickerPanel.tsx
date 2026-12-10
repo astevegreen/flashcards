@@ -110,6 +110,7 @@ export function CloudFilePickerPanel<Item extends CloudBrowseItem>({
   onErrorMessage,
   onClose,
   onPendingReconciliation,
+  onLinkFailed,
   confirmArchive,
 }: Readonly<{
   provider: CloudPickerProvider<Item>;
@@ -118,6 +119,8 @@ export function CloudFilePickerPanel<Item extends CloudBrowseItem>({
   onClose: () => void;
   /** Hands a held rename review to the Sources panel, which shows the prompt. */
   onPendingReconciliation?: (rec: PendingXlsxReconciliation) => void;
+  /** A failed link may still have saved its row (its error): the Sources panel reloads its list. */
+  onLinkFailed?: () => void;
   /** The Sources panel's archive preview (C9), so a link that would archive notes asks first. */
   confirmArchive?: SourceRunContext['confirmArchive'];
 }>) {
@@ -292,6 +295,7 @@ export function CloudFilePickerPanel<Item extends CloudBrowseItem>({
     } catch (err) {
       setPanelError(errorText(err));
       setLinking({ ...linking, busy: false });
+      onLinkFailed?.();
     }
   };
 

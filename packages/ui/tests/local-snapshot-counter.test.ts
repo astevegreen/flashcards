@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   LOCAL_SNAPSHOT_EVERY_EVENTS,
+  LOCAL_SNAPSHOT_MAX_EVERY_EVENTS,
   localSnapshotDue,
+  localSnapshotEveryEvents,
 } from '../src/state/localSnapshotCounter.ts';
 
 /**
@@ -15,7 +17,7 @@ function writers() {
   const saved: Array<{ by: 'edit' | 'sync'; at: number }> = [];
   const step = (by: 'edit' | 'sync', events: number) => {
     total += events;
-    if (localSnapshotDue(counter, total)) {
+    if (localSnapshotDue(counter, total, 0)) {
       saved.push({ by, at: total });
       counter.current = total;
     }
@@ -54,5 +56,38 @@ describe('one local snapshot counter for edits and syncs (R10)', () => {
     expect(w.saved).toEqual([]);
     w.edit(1);
     expect(w.saved).toEqual([{ by: 'edit', at: 350 }]);
+  });
+});
+
+describe('the local snapshot cadence grows with the collection (perf plan item 5)', () => {
+  it.each([
+    [0, 200],
+    [1, 200],
+    [150, 200],
+    [2000, 200],
+    [2001, 201],
+    [5000, 500],
+    [19_990, 1999],
+    [20_000, 2000],
+    [20_001, 2000],
+    [50_000, 2000],
+  ])('%i cards snapshot every %i events', (cards, every) => {
+    expect(localSnapshotEveryEvents(cards)).toBe(every);
+  });
+
+  it('stays between the floor and the cap', () => {
+    expect(localSnapshotEveryEvents(-5)).toBe(LOCAL_SNAPSHOT_EVERY_EVENTS);
+    expect(localSnapshotEveryEvents(10_000_000)).toBe(LOCAL_SNAPSHOT_MAX_EVERY_EVENTS);
+  });
+
+  it('localSnapshotDue counts against the cadence for the card count', () => {
+    const counter = { current: 1000 };
+    expect(localSnapshotDue(counter, 1199, 150)).toBe(false);
+    expect(localSnapshotDue(counter, 1200, 150)).toBe(true);
+    expect(localSnapshotDue(counter, 1200, 5000)).toBe(false);
+    expect(localSnapshotDue(counter, 1499, 5000)).toBe(false);
+    expect(localSnapshotDue(counter, 1500, 5000)).toBe(true);
+    expect(localSnapshotDue(counter, 2999, 50_000)).toBe(false);
+    expect(localSnapshotDue(counter, 3000, 50_000)).toBe(true);
   });
 });

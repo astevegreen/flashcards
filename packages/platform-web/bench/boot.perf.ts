@@ -26,6 +26,7 @@ const DECKS = 5;
 const CARDS_PER_DECK = 1000;
 const REVIEWS_PER_CARD = 10;
 const DELTA = 200;
+const DELTA_SIZES = [200, 2000, 5000] as const;
 const ROUNDS = 7;
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 0, 1, 10);
@@ -109,6 +110,34 @@ afterAll(async () => {
   for (const s of storages) await Dexie.delete(s.dbName);
 });
 
+/**
+ * The delta alone, median: reading the last `size` events after the snapshot and applying them,
+ * for the local snapshot cadence's floor and cap (packages/ui/src/state/localSnapshotCounter.ts:
+ * 200 to 2,000 events). Each round hydrates a fresh copy of the snapshot first, untimed.
+ */
+async function deltaReplayMs(events: readonly FlashEvent[], size: number): Promise<number> {
+  const storage = new DexieStorage(`bench-p5-delta-${size}-${Date.now()}`);
+  storages.push(storage);
+  const before = events.slice(0, events.length - size);
+  await storage.appendEvents(before);
+  const snapLocalSeq = await storage.getMaxLocalSeq();
+  const snap = serializeCollectionState(applyEvents(createEmptyState(), before), {
+    'dev-a': before.length,
+  });
+  await storage.appendEvents(events.slice(events.length - size));
+  const times: number[] = [];
+  for (let i = 0; i <= ROUNDS; i++) {
+    const hydrated = deserializeCollectionState(structuredClone(snap), { owned: true });
+    const t0 = performance.now();
+    const delta = await storage.getEventsAfterLocalSeq(snapLocalSeq);
+    applyEventsWithDiff(hydrated, delta.events);
+    if (i > 0) times.push(performance.now() - t0);
+    expect(delta.events).toHaveLength(size);
+  }
+  times.sort((a, b) => a - b);
+  return times[Math.floor(times.length / 2)] ?? 0;
+}
+
 describe('cold boot, 50k reviews over 5,000 cards (P5)', () => {
   it('full replay, snapshot plus delta', async () => {
     const events = buildEvents();
@@ -165,6 +194,11 @@ describe('cold boot, 50k reviews over 5,000 cards (P5)', () => {
     }
     const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 
+    const deltaRows: string[] = [];
+    for (const size of DELTA_SIZES) {
+      deltaRows.push(`${size} events ${(await deltaReplayMs(events, size)).toFixed(0)} ms`);
+    }
+
     // The reads boot makes before hydrating: one after another (before 6 Dec 2026), or in one round.
     const bootReads = [
       () => storage.getSyncConfig(),
@@ -189,6 +223,7 @@ describe('cold boot, 50k reviews over 5,000 cards (P5)', () => {
         `    of which getAllEvents (fake-indexeddb): ${read.toFixed(0)} ms, applyEvents: ${replay.toFixed(0)} ms`,
         `  snapshot boot (getLocalSnapshot + deserialize + ${DELTA}-event delta): ${snapshotBoot.toFixed(0)} ms`,
         `    deserialize alone: copied ${median(hydrate.copied).toFixed(0)} ms, owned ${median(hydrate.owned).toFixed(0)} ms`,
+        `    delta alone (getEventsAfterLocalSeq + applyEventsWithDiff, reviews): ${deltaRows.join(', ')}`,
         `  boot reads (config, cursor, meta, snapshot): serial ${serialReads.toFixed(0)} ms, one round ${roundReads.toFixed(0)} ms`,
       ].join('\n'),
     );
