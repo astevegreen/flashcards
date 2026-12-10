@@ -39,11 +39,15 @@ export function applyDeckDeletesFromUnknown(state: CollectionState): void {
   );
   if (deletes.length === 0) return;
   state.unknownEvents = state.unknownEvents.filter((ev) => !deletes.includes(ev));
+  // Older builds wrote no `seenEvents`, so none of these ids is seeded there. One that is (a
+  // snapshot built otherwise) was applied by a build that knew `DeckDeleted`: leave it applied and
+  // counted (`snapshotSeenEventCount` stays right).
+  const fresh = deletes.filter((ev) => !state.appliedEventIds.has(ev.id));
   applyEvents(
     state,
-    deletes.map((ev) => ({ ...ev, seq: 0 })),
+    fresh.map((ev) => ({ ...ev, seq: 0 })),
   );
-  for (const ev of deletes) state.appliedEventIds.delete(ev.id);
+  for (const ev of fresh) state.appliedEventIds.delete(ev.id);
 }
 
 /**

@@ -191,10 +191,15 @@ function mapById<T extends { id: string }>(items: readonly T[], clone: (item: T)
 /**
  * Deterministically serializes `CollectionState` into a plain JSON-safe object.
  * Merges `state.snapshotWatermarks` with `watermarks` (taking max per device).
+ *
+ * `seenEvents: false` leaves out `SerializedCollectionState.seenEvents`, for a copy that is never
+ * hydrated as a starting point that later events are applied to (a backup, Check's comparison):
+ * without watermarks it would list every event applied since boot.
  */
 export function serializeCollectionState(
   state: CollectionState,
   watermarks: Record<string, number> = {},
+  options: { seenEvents?: boolean } = {},
 ): SerializedCollectionState {
   const mergedWatermarks: Record<string, number> = {};
   for (const [dev, seq] of state.snapshotWatermarks.entries()) {
@@ -355,7 +360,7 @@ export function serializeCollectionState(
       )
     : undefined;
 
-  const seenEvents = seenEventsPast(state, sortedWatermarks);
+  const seenEvents = options.seenEvents === false ? [] : seenEventsPast(state, sortedWatermarks);
 
   return {
     formatVersion: SERIALIZED_STATE_FORMAT_VERSION,
