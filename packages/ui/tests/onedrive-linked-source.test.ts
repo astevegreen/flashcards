@@ -15,6 +15,7 @@ import {
   linkOneDriveFile,
   loadSourcesRegistry,
   refreshAllSources,
+  readGoogleDriveTable,
   readOneDriveTable,
   refreshSingleOneDriveSource,
   saveSourcesRegistry,
@@ -544,6 +545,48 @@ describe('readOneDriveTable', () => {
     expect(grid[1]).toEqual(['달', 'moon']);
   });
 
+  it('previews the sheet a refresh reads first: a blank first sheet is passed over', async () => {
+    const { ctx } = setup();
+    const sheets = [
+      {
+        name: 'Cover',
+        rows: [
+          ['', ''],
+          ['', 'notes'],
+        ],
+      },
+      {
+        name: 'Words',
+        rows: [
+          ['word', 'meaning'],
+          ['해', 'sun'],
+        ],
+      },
+    ];
+    const platform = {
+      ...ctx.platform,
+      getLocalFolderSources: async () => ({
+        parseXlsxBytes: async () => sheets[0]?.rows ?? [],
+        parseXlsxSheets: async () => sheets,
+      }),
+    } as unknown as PlatformServices;
+    expect(await readOneDriveTable(platform, picked('v.xlsx', 'unused'))).toEqual([
+      ['word', 'meaning'],
+      ['해', 'sun'],
+    ]);
+    // A Drive `.xlsx` (named by its MIME type) reads the same way.
+    expect(
+      await readGoogleDriveTable(platform, {
+        name: 'v',
+        bytes: new Uint8Array([1]),
+        mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+    ).toEqual([
+      ['word', 'meaning'],
+      ['해', 'sun'],
+    ]);
+  });
+
   it('explains when this device cannot read Excel files', async () => {
     const { ctx } = setup();
     const platform = {
@@ -649,18 +692,28 @@ describe('linked OneDrive sources: round-2 fixes', () => {
     expect(saved.oneDriveSources ?? []).toEqual([]);
   });
 
-  it('gives a plain message when an .xlsx cannot be parsed', async () => {
+  it('gives the refresh’s plain message when an .xlsx cannot be parsed', async () => {
     const { ctx } = setup();
     const platform = {
       ...ctx.platform,
       getLocalFolderSources: async () => ({
         parseXlsxBytes: async () => {
-          throw new Error('No xlsx parser configured');
+          throw new Error('Not a zip file');
         },
       }),
     } as unknown as PlatformServices;
     await expect(
       readOneDriveTable(platform, { name: 'v.xlsx', bytes: enc.encode('x') }),
+    ).rejects.toThrow('"v.xlsx" could not be read as an Excel file. Not a zip file');
+    const noReader = {
+      ...ctx.platform,
+      getLocalFolderSources: async () => ({
+        canParseXlsx: () => false,
+        parseXlsxBytes: async () => [],
+      }),
+    } as unknown as PlatformServices;
+    await expect(
+      readOneDriveTable(noReader, { name: 'v.xlsx', bytes: enc.encode('x') }),
     ).rejects.toThrow(/save .* as CSV/i);
   });
 });

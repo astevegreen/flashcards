@@ -443,8 +443,11 @@ export async function runSyncCycle(
       // in one batch the next boot would otherwise replay, and the claim below moves the counter
       // with it, so the next edit doesn't snapshot them again.
       const shouldSaveLocalSnapshot =
-        localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow) ||
-        result.pulledEvents.length >= SYNC_PULL_SNAPSHOT_EVENTS;
+        localSnapshotDue(
+          ctx.lastLocalSnapshotCountRef,
+          totalNow,
+          ctx.stateRef.current.cards.size,
+        ) || result.pulledEvents.length >= SYNC_PULL_SNAPSHOT_EVENTS;
       const localSnapPayload = shouldSaveLocalSnapshot
         ? serializeCollectionState(
             ctx.stateRef.current,
@@ -453,7 +456,7 @@ export async function runSyncCycle(
         : null;
       // Moved when the snapshot is decided, as a local edit does, so an edit queued before this
       // write runs doesn't take a second snapshot of the same events (R10); given back if the
-      // write fails, so the next snapshot isn't up to 200 events late. A write a Check rebuild
+      // write fails, so the next snapshot isn't a whole cadence late. A write a Check rebuild
       // refuses keeps it: this tab can write no snapshot again until it reloads.
       const releaseSnapshot = localSnapPayload
         ? claimLocalSnapshot(ctx.lastLocalSnapshotCountRef, totalNow)

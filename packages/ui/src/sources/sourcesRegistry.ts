@@ -406,8 +406,9 @@ export function carriesSource(
 /**
  * Drops saved rows whose deck or page no longer carries their source: it was unlinked
  * (`SourceUnlinked`), maybe on another device. Without this, the saved row would keep refreshing
- * and its next `SourceLinked` would link the deck again. Rows whose deck or page this device
- * hasn't seen yet are kept.
+ * and its next `SourceLinked` would link the deck again. A deck unlinked and then deleted counts
+ * too: its row goes, so this device's next refresh can't bring the deck back. Rows whose deck or
+ * page this device hasn't seen yet are kept.
  */
 function dropSourcesUnlinkedElsewhere(registry: SourcesRegistry, state: CollectionState): void {
   registry.googleSources = registry.googleSources.filter((s) => {
@@ -487,7 +488,9 @@ function stillCarries(
   kind: SourceKind,
   externalId: string,
 ): boolean {
-  const deck = deckId ? state.decks.get(deckId) : undefined;
+  // A deleted deck still holds its source, or none when it was unlinked before (or after) the
+  // delete, in any order the two devices' events arrive.
+  const deck = deckId ? (state.decks.get(deckId) ?? state.deletedDecks.get(deckId)) : undefined;
   return !deck || carriesSource(deck.source, kind, externalId);
 }
 
