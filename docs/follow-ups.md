@@ -29,6 +29,10 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [ ] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`.
 - [ ] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep.
 - [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec).
+- [ ] **A phone's "first session" is the first app session with no reviews in the collection (#277).** A device that has studied, synced or imported review history never counts as first; opening Study and rating nothing shows the swipe guide again next launch, until dismissed. Recommend keep.
+- [ ] **Files linked before #278 split into one deck per sheet on their next refresh (#278).** Recommend keep; the alternative is a setting.
+- [ ] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep.
+- [ ] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep.
 
 ### Decided 2026-12-09 (owner in chat)
 
@@ -177,6 +181,15 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - [ ] Cold boot on a 50k-card collection keeps the in-page splash up 4-8 s on a Galaxy Tab S10 Lite (see `docs/perf-boot-50k.md`; item 1b stays parked).
 - [ ] The social-login plugin brings a Facebook SDK receiver into the merged Android manifest; check whether it can be removed.
 - [ ] Library: the search box is indented ~60 px against its row; "SRS · Random" truncates at 320 px; Library details shows the word "Image" instead of a thumbnail.
+- From the 8 Dec run (#272-#278), agy's and the reviewer's notes:
+  - [ ] Writes wait for the boot reader (`packages/platform-web/src/storage/lazy-storage.ts`, the write path chained behind boot reads), and `openExisting` in `boot-reader.ts` has no timeout: on a WebView where `indexedDB.databases()` or `open()` never settles, writes hang with the reads. Add a timeout on the reader's open that falls back to Dexie (agy, #272).
+  - [ ] The suspended-card cache in `packages/core/src/events/suspension.ts` refreshes only when the `fieldHlcs` map changes size, so it assumes registers are never deleted. Assert that, or key the cache on a version counter (agy, #272).
+  - [ ] One-deck queues walk `state.cardIdsByDeck` (`packages/core/src/study/queue.ts`); a state built without that index drops cards. Add an equivalence test over the Worker patch path (agy, #272).
+  - [ ] `planBackupReview` (`packages/core/src/backup/restore.ts`) resolves a review's deck only through `backupDeckOf`, so a review of a cloze variant removed before the backup (deck not deleted) resolves to `''`; and `CLOZE_VARIANTS_PROBED = 20` (`active-reviews.ts`) misses variants above 20. Test both edges (agy, #272).
+  - [ ] Hide-from-study wording (#274): one state reads "Hidden", "Hidden from study" and "Returned N notes to study"; use "Hidden from study" everywhere except the "N hidden" badge. "Mature remembered" as a Stats tile reads awkwardly ("Remembered (mature cards)"). The `suspended` → "Hidden" branch of `StudyFilterPanel.stateName`, the Auto-hide leeches copy and the Anki preview line have no test.
+  - [ ] #277: no test pins the `firstSession || !syncAskPending` override in `StudyScreen.tsx` (keep the deferred sync module pending to cover it); `isFirstStudySession` writes a module-level WeakMap during render (StrictMode-safe today).
+  - [ ] #278: Excel has no sheet id, so a renamed sheet other than the first becomes a new deck and the old one goes through the archive preview; test a rename made in the same refresh as a new sheet. Real Dropbox and Google Drive workbooks are untested (OneDrive only against the fake server).
+  - [ ] #276: with the Import panel's fixed height gone, its lazy tab's Suspense placeholder makes the panel jump as it loads; give the placeholder the panel's minimum height.
 - [ ] Device QA owed: the typed-answer keyboard check (needs a typed layout without touching shared note types); starter photo cards in Study (the starter deck is archived on the test tablet); real-device checks of #293 (Back on Filter and Import/Export panels) and #294 (tablet bottom inset, no document scroll).
 
 ## 6 Dec test-notes batch: what landed (#255)
