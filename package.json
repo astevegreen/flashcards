@@ -27,7 +27,9 @@
     "size": "size-limit && node scripts/check-no-fonts.mjs",
     "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm packs:check && pnpm coverage && pnpm test:tools && pnpm build && pnpm size",
     "gate": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm packs:check && pnpm test && pnpm test:tools",
-    "prepare": "node scripts/install-git-hooks.mjs"
+    "prepare": "node scripts/install-git-hooks.mjs",
+    "release:check-env": "node scripts/check-release-env.mjs",
+    "release:check-versions": "node scripts/check-versions.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

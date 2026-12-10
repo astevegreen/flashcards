@@ -1,5 +1,5 @@
 import { compareCodeUnits, type Deck } from '@flash/core';
-import { canCreateOrImportDeck } from '@flash/core/license';
+import { canCreateOrImportDeck, freeTierDeckCount } from '@flash/core/license';
 import type {
   LinkedFileSkipReason,
   CatalogPackageInfo,
@@ -176,7 +176,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
   } = useApp();
 
   const activeDeckCount = useMemo(
-    () => [...state.decks.values()].filter((d) => !d.archived).length,
+    () => freeTierDeckCount(state.decks.values()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, stateVersion],
   );

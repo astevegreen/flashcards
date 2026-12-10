@@ -23,7 +23,7 @@ import {
   deckNoteType,
   noteField,
 } from '@flash/core';
-import { canCreateOrImportDeck } from '@flash/core/license';
+import { canCreateOrImportDeck, freeTierDeckCount, isStarterDeck } from '@flash/core/license';
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useAdvancedFeatures } from '../library/advancedFeatures.ts';
@@ -996,10 +996,13 @@ export function LibraryScreen({
   };
 
   const handleRestoreDeck = (deck: Deck) => {
-    const gate = canCreateOrImportDeck(decks.length, entitlement);
-    if (!gate.allowed) {
-      setErrorMessage(gate.reason ?? 'Free tier deck limit reached.');
-      return;
+    // A starter deck never counts toward the free tier, so restoring one is never gated.
+    if (!isStarterDeck(deck)) {
+      const gate = canCreateOrImportDeck(freeTierDeckCount(decks), entitlement);
+      if (!gate.allowed) {
+        setErrorMessage(gate.reason ?? 'Free tier deck limit reached.');
+        return;
+      }
     }
     updateDeckSettings(deck.id, { archived: false });
     setStatusMessage(`Restored deck "${deck.name}" with full review history.`);

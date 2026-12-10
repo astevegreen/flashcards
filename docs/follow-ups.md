@@ -20,7 +20,14 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
-- None open. The 8 Dec answers are below.
+- Open, the owner is working on them: the app name and package ID, the production domain, and confirming the PC distribution order (all under 9 Dec below). The 8 Dec answers are below that.
+
+### Decided 2026-12-09 (owner in chat)
+
+- [x] **Free tier: one deck.** Owner, 9 Dec: "Let's ship with one free deck, then a one-time unlock." Built in `feat/release-foundation` (`FREE_TIER_MAX_DECKS = 1`; the licence badge, the limit message, the store listing, `docs/licensing.md` and the blueprint say so).
+- [x] **Starter decks do not count toward the free deck.** Built in `feat/release-foundation`: `freeTierDeckCount` in `@flash/core/license` leaves out every deck whose source still carries the starter marker (`package_id` `flash-starter:…`), however much the user edited it; relinking a starter deck to another source makes it the user's own deck. Archived and deleted decks still don't count.
+- [ ] **Still open, the owner is working on them:** the app name and package ID (`app.flashcards.localfirst` is not renamed anywhere until then) and the production domain (none is hard-coded; URLs stay in config/env).
+- [ ] **PC distribution:** direct download first, Microsoft Store second (pending owner confirmation). The release work builds for both (`pnpm release:check-env --target desktop` and `--target desktop-store`).
 
 ### Decided 2026-12-08 (owner in chat)
 
