@@ -1,22 +1,48 @@
 /**
  * When to save the local snapshot (R10). Local edits (AppProvider) and syncs (syncRunner) share one
  * counter, the event total at the last snapshot either of them saved, so neither saves a snapshot
- * the other just saved, and 200 events from both together still bring the next one.
+ * the other just saved, and the events from both together still bring the next one.
  */
+
+/** The fewest events between local snapshots: the whole cadence up to 2,000 cards. */
 export const LOCAL_SNAPSHOT_EVERY_EVENTS = 200;
+
+/**
+ * The most events between local snapshots, reached at 20,000 cards. It bounds what a boot replays
+ * after the snapshot: 2,000 reviews are ~60 ms on a desktop (`pnpm bench`, P5 delta rows).
+ */
+export const LOCAL_SNAPSHOT_MAX_EVERY_EVENTS = 2000;
+
+/** Cards per event of cadence: one more event between snapshots for every 10 cards. */
+const CARDS_PER_EVENT = 10;
+
+/**
+ * Events between local snapshots for a collection of `cardCount` cards: `cardCount / 10`, at least
+ * 200 and at most 2,000. A snapshot's serialize and IndexedDB clone grow with the collection and
+ * stall the rating that takes it (perf plan item 5), so a bigger collection takes them less often;
+ * the stall per rating stays about the same. A stopgap until the packed snapshot (item 1b).
+ */
+export function localSnapshotEveryEvents(cardCount: number): number {
+  const scaled = Math.ceil(Math.max(0, cardCount) / CARDS_PER_EVENT);
+  return Math.min(LOCAL_SNAPSHOT_MAX_EVERY_EVENTS, Math.max(LOCAL_SNAPSHOT_EVERY_EVENTS, scaled));
+}
 
 /** A sync that pulls this many events snapshots even when the counter isn't due (syncRunner). */
 export const SYNC_PULL_SNAPSHOT_EVENTS = 100;
 
-export function localSnapshotDue(counter: { current: number }, totalNow: number): boolean {
-  return totalNow - counter.current >= LOCAL_SNAPSHOT_EVERY_EVENTS;
+export function localSnapshotDue(
+  counter: { current: number },
+  totalNow: number,
+  cardCount: number,
+): boolean {
+  return totalNow - counter.current >= localSnapshotEveryEvents(cardCount);
 }
 
 /**
  * Moves the counter to `totalNow` when a snapshot is decided, before its queued write runs, so an
  * edit queued meanwhile doesn't take a second snapshot of the same events. The returned function
  * gives the claim back when that write then fails: unless another snapshot has moved the counter
- * since, the next edit is due again instead of up to 200 events late.
+ * since, the next edit is due again instead of a whole cadence late.
  */
 export function claimLocalSnapshot(counter: { current: number }, totalNow: number): () => void {
   const previous = counter.current;

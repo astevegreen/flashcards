@@ -462,7 +462,7 @@ export function AppProvider({
       const totalNow = getTotalAppliedEventCount(st);
       let snapshot: SerializedSnapshot | undefined;
       let releaseSnapshot: (() => void) | undefined;
-      if (localSnapshotDue(lastLocalSnapshotCountRef, totalNow)) {
+      if (localSnapshotDue(lastLocalSnapshotCountRef, totalNow, st.cards.size)) {
         if (snapshotModule) {
           // Serialized now, with the watermarks read now, so a later edit applied before this
           // write runs can't end up in a snapshot whose localSeq predates it (D18).
