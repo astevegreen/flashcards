@@ -14,6 +14,7 @@ import {
   typeInto,
   type Mounted,
 } from './helpers/app-harness.tsx';
+import { expectBackClosesOnly } from './helpers/back-dismiss.ts';
 import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
 
 let mounted: Mounted | undefined;
@@ -205,23 +206,8 @@ describe('StudyFilterPanel', () => {
 });
 
 describe('StudyFilterPanel Back', () => {
-  it('closes on Escape, which is what Android Back sends to an open ARIA dialog', async () => {
+  it('closes on Android Back, not on an Escape from inside', async () => {
     const { m, onClose } = await mount('first');
-    const panel = must(byTestId(m, 'study-filter-panel'));
-    const { createBackButtonHandler, domBackButtonDeps } =
-      await import('../src/layout/backButton.ts');
-    const goToStudy = vi.fn();
-    const back = createBackButtonHandler(domBackButtonDeps(() => false, goToStudy));
-    expect(panel.getAttribute('role')).toBe('dialog');
-    const inner = must(panel.querySelector('button, input, select'));
-    await act(async () => {
-      inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    expect(onClose).not.toHaveBeenCalled();
-    await act(async () => {
-      expect(back()).toBe(true);
-    });
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(goToStudy).not.toHaveBeenCalled();
+    await expectBackClosesOnly(m, 'study-filter-panel', onClose);
   });
 });

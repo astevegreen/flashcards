@@ -25,6 +25,7 @@ import {
 } from '../src/sources/CloudFilePickerPanel.tsx';
 import GoogleDriveFileLinkPanel from '../src/sources/GoogleDriveFileLinkPanel.tsx';
 import { AppProvider } from '../src/state/AppContext.tsx';
+import { expectBackClosesOnly } from './helpers/back-dismiss.ts';
 import {
   createMemoryStorage,
   createTestPlatform,
@@ -331,21 +332,7 @@ describe('ImportExportPanel Back', () => {
       />,
       { initialEvents: sampleEvents() },
     );
-    const { createBackButtonHandler, domBackButtonDeps } =
-      await import('../src/layout/backButton.ts');
-    const goToStudy = vi.fn();
-    const back = createBackButtonHandler(domBackButtonDeps(() => false, goToStudy));
-    const panel = must(byTestId(must(mounted), 'import-export-panel'));
-    const inner = must(panel.querySelector('button, input, select'));
-    await act(async () => {
-      inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    expect(onClose).not.toHaveBeenCalled();
-    await act(async () => {
-      expect(back()).toBe(true);
-    });
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(goToStudy).not.toHaveBeenCalled();
+    await expectBackClosesOnly(must(mounted), 'import-export-panel', onClose);
   });
 });
 
