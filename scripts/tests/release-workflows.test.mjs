@@ -2,7 +2,7 @@
 // rely on, read from the parsed YAML, and the inline bash of the steps whose logic is not in a
 // script (the tag/version match, the Android signing-secret count), run for real.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -225,17 +225,45 @@ describe('release-desktop', () => {
 
 // ---- the inline bash, run for real -----------------------------------------------------------
 
-// bash from PATH: the runner's (ubuntu) or Git for Windows'; the tests skip when there is none.
-// eslint-disable-next-line sonarjs/no-os-command-from-path
-const bash = spawnSync('bash', ['--version'], { encoding: 'utf8' });
-const hasBash = bash.status === 0;
+// The bash the steps run in. On Windows prefer Git for Windows' bash: `bash` on PATH can be
+// System32's WSL launcher, which sees neither Windows paths nor node. A candidate is used only if a
+// probe with the tools the steps need (node, base64, a file written into a temp dir) works.
 const scratch = mkdtempSync(join(tmpdir(), 'release-workflows-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const fwd = (p) => p.replaceAll('\\', '/');
 
+const bashCandidates = () => {
+  if (process.platform !== 'win32') return ['bash'];
+  const roots = [
+    process.env.ProgramFiles,
+    process.env.ProgramW6432,
+    process.env['ProgramFiles(x86)'],
+  ];
+  if (process.env.LOCALAPPDATA) roots.push(join(process.env.LOCALAPPDATA, 'Programs'));
+  return roots.filter(Boolean).map((r) => join(r, 'Git', 'bin', 'bash.exe'));
+};
+const PROBE = 'node -p 42 && printf eA== | base64 --decode && echo ok > "$PROBE_DIR/probe"';
+const findBash = () => {
+  const probeDir = mkdtempSync(join(scratch, 'probe-'));
+  for (const candidate of bashCandidates()) {
+    const r = spawnSync(candidate, ['-c', PROBE], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, PROBE_DIR: fwd(probeDir) },
+    });
+    const out = r.stdout.replaceAll('\r', '');
+    if (r.status === 0 && out === '42\nx' && existsSync(join(probeDir, 'probe'))) {
+      return candidate;
+    }
+  }
+  return undefined;
+};
+const bashPath = findBash();
+const hasBash = bashPath !== undefined;
+if (!hasBash)
+  console.warn('release-workflows: no working bash found, the inline-step tests are skipped');
+
 const runStep = (step, { env = {}, cwd = scratch } = {}) =>
-  // eslint-disable-next-line sonarjs/no-os-command-from-path
-  spawnSync('bash', ['-c', step.run], {
+  spawnSync(bashPath, ['-c', step.run], {
     cwd,
     encoding: 'utf8',
     env: { PATH: process.env.PATH, ...env },
