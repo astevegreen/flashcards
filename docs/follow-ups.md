@@ -1359,4 +1359,4 @@ Only Chromium Playwright with faked endpoints has covered these (moved from "Not
 
 ### Dependency exemptions to remove
 
-- [ ] (first half dropped in #290, open: waits on agy rail audit) Remove `tar@8.0.5` from `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` once it is past the release-age wait (published 2026-12-02 00:05 UTC; the owner accepted the exemption on #218 to clear GHSA-25mm-r35j-6hgm). Also drop the `@capacitor/cli>tar` and `miniflare>ws` overrides when those packages move to patched versions of their own, and run `cap add` once by hand on tar 8 (CI only runs `cap sync`).
+- [ ] (#290, open, drops the first half; waits on agy's rail audit) Remove `tar@8.0.5` from `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` once it is past the release-age wait (published 2026-12-02 00:05 UTC; the owner accepted the exemption on #218 to clear GHSA-25mm-r35j-6hgm). Also drop the `@capacitor/cli>tar` and `miniflare>ws` overrides when those packages move to patched versions of their own, and run `cap add` once by hand on tar 8 (CI only runs `cap sync`).
