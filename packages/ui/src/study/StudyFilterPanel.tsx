@@ -181,6 +181,10 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
       role="dialog"
       aria-label="Filter"
       data-testid="study-filter-panel"
+      onKeyDown={(e) => {
+        // Escape closes it; Android Back sends Escape here (layout/backButton.ts).
+        if (e.key === 'Escape' && !e.defaultPrevented) onClose();
+      }}
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div className="flex items-start justify-between gap-2">

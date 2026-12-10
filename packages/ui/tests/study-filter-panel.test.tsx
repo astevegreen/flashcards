@@ -203,3 +203,20 @@ describe('StudyFilterPanel', () => {
     expect(started.session).toBeUndefined();
   });
 });
+
+describe('StudyFilterPanel Back', () => {
+  it('closes on Escape, which is what Android Back sends to an open ARIA dialog', async () => {
+    const { m, onClose } = await mount('first');
+    const panel = must(byTestId(m, 'study-filter-panel'));
+    const { createBackButtonHandler, domBackButtonDeps } =
+      await import('../src/layout/backButton.ts');
+    const goToStudy = vi.fn();
+    const back = createBackButtonHandler(domBackButtonDeps(() => false, goToStudy));
+    expect(panel.getAttribute('role')).toBe('dialog');
+    await act(async () => {
+      expect(back()).toBe(true);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(goToStudy).not.toHaveBeenCalled();
+  });
+});

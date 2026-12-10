@@ -314,6 +314,35 @@ describe('ImportExportPanel follows each open request', () => {
   });
 });
 
+describe('ImportExportPanel Back', () => {
+  it('closes on Android Back (Escape sent to the open dialog), not the Study tab', async () => {
+    const noop = async () => undefined;
+    const onClose = vi.fn();
+    mounted = await mountWithApp(
+      <ImportExportPanel
+        onClose={onClose}
+        onImportFlashpkg={noop}
+        onExportAll={noop}
+        onExportDeck={noop}
+        onExportScoped={noop}
+        collectMediaBlobs={async () => new Map()}
+        onStatus={() => undefined}
+        onError={() => undefined}
+      />,
+      { initialEvents: sampleEvents() },
+    );
+    const { createBackButtonHandler, domBackButtonDeps } =
+      await import('../src/layout/backButton.ts');
+    const goToStudy = vi.fn();
+    const back = createBackButtonHandler(domBackButtonDeps(() => false, goToStudy));
+    await act(async () => {
+      expect(back()).toBe(true);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(goToStudy).not.toHaveBeenCalled();
+  });
+});
+
 describe('CloudFilePickerPanel listing', () => {
   interface Item extends CloudBrowseItem {
     folder?: string;
