@@ -25,6 +25,28 @@ def appVersionCode = { String version ->
     return major * 1000000 + minor * 10000 + patch * 100 + 99
 }
 
+// Release signing (docs/native-shells.md "Android release"). Each value comes from an environment
+// variable (CI) or, failing that, from the gitignored apps/mobile/android/keystore.properties
+// (local; see keystore.properties.example). Only when all four are present is the release build
+// signed; otherwise `bundleRelease` still succeeds and writes an unsigned AAB.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.isFile()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def releaseSetting = { String envName, String propName ->
+    def value = System.getenv(envName) ?: keystoreProps.getProperty(propName)
+    return value?.trim() ? value.trim() : null
+}
+def releaseStoreFile = releaseSetting('ANDROID_KEYSTORE_PATH', 'storeFile')
+def releaseStorePassword = releaseSetting('ANDROID_KEYSTORE_PASSWORD', 'storePassword')
+def releaseKeyAlias = releaseSetting('ANDROID_KEY_ALIAS', 'keyAlias')
+def releaseKeyPassword = releaseSetting('ANDROID_KEY_PASSWORD', 'keyPassword')
+def releaseSigningReady = [releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it != null }
+if (releaseSigningReady && !rootProject.file(releaseStoreFile).isFile()) {
+    throw new GradleException("Release keystore '${releaseStoreFile}' does not exist")
+}
+
 android {
     namespace = "app.flashcards.localfirst"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -41,8 +63,24 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (releaseSigningReady) {
+            release {
+                // Relative paths resolve against apps/mobile/android, like keystore.properties.
+                storeFile rootProject.file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.info('Release signing not configured: the release AAB/APK will be unsigned.')
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

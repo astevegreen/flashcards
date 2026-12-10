@@ -1,0 +1,179 @@
+name: Release Android
+
+# Builds the Play Store bundle (AAB) of the Capacitor Android shell (docs/native-shells.md
+# "Android release"). It never uploads to Play: the AAB is a run artifact the owner uploads by hand.
+#
+# - A `v*` tag builds a release: the tag must match the root package.json version, and the release
+#   settings must pass `scripts/check-release-env.mjs --target android`.
+# - Run workflow (workflow_dispatch) builds a test bundle; `personal` checks and builds without the
+#   licence gate, `skip_env_check` builds even with settings missing (a build-only test).
+# - Signing uses the four ANDROID_* secrets. When none is set, the AAB is unsigned and the job
+#   summary says so; when only some are set, the job fails, since that is a misconfiguration.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      personal:
+        description: 'Personal/family build: no licence gate (check-release-env --personal)'
+        type: boolean
+        default: false
+      skip_env_check:
+        description: 'Skip the release settings check (test build without settings)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: false
+
+# Third-party actions are pinned to a full commit SHA (SonarCloud githubactions:S7637); the comment
+# names the release. GitHub's own actions/* keep their major tag, like ci.yml.
+
+jobs:
+  bundle:
+    name: Android release bundle (AAB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PERSONAL: ${{ github.event_name == 'workflow_dispatch' && inputs.personal }}
+      SKIP_ENV_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_env_check }}
+      # Public client config baked into the bundle (it ships in the JS): what main.tsx and
+      # native-boot.ts read for the Capacitor shell. An unset secret is '', which the app treats as
+      # unset. The desktop-only settings stay out.
+      VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+      VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
+      VITE_PICKER_PAGE_URL: ${{ secrets.VITE_PICKER_PAGE_URL }}
+      VITE_TOKEN_HELPER_URL: ${{ secrets.VITE_TOKEN_HELPER_URL }}
+      VITE_DROPBOX_APP_KEY: ${{ secrets.VITE_DROPBOX_APP_KEY }}
+      VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
+      VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
+      VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
+      VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
+      VITE_ENABLE_LICENSE_GATE: ${{ secrets.VITE_ENABLE_LICENSE_GATE }}
+      VITE_STORE_LICENSE_KEYS: ${{ secrets.VITE_STORE_LICENSE_KEYS }}
+      VITE_LICENSE_PUBLIC_KEY: ${{ secrets.VITE_LICENSE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Tag matches the root package.json version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version (expected v$version)."
+            exit 1
+          fi
+
+      - name: Release settings check
+        if: env.SKIP_ENV_CHECK != 'true'
+        run: |
+          if [ "$PERSONAL" = "true" ]; then
+            node scripts/check-release-env.mjs --target android --personal
+          else
+            node scripts/check-release-env.mjs --target android
+          fi
+
+      - name: Settings check skipped
+        if: env.SKIP_ENV_CHECK == 'true'
+        run: |
+          echo "::warning::Release settings check skipped: a test build, not for the store."
+          echo "- Release settings check **skipped** (skip_env_check): a test build, not for the store." >> "$GITHUB_STEP_SUMMARY"
+
+      # A personal build has no licence gate, whatever the repository secret says.
+      - name: Personal build turns the licence gate off
+        if: env.PERSONAL == 'true'
+        run: echo "VITE_ENABLE_LICENSE_GATE=false" >> "$GITHUB_ENV"
+
+      - name: Build the web bundle (copied into the shell)
+        run: pnpm build
+
+      - name: Capacitor sync
+        run: pnpm --filter @flash/mobile exec cap sync android
+
+      - name: Prepare the upload key
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          present=0
+          for value in "$KEYSTORE_BASE64" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD"; do
+            if [ -n "$value" ]; then present=$((present + 1)); fi
+          done
+          if [ "$present" -eq 0 ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No signing secrets: the AAB is unsigned (Play rejects it; fine for a build test)."
+            echo "- Signing secrets not set: the AAB is **unsigned**. Add ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD to sign it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$present" -ne 4 ]; then
+            echo "::error::Only $present of the 4 signing secrets are set (ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
+            exit 1
+          fi
+          keystore="$RUNNER_TEMP/upload-keystore.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
+          echo "ANDROID_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Gradle bundleRelease
+        working-directory: apps/mobile/android
+        # All four empty (unsigned) or all four set (signed): the step above refuses anything else.
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease --stacktrace
+
+      - name: Check the AAB signature
+        id: aab
+        env:
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          aab=apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          test -f "$aab"
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$SIGNED" = "true" ]; then
+            jarsigner -verify "$aab" | tee "$RUNNER_TEMP/verify.txt"
+            grep -q '^jar verified' "$RUNNER_TEMP/verify.txt"
+            keytool -printcert -jarfile "$aab" | grep -E 'SHA1:|SHA256:' | sed 's/^/    /'
+            echo "- Signed with the upload key; jarsigner verified it." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "- AAB: version $version, $(du -h "$aab" | cut -f1)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-keystore.jks"
+
+      - name: Upload the AAB
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release-aab-${{ steps.aab.outputs.version }}${{ steps.signing.outputs.signed != 'true' && '-unsigned' || '' }}
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30

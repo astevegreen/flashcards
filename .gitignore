@@ -27,6 +27,11 @@ Thumbs.db
 *license-private-key*
 *licence-private-key*
 
+# Android signing keys and their passwords (docs/native-shells.md "Android release")
+*.jks
+*.keystore
+keystore.properties
+
 # Personal CSV decks placed in workspace root (keep out of repo)
 /*.csv
 /*.tsv
