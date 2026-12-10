@@ -21,16 +21,14 @@ const DEFAULT_GOOGLE_CLIENT_ID =
 const DEFAULT_TOKEN_HELPER_URL = 'https://flashcards-token-helper.yodc.workers.dev';
 
 /**
- * Overrides for tests (S1). The Vite dev server reads them from the URL. The e2e build
- * (`pnpm build:e2e`, Vite mode `e2e`) reads them only from `window.__FLASH_TEST_QUERY__` (same
- * `a=1&b=2` form), which a Playwright init script sets. A release build reads none: the branch is
- * dead code there and the minifier drops it, so neither a crafted link nor a page global can swap
- * the licence key, the licence gate, the starter catalogue or an OAuth client.
+ * Overrides for tests (S1). The Vite dev server reads them from the URL. A production build reads
+ * them only from `window.__FLASH_TEST_QUERY__` (same `a=1&b=2` form), which only code already
+ * running in the page can set, such as a Playwright init script. So a crafted link can't swap the
+ * licence key, the starter catalogue or the OAuth client in a real build.
  */
 function testOverrides(): URLSearchParams {
-  if (import.meta.env.DEV) return new URLSearchParams(window.location.search);
-  if (import.meta.env.MODE !== 'e2e') return new URLSearchParams();
   const query = (window as unknown as { __FLASH_TEST_QUERY__?: unknown }).__FLASH_TEST_QUERY__;
+  if (import.meta.env.DEV) return new URLSearchParams(window.location.search);
   return new URLSearchParams(typeof query === 'string' ? query : '');
 }
 
