@@ -249,6 +249,36 @@ test.describe('Phase 13 layout fixes', () => {
       await expect(pullHint(page)).toHaveCount(0);
       await cancelPull(heading);
     });
+
+    // With the side rail (md+) the document never scrolls: Settings scrolls inside the shell's
+    // content column, and a pull there must read as a scroll too.
+    test.describe('with the side rail', () => {
+      test.use({ viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true });
+
+      test('on Settings scrolled inside the content column, a pull scrolls', async ({ page }) => {
+        await page.goto('/?device=pullrefreshrail');
+        await expect(page.getByTestId('study-card')).toBeVisible();
+        await openTab(page, 'Settings');
+        const heading = page.locator('main').getByRole('heading').first();
+        await expect(heading).toBeVisible();
+
+        await startPull(heading);
+        await expect(pullHint(page).first()).toBeVisible();
+        await cancelPull(heading);
+        await expect(pullHint(page)).toHaveCount(0);
+
+        const column = page.getByTestId('app-scroll');
+        await column.evaluate((el) => {
+          el.scrollTop = 200;
+        });
+        await expect.poll(() => column.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+        expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBe(0);
+        await startPull(heading);
+        await afterRenderedFrames(page);
+        await expect(pullHint(page)).toHaveCount(0);
+        await cancelPull(heading);
+      });
+    });
   });
 });
 
