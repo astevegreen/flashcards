@@ -6,12 +6,14 @@
 //! browser opener, Rust-side HTTP (OAuth token exchange) and the loopback OAuth server.
 //! The only app-defined commands are the OS keychain accessors in `secure_store`, the
 //! iCloud Drive file I/O in `icloud` (macOS; elsewhere it reports iCloud as unavailable), and the
-//! one-transaction SQL batch in `sql_batch` (over tauri-plugin-sql's pool).
+//! one-transaction SQL batch in `sql_batch` (over tauri-plugin-sql's pool), and
+//! `updater_enabled` (whether this build was given an updater key, `updater`).
 
 mod icloud;
 mod secure_store;
 mod sql_batch;
 mod sqlite_hardening;
+mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,6 +30,8 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }));
+        // Relaunch after an update installs (macOS/Linux; the Windows installer restarts the app).
+        builder = builder.plugin(tauri_plugin_process::init());
     }
 
     builder
@@ -53,8 +57,14 @@ pub fn run() {
             icloud::icloud_read_chunk,
             icloud::icloud_write_file,
             sql_batch::sql_execute_batch,
+            updater::updater_enabled,
         ])
         .setup(|app| {
+            // Only a release build given an updater key registers the updater (`updater.rs`).
+            #[cfg(desktop)]
+            if updater::configured(app.config().plugins.0.get("updater")) {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             // Installers register the scheme on Windows/Linux; dev and portable runs need it at runtime.
             #[cfg(any(windows, target_os = "linux"))]
             {

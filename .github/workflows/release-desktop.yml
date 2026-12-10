@@ -1,0 +1,235 @@
+name: Desktop release (Windows)
+
+# Builds the Windows desktop app (apps/desktop, Tauri) on a `v*` tag or by hand:
+# - `direct`: the direct-download build (NSIS setup.exe + MSI), licence keys on, the in-app updater
+#   on when its key pair exists, uploaded with `latest.json` to a DRAFT GitHub Release. Nothing is
+#   published: the owner reviews the draft and publishes it (docs/native-shells.md "Desktop release").
+# - `store`: the Microsoft Store build (MSI with the offline WebView2 installer, no updater),
+#   uploaded as a workflow artifact only.
+# Each build is code-signed only when signing secrets exist (Azure Artifact Signing or a PFX), and
+# unsigned otherwise. The settings each needs: docs/native-shells.md "Desktop release".
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      skip_env_check:
+        description: 'Test build: skip the release env check (the app may lack sign-in and licence settings)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+# Third-party actions are pinned to a full commit SHA (SonarCloud githubactions:S7637); the comment
+# names the release. GitHub's own actions/* keep their major tag, like ci.yml.
+
+env:
+  # Public client config baked into the bundle (as deploy-web.yml); an unset secret is '', which
+  # the app treats as unset and scripts/check-release-env.mjs reports.
+  VITE_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_ID }}
+  VITE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_SECRET }}
+  VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
+  VITE_PICKER_PAGE_URL: ${{ secrets.VITE_PICKER_PAGE_URL }}
+  VITE_DROPBOX_APP_KEY: ${{ secrets.VITE_DROPBOX_APP_KEY }}
+  VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
+  VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
+  VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
+  VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
+  VITE_ENABLE_LICENSE_GATE: ${{ secrets.VITE_ENABLE_LICENSE_GATE }}
+  VITE_LICENSE_PUBLIC_KEY: ${{ secrets.VITE_LICENSE_PUBLIC_KEY }}
+  # Code signing (scripts/desktop-release-config.mjs reads these; artifact-signing-cli reads the
+  # AZURE_* secrets when Tauri calls it).
+  AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+  AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+  AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+  AZURE_SIGNING_CERT_PROFILE: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
+  HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
+  HAS_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}
+
+jobs:
+  direct:
+    name: Windows direct download (NSIS + MSI, draft release)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    # The only job that writes: it drafts the GitHub Release and uploads to it.
+    permissions:
+      contents: write
+    env:
+      # Licence keys are the direct-download build's only unlock.
+      VITE_STORE_LICENSE_KEYS: 'true'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The runner image ships rustup; use current stable (as desktop.yml).
+      - name: Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: The tag matches the app version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version (expected v$version)."
+            exit 1
+          fi
+
+      - name: Shell versions follow package.json
+        run: node scripts/check-versions.mjs
+
+      - name: Release env check
+        if: ${{ !inputs.skip_env_check }}
+        run: node scripts/check-release-env.mjs --target desktop
+
+      - name: Import the PFX signing certificate
+        if: env.HAS_PFX == 'true' && env.HAS_AZURE_SIGNING != 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+
+      - name: Install artifact-signing-cli
+        if: env.HAS_AZURE_SIGNING == 'true'
+        run: cargo install artifact-signing-cli --version 0.12.0 --locked
+
+      - name: Release config (updater, code signing)
+        id: release-config
+        shell: bash
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          UPDATER_ENDPOINT: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+        run: node scripts/desktop-release-config.mjs --variant direct --out "$RUNNER_TEMP/release.conf.json"
+
+      - name: Build and draft the release
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Only with the updater on: tauri build signs the update bundles with it.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.release-config.outputs.updater == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.release-config.outputs.updater == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: --bundles nsis,msi --config ${{ runner.temp }}/release.conf.json
+          tagName: v__VERSION__
+          releaseName: Flashcards v__VERSION__
+          releaseBody: 'Windows installers: Flashcards_*_x64-setup.exe (recommended) or the .msi.'
+          releaseDraft: true
+          # The updater installs the NSIS setup.exe (passive mode), not the MSI.
+          updaterJsonPreferNsis: true
+          uploadWorkflowArtifacts: true
+
+      - name: Summary
+        shell: bash
+        run: |
+          {
+            echo "### Desktop direct download"
+            echo "- Updater: ${{ steps.release-config.outputs.updater }}"
+            echo "- Code signing: ${{ steps.release-config.outputs.signing }}"
+            echo "- Draft release for v$(node -p "require('./package.json').version"): publish it by hand."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  store:
+    name: Microsoft Store (MSI, offline WebView2, artifact only)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    # VITE_STORE_LICENSE_KEYS stays unset: the Store build refuses licence keys (owner's call).
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Release env check
+        if: ${{ !inputs.skip_env_check }}
+        run: node scripts/check-release-env.mjs --target desktop-store
+
+      - name: Import the PFX signing certificate
+        if: env.HAS_PFX == 'true' && env.HAS_AZURE_SIGNING != 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+
+      - name: Install artifact-signing-cli
+        if: env.HAS_AZURE_SIGNING == 'true'
+        run: cargo install artifact-signing-cli --version 0.12.0 --locked
+
+      - name: Release config (code signing; no updater)
+        id: release-config
+        shell: bash
+        run: node scripts/desktop-release-config.mjs --variant store --out "$RUNNER_TEMP/release.conf.json"
+
+      - name: Build the Store MSI
+        shell: bash
+        run: >-
+          pnpm --filter @flash/desktop tauri build --bundles msi
+          --config src-tauri/tauri.microsoftstore.conf.json
+          --config "$RUNNER_TEMP/release.conf.json"
+
+      - name: Upload the Store MSI
+        uses: actions/upload-artifact@v7
+        with:
+          name: flashcards-microsoft-store-msi
+          path: apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+
+      - name: Summary
+        shell: bash
+        run: |
+          {
+            echo "### Microsoft Store build"
+            echo "- Code signing: ${{ steps.release-config.outputs.signing }}"
+            echo "- The MSI is a workflow artifact; Partner Center takes it by an https URL (docs/native-shells.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

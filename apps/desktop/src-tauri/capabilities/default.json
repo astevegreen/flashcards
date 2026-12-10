@@ -37,6 +37,8 @@
     },
     "notification:default",
     "oauth:allow-start",
-    "oauth:allow-cancel"
+    "oauth:allow-cancel",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

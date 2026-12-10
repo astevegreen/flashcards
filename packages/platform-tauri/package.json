@@ -12,6 +12,10 @@
     "./native": {
       "types": "./src/native/boot.ts",
       "default": "./src/native/boot.ts"
+    },
+    "./updater": {
+      "types": "./src/native/updater.ts",
+      "default": "./src/native/updater.ts"
     }
   },
   "scripts": {
@@ -31,7 +35,9 @@
     "@tauri-apps/plugin-http": "^2.10.0",
     "@tauri-apps/plugin-notification": "^2.8.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
-    "@tauri-apps/plugin-sql": "^2.7.0"
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-sql": "^2.7.0",
+    "@tauri-apps/plugin-updater": "^2.14.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
