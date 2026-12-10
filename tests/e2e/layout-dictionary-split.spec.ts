@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sidewaysOverflow } from './helpers/layout.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
 
 /** Phase 13: dictionary list + detail split view on tablets, wider content on large monitors. */
@@ -111,10 +112,7 @@ test.describe('Phase 13 dictionary split view', () => {
       // The buttons stay on screen and the page does not scroll sideways.
       const add = await entry.getByTestId('dict-add-btn-한국').boundingBox();
       expect((add?.x ?? 0) + (add?.width ?? 0)).toBeLessThanOrEqual(width + 1);
-      const overflow = await page.evaluate(
-        () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
-      );
-      expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(1);
+      expect(await sidewaysOverflow(page), 'page must not scroll sideways').toBeLessThanOrEqual(1);
     });
   }
 

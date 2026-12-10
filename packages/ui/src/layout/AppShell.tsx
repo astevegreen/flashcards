@@ -153,7 +153,12 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
       data-tab={activeTab}
       className={`flex w-full bg-[var(--bg)] text-[var(--fg)] ${
         // Study always fits the viewport: the shell is exactly one screen tall and never scrolls.
-        isStudy ? 'h-dvh overflow-hidden' : 'min-h-dvh'
+        // With the side rail (md+ and short landscape) every tab does: the document never scrolls,
+        // so a focused field can't leave the header under the status bar and the rail's footer
+        // stays on screen; the content column scrolls instead.
+        isStudy
+          ? 'h-dvh overflow-hidden'
+          : 'min-h-dvh md:h-dvh md:overflow-hidden short:h-dvh short:overflow-hidden'
       }`}
       style={{
         // viewport-fit=cover: keep content clear of notches / rounded corners on every edge
@@ -165,7 +170,7 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
       {/* Desktop collapsible left rail; in short landscape windows a slim icon rail replaces the bottom tabs */}
       <aside
         aria-label="Primary navigation"
-        className={`touch-scope hidden shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] transition-[width] duration-150 md:flex short:flex short:w-16 ${
+        className={`touch-scope hidden shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] transition-[width] duration-150 md:flex short:flex short:w-16 ${
           railCollapsed ? 'w-16' : 'w-56'
         }`}
       >
@@ -234,7 +239,12 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
       </aside>
 
       {/* Main viewport */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* With the side rail this column, full width so the wheel works over the side margins, is
+          what scrolls; on phones the document does. */}
+      <div
+        data-testid="app-scroll"
+        className="flex min-h-0 min-w-0 flex-1 flex-col md:overflow-y-auto short:overflow-y-auto"
+      >
         {persistFailed && (
           <div
             role="alert"
@@ -273,7 +283,7 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchCancel}
-          className={`mx-auto flex w-full max-w-4xl flex-1 flex-col px-3 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem)] pt-3 focus:outline-none tiny:px-2 sm:px-6 md:pb-6 md:pt-5 short:pb-2 short:pt-2 ${
+          className={`mx-auto flex w-full max-w-4xl flex-1 flex-col px-3 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem)] pt-3 focus:outline-none tiny:px-2 sm:px-6 md:pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:pt-5 short:pb-2 short:pt-2 ${
             isStudy
               ? // Fits the viewport; only an open inline panel (e.g. a filter) can scroll, inside main.
                 'touch-scope min-h-0 overflow-y-auto'
