@@ -22,6 +22,18 @@ export interface LiveCollection {
   readonly syncShell: SyncShell;
 }
 
+/**
+ * Events in the last local snapshot at boot. A boot from a snapshot replays the events after it and
+ * doesn't save again, so the counter starts at the snapshot's own total: those events count towards
+ * the next snapshot, and sessions shorter than the cadence can't pile them up from boot to boot. A
+ * boot without one replayed the whole log and saved it (apps/web main.tsx), or the log is shorter
+ * than any cadence. (A snapshot boot that re-saves an upgraded snapshot may take one extra snapshot
+ * on its first edits; that is rare and harmless.)
+ */
+function bootSnapshotCount(state: CollectionState): number {
+  return state.snapshotEventCount > 0 ? state.snapshotEventCount : getTotalAppliedEventCount(state);
+}
+
 /** Built once per AppProvider mount (its `useState` initializer). */
 export function createLiveCollection(
   state: CollectionState,
@@ -33,7 +45,7 @@ export function createLiveCollection(
     stateRef: { current: state },
     metaRef,
     factoryRef: { current: createEventFactory(meta.deviceId, meta.seq, meta.hlc) },
-    lastLocalSnapshotCountRef: { current: getTotalAppliedEventCount(state) },
+    lastLocalSnapshotCountRef: { current: bootSnapshotCount(state) },
     syncShell: createSyncShell(() =>
       buildWatermarks(metaRef.current.deviceId, metaRef.current.seq, cursor),
     ),
