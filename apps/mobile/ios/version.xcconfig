@@ -1,0 +1,5 @@
+// Generated from the root package.json version by `node scripts/check-versions.mjs --write`.
+// Do not edit: bump the root version and rerun it. CURRENT_PROJECT_VERSION is the Android
+// versionCode (scripts/check-versions.mjs).
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 10099

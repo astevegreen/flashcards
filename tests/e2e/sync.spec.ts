@@ -15,6 +15,7 @@ import {
   encodeEventsSegment,
   encodeManifest,
 } from '../../packages/core/src/sync/codec.ts';
+import { MAIN_THREAD_PULL_MAX_EVENTS } from '../../packages/ui/src/state/syncPullThreshold.ts';
 import { keepSettingsOpen, newContextKeepingSettingsOpen } from './helpers/settings.ts';
 
 /**
@@ -33,6 +34,178 @@ async function waitForOfflineReady(page: Page): Promise<void> {
 
 function bytesToBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64');
+}
+
+/** A replay-worker request the page posted, or the worker's answer to one. */
+interface ReplayWorkerLogEntry {
+  dir: 'req' | 'res';
+  id: number;
+  type?: 'hydrate' | 'apply';
+  events?: number;
+  ok?: boolean;
+}
+
+/**
+ * Records, in `window.__replayWorkerLog`, every `hydrate`/`apply` request the page posts to a Worker
+ * and each answer to one. Test-only: it wraps `Worker.prototype.postMessage` in this page alone, so
+ * the app carries no hook. The other workers' messages (`optimize`, `write`, ...) are not logged.
+ */
+async function recordReplayWorkerTraffic(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const log: unknown[] = [];
+    (window as unknown as { __replayWorkerLog: unknown[] }).__replayWorkerLog = log;
+    const listening = new WeakSet<Worker>();
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const msg = args[0] as { id?: unknown; type?: unknown; events?: unknown[] } | null;
+      if (msg && (msg.type === 'hydrate' || msg.type === 'apply')) {
+        if (!listening.has(this)) {
+          listening.add(this);
+          this.addEventListener('message', (ev: MessageEvent<{ id?: unknown; ok?: unknown }>) => {
+            if (typeof ev.data?.id === 'number') {
+              log.push({ dir: 'res', id: ev.data.id, ok: ev.data.ok });
+            }
+          });
+        }
+        log.push({
+          dir: 'req',
+          id: msg.id,
+          type: msg.type,
+          ...(msg.type === 'apply' ? { events: msg.events?.length } : {}),
+        });
+      }
+      return (post as (...a: unknown[]) => void).apply(this, args);
+    } as typeof Worker.prototype.postMessage;
+  });
+}
+
+/**
+ * Boots `?device=<device>`, plants `count` ReviewRecorded events from another device (the sample
+ * Korean deck's 4 cards) in the dev sync store, runs Sync Now and waits until every one is applied.
+ * Returns the replay-worker traffic and the main thread's long-task time during the pull.
+ */
+async function pullRemoteReviews(
+  page: Page,
+  device: string,
+  count: number,
+): Promise<{ replayWorkerLog: ReplayWorkerLogEntry[]; totalMainThreadLongTaskMs: number }> {
+  await recordReplayWorkerTraffic(page);
+  await page.goto(`/?device=${device}`);
+  await expect(page.getByTestId('study-card')).toBeVisible();
+
+  // Open Settings and run initial sync so sync/v1/manifest.json is initialized
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+  await page.getByTestId('sync-now-btn').click();
+  await expect(page.getByTestId('sync-status-pill')).toHaveText('Synced');
+
+  const remoteDevice = `device-remote${count}`;
+  const koDeckId = uuidv5(FLASH_NAMESPACE_UUID, 'sample-ko-vocab');
+  const koCardIds = ['ko-1', 'ko-2', 'ko-3', 'ko-4'].map((k) =>
+    deriveCardId(deriveNoteId(koDeckId, k), 'layout:vocab-ko:recognition', 0),
+  );
+  const startMs = Date.UTC(2026, 0, 1, 9, 0, 0);
+  const factory = createEventFactory(remoteDevice, 0, createHlcState(remoteDevice, startMs));
+  const remoteEvents: FlashEvent[] = [];
+  const ratings: readonly ReviewRating[] = [3, 3, 4, 1, 3];
+  for (let i = 0; i < count; i++) {
+    const cardId = koCardIds[i % koCardIds.length] ?? koCardIds[0] ?? '';
+    const rating = ratings[i % ratings.length] ?? 3;
+    const revTime = startMs + (i + 1) * 3_600_000;
+    remoteEvents.push(
+      factory.create(
+        'ReviewRecorded',
+        {
+          review_id: `perf-rev-${i + 1}`,
+          card_id: cardId,
+          rating,
+          reviewed_at: revTime,
+          tz_offset: 0,
+          duration_ms: 900,
+          answer_mode: 'flip',
+          fsrs_params_version: 0,
+          resulting_due_at: revTime + 86_400_000,
+        },
+        revTime,
+      ),
+    );
+  }
+
+  const segB64 = bytesToBase64(encodeEventsSegment(remoteEvents));
+  const headB64 = bytesToBase64(
+    encodeDeviceHead({
+      device_id: remoteDevice,
+      last_segment: 1,
+      last_seq: count,
+      updated_at: Date.now(),
+      segments: [{ seg: 1, from_seq: 1, to_seq: count, count }],
+    }),
+  );
+
+  // Inject remote device's segment + head into dev sync store and start PerformanceObserver on main thread
+  await page.evaluate(
+    ({ seg, head, dev }) => {
+      const prefix = `flashcards-dev-sync:sync/v1/devices/${dev}/`;
+      localStorage.setItem(
+        `${prefix}seg-000001.jsonl.gz`,
+        JSON.stringify({ b64: seg, updatedAt: Date.now() }),
+      );
+      localStorage.setItem(
+        `${prefix}head.json`,
+        JSON.stringify({ b64: head, updatedAt: Date.now() }),
+      );
+
+      const win = window as unknown as {
+        __longTasks: number[];
+        __longTaskObserver?: PerformanceObserver;
+      };
+      win.__longTasks = [];
+      if (typeof PerformanceObserver !== 'undefined') {
+        const obs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            win.__longTasks.push(entry.duration);
+          }
+        });
+        try {
+          obs.observe({ entryTypes: ['longtask'] });
+        } catch {
+          // Ignore if longtask unsupported
+        }
+        win.__longTaskObserver = obs;
+      }
+    },
+    { seg: segB64, head: headB64, dev: remoteDevice },
+  );
+
+  await page.getByTestId('sync-now-btn').click();
+  // Wait until every remote event is reflected in "Events stored" (22 Phase 4 seed + count)
+  await page.getByTestId('about-legal-toggle').click();
+  await expect(page.getByText(String(22 + count), { exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('sync-status-pill')).toHaveText('Synced');
+
+  const measured = await page.evaluate(() => {
+    const win = window as unknown as {
+      __longTasks?: number[];
+      __longTaskObserver?: PerformanceObserver;
+      __replayWorkerLog?: unknown[];
+    };
+    win.__longTaskObserver?.disconnect();
+    return {
+      totalMainThreadLongTaskMs: (win.__longTasks ?? []).reduce((sum, d) => sum + d, 0),
+      replayWorkerLog: win.__replayWorkerLog ?? [],
+    };
+  });
+
+  // The pulled reviews reached the live state: all 4 Korean cards are no longer New
+  await page.getByRole('button', { name: 'Study' }).first().click();
+  await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
+  await expect(page.getByTestId('count-new')).toHaveText('0');
+
+  return {
+    totalMainThreadLongTaskMs: measured.totalMainThreadLongTaskMs,
+    replayWorkerLog: measured.replayWorkerLog as ReplayWorkerLogEntry[],
+  };
 }
 
 test.beforeEach(({ context }) => keepSettingsOpen(context));
@@ -283,122 +456,37 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     await context.close();
   });
 
-  test('Web Worker replays 500 incoming sync events with <= 200 ms main-thread blocking time (§8)', async ({
+  test('a 500-event pull applies on the main thread, leaves the replay worker un-hydrated, and blocks <= 200 ms (§8)', async ({
     page,
   }) => {
-    await page.goto('/?device=workerperf');
-    await expect(page.getByTestId('study-card')).toBeVisible();
-
-    // Open Settings and run initial sync so sync/v1/manifest.json is initialized
-    await page.getByRole('button', { name: 'Settings' }).first().click();
-    await page.getByTestId('sync-now-btn').click();
-    await expect(page.getByTestId('sync-status-pill')).toHaveText('Synced');
-
-    // Build 500 real ReviewRecorded events targeting the sample Korean deck's 4 cards
-    const koDeckId = uuidv5(FLASH_NAMESPACE_UUID, 'sample-ko-vocab');
-    const koCardIds = ['ko-1', 'ko-2', 'ko-3', 'ko-4'].map((k) =>
-      deriveCardId(deriveNoteId(koDeckId, k), 'layout:vocab-ko:recognition', 0),
-    );
-    const startMs = Date.UTC(2026, 0, 1, 9, 0, 0);
-    const factory = createEventFactory(
-      'device-remote500',
-      0,
-      createHlcState('device-remote500', startMs),
-    );
-    const remoteEvents: FlashEvent[] = [];
-    const ratings: readonly ReviewRating[] = [3, 3, 4, 1, 3];
-    for (let i = 0; i < 500; i++) {
-      const cardId = koCardIds[i % koCardIds.length] ?? koCardIds[0] ?? '';
-      const rating = ratings[i % ratings.length] ?? 3;
-      const revTime = startMs + (i + 1) * 3_600_000;
-      remoteEvents.push(
-        factory.create(
-          'ReviewRecorded',
-          {
-            review_id: `perf-rev-${i + 1}`,
-            card_id: cardId,
-            rating,
-            reviewed_at: revTime,
-            tz_offset: 0,
-            duration_ms: 900,
-            answer_mode: 'flip',
-            fsrs_params_version: 0,
-            resulting_due_at: revTime + 86_400_000,
-          },
-          revTime,
-        ),
-      );
-    }
-
-    const segB64 = bytesToBase64(encodeEventsSegment(remoteEvents));
-    const headB64 = bytesToBase64(
-      encodeDeviceHead({
-        device_id: 'device-remote500',
-        last_segment: 1,
-        last_seq: 500,
-        updated_at: Date.now(),
-        segments: [{ seg: 1, from_seq: 1, to_seq: 500, count: 500 }],
-      }),
+    // Well under MAIN_THREAD_PULL_MAX_EVENTS: syncRunner applies it on the main thread.
+    const count = 500;
+    expect(count).toBeLessThan(MAIN_THREAD_PULL_MAX_EVENTS);
+    const { replayWorkerLog, totalMainThreadLongTaskMs } = await pullRemoteReviews(
+      page,
+      'workerperf',
+      count,
     );
 
-    // Inject remote device's segment + head into dev sync store and start PerformanceObserver on main thread
-    await page.evaluate(
-      ({ seg, head }) => {
-        const prefix = 'flashcards-dev-sync:';
-        localStorage.setItem(
-          `${prefix}sync/v1/devices/device-remote500/seg-000001.jsonl.gz`,
-          JSON.stringify({ b64: seg, updatedAt: Date.now() }),
-        );
-        localStorage.setItem(
-          `${prefix}sync/v1/devices/device-remote500/head.json`,
-          JSON.stringify({ b64: head, updatedAt: Date.now() }),
-        );
-
-        const win = window as unknown as {
-          __longTasks: number[];
-          __longTaskObserver?: PerformanceObserver;
-        };
-        win.__longTasks = [];
-        if (typeof PerformanceObserver !== 'undefined') {
-          const obs = new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-              win.__longTasks.push(entry.duration);
-            }
-          });
-          try {
-            obs.observe({ entryTypes: ['longtask'] });
-          } catch {
-            // Ignore if longtask unsupported
-          }
-          win.__longTaskObserver = obs;
-        }
-      },
-      { seg: segB64, head: headB64 },
-    );
-
-    // Trigger Sync Now to pull & replay 500 events via Web Worker
-    await page.getByTestId('sync-now-btn').click();
-    // Wait until all 500 remote events are reflected in "Events stored" (22 Phase 4 seed + 500 = 522)
-    await page.getByTestId('about-legal-toggle').click();
-    await expect(page.getByText('522')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('sync-status-pill')).toHaveText('Synced');
-
-    const totalMainThreadLongTaskMs = await page.evaluate(() => {
-      const win = window as unknown as {
-        __longTasks?: number[];
-        __longTaskObserver?: PerformanceObserver;
-      };
-      win.__longTaskObserver?.disconnect();
-      return (win.__longTasks ?? []).reduce((sum, d) => sum + d, 0);
-    });
-
-    // Blueprint §8: Incoming sync of 500 events <= 200 ms main-thread work (replay in Web Worker)
+    // The worker was never sent the collection or the events.
+    expect(replayWorkerLog).toEqual([]);
+    // Blueprint §8: incoming sync of 500 events <= 200 ms main-thread work.
     expect(totalMainThreadLongTaskMs).toBeLessThanOrEqual(200);
+  });
 
-    // Verify all 4 Korean cards are no longer New (reps > 0 after 125 reviews each)
-    await page.getByRole('button', { name: 'Study' }).first().click();
-    await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
-    await expect(page.getByTestId('count-new')).toHaveText('0');
+  test('a pull of MAIN_THREAD_PULL_MAX_EVENTS events hydrates the replay worker and applies there', async ({
+    page,
+  }) => {
+    const count = MAIN_THREAD_PULL_MAX_EVENTS;
+    const { replayWorkerLog } = await pullRemoteReviews(page, 'workerpull', count);
+
+    // One hydrate, then the whole pull in the worker's first apply, both answered ok: the pull
+    // took the worker route and did not fall back to main-thread replay.
+    const requests = replayWorkerLog.filter((e) => e.dir === 'req');
+    expect(requests.map((e) => e.type)).toEqual(['hydrate', 'apply']);
+    expect(requests[1]?.events).toBe(count);
+    const responses = replayWorkerLog.filter((e) => e.dir === 'res');
+    expect(responses).toEqual(requests.map((r) => ({ dir: 'res', id: r.id, ok: true })));
   });
 
   test('production installs generate unique persistent device IDs and regenerate on local reset (§4.2)', async ({

@@ -33,7 +33,7 @@ builds and CI don't run it.
 
 ### One version
 
-The root `package.json` `version` is the app's only version; a release bumps it and nothing else.
+The root `package.json` `version` is the app's only version; a release bumps it and regenerates the iOS `version.xcconfig` from it (below).
 
 - **Tauri:** `apps/desktop/src-tauri/tauri.conf.json` sets `"version": "../../../package.json"`, so
   the bundle, installers and Windows file version read root. (The crate version in `Cargo.toml` is
@@ -45,8 +45,15 @@ The root `package.json` `version` is the app's only version; a release bumps it 
   release, leaving 00–98 under each release for prereleases (`-rc.N` as `N`) should they ever be
   needed. Until then a prerelease, or any shape but `MAJOR.MINOR.PATCH`, fails the Gradle build. A
   Windows MSI also caps major and minor at 255.
+- **iOS:** Xcode can't read JSON, so the App target reads `apps/mobile/ios/version.xcconfig`
+  (Release is based on it; `debug.xcconfig` includes it): `MARKETING_VERSION` is the root version
+  and `CURRENT_PROJECT_VERSION` (`CFBundleVersion`) is the Android `versionCode`. The file is
+  generated and checked in: after a bump, run `node scripts/check-versions.mjs --write`. The
+  project file must not set either key itself (Xcode's General tab writes them there, which would
+  override the xcconfig).
 - `pnpm release:check-versions` (`scripts/check-versions.mjs`, also run by `pnpm test`) fails when
-  a shell stops following root or root's version doesn't fit these limits.
+  a shell stops following root (a stale `version.xcconfig` included) or root's version doesn't fit
+  these limits.
 
 ## Android (Capacitor 8): Windows, macOS or Linux
 
@@ -116,6 +123,11 @@ Android-specific wiring that is checked in:
   before the app deletes them, plus the PKCE verifier during a sign-in) and
   `app.flashcards.securestorage` (Keystore ciphertext, useless without this phone's key). Everything
   else, the flashcards database included, is still backed up. Keep the two files in sync.
+- `capacitor.config.ts` sets `SocialLogin.providers.facebook: false`. The plugin's `cap sync` hook
+  then leaves the Facebook SDK out of the Android and iOS builds (it writes the plugin's own
+  `gradle.properties`, `Package.swift` and podspec under `node_modules`, so build only after
+  `cap sync`), and the merged Android manifest has no `com.facebook.*` activity, receiver or
+  provider.
 - `MainActivity.java` implements `ModifiedMainActivityForSocialLoginPlugin`, which
   `@capgo/capacitor-social-login` requires before it lets you request the Drive scopes.
 - Google Sign-In uses Credential Manager. Register the app's SHA-1 (debug and release) on an
@@ -136,7 +148,10 @@ values, each from an environment variable or, failing that, from the gitignored
 | `ANDROID_KEY_PASSWORD`      | `keyPassword`             | the key's password (the keystore password, for a PKCS12 keystore)  |
 
 Without them `bundleRelease` still succeeds and writes an **unsigned** AAB, which Play refuses but
-which proves the build. A keystore path that does not exist fails the build. `*.jks`, `*.keystore`
+which proves the build, but only with no `keystore.properties` at all: a `keystore.properties`
+that leaves any of the four unset (and no variable fills it) fails the release build and names the
+missing keys, so a half-filled file never gives a quietly unsigned upload. A keystore path that does
+not exist fails the release build too. Debug builds ignore all of this. `*.jks`, `*.keystore`
 and `keystore.properties` are gitignored; never commit them. `minifyEnabled` stays `false`.
 
 ### 1. Create the upload key (once, owner)

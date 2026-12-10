@@ -93,7 +93,7 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     // Suspend 경험 (CardSuspended event) and find it with the Suspended state filter.
     const row = page.locator('[data-testid^="browse-row-"]', { hasText: '경험' });
     await row.locator('[data-testid^="browse-suspend-note-"]').click();
-    await expect(row.getByTestId('browse-suspended-badge')).toHaveText('Hidden');
+    await expect(row.getByTestId('browse-suspended-badge')).toHaveText('Hidden from study');
     await page.getByTestId('browse-state-filter').selectOption('suspended');
     await expect(browseHeading(page)).toContainText('(1)');
     await expect(list).toContainText('경험');
@@ -117,7 +117,7 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await page.getByLabel('Filter by deck').selectOption({ label: 'Korean Core + Hanja' });
     const row3 = page.locator('[data-testid^="browse-row-"]', { hasText: '약속' });
     await row3.locator('[data-testid^="browse-suspend-note-"]').click();
-    await expect(row3.getByTestId('browse-suspended-badge')).toHaveText('Hidden');
+    await expect(row3.getByTestId('browse-suspended-badge')).toHaveText('Hidden from study');
     // Wait until the async persistence queue has written the events to IndexedDB.
     await expect
       .poll(() => countStoredEvents(page, 'flashcards-db-p9browse', 'CardSuspended'))

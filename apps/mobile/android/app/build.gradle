@@ -28,7 +28,10 @@ def appVersionCode = { String version ->
 // Release signing (docs/native-shells.md "Android release"). Each value comes from an environment
 // variable (CI) or, failing that, from the gitignored apps/mobile/android/keystore.properties
 // (local; see keystore.properties.example). Only when all four are present is the release build
-// signed; otherwise `bundleRelease` still succeeds and writes an unsigned AAB.
+// signed. With no keystore.properties and no variables, `bundleRelease` still succeeds and writes an
+// unsigned AAB. A keystore.properties that leaves any value unset (and no variable fills it), or
+// signing values naming a keystore that does not exist, fail the release build (preReleaseBuild)
+// with the reason; debug builds are not affected.
 def keystoreProps = new Properties()
 def keystorePropsFile = rootProject.file('keystore.properties')
 if (keystorePropsFile.isFile()) {
@@ -38,13 +41,32 @@ def releaseSetting = { String envName, String propName ->
     def value = System.getenv(envName) ?: keystoreProps.getProperty(propName)
     return value?.trim() ? value.trim() : null
 }
-def releaseStoreFile = releaseSetting('ANDROID_KEYSTORE_PATH', 'storeFile')
-def releaseStorePassword = releaseSetting('ANDROID_KEYSTORE_PASSWORD', 'storePassword')
-def releaseKeyAlias = releaseSetting('ANDROID_KEY_ALIAS', 'keyAlias')
-def releaseKeyPassword = releaseSetting('ANDROID_KEY_PASSWORD', 'keyPassword')
-def releaseSigningReady = [releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it != null }
-if (releaseSigningReady && !rootProject.file(releaseStoreFile).isFile()) {
-    throw new GradleException("Release keystore '${releaseStoreFile}' does not exist")
+def releaseSettings = [
+        storeFile    : releaseSetting('ANDROID_KEYSTORE_PATH', 'storeFile'),
+        storePassword: releaseSetting('ANDROID_KEYSTORE_PASSWORD', 'storePassword'),
+        keyAlias     : releaseSetting('ANDROID_KEY_ALIAS', 'keyAlias'),
+        keyPassword  : releaseSetting('ANDROID_KEY_PASSWORD', 'keyPassword'),
+]
+def releaseStoreFile = releaseSettings.storeFile
+def releaseStorePassword = releaseSettings.storePassword
+def releaseKeyAlias = releaseSettings.keyAlias
+def releaseKeyPassword = releaseSettings.keyPassword
+def releaseSigningReady = releaseSettings.values().every { it != null }
+def releaseSigningProblem = null
+if (keystorePropsFile.isFile() && !releaseSigningReady) {
+    def unset = releaseSettings.findAll { it.value == null }.keySet().join(', ')
+    releaseSigningProblem = "${keystorePropsFile} leaves ${unset} unset, so the release build would be " +
+            "unsigned. Fill them in (see keystore.properties.example), or delete the file for an unsigned build."
+} else if (releaseSigningReady && !rootProject.file(releaseStoreFile).isFile()) {
+    releaseSigningProblem = "Release keystore '${releaseStoreFile}' does not exist " +
+            "(resolved against ${rootProject.projectDir})."
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (releaseSigningProblem != null) {
+            throw new GradleException(releaseSigningProblem)
+        }
+    }
 }
 
 android {
