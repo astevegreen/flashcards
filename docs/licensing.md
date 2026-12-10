@@ -112,7 +112,7 @@ pair under a new file name, then rebuild with the new public key) means:
 
 - Every key signed with the old private key **stops working** in builds with the new public key,
   including already activated ones: the app re-checks the stored key, so the buyer drops to the free
-  tier (2 local decks, no cloud sync) until they enter a new key. Their decks and history stay.
+  tier (one deck of their own plus the starter decks, no cloud sync) until they enter a new key. Their decks and history stay.
 - Re-issue a key to every existing buyer with the new private key (same `--key-id` and `--holder` if
   you like).
 - Builds that have not updated keep accepting old keys and refuse new ones. The web app updates

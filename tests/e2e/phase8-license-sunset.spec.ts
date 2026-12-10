@@ -89,7 +89,9 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     }
 
     await page.getByRole('button', { name: 'Settings' }).first().click();
-    await expect(page.getByTestId('license-status-badge')).toContainText('Free Starter Tier');
+    await expect(page.getByTestId('license-status-badge')).toContainText(
+      'Free Starter Tier (one deck of your own + starter decks)',
+    );
 
     // Cloud sync is gated on the commercial free tier
     await page.getByTestId('sync-now-btn').click();
@@ -97,9 +99,11 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
       'Cloud sync requires the one-time Unlock upgrade',
     );
 
-    // Creating a new deck beyond FREE_TIER_MAX_DECKS (2) is gated on the commercial free tier
+    // Creating a new deck beyond FREE_TIER_MAX_DECKS (1) is gated on the commercial free tier
     await createDeck(page, 'Blocked Free Deck');
-    await expect(page.getByRole('alert')).toContainText('Free tier supports up to 2 local decks');
+    await expect(page.getByRole('alert')).toContainText(
+      'The free tier includes one deck of your own',
+    );
 
     // Invalid key rejected
     await page.getByRole('button', { name: 'Settings' }).first().click();

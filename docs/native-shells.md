@@ -26,7 +26,27 @@ pnpm --filter @flash/web build
 
 Native-only settings are build-time `VITE_*` variables. They are listed in `.env.example`:
 `VITE_PICKER_PAGE_URL`, `VITE_GOOGLE_IOS_CLIENT_ID`, `VITE_GOOGLE_DESKTOP_CLIENT_ID` and
-`VITE_GOOGLE_DESKTOP_CLIENT_SECRET`.
+`VITE_GOOGLE_DESKTOP_CLIENT_SECRET`. Before a release build, `pnpm release:check-env --target
+web|android|desktop|desktop-store` fails and lists what is missing (`scripts/check-release-env.mjs`;
+`--personal` for a build without the licence gate, `--env-file <path>` to read a file too). Normal
+builds and CI don't run it.
+
+### One version
+
+The root `package.json` `version` is the app's only version; a release bumps it and nothing else.
+
+- **Tauri:** `apps/desktop/src-tauri/tauri.conf.json` sets `"version": "../../../package.json"`, so
+  the bundle, installers and Windows file version read root. (The crate version in `Cargo.toml` is
+  internal; nothing ships it.)
+- **Android:** `apps/mobile/android/app/build.gradle` reads root for `versionName` and derives
+  `versionCode = major * 1000000 + minor * 10000 + patch * 100 + 99`. It rises strictly with semver
+  order while minor and patch stay at most 99 and major at most 2099 (`2099.99.99` gives
+  2,099,999,999, under Play's 2,100,000,000 cap); 0.1.0 is 10099. The last two digits are 99 for a
+  release, leaving 00–98 under each release for prereleases (`-rc.N` as `N`) should they ever be
+  needed. Until then a prerelease, or any shape but `MAJOR.MINOR.PATCH`, fails the Gradle build. A
+  Windows MSI also caps major and minor at 255.
+- `pnpm release:check-versions` (`scripts/check-versions.mjs`, also run by `pnpm test`) fails when
+  a shell stops following root or root's version doesn't fit these limits.
 
 ## Android (Capacitor 8): Windows, macOS or Linux
 

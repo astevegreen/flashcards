@@ -1,6 +1,6 @@
 import type { CollectionState, EventFactory, KnownEvent } from '@flash/core';
 import type { ColumnTarget } from '@flash/core/import-mapping';
-import { canCreateOrImportDeck } from '@flash/core/license';
+import { canCreateOrImportDeck, freeTierDeckCount } from '@flash/core/license';
 import type { EntitlementState, PlatformServices } from '@flash/platform';
 import { describeImportWarnings } from './importWarnings.ts';
 import { putMediaListTracked } from '../state/recentMedia.ts';
@@ -27,14 +27,11 @@ class LibraryImportError extends Error {
   }
 }
 
-function activeDeckCount(state: CollectionState): number {
-  return [...state.decks.values()].filter((d) => !d.archived).length;
-}
-
 /** Refuses when `newDecks` more decks would pass the free-tier limit. */
 export function assertCanAddDecks(ctx: LibraryImportContext, newDecks: number): void {
   if (newDecks <= 0) return;
-  const gate = canCreateOrImportDeck(activeDeckCount(ctx.state) + newDecks - 1, ctx.entitlement);
+  const active = freeTierDeckCount(ctx.state.decks.values());
+  const gate = canCreateOrImportDeck(active + newDecks - 1, ctx.entitlement);
   if (!gate.allowed) throw new LibraryImportError(gate.reason ?? 'Free tier deck limit reached.');
 }
 

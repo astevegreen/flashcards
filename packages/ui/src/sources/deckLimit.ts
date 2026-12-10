@@ -1,5 +1,9 @@
 import type { CollectionState, KnownEvent } from '@flash/core';
-import { canCreateOrImportDeck, type EntitlementState } from '@flash/core/license';
+import {
+  canCreateOrImportDeck,
+  freeTierDeckCount,
+  type EntitlementState,
+} from '@flash/core/license';
 
 /** The decks `events` would create that `state` (and `pending`) don't already have. */
 export function newDeckIds(
@@ -28,8 +32,7 @@ export function deckLimitReason(
   pending?: ReadonlySet<string>,
 ): string | undefined {
   if (!entitlement || newDecks.length === 0) return undefined;
-  let active = 0;
-  for (const deck of state.decks.values()) if (!deck.archived) active += 1;
+  let active = freeTierDeckCount(state.decks.values());
   for (const id of pending ?? []) if (!state.decks.has(id)) active += 1;
   const gate = canCreateOrImportDeck(active + newDecks.length - 1, entitlement);
   return gate.allowed ? undefined : (gate.reason ?? 'Free tier deck limit reached.');

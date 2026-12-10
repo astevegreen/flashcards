@@ -1,5 +1,30 @@
 apply plugin: 'com.android.application'
 
+// One version source: the repository's root package.json `version` (docs/native-shells.md).
+// versionName is that version; versionCode derives from it, so a release only bumps package.json:
+//   versionCode = major * 1000000 + minor * 10000 + patch * 100 + 99
+// It strictly increases with semver order while minor and patch stay <= 99 and major <= 2099
+// (2099.99.99 -> 2099999999, under Play's 2100000000 cap). The last two digits are 99 for a
+// release, leaving 00-98 free below each release for prereleases (e.g. -rc.N -> N) should we ever
+// need them; until then a prerelease or any other shape fails the build.
+// scripts/check-versions.mjs holds the same formula and checks the other shells follow root.
+def appVersionName = new groovy.json.JsonSlurper()
+        .parse(rootProject.file('../../../package.json'))
+        .version as String
+def appVersionCode = { String version ->
+    def m = version =~ /^(\d+)\.(\d+)\.(\d+)$/
+    if (!m.matches()) {
+        throw new GradleException("Root package.json version '${version}' must be MAJOR.MINOR.PATCH")
+    }
+    int major = m.group(1).toInteger()
+    int minor = m.group(2).toInteger()
+    int patch = m.group(3).toInteger()
+    if (major > 2099 || minor > 99 || patch > 99) {
+        throw new GradleException("Version '${version}' is past the versionCode scheme (major <= 2099, minor and patch <= 99)")
+    }
+    return major * 1000000 + minor * 10000 + patch * 100 + 99
+}
+
 android {
     namespace = "app.flashcards.localfirst"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +32,8 @@ android {
         applicationId "app.flashcards.localfirst"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode(appVersionName)
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
