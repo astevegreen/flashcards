@@ -283,7 +283,7 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchCancel}
-          className={`mx-auto flex w-full max-w-4xl flex-1 flex-col px-3 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem)] pt-3 focus:outline-none tiny:px-2 sm:px-6 md:pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:pt-5 short:pb-2 short:pt-2 ${
+          className={`mx-auto flex w-full max-w-4xl flex-1 flex-col px-3 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem)] pt-3 focus:outline-none tiny:px-2 sm:px-6 md:pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:pt-5 short:pb-[calc(env(safe-area-inset-bottom)+0.5rem)] short:pt-2 ${
             isStudy
               ? // Fits the viewport; only an open inline panel (e.g. a filter) can scroll, inside main.
                 'touch-scope min-h-0 overflow-y-auto'

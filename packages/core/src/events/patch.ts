@@ -19,6 +19,7 @@ import {
   type PendingDeckPatch,
   type PendingPagePatch,
 } from './replay.ts';
+import { markEventApplied } from './applied-events.ts';
 import { recordTagAddKeys } from './tag-adds.ts';
 import type { FlashEvent, UnknownEvent } from './types.ts';
 import { addToMapSet, removeFromMapSet } from '../map-set.ts';
@@ -286,7 +287,7 @@ export function mergeStatePatch(
   patch: CollectionStatePatch,
 ): MergePatchResult {
   for (const [id, device, seq] of patch.appliedEvents) {
-    target.appliedEventIds.set(id, [device, seq]);
+    markEventApplied(target, id, device, seq);
   }
 
   for (const nt of patch.noteTypes) {
