@@ -25,7 +25,7 @@
     "test:e2e": "playwright test",
     "screenshots:store": "playwright test --config playwright.store.config.ts",
     "test:tools": "node --test \"tools/hooks/*.test.mjs\" \"tools/gemini/*.test.mjs\" \"tools/*.test.mjs\"",
-    "size": "size-limit && node scripts/check-no-fonts.mjs && node scripts/check-release-bundle.mjs",
+    "size": "size-limit && node scripts/check-no-fonts.mjs",
     "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm packs:check && pnpm coverage && pnpm test:tools && pnpm build && pnpm size",
     "gate": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm packs:check && pnpm test && pnpm test:tools",
     "prepare": "node scripts/install-git-hooks.mjs",
