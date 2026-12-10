@@ -93,6 +93,10 @@
       "types": "./src/import/anki/limits.ts",
       "default": "./src/import/anki/limits.ts"
     },
+    "./xlsx-archive": {
+      "types": "./src/import/xlsx-archive.ts",
+      "default": "./src/import/xlsx-archive.ts"
+    },
     "./pack-limits": {
       "types": "./src/dictionary/limits.ts",
       "default": "./src/dictionary/limits.ts"
