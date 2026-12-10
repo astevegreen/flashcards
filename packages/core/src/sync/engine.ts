@@ -32,6 +32,7 @@ import {
   snapshotsPrefix,
   SYNC_MEDIA_LIMITS,
   type SYNC_SNAPSHOT_LIMITS,
+  syncMediaMime,
   SyncCodecError,
 } from './codec.ts';
 import { assertSyncReadCapsCover } from './read-caps.ts';
@@ -853,8 +854,11 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
         continue;
       }
       let path: string;
+      // From the checked extension, never the remote entry's own `mime` (§13).
+      let mime: string;
       try {
         path = mediaObjectPath(entry.hash, entry.ext);
+        mime = syncMediaMime(entry.ext);
       } catch (err) {
         mediaWarnings.push(
           `Skipped unsafe remote media entry "${entry.hash}": ${err instanceof Error ? err.message : String(err)}`,
@@ -896,7 +900,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
 
       await mediaStore.putLocalMedia({
         hash: entry.hash,
-        mime: entry.mime,
+        mime,
         bytes: remoteBytes,
       });
       pulledMediaCount += 1;

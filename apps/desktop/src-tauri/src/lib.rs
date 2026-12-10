@@ -76,6 +76,9 @@ pub fn run() {
             if !sqlite_hardening::secure_delete_by_default() {
                 eprintln!("SQLite was built without SQLITE_SECURE_DELETE; deleted rows stay on disk");
             }
+            if !sqlite_hardening::attach_disabled() {
+                eprintln!("SQLite was built without SQLITE_MAX_ATTACHED=0; ATTACH is allowed");
+            }
             let _ = app;
             Ok(())
         })

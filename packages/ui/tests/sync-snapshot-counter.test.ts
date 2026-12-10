@@ -1,4 +1,5 @@
 import {
+  applyEvents,
   BUILTIN_NOTE_TYPE_IDS,
   createEmptyState,
   createEventFactory,
@@ -15,6 +16,7 @@ import {
   LOCAL_SNAPSHOT_EVERY_EVENTS,
   localSnapshotDue,
   SYNC_PULL_SNAPSHOT_EVENTS,
+  syncPullSnapshotEvents,
 } from '../src/state/localSnapshotCounter.ts';
 import { runSyncCycle, type SyncRunnerContext } from '../src/state/syncRunner.ts';
 import type { SyncUiState } from '../src/state/useSyncController.ts';
@@ -186,6 +188,47 @@ describe('the sync path moves the shared snapshot counter when it decides (R10)'
     expect(await drain()).toEqual([]);
     expect(snapshots).toHaveLength(0);
     expect(counter.current).toBe(0);
+  });
+
+  it('on a big collection a pull of 100+ events below half the cadence takes no snapshot', async () => {
+    // A collection past 2,000 cards, already snapshotted at its current total.
+    const fs = createEventFactory('dev-s', 0, createHlcState('dev-s', T0 - 10_000));
+    const seed: FlashEvent[] = [fs.create('DeckCreated', deck(9999), T0 - 10_000)];
+    for (let i = 0; i < 3000; i++) {
+      seed.push(
+        fs.create(
+          'NoteUpserted',
+          {
+            note_id: `seed-${i}`,
+            deck_id: 'd9999',
+            source_key: `s${i}`,
+            fields: { word: `w${i}`, meaning: `m${i}` },
+          },
+          T0 - 9_000,
+        ),
+      );
+    }
+    const early = syncPullSnapshotEvents(applyEvents(createEmptyState(), seed).cards.size);
+    expect(early).toBeGreaterThan(SYNC_PULL_SNAPSHOT_EVENTS + 20);
+
+    const pull = async (count: number) => {
+      const held = heldContext(await remoteWithEvents(count));
+      held.ctx.stateRef.current = applyEvents(createEmptyState(), seed);
+      held.counter.current = seed.length;
+      await runSyncCycle(held.ctx, 'dropbox');
+      expect(held.state.sync.errorMessage).toBeUndefined();
+      expect(await held.drain()).toEqual([]);
+      return held;
+    };
+
+    // 100+ events used to snapshot at once; below half this collection's cadence they don't.
+    const small = await pull(SYNC_PULL_SNAPSHOT_EVENTS + 20);
+    expect(small.snapshots).toHaveLength(0);
+    expect(small.counter.current).toBe(seed.length);
+
+    const large = await pull(early);
+    expect(large.snapshots).toHaveLength(1);
+    expect(large.counter.current).toBe(seed.length + early);
   });
 
   it('hydrating a snapshot moves the counter when it decides, and its write never moves it back', async () => {

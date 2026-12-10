@@ -1,5 +1,7 @@
 # Built into the bundled SQLite that tauri-plugin-sql (sqlx) links (N9): every pooled
-# connection then starts with `secure_delete = ON`. See src-tauri/src/sqlite_hardening.rs.
+# connection then starts with `secure_delete = ON`, and `SQLITE_MAX_ATTACHED=0` makes every
+# `ATTACH` fail, so SQL that reaches the plugin from the webview can't open (or create) another
+# file as a database. The app never attaches one. See src-tauri/src/sqlite_hardening.rs.
 #
 # Why here and not in src-tauri/.cargo: cargo reads config from the directory it runs in and that
 # directory's parents, never from the directory of the Cargo.toml it builds (--manifest-path does
@@ -10,4 +12,4 @@
 # it applies to this crate alone. A cargo run from elsewhere (the root, with --manifest-path) misses
 # it: lib.rs logs a warning at launch, and sqlite_hardening's tests fail.
 [env]
-LIBSQLITE3_FLAGS = { value = "SQLITE_SECURE_DELETE", force = true }
+LIBSQLITE3_FLAGS = { value = "SQLITE_SECURE_DELETE SQLITE_MAX_ATTACHED=0", force = true }
