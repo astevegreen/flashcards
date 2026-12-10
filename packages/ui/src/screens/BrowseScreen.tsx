@@ -720,7 +720,7 @@ export function BrowseScreen({
                               data-testid="browse-suspended-badge"
                               className="rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]"
                             >
-                              {allSuspended ? 'Hidden' : `${suspendedCount} hidden`}
+                              {allSuspended ? 'Hidden from study' : `${suspendedCount} hidden`}
                             </span>
                           )}
                           {emptyCount > 0 && (

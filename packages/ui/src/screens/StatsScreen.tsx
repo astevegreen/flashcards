@@ -541,7 +541,7 @@ export function StatsScreen() {
         <Tile
           label={
             stats.retention.mature.rate !== null ? (
-              <PlainTerm plain="Mature remembered" precise="Mature retention" />
+              <PlainTerm plain="Remembered (mature cards)" precise="Mature retention" />
             ) : (
               <PlainTerm plain="Remembered" precise="True retention" />
             )
