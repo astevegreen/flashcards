@@ -213,6 +213,38 @@ export async function applyRemoteEventsOffMainThread(
   return { changedCardIds: diff.changedCardIds, removedCardIds: diff.removedCardIds };
 }
 
+/**
+ * The state a sync uploads as its cloud snapshot: `hydratedState` (a remote snapshot this sync
+ * hydrated) or else the live state, with `pulledEvents` applied. With neither, the live state is
+ * the snapshot as it stands, so it is serialized once: a deserialize and second serialize of it
+ * give the same object (a replayed or hydrated state hydrates back to itself), at ~5x the cost.
+ */
+export function buildCloudSnapshotState(
+  live: CollectionState,
+  watermarks: Record<string, number>,
+  pulledEvents: readonly FlashEvent[],
+  hydratedState?: SerializedCollectionState,
+): { state: SerializedCollectionState; totalEvents: number; watermarks: Record<string, number> } {
+  if (!hydratedState && pulledEvents.length === 0) {
+    return {
+      state: serializeCollectionState(live, watermarks),
+      totalEvents: getTotalAppliedEventCount(live),
+      watermarks,
+    };
+  }
+  const snapState = deserializeCollectionState(
+    hydratedState ?? serializeCollectionState(live, watermarks),
+  );
+  if (pulledEvents.length > 0) {
+    applyEventsWithDiff(snapState, pulledEvents);
+  }
+  return {
+    state: serializeCollectionState(snapState, watermarks),
+    totalEvents: getTotalAppliedEventCount(snapState),
+    watermarks,
+  };
+}
+
 async function restoreLocalFolderTransport(ctx: SyncRunnerContext): Promise<SyncTransport | null> {
   if (ctx.localFolderTransportRef.current) {
     return ctx.localFolderTransportRef.current;
@@ -313,24 +345,13 @@ export async function runSyncCycle(
         putLocalMedia: (media) => ctx.platform.storage.putMedia(media),
       },
       knownMediaEntries: [...ctx.stateRef.current.media.values()],
-      buildSnapshotState: async (pulledEvents, hydratedSnap) => {
-        const baseSerialized = hydratedSnap
-          ? hydratedSnap.state
-          : serializeCollectionState(
-              ctx.stateRef.current,
-              buildWatermarks(deviceId, localOwnSeq, currentCursor),
-            );
-        const snapState = deserializeCollectionState(baseSerialized);
-        if (pulledEvents.length > 0) {
-          applyEventsWithDiff(snapState, pulledEvents);
-        }
-        const watermarks = buildWatermarks(deviceId, localOwnSeq, currentCursor);
-        return {
-          state: serializeCollectionState(snapState, watermarks),
-          totalEvents: getTotalAppliedEventCount(snapState),
-          watermarks,
-        };
-      },
+      buildSnapshotState: async (pulledEvents, hydratedSnap) =>
+        buildCloudSnapshotState(
+          ctx.stateRef.current,
+          buildWatermarks(deviceId, localOwnSeq, currentCursor),
+          pulledEvents,
+          hydratedSnap?.state,
+        ),
     });
 
     if (result.status === 'collection_choice_required') {
