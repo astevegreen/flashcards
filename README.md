@@ -30,6 +30,7 @@ pnpm format:check
 pnpm test
 pnpm build
 pnpm size
+pnpm build:e2e # the e2e build, which reads the specs' test overrides
 pnpm test:e2e
 ```
 
