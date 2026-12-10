@@ -211,6 +211,8 @@ test('opening, readying and auto-merging a pull request run without asking', () 
     'gh pr merge 70 --auto --squash',
     'pnpm gate',
     'pnpm verify',
+    // The e2e build the Playwright specs run against (owner, 10 Dec 2026).
+    'pnpm build:e2e',
   ])
     assert.equal(verdict('Bash', cmd), 'allow', cmd);
   assert.equal(verdict('Bash', 'gh pr merge 70 --squash'), 'none', 'a merge without --auto');
