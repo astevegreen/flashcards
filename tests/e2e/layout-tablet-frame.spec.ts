@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
  * Tablet device QA (Galaxy Tab S10 Lite, 1408 x 880 CSS px landscape, the Samsung taskbar as the
@@ -87,3 +88,46 @@ for (const viewport of SIZES) {
     });
   });
 }
+
+test.describe('tablet 1408x880 Dictionary', () => {
+  test.use({ viewport: SIZES[0], hasTouch: true });
+  test.beforeEach(({ context }) => keepSettingsOpen(context));
+
+  test('the sticky detail pane fits the column: its bottom clears the taskbar', async ({
+    page,
+  }) => {
+    await emulateInsets(page);
+    await page.goto('/?device=framedict');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await openRailTab(page, 'Settings');
+    await page.getByTestId('pack-install-btn-dict-krdict').click();
+    await expect(page.getByTestId('pack-installed-badge-dict-krdict')).toBeVisible({
+      timeout: 10_000,
+    });
+    await openRailTab(page, 'Library');
+    await page.getByTestId('browse-tab-dictionary').click();
+    await page.getByTestId('dictionary-search-input').fill('ㅎㄱ');
+    const detail = page.getByTestId('dictionary-detail');
+    await expect(detail.getByTestId('dict-detail-headword')).toHaveText('한국', {
+      timeout: 5_000,
+    });
+
+    // Stand in for a long entry beside a long result list without building them: the pane grows
+    // to its height cap, and the list keeps the pane stuck while the column scrolls past its top.
+    for (const id of ['dictionary-detail', 'dictionary-results']) {
+      await page.getByTestId(id).evaluate((el) => {
+        const filler = document.createElement('div');
+        filler.style.height = '3000px';
+        filler.style.flexShrink = '0';
+        el.append(filler);
+      });
+    }
+    await page.getByTestId('app-scroll').evaluate((el) => {
+      const pane = el.querySelector('[data-testid="dictionary-detail"]');
+      el.scrollBy(0, (pane?.getBoundingClientRect().top ?? 0) + 200);
+    });
+    const box = await detail.boundingBox();
+    expect(box?.y ?? 0, 'the pane sticks below the status bar').toBeGreaterThanOrEqual(INSETS.top);
+    await expectAboveBottomInset(page, 'dictionary-detail');
+  });
+});
