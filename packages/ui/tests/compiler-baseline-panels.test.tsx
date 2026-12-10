@@ -25,6 +25,7 @@ import {
 } from '../src/sources/CloudFilePickerPanel.tsx';
 import GoogleDriveFileLinkPanel from '../src/sources/GoogleDriveFileLinkPanel.tsx';
 import { AppProvider } from '../src/state/AppContext.tsx';
+import { expectBackClosesOnly } from './helpers/back-dismiss.ts';
 import {
   createMemoryStorage,
   createTestPlatform,
@@ -311,6 +312,27 @@ describe('ImportExportPanel follows each open request', () => {
     await click(byTestId(mounted, 'import-export-tab-import'));
     await mounted.rerender(panel('export', 1));
     expect(selected()).toBe('import-export-tab-import');
+  });
+});
+
+describe('ImportExportPanel Back', () => {
+  it('closes on Android Back (Escape sent to the open dialog), not the Study tab', async () => {
+    const noop = async () => undefined;
+    const onClose = vi.fn();
+    mounted = await mountWithApp(
+      <ImportExportPanel
+        onClose={onClose}
+        onImportFlashpkg={noop}
+        onExportAll={noop}
+        onExportDeck={noop}
+        onExportScoped={noop}
+        collectMediaBlobs={async () => new Map()}
+        onStatus={() => undefined}
+        onError={() => undefined}
+      />,
+      { initialEvents: sampleEvents() },
+    );
+    await expectBackClosesOnly(must(mounted), 'import-export-panel', onClose);
   });
 });
 
