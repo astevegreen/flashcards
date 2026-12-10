@@ -193,6 +193,7 @@ async function pullDrivePackage(
   source: LinkedGoogleDriveFileSource,
   ctx: SourceRunContext,
   ready: CloudFilePullReady<GoogleDriveFileInfo, DriveFilesClient>,
+  opts?: CloudFileRefreshOptions,
 ): Promise<CloudFileRefreshResult> {
   const { client, info, nowMs } = ready;
   const picked = await client.downloadDriveFile(source.fileId);
@@ -203,6 +204,8 @@ async function pullDrivePackage(
     nowMs,
     sourceOverride: { kind: SOURCE_KIND, external_id: source.fileId, ...(uri ? { uri } : {}) },
     archiveRemovedOnUpgrade: true,
+    // A refresh leaves a deck the user deleted deleted; linking the file again brings it back.
+    leaveDeletedDecks: opts?.relink !== true,
   });
   const overLimit = deckLimitReason(ctx.entitlement, state, newDeckIds(state, pkgRes.events));
   if (overLimit) throw new Error(overLimit);

@@ -55,6 +55,7 @@ export default function DropboxPickerPanel(
     onErrorMessage: (msg: string) => void;
     onClose: () => void;
     onPendingReconciliation?: (rec: PendingXlsxReconciliation) => void;
+    onLinkFailed?: () => void;
     confirmArchive?: SourceRunContext['confirmArchive'];
   }>,
 ) {

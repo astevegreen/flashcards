@@ -399,6 +399,35 @@ describe('linking a Sheet again after Unlink archived its decks (owner, 6 Dec 20
     expect(liveWords(state, sheetDeckId(FILE))).toEqual(['나무', '물']);
   });
 
+  it('a link that leaves the deck archived says so on the row, not "synced" with 0 changes', async () => {
+    const tabs = [nouns()];
+    const { ctx } = setup(tabs);
+    const source: LinkedGoogleSource = {
+      id: `gsheet:${FILE}`,
+      kind: 'google_sheets',
+      fileId: FILE,
+      name: 'Korean',
+      uri: '',
+      sheetTab: 'Nouns',
+    };
+    await refreshSingleGoogleSource(source, ctx, { force: true });
+    expect(source.lastStatus).toBe('synced');
+    ctx.emitEvents([
+      ctx
+        .getEventFactory()
+        .create('DeckSettingsChanged', { deck_id: sheetDeckId(FILE), archived: true }, 9000),
+    ]);
+    (tabs[0] as Tab).values = [HEADERS];
+    const res = await refreshSingleGoogleSource(source, ctx, {
+      force: true,
+      restoreArchived: true,
+    });
+    expect(res.notesTouched).toBe(0);
+    expect(source).toMatchObject({ lastStatus: 'idle', skipReason: 'archived' });
+    expect(source.lastError).toMatch(/archived/);
+    expect(source.warnings?.map((w) => w.code)).toEqual(['deck_archived']);
+  });
+
   it('a refresh, unlike a link, still leaves an archived deck alone', async () => {
     const tabs = [nouns()];
     const run = setup(tabs);

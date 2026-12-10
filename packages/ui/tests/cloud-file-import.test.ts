@@ -16,7 +16,6 @@ import {
   FIRST_SHEET_ONLY_NOTICE,
   gridToCsv,
   importPickedCloudFile,
-  readXlsxGrid,
   readXlsxSheets,
 } from '../src/sources/cloudFileImport.ts';
 
@@ -70,20 +69,19 @@ describe('cloud one-shot .xlsx import on a device without an Excel reader (C21)'
   });
 });
 
-describe('readXlsxGrid, shared by cloud imports and Bring my cards (C21)', () => {
+describe('readXlsxSheets, shared by cloud imports and Bring my cards (C21)', () => {
   it('refuses before parsing on a device without an Excel reader, else parses', async () => {
     const parseXlsxBytes = vi.fn(async () => [['Word'], ['나무']]);
     const platform = (canParse: boolean) =>
       ({
         getLocalFolderSources: async () => ({ canParseXlsx: () => canParse, parseXlsxBytes }),
       }) as unknown as PlatformServices;
-    await expect(readXlsxGrid(platform(false), 'deck.xlsx', new Uint8Array([1]))).rejects.toThrow(
+    await expect(readXlsxSheets(platform(false), 'deck.xlsx', new Uint8Array([1]))).rejects.toThrow(
       /Excel files can't be read on this device/,
     );
     expect(parseXlsxBytes).not.toHaveBeenCalled();
-    expect(await readXlsxGrid(platform(true), 'deck.xlsx', new Uint8Array([1]))).toEqual([
-      ['Word'],
-      ['나무'],
+    expect(await readXlsxSheets(platform(true), 'deck.xlsx', new Uint8Array([1]))).toEqual([
+      { name: 'Sheet1', rows: [['Word'], ['나무']], firstSheetOnly: true },
     ]);
   });
 });
