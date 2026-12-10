@@ -7,7 +7,11 @@ import {
   type EventFactory,
   type KnownEvent,
 } from '@flash/core';
-import { canCreateOrImportDeck, type EntitlementState } from '@flash/core/license';
+import {
+  canCreateOrImportDeck,
+  freeTierDeckCount,
+  type EntitlementState,
+} from '@flash/core/license';
 import type { PickedFile, PlatformServices } from '@flash/platform';
 import { describeImportWarnings } from '../import/importWarnings.ts';
 import { putMediaListTracked } from '../state/recentMedia.ts';
@@ -41,9 +45,7 @@ function extensionOf(name: string): string {
 }
 
 function activeDeckCount(state: CollectionState): number {
-  let count = 0;
-  for (const deck of state.decks.values()) if (!deck.archived) count += 1;
-  return count;
+  return freeTierDeckCount(state.decks.values());
 }
 
 /** Trimmed first: a spreadsheet cell has no quotes, so every `.xlsx` path trims it (C17). */

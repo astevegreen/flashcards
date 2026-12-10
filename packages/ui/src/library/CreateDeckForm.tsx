@@ -1,4 +1,4 @@
-import { canCreateOrImportDeck } from '@flash/core/license';
+import { canCreateOrImportDeck, freeTierDeckCount } from '@flash/core/license';
 import { useMemo, useState, type SyntheticEvent } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
@@ -27,7 +27,7 @@ export function CreateDeckForm({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const activeDecks = [...state.decks.values()].filter((d) => !d.archived).length;
+    const activeDecks = freeTierDeckCount(state.decks.values());
     const gate = canCreateOrImportDeck(activeDecks, entitlement);
     if (!gate.allowed) {
       onError(gate.reason ?? 'Free tier deck limit reached.');

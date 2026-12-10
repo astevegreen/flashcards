@@ -18,6 +18,7 @@ import type {
   ScannedLocalFileDescriptor,
 } from '@flash/platform';
 import { describe, expect, it } from 'vitest';
+import { deckLimitReason } from '../src/sources/deckLimit.ts';
 import {
   refreshSinglePackageSubscription,
   scanSingleLocalFolder,
@@ -190,7 +191,26 @@ describe('free-tier deck limit after linking (C14)', () => {
       url: 'https://example.com/p.flashpkg',
       title: 'P',
     };
-    await expect(refreshSinglePackageSubscription(sub, ctx)).rejects.toThrow(/Free tier/);
+    await expect(refreshSinglePackageSubscription(sub, ctx)).rejects.toThrow(/free tier/i);
     expect(state.decks.size).toBe(before);
+  });
+
+  it('leaves starter decks out of the count (owner, 9 Dec 2026)', () => {
+    const { state, factory } = nearLimit();
+    applyEvents(state, [
+      factory.create(
+        'DeckCreated',
+        {
+          deck_id: 'starter',
+          name: 'Starter',
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+          source: { kind: 'native', package_id: 'flash-starter:starter-ko-core' },
+        },
+        1000,
+      ),
+    ]);
+    expect(deckLimitReason(FREE, state, ['new-1'])).toBeUndefined();
+    expect(deckLimitReason(FREE, state, ['new-1', 'new-2'])).toMatch(/free tier/i);
   });
 });

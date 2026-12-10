@@ -10,7 +10,7 @@ import type {
   importAnkiPackage,
 } from '@flash/core/anki';
 import { ANKI_IMPORT_LIMITS } from '@flash/core/anki-limits';
-import { canCreateOrImportDeck } from '@flash/core/license';
+import { canCreateOrImportDeck, freeTierDeckCount } from '@flash/core/license';
 import { useEffect, useRef, useState } from 'react';
 import { describeImportError } from '../components/describeImportError.ts';
 import { useApp } from '../state/AppContext.tsx';
@@ -284,7 +284,7 @@ function AnkiImportPanel({
       tzOffsetMinutes: tzOffsetMinutes(),
     });
     if (result.summary.newDecks > 0) {
-      const activeDecks = [...state.decks.values()].filter((d) => !d.archived).length;
+      const activeDecks = freeTierDeckCount(state.decks.values());
       const gate = canCreateOrImportDeck(activeDecks + result.summary.newDecks - 1, entitlement);
       if (!gate.allowed) {
         fail(gate.reason ?? 'Free tier deck limit reached.');
