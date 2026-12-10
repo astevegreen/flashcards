@@ -6,6 +6,7 @@ import {
   createEmptyState,
   createEventFactory,
   createHlcState,
+  encodeUtf8,
   exportFlashpkg,
   importFlashpkg,
   type FlashEvent,
@@ -15,6 +16,7 @@ import {
   createInitialSyncCursor,
   mediaObjectPath,
   runSync,
+  syncMediaMime,
   SyncCodecError,
   SyncTransportError,
   type SyncFileInfo,
@@ -227,6 +229,66 @@ describe('Media sync (§4.2) & .flashpkg media/page round-trip', () => {
     expect(resCapped.mediaWarnings).toContain(
       `Rejected remote media "${remotePath}": "${remotePath}" is too large to read`,
     );
+  });
+
+  it('stores pulled media with the MIME of its checked extension, never the remote one (§13)', async () => {
+    const transport = new TestMemoryTransport();
+    const storeA = createMemoryMediaStore();
+    const storeB = createMemoryMediaStore();
+    // A remote device claims its .png is text/html, which a Blob URL would render as a page.
+    const bytes = encodeUtf8('<script>alert(1)</script>');
+    const hash = sha256Hex(bytes);
+    await storeA.putLocalMedia({ hash, mime: 'text/html', bytes });
+    const t0 = Date.UTC(2026, 4, 1, 12, 0, 0);
+    const factoryA = createEventFactory('dev-a', 0, createHlcState('dev-a', t0));
+    const eventsA: FlashEvent[] = [
+      factoryA.create(
+        'MediaAdded',
+        { media: { hash, ext: 'PNG', mime: 'text/html', size: bytes.byteLength } },
+        t0,
+      ),
+    ];
+    await runSync({
+      transport,
+      deviceId: 'dev-a',
+      cursor: createInitialSyncCursor(),
+      localOwnSeq: factoryA.getSeq(),
+      getLocalEventsAfterSeq: async (afterSeq) => eventsA.filter((e) => e.seq > afterSeq),
+      mediaStore: storeA,
+      nowMs: () => t0 + 100,
+    });
+
+    const res = await runSync({
+      transport,
+      deviceId: 'dev-b',
+      cursor: createInitialSyncCursor(),
+      localOwnSeq: 0,
+      getLocalEventsAfterSeq: async () => [],
+      mediaStore: storeB,
+      nowMs: () => t0 + 200,
+    });
+    expect(res.pulledMediaCount).toBe(1);
+    expect(storeB.blobs.get(hash)?.mime).toBe('image/png');
+  });
+
+  it('skips a pulled media entry whose extension has no accepted type', async () => {
+    const hash = 'b'.repeat(64);
+    const res = await runSync({
+      transport: new TestMemoryTransport(),
+      deviceId: 'dev-b',
+      cursor: createInitialSyncCursor(),
+      localOwnSeq: 0,
+      getLocalEventsAfterSeq: async () => [],
+      mediaStore: createMemoryMediaStore(),
+      knownMediaEntries: [{ hash, ext: 'html', mime: 'text/html', size: 1 }],
+      nowMs: () => 1,
+    });
+    expect(res.pulledMediaCount).toBe(0);
+    expect(res.mediaWarnings).toContain(
+      `Skipped unsafe remote media entry "${hash}": Unsupported media file extension: "html"`,
+    );
+    expect(syncMediaMime('.JPG')).toBe('image/jpeg');
+    expect(() => syncMediaMime('svg')).toThrow(SyncCodecError);
   });
 
   it('packs and re-imports pages/*.md and media/<sha256>.<ext> in .flashpkg', () => {

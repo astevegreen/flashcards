@@ -1,6 +1,7 @@
 import { Gunzip, gzipSync } from 'fflate';
 import type { FlashEvent } from '../events/types.ts';
 import { encodeUtf8 } from '../ids.ts';
+import { SAFE_MEDIA_MIME_BY_EXT, safeMediaMimeForExt } from '../import/media-types.ts';
 import { decodeUtf8 } from '../utf8-decode.ts';
 import { createJsonStreamParser } from './json-stream.ts';
 import {
@@ -34,19 +35,16 @@ export const SYNC_MEDIA_LIMITS = {
   maxMediaBlobBytes: 10 * 1024 * 1024, // 10 MiB
 } as const;
 
-export const SAFE_SYNC_MEDIA_EXTENSIONS = new Set([
-  'png',
-  'jpg',
-  'jpeg',
-  'webp',
-  'gif',
-  'mp3',
-  'ogg',
-  'wav',
-  'm4a',
-]);
+/** The media extensions sync carries: the importers' accepted set, so the two can't drift. */
+export const SAFE_SYNC_MEDIA_EXTENSIONS: ReadonlySet<string> = new Set(
+  SAFE_MEDIA_MIME_BY_EXT.keys(),
+);
 
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
+
+function normalizeMediaExt(ext: string): string {
+  return ext.trim().toLowerCase().replace(/^\./, '');
+}
 
 /**
  * Returns the canonical §4.2 media sync object path: `media/<sha256[0..2]>/<sha256>.<ext>`.
@@ -54,7 +52,7 @@ const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
  */
 export function mediaObjectPath(hash: string, ext: string): string {
   const normHash = hash.trim().toLowerCase();
-  const normExt = ext.trim().toLowerCase().replace(/^\./, '');
+  const normExt = normalizeMediaExt(ext);
   if (!SHA256_HEX_RE.test(normHash)) {
     throw new SyncCodecError(`Invalid SHA-256 media hash: "${hash}"`);
   }
@@ -62,6 +60,17 @@ export function mediaObjectPath(hash: string, ext: string): string {
     throw new SyncCodecError(`Unsupported media file extension: "${ext}"`);
   }
   return `media/${normHash.slice(0, 2)}/${normHash}.${normExt}`;
+}
+
+/**
+ * The MIME type a synced media blob is stored with, from its checked extension (§13). A remote
+ * entry's own `mime` is never trusted: one claiming `text/html` must not reach the Blob a card
+ * renders. Throws {@link SyncCodecError} for an extension outside the accepted set.
+ */
+export function syncMediaMime(ext: string): string {
+  const mime = safeMediaMimeForExt(normalizeMediaExt(ext));
+  if (!mime) throw new SyncCodecError(`Unsupported media file extension: "${ext}"`);
+  return mime;
 }
 
 export class SyncCodecError extends Error {
