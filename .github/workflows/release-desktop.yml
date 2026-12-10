@@ -43,11 +43,9 @@ env:
   VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
   VITE_ENABLE_LICENSE_GATE: ${{ secrets.VITE_ENABLE_LICENSE_GATE }}
   VITE_LICENSE_PUBLIC_KEY: ${{ secrets.VITE_LICENSE_PUBLIC_KEY }}
-  # Code signing (scripts/desktop-release-config.mjs reads these; artifact-signing-cli reads the
-  # AZURE_* secrets when Tauri calls it).
-  AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-  AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-  AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+  # Code signing settings (variables, not secrets). The AZURE_* secrets go only to the two steps
+  # that need them: the release config (which checks they are all set) and the build
+  # (artifact-signing-cli reads them when Tauri calls it). The HAS_* flags are booleans, not secrets.
   AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
   AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
   AZURE_SIGNING_CERT_PROFILE: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
@@ -125,22 +123,30 @@ jobs:
         id: release-config
         shell: bash
         env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           UPDATER_ENDPOINT: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
-        run: node scripts/desktop-release-config.mjs --variant direct --out "$RUNNER_TEMP/release.conf.json"
+        # Inside the workspace (gitignored), so the path tauri-action passes on has no backslashes.
+        run: node scripts/desktop-release-config.mjs --variant direct --out apps/desktop/src-tauri/release.conf.json
 
       - name: Build and draft the release
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           # Only with the updater on: tauri build signs the update bundles with it.
           TAURI_SIGNING_PRIVATE_KEY: ${{ steps.release-config.outputs.updater == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.release-config.outputs.updater == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
-          args: --bundles nsis,msi --config ${{ runner.temp }}/release.conf.json
+          # Relative to projectPath (apps/desktop), where tauri-action runs the build.
+          args: --bundles nsis,msi --config src-tauri/release.conf.json
           tagName: v__VERSION__
           releaseName: Flashcards v__VERSION__
           releaseBody: 'Windows installers: Flashcards_*_x64-setup.exe (recommended) or the .msi.'
@@ -209,14 +215,23 @@ jobs:
       - name: Release config (code signing; no updater)
         id: release-config
         shell: bash
-        run: node scripts/desktop-release-config.mjs --variant store --out "$RUNNER_TEMP/release.conf.json"
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: node scripts/desktop-release-config.mjs --variant store --out apps/desktop/src-tauri/release.conf.json
 
+      # pnpm --filter runs in apps/desktop, so the configs are relative to it.
       - name: Build the Store MSI
         shell: bash
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         run: >-
           pnpm --filter @flash/desktop tauri build --bundles msi
           --config src-tauri/tauri.microsoftstore.conf.json
-          --config "$RUNNER_TEMP/release.conf.json"
+          --config src-tauri/release.conf.json
 
       - name: Upload the Store MSI
         uses: actions/upload-artifact@v7

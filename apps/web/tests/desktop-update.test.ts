@@ -90,13 +90,16 @@ describe('the update banner', () => {
   it('offers "Install and restart" and installs on click', async () => {
     const install = vi.fn(() => new Promise<void>(() => undefined));
     await act(async () => showUpdateBanner({ version: '0.2.0', install }));
-    expect(banner()?.textContent).toContain('Version 0.2.0 is available.');
+    // The message is the live region (<output>, implicit role="status"); the buttons are not.
+    const live = banner()?.querySelector('output');
+    expect(live?.textContent).toBe('Version 0.2.0 is available.');
+    expect(live?.getAttribute('aria-live')).toBe('polite');
     expect(document.querySelector('[data-testid="update-install-btn"]')?.textContent).toBe(
       'Install and restart',
     );
     await click('update-install-btn');
     expect(install).toHaveBeenCalledTimes(1);
-    expect(banner()?.textContent).toContain('Installing version 0.2.0');
+    expect(banner()?.querySelector('output')?.textContent).toContain('Installing version 0.2.0');
     expect(document.querySelector('[data-testid="update-dismiss-btn"]')).toBeNull();
   });
 

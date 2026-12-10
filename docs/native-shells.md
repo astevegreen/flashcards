@@ -513,9 +513,12 @@ $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content <scratch>\updater.key -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<its password>'
 $env:UPDATER_ENDPOINT = 'https://github.com/<owner>/<repo>/releases/latest/download/latest.json'
 $env:VITE_STORE_LICENSE_KEYS = 'true'
-node scripts/desktop-release-config.mjs --variant direct --out <scratch>\release.conf.json
-pnpm --filter @flash/desktop exec tauri build --bundles nsis,msi --config <scratch>\release.conf.json
+node scripts/desktop-release-config.mjs --variant direct --out apps/desktop/src-tauri/release.conf.json
+pnpm --filter @flash/desktop exec tauri build --bundles nsis,msi --config src-tauri/release.conf.json
 ```
+
+`--out` must be a `.json` file inside the repository (or the runner's `RUNNER_TEMP`);
+`apps/desktop/src-tauri/release.conf.json` is gitignored.
 
 The installers land in `apps/desktop/src-tauri/target/release/bundle/{nsis,msi}/`. For the Store
 variant: `pnpm --filter @flash/desktop exec tauri build --bundles msi --config src-tauri/tauri.microsoftstore.conf.json`.

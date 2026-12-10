@@ -1,10 +1,18 @@
 // `scripts/desktop-release-config.mjs`: the updater and code-signing merge config of a desktop
 // release build, each only when its secrets exist.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { DEFAULT_TIMESTAMP_URL, desktopReleaseConfig, main } from '../desktop-release-config.mjs';
+import {
+  DEFAULT_TIMESTAMP_URL,
+  desktopReleaseConfig,
+  main,
+  safeOutPath,
+} from '../desktop-release-config.mjs';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const ENDPOINT = 'https://github.com/owner/repo/releases/latest/download/latest.json';
 const UPDATER = {
@@ -120,7 +128,11 @@ describe('CLI', () => {
     const out = join(dir, 'release.json');
     const githubOutput = join(dir, 'github-output');
     expect(
-      main(['--variant', 'direct', '--out', out], { ...UPDATER, GITHUB_OUTPUT: githubOutput }),
+      main(['--variant', 'direct', '--out', out], {
+        ...UPDATER,
+        GITHUB_OUTPUT: githubOutput,
+        RUNNER_TEMP: dir,
+      }),
     ).toBe(0);
     expect(JSON.parse(readFileSync(out, 'utf8')).plugins.updater.endpoints).toEqual([ENDPOINT]);
     expect(readFileSync(githubOutput, 'utf8')).toBe('updater=true\nsigning=none\n');
@@ -131,5 +143,20 @@ describe('CLI', () => {
     expect(main(['--variant', 'direct', '--out', out], { ...AZURE, AZURE_TENANT_ID: '' })).toBe(1);
     expect(main(['--variant', 'nightly', '--out', out], {})).toBe(2);
     expect(main(['--variant', 'direct'], {})).toBe(2);
+  });
+
+  it('writes only a .json file inside the repository or RUNNER_TEMP', () => {
+    const env = { RUNNER_TEMP: dir };
+    const outside = join(dir, '..', 'escaped.json');
+    expect(main(['--variant', 'direct', '--out', outside], env)).toBe(2);
+    expect(existsSync(outside)).toBe(false);
+    expect(main(['--variant', 'direct', '--out', join(dir, 'x.txt')], env)).toBe(2);
+    // Without RUNNER_TEMP the temp folder is outside every allowed root.
+    expect(main(['--variant', 'direct', '--out', join(dir, 'x.json')], {})).toBe(2);
+    expect(safeOutPath('../../outside.json', {})).toBeUndefined();
+    expect(safeOutPath(join(REPO_ROOT, 'scripts'), {})).toBeUndefined();
+    expect(safeOutPath(join(REPO_ROOT, 'apps/desktop/src-tauri/release.conf.json'), {})).toBe(
+      resolve(REPO_ROOT, 'apps/desktop/src-tauri/release.conf.json'),
+    );
   });
 });

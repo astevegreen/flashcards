@@ -84,11 +84,13 @@ export function UpdateBanner({
   };
   return (
     <div
-      role="status"
       data-testid="update-banner"
       className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--fg)] shadow-lg"
     >
-      <span className="min-w-0 flex-1">{bannerText(state, update.version)}</span>
+      {/* <output> is a status live region: screen readers announce each change of the text. */}
+      <output aria-live="polite" className="min-w-0 flex-1">
+        {bannerText(state, update.version)}
+      </output>
       {state === 'idle' && (
         <button
           type="button"

@@ -21,7 +21,7 @@
 // With nothing set it writes `{}`: an unsigned build without updater artifacts.
 // When GITHUB_OUTPUT is set it also writes `updater=` and `signing=` for later steps.
 import { appendFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -86,7 +86,7 @@ function signingConfig(value, notes, errors) {
       errors.push(`Azure Artifact Signing is half set up: missing ${absent.join(', ')}`);
       return { method: 'none' };
     }
-    const [endpoint, account, profile] = AZURE_VARIABLES.map(value);
+    const [endpoint, account, profile] = AZURE_VARIABLES.map((name) => value(name));
     if (!isHttpsUrl(endpoint)) errors.push('AZURE_SIGNING_ENDPOINT must be an https:// URL');
     for (const [name, v] of [
       ['AZURE_SIGNING_ACCOUNT', account],
@@ -159,6 +159,23 @@ export function desktopReleaseConfig({ variant, env }) {
   return { config, updater: updater !== undefined, signing: signing.method, notes, errors };
 }
 
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * `out` resolved, when it is a `.json` file inside the repository or the runner's temp folder
+ * (`RUNNER_TEMP`); otherwise undefined, so a stray `..` cannot write elsewhere.
+ */
+export function safeOutPath(out, env = process.env) {
+  const target = resolve(out);
+  if (extname(target).toLowerCase() !== '.json') return undefined;
+  const roots = [REPO_ROOT, env.RUNNER_TEMP].filter(Boolean).map((root) => resolve(root));
+  const inside = (root) => {
+    const rel = relative(root, target);
+    return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+  };
+  return roots.some(inside) ? target : undefined;
+}
+
 export function main(argv = process.argv.slice(2), env = process.env) {
   let values;
   try {
@@ -180,7 +197,14 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     for (const error of result.errors) console.error(`error: ${error}`);
     return 1;
   }
-  writeFileSync(values.out, `${JSON.stringify(result.config, null, 2)}\n`);
+  const out = safeOutPath(values.out, env);
+  if (!out) {
+    console.error(
+      `error: --out must be a .json file inside the repository${env.RUNNER_TEMP ? ' or RUNNER_TEMP' : ''}`,
+    );
+    return 2;
+  }
+  writeFileSync(out, `${JSON.stringify(result.config, null, 2)}\n`);
   if (env.GITHUB_OUTPUT) {
     appendFileSync(env.GITHUB_OUTPUT, `updater=${result.updater}\nsigning=${result.signing}\n`);
   }
