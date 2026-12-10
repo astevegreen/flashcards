@@ -204,7 +204,9 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     );
     return 2;
   }
-  writeFileSync(out, `${JSON.stringify(result.config, null, 2)}\n`);
+  // `out` passed safeOutPath (a .json file inside the repository or RUNNER_TEMP); Sonar's taint
+  // check does not see that guard, so the write is marked as reviewed, as in license-keygen.mjs.
+  writeFileSync(out, `${JSON.stringify(result.config, null, 2)}\n`); // NOSONAR (jssecurity:S8707)
   if (env.GITHUB_OUTPUT) {
     appendFileSync(env.GITHUB_OUTPUT, `updater=${result.updater}\nsigning=${result.signing}\n`);
   }
