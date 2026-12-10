@@ -19,6 +19,7 @@ import { useBrowseFilter, type ActiveStudyFilter } from './filterStore.ts';
 import { createPracticeSession } from './studySessions.ts';
 import { SaveStudySetForm, saveStudySet, StudySetsSection } from './StudySetsSection.tsx';
 import { studySetDefaultName } from './studySetName.ts';
+import { BACK_DISMISS_PROPS, useBackDismiss } from '../layout/useBackDismiss.ts';
 import { useNow } from '../state/useNow.ts';
 
 const SMALL_BTN =
@@ -57,6 +58,7 @@ interface FilterOption {
  * saved Study Sets and Custom study (review ahead, extra new cards today).
  */
 export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFilterPanelProps>) {
+  const backRef = useBackDismiss<HTMLDivElement>(onClose);
   const { state, stateVersion, getEventFactory, emitEvents } = useApp();
   const [savingOptionId, setSavingOptionId] = useState<string | null>(null);
   const deps = { state, getEventFactory, emitEvents };
@@ -178,7 +180,8 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
 
   return (
     <div
-      role="dialog"
+      ref={backRef}
+      {...BACK_DISMISS_PROPS}
       aria-label="Filter"
       data-testid="study-filter-panel"
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"

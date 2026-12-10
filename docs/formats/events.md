@@ -43,7 +43,11 @@ replaying them. Events are what [`sync/v1`](./sync-v1.md) segments carry. Types 
     one of its tabs, a linked file or one of its sheets, a local-folder file) never writes that
     create: the source runner leaves a deleted deck alone, as it leaves an archived one, and the
     row says "Deck deleted" until the user links the source again. That relink writes the create
-    and brings `D` back with its old settings. A local folder comes back this way only on desktop,
+    and brings `D` back with its old settings. A subscribed or linked `.flashpkg` (a package URL,
+    a Drive file, a folder file) refreshes the same way: the package's deleted decks stay out with
+    a `deck_deleted` warning until it is subscribed or linked again; an `Inbox/` drop is an import
+    and brings them back. A device that saved a source whose deck was unlinked and deleted
+    elsewhere drops that row, whichever of the two events reaches it first. A local folder comes back this way only on desktop,
     where the folder's id is its path: on the web each pick gives the folder a new id, so linking
     it again makes new decks and the deleted ones stay deleted.
   - A **note** is hidden, with its cards, while its deck is `D` and its `deck_id` register is

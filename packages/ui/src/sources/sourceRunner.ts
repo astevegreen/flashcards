@@ -766,10 +766,13 @@ async function pullOneSheetTab(
     // Only a tab that still holds cards brings its deck back, as in pullAllSheetTabs; an empty
     // tab leaves the deck archived and unread (a pull would offer to archive every note).
     if (!sheetTabHasCards(grid)) {
-      const warning = {
-        code: 'deck_archived',
-        message: archivedDeckRefreshMessage(archivedDeck.name),
-      };
+      const message = archivedDeckRefreshMessage(archivedDeck.name);
+      const warning = { code: 'deck_archived', message };
+      // The row says so, as a refresh's skip does: the link pulled nothing.
+      source.lastStatus = 'idle';
+      source.lastError = message;
+      source.skipReason = 'archived';
+      source.warnings = [warning];
       return { updated: false, notesTouched: 0, pagesTouched: 0, warnings: [warning] };
     }
     restoreArchivedDeck(ctx, deckId, nowMs);
@@ -1595,6 +1598,8 @@ export async function scanSingleLocalFolder(
             external_id: `${folder.id}:${file.relativePath}`,
           },
           archiveRemovedOnUpgrade: true,
+          // A scan leaves a deck the user deleted deleted; linking the folder brings it back.
+          leaveDeletedDecks: opts?.relink !== true,
         });
         // Not cached, so the next scan tries again.
         if (overDeckLimit(state, newDeckIds(state, pkgRes.events, scanDecks), file.relativePath)) {
@@ -1805,7 +1810,7 @@ export async function subscribeToPackageUrl(
       sub.expectedSha256 = meta.expectedSha256;
     }
 
-    await refreshSinglePackageSubscription(sub, ctx, { force: true });
+    await refreshSinglePackageSubscription(sub, ctx, { force: true, relink: true });
     await saveSourcesRegistry(ctx.platform, registry);
     return { subscription: sub, registry };
   });
@@ -1817,7 +1822,11 @@ export async function subscribeToPackageUrl(
 export async function refreshSinglePackageSubscription(
   sub: PackageSubscription,
   ctx: SourceRunContext,
-  opts?: { force?: boolean },
+  opts?: {
+    force?: boolean;
+    /** Subscribing (not a refresh): a deck the user deleted comes back. */
+    relink?: boolean;
+  },
 ): Promise<{ updated: boolean; notesTouched: number; pagesTouched: number }> {
   if (!isOnline()) {
     sub.lastStatus = 'offline';
@@ -1855,6 +1864,7 @@ export async function refreshSinglePackageSubscription(
       uri: sub.url,
     },
     archiveRemovedOnUpgrade: true,
+    leaveDeletedDecks: opts?.relink !== true,
   });
   const overLimit = deckLimitReason(ctx.entitlement, state, newDeckIds(state, pkgRes.events));
   if (overLimit) throw new Error(overLimit);

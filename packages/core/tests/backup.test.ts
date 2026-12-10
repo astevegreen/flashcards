@@ -25,6 +25,7 @@ import {
   applyEvents,
   createEmptyState,
   createEventFactory,
+  getTotalAppliedEventCount,
   isCardSuspended,
   type CollectionState,
   type EventFactory,
@@ -213,6 +214,22 @@ describe('backup archive', () => {
     expect(readBackupArchive(packed.bytes).manifest).toEqual(packed.manifest);
     const full = await packBackupAsync(built, { withMedia: true, loadMedia: loadPng });
     expect(full.manifest).toMatchObject({ kind: 'full', media_included: true });
+  });
+
+  it('carries no seenEvents after a full replay (every applied id, without watermarks)', async () => {
+    const { state } = buildCollection();
+    expect(state.appliedEventIds.size).toBeGreaterThan(0);
+    const built = await buildBackupAsync(state, {
+      backupId: 'b-seen',
+      kind: 'daily',
+      reason: 'auto',
+      nowMs: T0,
+      deviceId: 'dev-a',
+    });
+    const packed = await packBackupAsync(built, { withMedia: false });
+    const read = readBackupArchive(packed.bytes);
+    expect(read.state.appliedEventIds.size).toBe(0);
+    expect(getTotalAppliedEventCount(read.state)).toBe(getTotalAppliedEventCount(state));
   });
 
   it('refuses media without a loader instead of writing a full backup as a daily one', async () => {

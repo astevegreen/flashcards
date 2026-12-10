@@ -1,11 +1,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { compareCodeUnits } from '../src/compare.ts';
+import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import {
   applyEvents,
+  applyEventsWithCollector,
   compareReviewRecords,
   createEmptyState,
   createEventFactory,
+  getTotalAppliedEventCount,
   type CollectionState,
 } from '../src/events/replay.ts';
 import {
@@ -224,20 +227,24 @@ function sortedKeys(_key: string, value: unknown): unknown {
  * `canonical`). Key order is not state: a note's `fields` keep the order their keys were first
  * written in, which follows how events were batched into `applyEvents` calls (a batch applies in
  * HLC order, batches in delivery order), so a replay cut at a snapshot can list them differently.
- * With `counted: false` it also drops `totalEvents`: a snapshot keeps no event ids, so an event
- * redelivered after it (past the watermarks) is counted a second time, though it changes nothing.
+ * `totalEvents` and `seenEvents` are compared too: a snapshot keeps the ids its watermarks don't
+ * cover, so an event redelivered after it is skipped, not counted a second time.
  */
-function canonicalJson(state: CollectionState, counted = true): string {
+function canonicalJson(state: CollectionState): string {
   const s = serializeCollectionState(state);
   // A card's review list is in arrival order, which batching changes too; replay and Check read
   // it in `compareReviewRecords` order.
   const reviewsByCard = Object.fromEntries(
     Object.entries(s.reviewsByCard).map(([id, list]) => [id, list.toSorted(compareReviewRecords)]),
   );
-  return JSON.stringify(
-    { ...s, reviewsByCard, ...(counted ? {} : { totalEvents: 0 }) },
-    sortedKeys,
-  );
+  return JSON.stringify({ ...s, reviewsByCard }, sortedKeys);
+}
+
+/** `events` with `count` of them delivered a second time at `at` (0..1) of the way in. */
+function withDuplicatesAt(events: FlashEvent[], seed: number, at: number, count: number) {
+  const dupes = shuffled(events, seed).slice(0, count);
+  const cut = Math.floor(at * events.length);
+  return [...events.slice(0, cut), ...dupes, ...events.slice(cut)];
 }
 
 /**
@@ -246,14 +253,16 @@ function canonicalJson(state: CollectionState, counted = true): string {
  */
 function expectRoundTrip(actions: Action[], seed: number, cutAt: number, chunk: number): void {
   const log = buildLog(actions);
-  // In order, shuffled, and shuffled with a few duplicates redelivered at the end.
+  // In order, shuffled, shuffled with a few duplicates redelivered at the end, and shuffled with
+  // duplicates redelivered mid-stream (on either side of the snapshot, depending on `cutAt`).
   const orders = [
     log,
     shuffled(log, seed),
     [...shuffled(log, seed + 1), ...shuffled(log, seed + 2).slice(0, 4)],
+    withDuplicatesAt(shuffled(log, seed + 3), seed + 4, 1 - cutAt, 4),
   ];
   const reference = converged(replayInChunks(createEmptyState(), log, log.length));
-  for (const [i, order] of orders.entries()) {
+  for (const order of orders) {
     const cut = Math.floor(cutAt * order.length);
     const direct = replayInChunks(createEmptyState(), order, chunk);
 
@@ -266,7 +275,7 @@ function expectRoundTrip(actions: Action[], seed: number, cutAt: number, chunk: 
       expect(json(hydrated)).toBe(stored);
       const after = replayInChunks(hydrated, order.slice(cut), chunk);
 
-      expect(canonicalJson(after, i < 2)).toBe(canonicalJson(direct, i < 2));
+      expect(canonicalJson(after)).toBe(canonicalJson(direct));
       expect(converged(after)).toEqual(reference);
       if (!owned) expect(JSON.stringify(read)).toBe(stored);
     }
@@ -288,6 +297,57 @@ function converged(state: CollectionState) {
     undone: s.undoneReviewIds,
   };
 }
+
+describe('an event a snapshot holds, delivered again after it', () => {
+  const actions: Action[] = [
+    { kind: 'review', dev: 1, note: 0, rating: 3, typed: undefined, dt: 1 },
+    { kind: 'edit', dev: 2, note: 1, value: 'x', dt: 1 },
+    { kind: 'review', dev: 0, note: 2, rating: 1, typed: undefined, dt: 1 },
+  ];
+
+  it('is skipped, not counted twice, past the watermarks', () => {
+    const log = buildLog(actions);
+    const before = applyEvents(createEmptyState(), log);
+    expect(getTotalAppliedEventCount(before)).toBe(log.length);
+    // Only dev-a's first two events are under a watermark; the rest are past it.
+    const stored = JSON.stringify(serializeCollectionState(before, { 'dev-a': 2 }));
+    for (const owned of [false, true]) {
+      const hydrated = deserializeCollectionState(JSON.parse(stored) as SerializedCollectionState, {
+        owned,
+      });
+      expect(getTotalAppliedEventCount(hydrated)).toBe(log.length);
+      const result = applyEventsWithCollector(hydrated, [...log].reverse());
+      expect(result.appliedCount).toBe(0);
+      expect(getTotalAppliedEventCount(hydrated)).toBe(log.length);
+      expect(JSON.stringify(serializeCollectionState(hydrated))).toBe(stored);
+    }
+  });
+
+  it('lists only the events the watermarks leave out', () => {
+    const log = buildLog(actions);
+    const state = applyEvents(createEmptyState(), log);
+    const all = serializeCollectionState(state);
+    expect(all.seenEvents?.map(([id]) => id)).toEqual(log.map((e) => e.id).sort(compareCodeUnits));
+    const watermarks = Object.fromEntries(
+      ['dev-a', 'dev-b', 'dev-c'].map((d) => [
+        d,
+        Math.max(0, ...log.filter((e) => e.device === d).map((e) => e.seq)),
+      ]),
+    );
+    expect(serializeCollectionState(state, watermarks).seenEvents).toBeUndefined();
+  });
+
+  it('reaches the main thread through a Worker patch', () => {
+    const log = buildLog(actions);
+    const cut = 3;
+    const main = applyEvents(createEmptyState(), log.slice(0, cut));
+    const worker = deserializeCollectionState(serializeCollectionState(main));
+    mergeStatePatch(main, computeStatePatch(worker, log.slice(cut)));
+    const hydrated = deserializeCollectionState(serializeCollectionState(main));
+    expect(applyEventsWithCollector(hydrated, log).appliedCount).toBe(0);
+    expect(getTotalAppliedEventCount(hydrated)).toBe(log.length);
+  });
+});
 
 describe('snapshot round trip mid-stream (fast-check)', () => {
   it('serialize → deserialize → replay on equals replaying straight through, in any delivery order', () => {

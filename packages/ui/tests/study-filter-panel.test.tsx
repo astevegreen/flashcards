@@ -14,6 +14,7 @@ import {
   typeInto,
   type Mounted,
 } from './helpers/app-harness.tsx';
+import { expectBackClosesOnly } from './helpers/back-dismiss.ts';
 import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
 
 let mounted: Mounted | undefined;
@@ -201,5 +202,12 @@ describe('StudyFilterPanel', () => {
     const started = must(onStart.mock.lastCall?.[0]);
     expect(started.label).toBe('Due today');
     expect(started.session).toBeUndefined();
+  });
+});
+
+describe('StudyFilterPanel Back', () => {
+  it('closes on Android Back, not on an Escape from inside', async () => {
+    const { m, onClose } = await mount('first');
+    await expectBackClosesOnly(m, 'study-filter-panel', onClose);
   });
 });

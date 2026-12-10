@@ -127,12 +127,12 @@ describe('the sync path moves the shared snapshot counter when it decides (R10)'
     // Decided, not yet written: the counter already stands at the pulled total…
     expect(counter.current).toBe(PULLED);
     // …so the next local edit (AppProvider asks the same question) isn't due.
-    expect(localSnapshotDue(counter, PULLED + 1)).toBe(false);
+    expect(localSnapshotDue(counter, PULLED + 1, 0)).toBe(false);
 
     expect(await drain()).toEqual([]);
     expect(snapshots).toHaveLength(1);
     // 200 events past the sync's snapshot, the next edit is due again: no skip.
-    expect(localSnapshotDue(counter, PULLED + LOCAL_SNAPSHOT_EVERY_EVENTS)).toBe(true);
+    expect(localSnapshotDue(counter, PULLED + LOCAL_SNAPSHOT_EVERY_EVENTS, 0)).toBe(true);
   });
 
   it('a failed write gives the claim back, so the next snapshot is not 200 events late', async () => {
@@ -149,7 +149,7 @@ describe('the sync path moves the shared snapshot counter when it decides (R10)'
     expect(snapshots).toHaveLength(0);
     expect(counter.current).toBe(0);
     // The next local edit is due at once.
-    expect(localSnapshotDue(counter, PULLED + 1)).toBe(true);
+    expect(localSnapshotDue(counter, PULLED + 1, 0)).toBe(true);
   });
 
   it('a failed write leaves a snapshot decided after it alone', async () => {
@@ -169,14 +169,14 @@ describe('the sync path moves the shared snapshot counter when it decides (R10)'
     const count = SYNC_PULL_SNAPSHOT_EVENTS + 20;
     expect(count).toBeLessThan(LOCAL_SNAPSHOT_EVERY_EVENTS);
     const { ctx, counter, snapshots, drain } = heldContext(await remoteWithEvents(count));
-    expect(localSnapshotDue(counter, count)).toBe(false);
+    expect(localSnapshotDue(counter, count, 0)).toBe(false);
 
     await runSyncCycle(ctx, 'dropbox');
     expect(counter.current).toBe(count);
     expect(await drain()).toEqual([]);
     expect(snapshots).toHaveLength(1);
     // The edit after it doesn't snapshot the same events again.
-    expect(localSnapshotDue(counter, count + 1)).toBe(false);
+    expect(localSnapshotDue(counter, count + 1, 0)).toBe(false);
   });
 
   it('a smaller pull leaves the counter alone when it is not due', async () => {
@@ -205,7 +205,9 @@ describe('the sync path moves the shared snapshot counter when it decides (R10)'
     expect(snapshots).toHaveLength(1);
     // …and the hydrate write leaves that alone, so the edit after it isn't due a second one.
     expect(counter.current).toBe(hydratedTotal + LOCAL_SNAPSHOT_EVERY_EVENTS);
-    expect(localSnapshotDue(counter, hydratedTotal + LOCAL_SNAPSHOT_EVERY_EVENTS + 1)).toBe(false);
+    expect(localSnapshotDue(counter, hydratedTotal + LOCAL_SNAPSHOT_EVERY_EVENTS + 1, 0)).toBe(
+      false,
+    );
   });
 });
 

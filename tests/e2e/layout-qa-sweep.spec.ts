@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sidewaysOverflow } from './helpers/layout.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
@@ -43,10 +44,7 @@ for (const viewport of TOOLBAR_SIZES) {
       await expect(page.getByTestId('study-card')).toBeVisible();
       await openLibraryTab(page);
 
-      const overflow = await page.evaluate(
-        () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
-      );
-      expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(1);
+      expect(await sidewaysOverflow(page), 'page must not scroll sideways').toBeLessThanOrEqual(1);
 
       // The two filters are named in words, and the words fit on screen.
       for (const id of ['browse-deck-filter-label', 'browse-state-filter-label']) {
@@ -103,10 +101,7 @@ for (const width of [320, 390, 486, 768]) {
           .boundingBox();
         expect(column?.width ?? 0, label).toBeGreaterThan(180);
       }
-      const overflow = await page.evaluate(
-        () => (document.scrollingElement ?? document.documentElement).scrollWidth - innerWidth,
-      );
-      expect(overflow, 'page must not scroll sideways').toBeLessThanOrEqual(1);
+      expect(await sidewaysOverflow(page), 'page must not scroll sideways').toBeLessThanOrEqual(1);
     });
   });
 }

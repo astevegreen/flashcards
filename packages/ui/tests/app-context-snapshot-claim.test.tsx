@@ -1,8 +1,17 @@
 // @vitest-environment happy-dom
-import { BUILTIN_NOTE_TYPE_IDS } from '@flash/core';
+import {
+  BUILTIN_NOTE_TYPE_IDS,
+  createEventFactory,
+  createHlcState,
+  deriveNoteId,
+  type FlashEvent,
+} from '@flash/core';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LOCAL_SNAPSHOT_EVERY_EVENTS } from '../src/state/localSnapshotCounter.ts';
+import {
+  LOCAL_SNAPSHOT_EVERY_EVENTS,
+  localSnapshotEveryEvents,
+} from '../src/state/localSnapshotCounter.ts';
 import {
   createMemoryStorage,
   createTestPlatform,
@@ -17,6 +26,29 @@ afterEach(async () => {
   mounted = undefined;
   vi.restoreAllMocks();
 });
+
+/** Emits `count` local DeckCreated events in one edit, as the app's own screens do. */
+function deckEmitter(m: Mounted): (count: number) => Promise<void> {
+  let n = 0;
+  return async (count) => {
+    const f = m.app().getEventFactory();
+    const events = Array.from({ length: count }, () => {
+      n += 1;
+      return f.create(
+        'DeckCreated',
+        {
+          deck_id: `d${n}`,
+          name: `d${n}`,
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+        },
+        1_000 + n,
+      );
+    });
+    await act(async () => m.app().emitEvents(events));
+    await flush();
+  };
+}
 
 describe('a local edit whose snapshot write fails gives the counter back (R10)', () => {
   it.each([
@@ -38,25 +70,7 @@ describe('a local edit whose snapshot write fails gives the counter back (R10)',
     };
     mounted = await mountWithApp(null, { platform: createTestPlatform(storage) });
     const m = mounted;
-    let n = 0;
-    const emit = async (count: number) => {
-      const f = m.app().getEventFactory();
-      const events = Array.from({ length: count }, () => {
-        n += 1;
-        return f.create(
-          'DeckCreated',
-          {
-            deck_id: `d${n}`,
-            name: `d${n}`,
-            note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
-            language: 'ko',
-          },
-          1_000 + n,
-        );
-      });
-      await act(async () => m.app().emitEvents(events));
-      await flush();
-    };
+    const emit = deckEmitter(m);
 
     // Due: the first time, this edit may only load the snapshot code; the next one snapshots.
     await emit(LOCAL_SNAPSHOT_EVERY_EVENTS);
@@ -75,5 +89,66 @@ describe('a local edit whose snapshot write fails gives the counter back (R10)',
     storage.failAppend = undefined;
     await emit(1);
     expect(saved).toHaveLength(before + 1);
+  });
+});
+
+/** One deck of `notes` vocabulary notes, from another device. */
+function bigDeckEvents(notes: number): FlashEvent[] {
+  const factory = createEventFactory('seed-dev', 0, createHlcState('seed-dev', 0));
+  const events: FlashEvent[] = [
+    factory.create(
+      'DeckCreated',
+      {
+        deck_id: 'big',
+        name: 'Big',
+        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+        language: 'ko',
+      },
+      1,
+    ),
+  ];
+  for (let i = 0; i < notes; i++) {
+    events.push(
+      factory.create(
+        'NoteUpserted',
+        {
+          note_id: deriveNoteId('big', `n${i}`),
+          deck_id: 'big',
+          source_key: `n${i}`,
+          fields: { word: `w${i}`, meaning: `m${i}` },
+          tags: [],
+        },
+        2,
+      ),
+    );
+  }
+  return events;
+}
+
+describe('local edits snapshot on the cadence for the collection size (perf plan item 5)', () => {
+  it('a big collection waits past 200 events, then snapshots on its own cadence', async () => {
+    const storage = createMemoryStorage();
+    const saved: unknown[] = [];
+    storage.setLocalSnapshot = async (s) => {
+      saved.push(s);
+    };
+    mounted = await mountWithApp(null, {
+      platform: createTestPlatform(storage),
+      initialEvents: bigDeckEvents(5000),
+    });
+    const m = mounted;
+    const every = localSnapshotEveryEvents(m.app().state.cards.size);
+    expect(every).toBeGreaterThanOrEqual(500);
+    const emit = deckEmitter(m);
+
+    // Past the old 200-event cadence, twice over: no snapshot yet.
+    await emit(LOCAL_SNAPSHOT_EVERY_EVENTS);
+    await emit(LOCAL_SNAPSHOT_EVERY_EVENTS);
+    expect(saved).toHaveLength(0);
+
+    // Due: the first time, this edit may only load the snapshot code; the next one snapshots.
+    await emit(every - 2 * LOCAL_SNAPSHOT_EVERY_EVENTS);
+    await emit(1);
+    expect(saved).toHaveLength(1);
   });
 });
