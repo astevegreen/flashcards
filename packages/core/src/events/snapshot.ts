@@ -542,7 +542,8 @@ export function deserializeCollectionState(
     }
   }
 
-  // Counted in `totalEvents` already: kept as applied, out of the snapshot's own count.
+  // Counted in `totalEvents` already: kept as applied, and left out of the total once more
+  // (`snapshotSeenEventCount`).
   const seenEvents = readSeenEvents(serialized.seenEvents);
 
   const state: CollectionState = {
@@ -584,7 +585,8 @@ export function deserializeCollectionState(
     ttsMediaByKey,
     ttsMediaByLangKey,
     snapshotWatermarks,
-    snapshotEventCount: Math.max(0, serialized.totalEvents - seenEvents.size),
+    snapshotEventCount: serialized.totalEvents,
+    snapshotSeenEventCount: seenEvents.size,
   };
   // Before folding removals: a version 1 snapshot has no add registers for its media.
   if (serialized.formatVersion < 2) restoreMediaAddRecords(state);
