@@ -1233,6 +1233,34 @@ describe('fields 1.3.0 added (photos) reach an older deck', () => {
     }
   });
 
+  it('shows each photo on the user’s existing notes, beside their own edit of another field', async () => {
+    const factory = device('dev-a');
+    const seed = await legacySeed(factory, slug, '1.2.0');
+    const expected = await photos();
+    const own = edit(factory, replay(seed), slug, CAT, { meaning: 'my cat' });
+    const state = replay(seed, [own]);
+    expect(state.notes.get(catId)?.fields['image'] ?? '').toBe('');
+
+    applyEvents(state, buildStarterDeckUpgradeEvents(factory, await plan(state), tick()));
+    for (const [noteId, image] of expected) {
+      expect(state.notes.get(noteId)?.fields['image']).toBe(image);
+    }
+    expect(state.notes.get(catId)?.fields['meaning']).toBe('my cat');
+  });
+
+  it('plans no photo twice: a rerun after the photos landed (release record lost) adds none', async () => {
+    const factory = device('dev-a');
+    const seed = await legacySeed(factory, slug, '1.2.0');
+    const first = buildStarterDeckUpgradeEvents(factory, await plan(replay(seed)), tick());
+    // As if the run stopped before its release record: the deck still reads 1.2.0.
+    const withoutRecord = first.filter((e) => e.type !== 'StarterDeckUpgraded');
+    const state = replay(seed, withoutRecord);
+    expect(starterDecksDueForUpgrade(state).map((d) => d.slug)).toContain(slug);
+    const again = await plan(state);
+    expect(imagesOf(again).size).toBe(0);
+    expect(again.media).toEqual([]);
+  });
+
   it('a recheck of a deck already at 1.3.0 adds no photo', async () => {
     const factory = device('dev-a');
     const seed = await markedSeed(factory, slug, '1.2.0');

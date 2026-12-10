@@ -70,6 +70,19 @@ export interface PendingPagePatch {
   source?: SourceRef;
 }
 
+/** An applied event's `[device, seq]` (`CollectionState.appliedEventIds`). */
+export type AppliedEventOrigin = readonly [device: string, seq: number];
+
+/** An applied event in a mutation collector or Worker patch: `[id, device, seq]`. */
+export type AppliedEventRef = readonly [id: string, device: string, seq: number];
+
+/**
+ * The derived collection. Its Maps, Sets and `reviewsByCard` (a `ReviewLog` class instance) are
+ * not plain data: `structuredClone`, `postMessage` or an IndexedDB `put` of a whole state hands
+ * back a `reviewsByCard` without its methods (the first `.get` throws), and TypeScript can't see
+ * it. Copy or send a state as a snapshot: `serializeCollectionState` / `deserializeCollectionState`
+ * (`snapshot.ts`), or a Worker patch (`patch.ts`); `review-log.test.ts` pins the difference.
+ */
 export interface CollectionState {
   noteTypes: Map<string, NoteType>;
   layouts: Map<string, Layout>;
@@ -98,8 +111,13 @@ export interface CollectionState {
   pendingDeckPatches: Map<string, PendingDeckPatch>;
   /** Pending patches for out-of-order PageRead / SourceLinked before PageUpserted. */
   pendingPagePatches: Map<string, PendingPagePatch>;
-  /** Seen event IDs for idempotent event application since empty/snapshot hydration. */
-  appliedEventIds: Set<string>;
+  /**
+   * Seen event ids for idempotent event application since empty/snapshot hydration, each with its
+   * event's `[device, seq]`. A snapshot keeps the ids its watermarks don't cover
+   * (`SerializedCollectionState.seenEvents`), so an event it holds that is delivered again after
+   * hydration is skipped and not counted twice.
+   */
+  appliedEventIds: Map<string, AppliedEventOrigin>;
   /** Secondary index: noteId -> derived cardIds (O(layouts_per_note) rebuilds). */
   cardIdsByNote: Map<string, Set<string>>;
   /** Secondary index: deckId -> derived cardIds (O(cards_in_deck) rebuilds & param updates). */
@@ -146,7 +164,7 @@ export interface ApplyMutationCollector {
   noteArchivedKeys: Set<string>;
   pendingDeckPatchKeys: Set<string>;
   pendingPagePatchKeys: Set<string>;
-  appliedEventIds: string[];
+  appliedEvents: AppliedEventRef[];
 }
 
 export function createMutationCollector(): ApplyMutationCollector {
@@ -169,7 +187,7 @@ export function createMutationCollector(): ApplyMutationCollector {
     noteArchivedKeys: new Set(),
     pendingDeckPatchKeys: new Set(),
     pendingPagePatchKeys: new Set(),
-    appliedEventIds: [],
+    appliedEvents: [],
   };
 }
 
@@ -215,7 +233,7 @@ export function createEmptyState(): CollectionState {
     noteArchivedState: new Map(),
     pendingDeckPatches: new Map(),
     pendingPagePatches: new Map(),
-    appliedEventIds: new Set(),
+    appliedEventIds: new Map(),
     cardIdsByNote: new Map(),
     cardIdsByDeck: new Map(),
     noteIdsByDeck: new Map(),
@@ -1848,8 +1866,8 @@ export function applyEventsWithCollector(
 
   for (const event of sorted) {
     if (isEventAlreadyCompacted(state, event)) continue;
-    state.appliedEventIds.add(event.id);
-    collector?.appliedEventIds.push(event.id);
+    state.appliedEventIds.set(event.id, [event.device, event.seq]);
+    collector?.appliedEvents.push([event.id, event.device, event.seq]);
     appliedCount += 1;
     if (maxHlc === undefined || compareHlc(event.hlc, maxHlc) > 0) {
       maxHlc = event.hlc;
