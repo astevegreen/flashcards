@@ -25,6 +25,10 @@ const config: CapacitorConfig = {
       androidIsEncryption: false,
     },
     SocialLogin: {
+      // Build-time: `cap sync` reads `providers` and leaves a `false` provider's SDK out of the
+      // native build. Only Facebook is off here: the app never offers it, and its SDK otherwise
+      // adds Facebook receivers, activities and a provider to the merged Android manifest.
+      providers: { facebook: false },
       google: true,
       apple: false,
       facebook: false,
