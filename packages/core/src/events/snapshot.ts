@@ -18,6 +18,7 @@ import {
   type PendingPagePatch,
 } from './replay.ts';
 import { forEachAppliedEvent, markEventApplied } from './applied-events.ts';
+import { RegisterMap } from './register-map.ts';
 import { ReviewLog } from './review-log.ts';
 import {
   applyDeckDeletesFromUnknown,
@@ -521,7 +522,7 @@ export function deserializeCollectionState(
     }
   }
 
-  const fieldHlcs = new Map<string, string>(Object.entries(serialized.fieldHlcs));
+  const fieldHlcs = new RegisterMap(Object.entries(serialized.fieldHlcs));
   // Snapshots from builds that predate card suspension carry those events as unknown. The folds
   // only read them; the ones still unknown afterwards are copied below (once, after every fold).
   const unknownEvents = foldSuspensionEventsFromUnknown(fieldHlcs, serialized.unknownEvents);
