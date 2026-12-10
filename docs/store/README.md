@@ -28,10 +28,9 @@ promise these drafts quote), [`../licensing.md`](../licensing.md), [`../design_b
 - Prices.
 - Decisions listed at the end of `play-data-safety.md` and `play-content-rating.md`, and the target
   age group.
-- Check the free-tier wording against the code: the drafts say **one** free deck (owner, 9 Dec 2026),
-  but `FREE_TIER_MAX_DECKS` in `packages/core/src/license/index.ts` is still 2, and
-  `docs/store-listing-and-sunset.md` §1 says "up to 2". Change the code and that doc, or the
-  drafts, before any listing goes live.
+- The free tier is **one** free deck, and starter decks don't count (owner, 9 Dec 2026, #287);
+  `FREE_TIER_MAX_DECKS` in `packages/core/src/license/index.ts` says the same. Check
+  `docs/store-listing-and-sunset.md` §1 and any listing text against it before they go live.
 - Have a lawyer review the privacy policy and terms; publish them at public URLs before submitting.
 
 ## Store screenshots
