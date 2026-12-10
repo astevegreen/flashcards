@@ -1,0 +1,42 @@
+> **DRAFT — not legal advice — for owner approval; not published**
+>
+> Answers for the IARC content-rating questionnaire in the Play Console (also used by the Microsoft
+> Store's age-rating form, which is IARC-based). Question wording changes between questionnaire
+> versions: match each answer by meaning when filling the live form.
+
+# Content rating — [OWNER: app name]
+
+| Item                | Answer                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Email for the rater | [OWNER: contact email]                                                                                                 |
+| Category            | **Reference, News, or Educational** (a study app with dictionaries and flashcards). Not a game, social, or dating app. |
+
+## Questionnaire
+
+| Question (paraphrased)                                                     | Answer               | Reasoning                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Violence (cartoon, fantasy, realistic, graphic, to humans/animals)         | No                   | None in the app or the bundled starter decks and dictionaries.                                                                                                                                                                                                                                                                                 |
+| Blood or gore                                                              | No                   |                                                                                                                                                                                                                                                                                                                                                |
+| Sexual content or nudity                                                   | No                   | The starter decks are everyday vocabulary. See the dictionary note below.                                                                                                                                                                                                                                                                      |
+| Profanity or crude humour                                                  | No [OWNER: see note] | Dictionary packs (JMdict, CC-CEDICT, Korean Basic Dictionary) are general-purpose dictionaries and include a few vulgar or slang words with their definitions, tagged as such in the source data. IARC treats reference works as such; if the questionnaire asks about "user-accessible" mature text, answer per your reading, see decision 1. |
+| Controlled substances (drugs, alcohol, tobacco): depiction, use, promotion | No                   | None promoted; dictionary entries for such words are definitions only.                                                                                                                                                                                                                                                                         |
+| Fear or horror                                                             | No                   |                                                                                                                                                                                                                                                                                                                                                |
+| Gambling (real or simulated)                                               | No                   | No games of chance, no virtual currency.                                                                                                                                                                                                                                                                                                       |
+| Does the app allow users to interact or share content with other users?    | **No**               | No accounts, chat, comments, profiles or feeds. Users can export a `.flashpkg` file or share a deck file themselves, which is a file the user sends through other apps.                                                                                                                                                                        |
+| Does the app share the user's location with other users?                   | No                   | No location access.                                                                                                                                                                                                                                                                                                                            |
+| Does the app allow purchases of digital goods?                             | **Yes**              | One-time in-app unlock through Google Play.                                                                                                                                                                                                                                                                                                    |
+| Does the app contain or enable unrestricted internet access (web browser)? | No                   | There is no browser. External links open in the system browser; imported content cannot navigate the app.                                                                                                                                                                                                                                      |
+| Does the app contain user-generated content that other users can view?     | No                   | Content is private to the user. Shared files are handed over by the user outside the app.                                                                                                                                                                                                                                                      |
+| Does the app contain ads?                                                  | No                   |                                                                                                                                                                                                                                                                                                                                                |
+| Does the app collect or share personal information?                        | No                   | See the Data safety draft.                                                                                                                                                                                                                                                                                                                     |
+
+## Expected result
+
+All ratings "Everyone" / PEGI 3 / USK 0 / ESRB E / IARC 3+ and equivalent; with the unlock purchase and
+unrestricted-content flags handled as "digital purchases" only.
+
+## Decisions
+
+1. **Dictionary content and "profanity".** Recommended: answer "No" and leave the app category as Reference
+   or Education. If the questionnaire asks about mature language available in the app and you prefer to
+   be exact, answer "infrequent/mild" and accept a 12+/Teen rating.
