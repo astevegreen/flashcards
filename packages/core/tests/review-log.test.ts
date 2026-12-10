@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import * as flashCore from '../src/index.ts';
+import { applyEvents, createEmptyState, createEventFactory } from '../src/events/replay.ts';
 import { ReviewLog } from '../src/events/review-log.ts';
+import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
+import { createHlcState } from '../src/hlc.ts';
+import { buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS } from '../src/samples/decks.ts';
 import type { ReviewRecord } from '../src/model/types.ts';
 
 function review(id: string, cardId: string): ReviewRecord {
@@ -60,5 +65,34 @@ describe('ReviewLog', () => {
     expect(out).not.toBe(stored);
     expect(out?.[0]).not.toBe(stored[0]);
     expect(log.copyOf('missing')).toBeUndefined();
+  });
+
+  it('is exported from @flash/core', () => {
+    expect(flashCore.ReviewLog).toBe(ReviewLog);
+  });
+});
+
+/**
+ * agy's note on #280: `CollectionState` holds a `ReviewLog` class instance, which `structuredClone`
+ * (and `postMessage`, IndexedDB) turns into a plain object without its methods. A state is copied
+ * through a snapshot instead (`serializeCollectionState` / `deserializeCollectionState`).
+ */
+describe('copying a whole CollectionState', () => {
+  const sample = () => {
+    const f = createEventFactory('dev-a', 0, createHlcState('dev-a', SAMPLE_SEED_EPOCH_MS));
+    return applyEvents(createEmptyState(), buildSampleDeckEvents(f, SAMPLE_SEED_EPOCH_MS));
+  };
+
+  it('structuredClone loses the ReviewLog methods (why states go through a snapshot)', () => {
+    const cloned = structuredClone(sample());
+    expect(cloned.reviewsByCard).not.toBeInstanceOf(ReviewLog);
+    expect(typeof (cloned.reviewsByCard as Partial<ReviewLog>).get).toBe('undefined');
+  });
+
+  it('a snapshot round trip keeps a working ReviewLog', () => {
+    const state = sample();
+    const copy = deserializeCollectionState(serializeCollectionState(state));
+    expect(copy.reviewsByCard).toBeInstanceOf(ReviewLog);
+    expect([...copy.reviewsByCard]).toEqual([...state.reviewsByCard]);
   });
 });

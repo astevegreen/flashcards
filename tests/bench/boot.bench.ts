@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { localSnapshotEveryEvents } from '../../packages/ui/src/state/localSnapshotCounter.ts';
 import { buildBenchEvents } from './seed-events.ts';
 
 /**
@@ -8,8 +9,9 @@ import { buildBenchEvents } from './seed-events.ts';
  * Seeds a collection into this page's own `?device=perf` database through the app's storage, then
  * reloads under a CPU throttle and reads the `boot:*` marks `apps/web/src/main.tsx` sets in the
  * bench build. Full boot = no local snapshot (first launch, or after a rebuild drops it); snapshot
- * boot = every later launch. Then rates cards until the app saves its local snapshot (every 200
- * events) and reports the long tasks from that rating's key press to the stored snapshot.
+ * boot = every later launch. Then rates cards until the app saves its local snapshot (every
+ * `localSnapshotEveryEvents(cards)` events: 200 to 2,000) and reports the long tasks from that
+ * rating's key press to the stored snapshot.
  * Asserts only that the work ran.
  */
 const CARDS = Number(process.env['BENCH_CARDS'] ?? 5000);
@@ -17,8 +19,9 @@ const REVIEWS_PER_CARD = Number(process.env['BENCH_REVIEWS_PER_CARD'] ?? 10);
 const RUNS = Number(process.env['BENCH_RUNS'] ?? 5);
 const CPU_RATE = Number(process.env['BENCH_CPU_RATE'] ?? 4);
 const OUT_DIR = process.env['BENCH_OUT_DIR'] ?? '.cache/bench-browser/results';
-/** Past `LOCAL_SNAPSHOT_EVERY_EVENTS` (packages/ui/src/state/localSnapshotCounter.ts), 200. */
-const MAX_RATINGS = 260;
+/** Ratings before the app's local snapshot is due: its cadence for this many cards. */
+const SNAPSHOT_EVERY = localSnapshotEveryEvents(CARDS);
+const MAX_RATINGS = SNAPSHOT_EVERY + 60;
 const SEED_CHUNK = 5000;
 const MARKS = ['start', 'platform', 'lock', 'reads', 'state', 'ready'] as const;
 
@@ -162,7 +165,7 @@ async function rateUntilSnapshot(page: Page): Promise<SaveStall> {
     await expect(back).toBeVisible();
     await page.keyboard.press('3');
     await expect(back).toBeHidden();
-    if (starts.length >= 200) {
+    if (starts.length >= SNAPSHOT_EVERY) {
       // The write runs after its rating, in the persist queue.
       await expect
         .poll(saved, { timeout: 5000 })

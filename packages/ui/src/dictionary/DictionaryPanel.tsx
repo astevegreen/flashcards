@@ -1684,11 +1684,12 @@ function DictionaryEntryDetail({
   onLookup: (text: string) => void;
 }>) {
   const lang = PACK_LANG[entry.packId];
+  // Sticks inside the shell's content column, which is the viewport less both safe-area insets.
   return (
     <section
       data-testid="dictionary-detail"
       aria-label={`Details: ${entry.headword}`}
-      className="hidden min-w-0 flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 @lg:sticky @lg:top-3 @lg:flex @lg:max-h-[calc(100dvh-1.5rem)] @lg:overflow-y-auto"
+      className="hidden min-w-0 flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 @lg:sticky @lg:top-3 @lg:flex @lg:max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)] @lg:overflow-y-auto"
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3
