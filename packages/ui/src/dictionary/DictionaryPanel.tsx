@@ -8,7 +8,7 @@ import {
   type Note,
   type NoteType,
 } from '@flash/core';
-import { canCreateOrImportDeck } from '@flash/core/license';
+import { canCreateOrImportDeck, freeTierDeckCount } from '@flash/core/license';
 import type {
   DictionaryEntry,
   DictionaryPackId,
@@ -1216,7 +1216,7 @@ export function DictionaryPanel({
   };
 
   const handleQuickCreateAndAdd = (entry: DictionaryEntry) => {
-    const gate = canCreateOrImportDeck(decks.length, entitlement);
+    const gate = canCreateOrImportDeck(freeTierDeckCount(decks), entitlement);
     if (!gate.allowed) {
       setAddedBanner(gate.reason ?? 'Free tier deck limit reached.');
       return;

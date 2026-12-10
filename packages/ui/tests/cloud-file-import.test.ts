@@ -225,7 +225,7 @@ describe('importPickedCloudFile (merged OneDrive/Dropbox import, R5)', () => {
     addDecks(ctx.state, 2);
     const picked = { name: 'more.csv', bytes: encodeUtf8('word,meaning\n달,moon\n') };
     await expect(importPickedCloudFile(picked as never, ctx, 'Dropbox')).rejects.toThrow(
-      /Free tier/,
+      /free tier/i,
     );
     expect(createDeck).not.toHaveBeenCalled();
     expect(emitted).toEqual([]);
@@ -250,7 +250,7 @@ describe('importPickedCloudFile (merged OneDrive/Dropbox import, R5)', () => {
         full.ctx,
         'Dropbox',
       ),
-    ).rejects.toThrow(/Free tier/);
+    ).rejects.toThrow(/free tier/i);
     expect(full.emitted).toEqual([]);
   });
 

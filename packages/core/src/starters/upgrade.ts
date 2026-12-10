@@ -15,6 +15,7 @@ import { deriveNoteId } from '../ids.ts';
 import type { MediaEntry } from '../model/types.ts';
 import { comparePackageVersions, shouldUpgradePackage } from '../sources/package-version.ts';
 import { STARTER_DECKS, starterDeckId, starterMediaEntry } from './index.ts';
+import { STARTER_PACKAGE_ID_PREFIX } from './marker.ts';
 import type {
   StarterDeckContent,
   StarterDeckInfo,
@@ -66,8 +67,7 @@ import type {
  * `starter-upgrade.test.ts` fails until the target matches the catalog.
  */
 
-/** The `package_id` prefix every seeded starter deck records in its source. */
-export const STARTER_PACKAGE_ID_PREFIX = 'flash-starter:';
+export { STARTER_PACKAGE_ID_PREFIX };
 
 /** The starter release the rebuilt values below are written against (see the module comment). */
 export const STARTER_UPGRADE_TARGET = '1.3.0';

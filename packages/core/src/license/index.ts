@@ -1,7 +1,12 @@
 import { encodeUtf8 } from '../ids.ts';
 import { decodeUtf8 } from '../utf8-decode.ts';
+import type { SourceRef } from '../model/types.ts';
+import { isStarterDeck } from '../starters/marker.ts';
 
-export const FREE_TIER_MAX_DECKS = 2;
+export { isStarterDeck };
+
+/** Owner, 9 Dec 2026: one free deck, then a one-time unlock. Starter decks don't count. */
+export const FREE_TIER_MAX_DECKS = 1;
 export const UNLOCK_PRODUCT_ID = 'unlock_full';
 export const LICENSE_KEY_PREFIX = 'FLASH1';
 
@@ -279,10 +284,28 @@ export function createFreeTierEntitlement(): EntitlementState {
   };
 }
 
+/** What the free-tier deck count reads of a deck. */
+export interface FreeTierDeck {
+  archived?: boolean;
+  source?: Pick<SourceRef, 'package_id'>;
+}
+
+/**
+ * The decks that count toward the free tier's `FREE_TIER_MAX_DECKS`: every live deck that is
+ * neither archived nor a starter deck (`isStarterDeck`; owner, 9 Dec 2026). Pass
+ * `state.decks.values()`: deleted decks sit in `state.deletedDecks` and so never count.
+ */
+export function freeTierDeckCount(decks: Iterable<FreeTierDeck>): number {
+  let count = 0;
+  for (const deck of decks) if (!deck.archived && !isStarterDeck(deck)) count += 1;
+  return count;
+}
+
 /**
  * Free-tier policy (§12.1, §16.2):
  * - Personal/family builds (`personalBuild: true`) and unlocked builds allow unlimited decks.
- * - Commercial free tier includes up to `FREE_TIER_MAX_DECKS` (2) local-only decks.
+ * - Commercial free tier includes up to `FREE_TIER_MAX_DECKS` (1) local-only deck of the
+ *   user's own; `activeDeckCount` is `freeTierDeckCount`, so starter decks come free.
  */
 export function canCreateOrImportDeck(
   activeDeckCount: number,
@@ -297,8 +320,16 @@ export function canCreateOrImportDeck(
   return {
     allowed: false,
     maxFreeDecks: FREE_TIER_MAX_DECKS,
-    reason: `Free tier supports up to ${FREE_TIER_MAX_DECKS} local decks. Unlock once for unlimited decks & cloud sync.`,
+    reason: freeTierLimitReason(),
   };
+}
+
+/** The free tier's deck allowance in words (the licence badge and the limit message). */
+export const FREE_TIER_DECKS_TEXT =
+  FREE_TIER_MAX_DECKS === 1 ? 'one deck of your own' : `${FREE_TIER_MAX_DECKS} decks of your own`;
+
+function freeTierLimitReason(): string {
+  return `The free tier includes ${FREE_TIER_DECKS_TEXT} (starter decks are free). Unlock once for unlimited decks & cloud sync.`;
 }
 
 /**

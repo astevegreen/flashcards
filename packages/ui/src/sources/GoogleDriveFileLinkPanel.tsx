@@ -1,4 +1,4 @@
-import { canCreateOrImportDeck } from '@flash/core/license';
+import { canCreateOrImportDeck, freeTierDeckCount, type FreeTierDeck } from '@flash/core/license';
 import type { PendingXlsxReconciliation, SourcesRegistry } from '@flash/platform';
 import { Suspense, useEffect, useState } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
@@ -94,10 +94,8 @@ async function linkSheet(
   };
 }
 
-function activeDeckCount(state: { decks: ReadonlyMap<string, { archived: boolean }> }): number {
-  let count = 0;
-  for (const deck of state.decks.values()) if (!deck.archived) count += 1;
-  return count;
+function activeDeckCount(state: { decks: ReadonlyMap<string, FreeTierDeck> }): number {
+  return freeTierDeckCount(state.decks.values());
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { SourceKind } from '@flash/core';
-import { canCreateOrImportDeck } from '@flash/core/license';
+import { canCreateOrImportDeck, freeTierDeckCount, type FreeTierDeck } from '@flash/core/license';
 import type { PendingXlsxReconciliation, PickedFile, PlatformServices } from '@flash/platform';
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
@@ -74,10 +74,8 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function activeDeckCount(state: { decks: ReadonlyMap<string, { archived: boolean }> }): number {
-  let count = 0;
-  for (const deck of state.decks.values()) if (!deck.archived) count += 1;
-  return count;
+function activeDeckCount(state: { decks: ReadonlyMap<string, FreeTierDeck> }): number {
+  return freeTierDeckCount(state.decks.values());
 }
 
 function errorText(err: unknown): string {

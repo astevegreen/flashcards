@@ -1,4 +1,4 @@
-import { FREE_TIER_MAX_DECKS } from '@flash/core/license';
+import { FREE_TIER_DECKS_TEXT } from '@flash/core/license';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 
@@ -104,7 +104,7 @@ export function UnlockAndSunsetCard() {
               ? 'Personal / Family Build (Unlocked)'
               : entitlement.unlocked
                 ? `Unlocked (${entitlement.source === 'store_iap' ? 'Store IAP' : 'Ed25519 Key'})`
-                : `Free Starter Tier (${FREE_TIER_MAX_DECKS} local decks)`}
+                : `Free Starter Tier (${FREE_TIER_DECKS_TEXT} + starter decks)`}
         </span>
       </div>
 
