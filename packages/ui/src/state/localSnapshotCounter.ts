@@ -27,8 +27,19 @@ export function localSnapshotEveryEvents(cardCount: number): number {
   return Math.min(LOCAL_SNAPSHOT_MAX_EVERY_EVENTS, Math.max(LOCAL_SNAPSHOT_EVERY_EVENTS, scaled));
 }
 
-/** A sync that pulls this many events snapshots even when the counter isn't due (syncRunner). */
+/** The fewest pulled events that make a sync snapshot even when the counter isn't due. */
 export const SYNC_PULL_SNAPSHOT_EVENTS = 100;
+
+/**
+ * A sync that pulls this many events snapshots even when the counter isn't due (syncRunner): half
+ * the local cadence for `cardCount` cards, at least 100. A pull that leaves the counter not due
+ * already keeps the next boot's replay under one cadence, so the early snapshot only shortens it;
+ * at a fixed 100 it cost a 20k-card collection a ~600 ms snapshot for every 100 pulled events,
+ * ten times as often per event as its local edits pay. Up to 2,000 cards this stays 100.
+ */
+export function syncPullSnapshotEvents(cardCount: number): number {
+  return Math.max(SYNC_PULL_SNAPSHOT_EVENTS, Math.ceil(localSnapshotEveryEvents(cardCount) / 2));
+}
 
 export function localSnapshotDue(
   counter: { current: number },
