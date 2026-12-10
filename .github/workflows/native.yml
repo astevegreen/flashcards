@@ -1,9 +1,10 @@
 name: Native builds
 
 # Compiles the Capacitor Android and iOS shells, including the app's own native code
-# (`@flash/capacitor-secure-storage`, `ICloudDocumentsPlugin.swift`), which no developer machine
-# here can build. It only proves that the code compiles and links; it does not run it on a device
-# (see docs/native-shells.md "Native build CI").
+# (`@flash/capacitor-secure-storage`, `ICloudDocumentsPlugin.swift`). The owner's PC builds Android
+# too, but no machine here has Xcode, so iOS builds only here. It only proves that the code compiles
+# and links; it does not run it on a device (see docs/native-shells.md "Native build CI"). Store
+# bundles come from release-android.yml.
 
 on:
   pull_request:
