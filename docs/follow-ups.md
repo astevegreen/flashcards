@@ -34,11 +34,14 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [ ] **Files linked before #278 split into one deck per sheet on their next refresh (#278).** Recommend keep; the alternative is a setting.
 - [ ] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep.
 - [ ] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep.
-- [ ] **Release and deploy secrets are plain repository secrets (security audit, 9 Dec).** Any workflow on any branch can read them. Recommend: the owner creates a `release` environment (v* tags only, the owner as required reviewer) and a `deploy` environment (`main` only) and moves the signing, store and Cloudflare secrets into them; an agent then adds `environment:` to the jobs that use them.
 - [ ] **The CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to cells starting with `-`, `=`, `+` or `@`, which breaks round-tripping cards like "-ing" or "= equals". Recommend keep it off; it stays available under "For other apps".
 - [ ] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Recommend keep. Web deploys skip today anyway: the VITE_* and Cloudflare secrets are empty.
 - [ ] **Allow `pnpm build:e2e` in `.claude/settings.json` (#300).** The e2e build is now its own script; the settings file is the owner's. Recommend allowing it.
 - [ ] **A Words row whose notes are all hidden now shows the longer "Hidden from study" badge (#298).** Recommend keep; one line in `BrowseScreen.tsx` brings back the short form.
+
+### Decided 2026-12-10 (owner in chat)
+
+- [x] **Release and deploy secrets stay plain repository secrets (security audit, 9 Dec).** Owner, 10 Dec: "Leave them as is." Any workflow on any branch can read them; the recommendation was protected `release` (v* tags, owner as reviewer) and `deploy` (`main`) environments. Revisit if a collaborator or outside contributor gets write access.
 
 ### Decided 2026-12-09 (owner in chat)
 
@@ -201,7 +204,7 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
   - [ ] #278: Excel has no sheet id, so a renamed sheet other than the first becomes a new deck and the old one goes through the archive preview; test a rename made in the same refresh as a new sheet. Real Dropbox and Google Drive workbooks are untested (OneDrive only against the fake server).
   - [ ] #276: with the Import panel's fixed height gone, its lazy tab's Suspense placeholder makes the panel jump as it loads; give the placeholder the panel's minimum height.
 - From the 9 Dec release run (#298-#302), reviewer notes and the optimization review:
-  - [ ] Since #299, the e2e sync test of 500 pulled events runs on the main thread, so the replay worker lost its e2e coverage. Built in #302 (a 2,000-event pull checks the worker hydrates and applies).
+  - [x] Since #299, the e2e sync test of 500 pulled events runs on the main thread, so the replay worker lost its e2e coverage. Done in #302 (a 2,000-event pull checks the worker hydrates and applies).
   - [ ] `packages/core/src/events/tag-adds.ts` keeps an index that assumes registers are only added, the same assumption #298 fixed for the suspended-card cache; key it on deletes too or assert it.
   - [ ] Perf: sort only the new cards a queue needs (`packages/core/src/study/queue.ts`) instead of all of them (optimization review P5).
   - [ ] Perf: snapshot serialization sorts and copies every review (core, high-risk; optimization review P6).
