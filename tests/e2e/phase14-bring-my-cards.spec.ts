@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   applyEvents,
   createEmptyState,
@@ -617,5 +619,58 @@ test.describe('Bring my cards column mapping', () => {
       'Imported 3 note(s) into "korean-sheets – Verbs"',
     );
     await expect(page.getByTestId('bring-xlsx-next-btn')).toHaveCount(0);
+  });
+});
+
+/** The `korean-words.xlsx` fixture's parts, with `edit` applied, deflated again. */
+function editedWorkbook(edit: (parts: Record<string, Uint8Array>) => void): Buffer {
+  const parts = unzipSync(readFileSync(fixture('bring/korean-words.xlsx')));
+  edit(parts);
+  return Buffer.from(zipSync(parts, { level: 6 }));
+}
+
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+test.describe('Excel workbooks are read under the archive caps (§13)', () => {
+  test('a ~1 MB sheet reads under the production CSP, with no blob: Worker', async ({ page }) => {
+    const cspErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (/Content Security Policy|worker/i.test(msg.text())) cspErrors.push(msg.text());
+    });
+    // 8,000 more rows: about 1.2 MB of sheet XML that deflates past 80%, the size at which the
+    // Excel reader's own unzip would inflate it in a `blob:` Worker (refused by worker-src 'self').
+    const big = editedWorkbook((parts) => {
+      const rows: string[] = [];
+      for (let r = 4; r < 8004; r += 1) {
+        rows.push(
+          `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>단어${r}</t></is></c>` +
+            `<c r="B${r}" t="inlineStr"><is><t>meaning number ${r}</t></is></c></row>`,
+        );
+      }
+      const sheet = strFromU8(parts['xl/worksheets/sheet1.xml'] ?? new Uint8Array());
+      parts['xl/worksheets/sheet1.xml'] = strToU8(
+        sheet.replace('</sheetData>', `${rows.join('')}</sheetData>`),
+      );
+    });
+    expect(big.byteLength).toBeLessThan(400_000);
+    await openBringMyCards(page, 'xlsxcapsbig');
+    await pick(page, { name: 'big.xlsx', mimeType: XLSX_MIME, buffer: big });
+    await expect(route(page)).toHaveAttribute('data-kind', 'csv');
+    await expect(page.getByTestId('bring-csv-rows')).toHaveText('8002 rows');
+    expect(cspErrors).toEqual([]);
+  });
+
+  test('a zip bomb is refused with a clear message', async ({ page }) => {
+    // 60 MB of zeros deflates to about 60 KB: past the 50 MB a part cap.
+    const bomb = editedWorkbook((parts) => {
+      parts['xl/media/image1.png'] = new Uint8Array(60 * 1024 * 1024);
+    });
+    expect(bomb.byteLength).toBeLessThan(1024 * 1024);
+    await openBringMyCards(page, 'xlsxcapsbomb');
+    await pick(page, { name: 'bomb.xlsx', mimeType: XLSX_MIME, buffer: bomb });
+    await expect(route(page)).toHaveAttribute('data-kind', 'input');
+    await expect(page.getByTestId('bring-status')).toContainText(
+      'This Excel file is too large or unsafe to read',
+    );
   });
 });

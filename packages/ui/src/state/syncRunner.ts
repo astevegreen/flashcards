@@ -28,7 +28,7 @@ import type { SyncUiState, SyncUiStatus } from './useSyncController.ts';
 import {
   claimLocalSnapshot,
   localSnapshotDue,
-  SYNC_PULL_SNAPSHOT_EVENTS,
+  syncPullSnapshotEvents,
 } from './localSnapshotCounter.ts';
 import { snapshotWriteAllowed } from './rebuildSignal.ts';
 import { isNavigatorOnline } from './syncShell.ts';
@@ -138,13 +138,31 @@ async function ensureReplayWorker(ctx: SyncRunnerContext): Promise<ReplayWorkerC
   return worker;
 }
 
-async function applyRemoteEventsOffMainThread(
+/**
+ * A pull smaller than this is applied on the main thread while the replay worker isn't hydrated,
+ * and the worker stays un-hydrated. Hydrating costs the main thread a serialize and a postMessage
+ * clone of the whole collection (~130 + ~470 ms at 20k cards on a desktop, 3-5x on phones), while
+ * applying 2,000 reviews on the main thread is ~40-50 ms at any collection size, about what the
+ * worker route costs the main thread from 2k cards up (hydrate, patch clone and merge, ~47 ms).
+ * It matches `LOCAL_SNAPSHOT_MAX_EVERY_EVENTS`, the most a boot replays on the main thread.
+ */
+export const MAIN_THREAD_PULL_MAX_EVENTS = 2000;
+
+/** Applies pulled events to `ctx.stateRef.current`, in the replay worker when that pays. */
+export async function applyRemoteEventsOffMainThread(
   ctx: SyncRunnerContext,
   events: readonly FlashEvent[],
   preSyncCursor?: SyncCursorState,
 ): Promise<{ changedCardIds: string[]; removedCardIds: string[] }> {
   if (events.length === 0) {
     return { changedCardIds: [], removedCardIds: [] };
+  }
+
+  // A hydrated worker must see every event, so it keeps applying them; an un-hydrated one isn't
+  // worth hydrating for a small pull (no local events are queued for it while un-hydrated).
+  if (!ctx.workerHydratedRef.current && events.length < MAIN_THREAD_PULL_MAX_EVENTS) {
+    const diff = applyEventsWithDiff(ctx.stateRef.current, events);
+    return { changedCardIds: diff.changedCardIds, removedCardIds: diff.removedCardIds };
   }
 
   const worker = await ensureReplayWorker(ctx);
@@ -193,6 +211,38 @@ async function applyRemoteEventsOffMainThread(
 
   const diff = applyEventsWithDiff(ctx.stateRef.current, events);
   return { changedCardIds: diff.changedCardIds, removedCardIds: diff.removedCardIds };
+}
+
+/**
+ * The state a sync uploads as its cloud snapshot: `hydratedState` (a remote snapshot this sync
+ * hydrated) or else the live state, with `pulledEvents` applied. With neither, the live state is
+ * the snapshot as it stands, so it is serialized once: a deserialize and second serialize of it
+ * give the same object (a replayed or hydrated state hydrates back to itself), at ~5x the cost.
+ */
+export function buildCloudSnapshotState(
+  live: CollectionState,
+  watermarks: Record<string, number>,
+  pulledEvents: readonly FlashEvent[],
+  hydratedState?: SerializedCollectionState,
+): { state: SerializedCollectionState; totalEvents: number; watermarks: Record<string, number> } {
+  if (!hydratedState && pulledEvents.length === 0) {
+    return {
+      state: serializeCollectionState(live, watermarks),
+      totalEvents: getTotalAppliedEventCount(live),
+      watermarks,
+    };
+  }
+  const snapState = deserializeCollectionState(
+    hydratedState ?? serializeCollectionState(live, watermarks),
+  );
+  if (pulledEvents.length > 0) {
+    applyEventsWithDiff(snapState, pulledEvents);
+  }
+  return {
+    state: serializeCollectionState(snapState, watermarks),
+    totalEvents: getTotalAppliedEventCount(snapState),
+    watermarks,
+  };
 }
 
 async function restoreLocalFolderTransport(ctx: SyncRunnerContext): Promise<SyncTransport | null> {
@@ -295,24 +345,13 @@ export async function runSyncCycle(
         putLocalMedia: (media) => ctx.platform.storage.putMedia(media),
       },
       knownMediaEntries: [...ctx.stateRef.current.media.values()],
-      buildSnapshotState: async (pulledEvents, hydratedSnap) => {
-        const baseSerialized = hydratedSnap
-          ? hydratedSnap.state
-          : serializeCollectionState(
-              ctx.stateRef.current,
-              buildWatermarks(deviceId, localOwnSeq, currentCursor),
-            );
-        const snapState = deserializeCollectionState(baseSerialized);
-        if (pulledEvents.length > 0) {
-          applyEventsWithDiff(snapState, pulledEvents);
-        }
-        const watermarks = buildWatermarks(deviceId, localOwnSeq, currentCursor);
-        return {
-          state: serializeCollectionState(snapState, watermarks),
-          totalEvents: getTotalAppliedEventCount(snapState),
-          watermarks,
-        };
-      },
+      buildSnapshotState: async (pulledEvents, hydratedSnap) =>
+        buildCloudSnapshotState(
+          ctx.stateRef.current,
+          buildWatermarks(deviceId, localOwnSeq, currentCursor),
+          pulledEvents,
+          hydratedSnap?.state,
+        ),
     });
 
     if (result.status === 'collection_choice_required') {
@@ -441,13 +480,12 @@ export async function runSyncCycle(
       // A large pull snapshots even when the counter isn't due yet, on purpose: those events are
       // all new to this device (so it is never a second snapshot of the same events), they arrive
       // in one batch the next boot would otherwise replay, and the claim below moves the counter
-      // with it, so the next edit doesn't snapshot them again.
+      // with it, so the next edit doesn't snapshot them again. "Large" grows with the collection,
+      // as the local cadence does (syncPullSnapshotEvents).
+      const cardCount = ctx.stateRef.current.cards.size;
       const shouldSaveLocalSnapshot =
-        localSnapshotDue(
-          ctx.lastLocalSnapshotCountRef,
-          totalNow,
-          ctx.stateRef.current.cards.size,
-        ) || result.pulledEvents.length >= SYNC_PULL_SNAPSHOT_EVENTS;
+        localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow, cardCount) ||
+        result.pulledEvents.length >= syncPullSnapshotEvents(cardCount);
       const localSnapPayload = shouldSaveLocalSnapshot
         ? serializeCollectionState(
             ctx.stateRef.current,

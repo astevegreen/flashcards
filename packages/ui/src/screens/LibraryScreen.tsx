@@ -39,7 +39,7 @@ import type { ImportExportTab } from '../library/ImportExportPanel.tsx';
 import DeckLanguageOffer, { type DeckLanguageChange } from '../library/DeckLanguageOffer.tsx';
 import { runPresetCatchUp } from '../library/presetCatchUp.ts';
 import { DeckLayoutControls } from '../library/DeckLayoutControls.tsx';
-import { deckCardCount } from '../library/deckCardCount.ts';
+import { activeNoteCountsByDeck, deckCardCount } from '../library/deckCardCount.ts';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { setStudyFilter } from '../study/filterStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
@@ -974,6 +974,12 @@ export function LibraryScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, stateVersion, decks, nowMs, tzOffsetMinutes],
   );
+  // Every row's note count from one pass, not a scan of every note per row per render.
+  const noteCounts = useMemo(
+    () => activeNoteCountsByDeck(state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, stateVersion],
+  );
 
   const viewingPage = viewingPageId ? state.pages.get(viewingPageId) : undefined;
 
@@ -1160,9 +1166,7 @@ export function LibraryScreen({
     const description = getDeckDescription(state, deck.id);
     const queue =
       queues.get(deck.id) ?? buildStudyQueue(state, { deckId: deck.id, nowMs, tzOffsetMinutes });
-    const noteCount = [...state.notes.values()].filter(
-      (n) => n.deck_id === deck.id && !n.archived,
-    ).length;
+    const noteCount = noteCounts.get(deck.id) ?? 0;
     const deckLayouts = [...state.layouts.values()].filter(
       (l) => l.note_type_id === deck.note_type_id,
     );
