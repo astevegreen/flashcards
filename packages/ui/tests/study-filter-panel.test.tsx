@@ -213,6 +213,11 @@ describe('StudyFilterPanel Back', () => {
     const goToStudy = vi.fn();
     const back = createBackButtonHandler(domBackButtonDeps(() => false, goToStudy));
     expect(panel.getAttribute('role')).toBe('dialog');
+    const inner = must(panel.querySelector('button, input, select'));
+    await act(async () => {
+      inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
     await act(async () => {
       expect(back()).toBe(true);
     });

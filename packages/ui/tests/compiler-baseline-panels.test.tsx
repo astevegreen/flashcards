@@ -335,6 +335,12 @@ describe('ImportExportPanel Back', () => {
       await import('../src/layout/backButton.ts');
     const goToStudy = vi.fn();
     const back = createBackButtonHandler(domBackButtonDeps(() => false, goToStudy));
+    const panel = must(byTestId(must(mounted), 'import-export-panel'));
+    const inner = must(panel.querySelector('button, input, select'));
+    await act(async () => {
+      inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
     await act(async () => {
       expect(back()).toBe(true);
     });

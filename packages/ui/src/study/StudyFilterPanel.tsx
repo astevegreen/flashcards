@@ -182,8 +182,9 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
       aria-label="Filter"
       data-testid="study-filter-panel"
       onKeyDown={(e) => {
-        // Escape closes it; Android Back sends Escape here (layout/backButton.ts).
-        if (e.key === 'Escape' && !e.defaultPrevented) onClose();
+        // Android Back sends Escape to this element itself (layout/backButton.ts); an Escape
+        // bubbling up from a field inside it must not drop what was typed.
+        if (e.key === 'Escape' && e.target === e.currentTarget && !e.defaultPrevented) onClose();
       }}
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >

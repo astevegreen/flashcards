@@ -165,9 +165,9 @@ function ImportExportPanel({
       role="dialog"
       data-testid="import-export-panel"
       onKeyDown={(e) => {
-        // Escape closes it; Android Back sends Escape here (layout/backButton.ts). A native
-        // <dialog> inside it handles its own Escape.
-        if (e.key === 'Escape' && onClose && !(e.target as Element).closest('dialog')) onClose();
+        // Android Back sends Escape to this element itself (layout/backButton.ts); an Escape
+        // bubbling up from a field or a nested dialog inside it must not close the panel.
+        if (e.key === 'Escape' && e.target === e.currentTarget && onClose) onClose();
       }}
       aria-label="Import / Export / Create"
       className={`flex flex-col gap-3 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 ${IMPORT_EXPORT_PANEL_HEIGHT}`}
