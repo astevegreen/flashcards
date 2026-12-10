@@ -124,6 +124,38 @@ export interface SerializedCollectionState {
   noteArchivedState: Record<string, boolean>;
   pendingDeckPatches: Record<string, PendingDeckPatch>;
   pendingPagePatches: Record<string, PendingPagePatch>;
+  /**
+   * `[id, device, seq]` of each event counted in `totalEvents` that `watermarks` don't cover, by
+   * id (absent when none). Hydration marks them applied, so such an event delivered again (past
+   * the watermarks) is skipped, not counted twice. Older snapshots lack it.
+   */
+  seenEvents?: [id: string, device: string, seq: number][];
+}
+
+/** The applied events `watermarks` don't cover, by id (`SerializedCollectionState.seenEvents`). */
+function seenEventsPast(
+  state: CollectionState,
+  watermarks: Readonly<Record<string, number>>,
+): [string, string, number][] {
+  const out: [string, string, number][] = [];
+  for (const [id, [device, seq]] of state.appliedEventIds) {
+    if (seq <= 0 || seq > (watermarks[device] ?? 0)) out.push([id, device, seq]);
+  }
+  return out.sort((a, b) => compareCodeUnits(a[0], b[0]));
+}
+
+/** A snapshot's `seenEvents`, read defensively (a synced snapshot comes from another device). */
+function readSeenEvents(raw: unknown): Map<string, readonly [string, number]> {
+  const out = new Map<string, readonly [string, number]>();
+  if (!Array.isArray(raw)) return out;
+  for (const entry of raw as unknown[]) {
+    if (!Array.isArray(entry)) continue;
+    const [id, device, seq] = entry as unknown[];
+    if (typeof id !== 'string' || typeof device !== 'string') continue;
+    if (typeof seq !== 'number' || !Number.isFinite(seq)) continue;
+    out.set(id, [device, seq]);
+  }
+  return out;
 }
 
 function cloneJsonValue<T>(value: T): T {
@@ -323,6 +355,8 @@ export function serializeCollectionState(
       )
     : undefined;
 
+  const seenEvents = seenEventsPast(state, sortedWatermarks);
+
   return {
     formatVersion: SERIALIZED_STATE_FORMAT_VERSION,
     totalEvents: getTotalAppliedEventCount(state),
@@ -353,6 +387,7 @@ export function serializeCollectionState(
     noteArchivedState,
     pendingDeckPatches,
     pendingPagePatches,
+    ...(seenEvents.length > 0 ? { seenEvents } : {}),
   };
 }
 
@@ -507,6 +542,9 @@ export function deserializeCollectionState(
     }
   }
 
+  // Counted in `totalEvents` already: kept as applied, out of the snapshot's own count.
+  const seenEvents = readSeenEvents(serialized.seenEvents);
+
   const state: CollectionState = {
     noteTypes,
     layouts,
@@ -538,7 +576,7 @@ export function deserializeCollectionState(
     noteArchivedState,
     pendingDeckPatches,
     pendingPagePatches,
-    appliedEventIds: new Set(),
+    appliedEventIds: seenEvents,
     cardIdsByNote,
     cardIdsByDeck,
     noteIdsByDeck,
@@ -546,7 +584,7 @@ export function deserializeCollectionState(
     ttsMediaByKey,
     ttsMediaByLangKey,
     snapshotWatermarks,
-    snapshotEventCount: serialized.totalEvents,
+    snapshotEventCount: Math.max(0, serialized.totalEvents - seenEvents.size),
   };
   // Before folding removals: a version 1 snapshot has no add registers for its media.
   if (serialized.formatVersion < 2) restoreMediaAddRecords(state);
