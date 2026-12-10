@@ -28,7 +28,7 @@ import type { SyncUiState, SyncUiStatus } from './useSyncController.ts';
 import {
   claimLocalSnapshot,
   localSnapshotDue,
-  SYNC_PULL_SNAPSHOT_EVENTS,
+  syncPullSnapshotEvents,
 } from './localSnapshotCounter.ts';
 import { snapshotWriteAllowed } from './rebuildSignal.ts';
 import { isNavigatorOnline } from './syncShell.ts';
@@ -459,13 +459,12 @@ export async function runSyncCycle(
       // A large pull snapshots even when the counter isn't due yet, on purpose: those events are
       // all new to this device (so it is never a second snapshot of the same events), they arrive
       // in one batch the next boot would otherwise replay, and the claim below moves the counter
-      // with it, so the next edit doesn't snapshot them again.
+      // with it, so the next edit doesn't snapshot them again. "Large" grows with the collection,
+      // as the local cadence does (syncPullSnapshotEvents).
+      const cardCount = ctx.stateRef.current.cards.size;
       const shouldSaveLocalSnapshot =
-        localSnapshotDue(
-          ctx.lastLocalSnapshotCountRef,
-          totalNow,
-          ctx.stateRef.current.cards.size,
-        ) || result.pulledEvents.length >= SYNC_PULL_SNAPSHOT_EVENTS;
+        localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow, cardCount) ||
+        result.pulledEvents.length >= syncPullSnapshotEvents(cardCount);
       const localSnapPayload = shouldSaveLocalSnapshot
         ? serializeCollectionState(
             ctx.stateRef.current,

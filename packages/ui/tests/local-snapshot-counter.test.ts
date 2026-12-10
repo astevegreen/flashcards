@@ -4,6 +4,8 @@ import {
   LOCAL_SNAPSHOT_MAX_EVERY_EVENTS,
   localSnapshotDue,
   localSnapshotEveryEvents,
+  SYNC_PULL_SNAPSHOT_EVENTS,
+  syncPullSnapshotEvents,
 } from '../src/state/localSnapshotCounter.ts';
 
 /**
@@ -89,5 +91,22 @@ describe('the local snapshot cadence grows with the collection (perf plan item 5
     expect(localSnapshotDue(counter, 1500, 5000)).toBe(true);
     expect(localSnapshotDue(counter, 2999, 50_000)).toBe(false);
     expect(localSnapshotDue(counter, 3000, 50_000)).toBe(true);
+  });
+});
+
+describe('a large pull snapshots early at half the cadence (perf plan item 5)', () => {
+  it.each([
+    [0, 100],
+    [2000, 100],
+    [2001, 101],
+    [5000, 250],
+    [20_000, 1000],
+    [50_000, 1000],
+  ])('%i cards: a pull of %i events snapshots', (cards, events) => {
+    expect(syncPullSnapshotEvents(cards)).toBe(events);
+  });
+
+  it('never drops below the floor', () => {
+    expect(syncPullSnapshotEvents(-5)).toBe(SYNC_PULL_SNAPSHOT_EVENTS);
   });
 });
