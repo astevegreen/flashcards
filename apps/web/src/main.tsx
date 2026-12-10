@@ -340,6 +340,12 @@ async function boot(): Promise<void> {
           mark?.('ready');
           saved = whenSaved;
           markBooted();
+          // Direct-download desktop build: one update check, its own lazy chunk.
+          if (nativeRuntime === 'tauri') {
+            void import('./desktop-update.tsx')
+              .then((m) => m.startDesktopUpdateCheck(import.meta.env.DEV))
+              .catch(() => undefined);
+          }
         }}
       />
     </StrictMode>,

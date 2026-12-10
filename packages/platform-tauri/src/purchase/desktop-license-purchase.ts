@@ -15,18 +15,20 @@ export interface TauriDesktopLicenseOptions extends WebLicensePurchaseOptions {
 
 /** Why a desktop build refuses licence keys while `allowLicenseKeys` is off (the default). */
 export const DESKTOP_LICENSE_KEYS_OFF_REASON =
-  'Licence keys are not accepted in this build; unlock it through the store.';
+  'This build unlocks through the store you installed it from, not with a licence key.';
 
 /**
  * Offline Ed25519 desktop license key verifier for Tauri builds (§12.1, §15 Phase 8).
  */
 export class TauriDesktopLicensePurchase extends WebLicensePurchase {
   private readonly allowLicenseKeys: boolean;
+  readonly licenseKeysOffMessage?: string;
 
   constructor(options: TauriDesktopLicenseOptions) {
     // Only a build that offers licence keys needs the key; a keys-off build stays quiet (as Capacitor).
     super({ ...options, warnOnMissingKey: options.allowLicenseKeys === true });
     this.allowLicenseKeys = options.allowLicenseKeys ?? false;
+    if (!this.allowLicenseKeys) this.licenseKeysOffMessage = DESKTOP_LICENSE_KEYS_OFF_REASON;
   }
 
   override async activateLicenseKey(

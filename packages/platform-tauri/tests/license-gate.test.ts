@@ -22,23 +22,28 @@ async function activate(allowLicenseKeys: boolean | undefined) {
   const purchase = await platform.getPurchase?.();
   const res = await purchase?.activateLicenseKey(key);
   const stored = await new TauriSqliteStorage(sqlDb).getKv(LICENSE_KV_KEY);
-  return { res, stored };
+  return { res, stored, offMessage: purchase?.licenseKeysOffMessage };
 }
 
 describe('Tauri licence-key gate (VITE_STORE_LICENSE_KEYS)', () => {
   it.each([undefined, false])(
     'createTauriPlatform refuses licence keys when the flag is %s',
     async (flag) => {
-      const { res, stored } = await activate(flag);
+      const { res, stored, offMessage } = await activate(flag);
       expect(res?.valid).toBe(false);
       expect(res?.reason).toBe(DESKTOP_LICENSE_KEYS_OFF_REASON);
+      expect(offMessage).toBe(DESKTOP_LICENSE_KEYS_OFF_REASON);
+      expect(DESKTOP_LICENSE_KEYS_OFF_REASON).toMatch(
+        /unlocks through the store.*not with a licence key/,
+      );
       expect(res?.entitlement.unlocked).toBe(false);
       expect(stored).toBeUndefined();
     },
   );
 
   it('createTauriPlatform passes allowLicenseKeys through so a desktop can activate', async () => {
-    const { res, stored } = await activate(true);
+    const { res, stored, offMessage } = await activate(true);
+    expect(offMessage).toBeUndefined();
     expect(stored).toBeDefined();
     expect(res?.reason).toBeUndefined();
     expect(res?.valid).toBe(true);
