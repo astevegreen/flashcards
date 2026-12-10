@@ -17,6 +17,7 @@ import {
   type PendingDeckPatch,
   type PendingPagePatch,
 } from './replay.ts';
+import { forEachAppliedEvent, markEventApplied } from './applied-events.ts';
 import { ReviewLog } from './review-log.ts';
 import {
   applyDeckDeletesFromUnknown,
@@ -138,22 +139,30 @@ function seenEventsPast(
   watermarks: Readonly<Record<string, number>>,
 ): [string, string, number][] {
   const out: [string, string, number][] = [];
-  for (const [id, [device, seq]] of state.appliedEventIds) {
+  forEachAppliedEvent(state, (id, device, seq) => {
     if (seq <= 0 || seq > (watermarks[device] ?? 0)) out.push([id, device, seq]);
-  }
+  });
   return out.sort((a, b) => compareCodeUnits(a[0], b[0]));
 }
 
-/** A snapshot's `seenEvents`, read defensively (a synced snapshot comes from another device). */
-function readSeenEvents(raw: unknown): Map<string, readonly [string, number]> {
-  const out = new Map<string, readonly [string, number]>();
+/**
+ * A snapshot's `seenEvents` as hydrated `appliedEventIds` / `appliedEventOrigins`, read
+ * defensively (a synced snapshot comes from another device). A repeated id keeps its first entry.
+ */
+function readSeenEvents(
+  raw: unknown,
+): Pick<CollectionState, 'appliedEventIds' | 'appliedEventOrigins'> {
+  const out: Pick<CollectionState, 'appliedEventIds' | 'appliedEventOrigins'> = {
+    appliedEventIds: new Set(),
+    appliedEventOrigins: new Map(),
+  };
   if (!Array.isArray(raw)) return out;
   for (const entry of raw as unknown[]) {
     if (!Array.isArray(entry)) continue;
     const [id, device, seq] = entry as unknown[];
     if (typeof id !== 'string' || typeof device !== 'string') continue;
     if (typeof seq !== 'number' || !Number.isFinite(seq)) continue;
-    out.set(id, [device, seq]);
+    markEventApplied(out, id, device, seq);
   }
   return out;
 }
@@ -582,7 +591,8 @@ export function deserializeCollectionState(
     noteArchivedState,
     pendingDeckPatches,
     pendingPagePatches,
-    appliedEventIds: seenEvents,
+    appliedEventIds: seenEvents.appliedEventIds,
+    appliedEventOrigins: seenEvents.appliedEventOrigins,
     cardIdsByNote,
     cardIdsByDeck,
     noteIdsByDeck,
@@ -591,7 +601,7 @@ export function deserializeCollectionState(
     ttsMediaByLangKey,
     snapshotWatermarks,
     snapshotEventCount: serialized.totalEvents,
-    snapshotSeenEventCount: seenEvents.size,
+    snapshotSeenEventCount: seenEvents.appliedEventIds.size,
   };
   // Before folding removals: a version 1 snapshot has no add registers for its media.
   if (serialized.formatVersion < 2) restoreMediaAddRecords(state);

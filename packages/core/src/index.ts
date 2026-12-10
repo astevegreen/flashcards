@@ -29,7 +29,6 @@ export {
   replayAllEvents,
   replaySingleCard,
   resolveDeckFsrsConfig,
-  type AppliedEventOrigin,
   type AppliedEventRef,
   type ApplyEventsResult,
   type ApplyMutationCollector,
@@ -38,6 +37,7 @@ export {
   type PendingDeckPatch,
   type PendingPagePatch,
 } from './events/replay.ts';
+export type { AppliedEventOrigins } from './events/applied-events.ts';
 export { ReviewLog } from './events/review-log.ts';
 export * from './events/snapshot.ts';
 export * from './events/patch.ts';
