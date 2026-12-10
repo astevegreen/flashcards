@@ -135,22 +135,25 @@ describe('WebGoogleSourcesClient reply caps (P8)', () => {
     ]);
   });
 
-  it('keeps formula text in every header the importer reads as Card ID, and only there', async () => {
+  it('keeps formula text only under Card ID: a formula-numbered ID column imports its shown keys', async () => {
     const grid = await twoRenderSheet(
       [
-        ['ID', 'Meaning', 'Tags', 'card-id'],
-        ['=IF(FALSE,"x","")', '=GOOGLETRANSLATE("개")', '=LOWER("NOUN")', '=CONCAT("a","b")'],
+        ['ID', 'Meaning', 'source_key', 'Card ID'],
+        ['=ROW()-1', '=GOOGLETRANSLATE("개")', '=CONCAT("k",ROW())', '=IF(FALSE,"x","")'],
+        ['=ROW()-1', '=GOOGLETRANSLATE("고양이")', '=CONCAT("k",ROW())', 'cid-2'],
       ],
       [
-        ['ID', 'Meaning', 'Tags', 'card-id'],
-        ['', 'dog', 'noun', 'ab'],
+        ['ID', 'Meaning', 'source_key', 'Card ID'],
+        ['1', 'dog', 'k2', ''],
+        ['2', 'cat', 'k3', 'cid-2'],
       ],
     ).readSheet('s1');
-    // "ID" is a Card ID column to the importer, so its formula stays; content columns, and a
-    // "card-id" header the importer reads as an ordinary field, import what the Sheet shows.
+    // A user's own key columns keep the keys they show (rows never collapse into one key), and
+    // the app's Card ID column keeps its formula so write-back never fills it.
     expect(grid.values).toEqual([
-      ['ID', 'Meaning', 'Tags', 'card-id'],
-      ['=IF(FALSE,"x","")', 'dog', 'noun', 'ab'],
+      ['ID', 'Meaning', 'source_key', 'Card ID'],
+      ['1', 'dog', 'k2', '=IF(FALSE,"x","")'],
+      ['2', 'cat', 'k3', 'cid-2'],
     ]);
   });
 

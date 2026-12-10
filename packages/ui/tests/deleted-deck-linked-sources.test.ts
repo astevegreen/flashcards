@@ -13,12 +13,20 @@ import {
 import { exportFlashpkg } from '@flash/core/flashpkg';
 import type { PlatformServices, Storage } from '@flash/platform';
 import { describe, expect, it } from 'vitest';
+import type { LocalFolderSourcesAdapter, ScannedLocalFileDescriptor } from '@flash/platform';
 import {
+  linkGoogleDriveFile,
+  refreshSingleGoogleDriveFileSource,
+} from '../src/sources/googleDriveFileSource.ts';
+import {
+  linkAndScanLocalFolder,
   loadSourcesRegistry,
   refreshSinglePackageSubscription,
   saveSourcesRegistry,
+  scanSingleLocalFolder,
   subscribeToPackageUrl,
 } from '../src/sources/sourceRunner.ts';
+import { setupDrive } from './helpers/drive-sources.ts';
 
 /**
  * #265: a deck deleted on one device must not come back through a source still saved on another,
@@ -208,5 +216,123 @@ describe('a .flashpkg URL subscription whose deck was deleted', () => {
 
     await subscribeToPackageUrl(URL, ctx);
     expect(state.decks.get(deckId)?.name).toBe('Words');
+  });
+});
+
+/** A package of two decks, "Nouns" and "Verbs". */
+function twoDeckPackage(version: string): Uint8Array {
+  const author = createEventFactory('dev-author', 0, createHlcState('dev-author', 1000));
+  const decks = [
+    ['nouns', 'Nouns', '나무'],
+    ['verbs', 'Verbs', '가다'],
+  ] as const;
+  const events: KnownEvent[] = decks.flatMap(([deckId, name, word], i) => [
+    author.create(
+      'DeckCreated',
+      { deck_id: deckId, name, note_type_id: 'preset:vocab-ko', language: 'ko' },
+      1000 + i,
+    ),
+    author.create(
+      'NoteUpserted',
+      {
+        note_id: `n-${deckId}`,
+        deck_id: deckId,
+        source_key: word,
+        fields: { word, meaning: name },
+        tags: [],
+        provenance: { source: 'import', reviewed: true },
+        created_order: 0,
+      },
+      1010 + i,
+    ),
+  ]);
+  return exportFlashpkg(replayAllEvents(events), { packageId: 'pkg:two', name: 'Two', version });
+}
+
+function deckNamed(state: CollectionState, name: string): string | undefined {
+  return [...state.decks.values()].find((d) => d.name === name)?.id;
+}
+
+function deleteDeck(
+  ctx: { emitEvents: (e: readonly KnownEvent[]) => void },
+  factory: ReturnType<typeof createEventFactory>,
+  deckId: string,
+): void {
+  ctx.emitEvents([
+    factory.create('DeckSettingsChanged', { deck_id: deckId, archived: true }, 3000),
+    factory.create('DeckDeleted', { deck_id: deckId }, 4000),
+  ]);
+}
+
+describe('a linked .flashpkg file one of whose decks was deleted', () => {
+  it('a Drive refresh leaves it deleted; linking the file again brings it back', async () => {
+    const { drive, ctx, state } = setupDrive();
+    const factory = ctx.getEventFactory();
+    const FILE = { id: 'pkg-2', name: 'two.flashpkg', mimeType: 'application/octet-stream' };
+    drive.put(FILE.id, FILE.name, FILE.mimeType, twoDeckPackage('1.0.0'));
+    const { source } = await linkGoogleDriveFile(FILE, ctx);
+    const verbs = deckNamed(state, 'Verbs');
+    if (!verbs) throw new Error('no Verbs deck');
+    // The row's own deck stays, so the file is still read; only the other deck was deleted.
+    expect(source.deckId).not.toBe(verbs);
+    deleteDeck(ctx, factory, verbs);
+
+    drive.put(FILE.id, FILE.name, FILE.mimeType, twoDeckPackage('1.1.0'));
+    await refreshSingleGoogleDriveFileSource(source, ctx);
+    expect(source.version).toBe('1.1.0');
+    expect(state.decks.has(verbs)).toBe(false);
+    expect(source.warnings?.map((w) => w.code)).toContain('deck_deleted');
+
+    await linkGoogleDriveFile(FILE, ctx);
+    expect(state.decks.get(verbs)?.name).toBe('Verbs');
+  });
+
+  it('a folder scan leaves it deleted; linking the folder again brings it back', async () => {
+    const state = createEmptyState();
+    const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', 2000));
+    let bytes = twoDeckPackage('1.0.0');
+    let mtime = 1000;
+    const file = (): ScannedLocalFileDescriptor => ({
+      relativePath: 'two.flashpkg',
+      name: 'two.flashpkg',
+      kind: 'flashpkg',
+      isInbox: false,
+      size: bytes.byteLength,
+      lastModified: mtime,
+    });
+    const adapter = {
+      isSupported: () => true,
+      pickFolder: async () => ({ id: 'folder-1', name: 'Cards' }),
+      ensurePermission: async () => true,
+      listFolderFiles: async () => [file()],
+      readFileBytes: async () => bytes,
+      writeFileText: async () => {},
+      moveInboxFileToImported: async () => false,
+    } as unknown as LocalFolderSourcesAdapter;
+    const ctx = {
+      platform: {
+        storage: memoryStorage(),
+        getLocalFolderSources: async () => adapter,
+      } as unknown as PlatformServices,
+      getState: () => state,
+      getEventFactory: () => factory,
+      emitEvents: (events: readonly KnownEvent[]) => {
+        applyEvents(state, events);
+      },
+    };
+    const { folder } = await linkAndScanLocalFolder(ctx);
+    if (!folder) throw new Error('no folder');
+    const verbs = deckNamed(state, 'Verbs');
+    if (!verbs) throw new Error('no Verbs deck');
+    deleteDeck(ctx, factory, verbs);
+
+    bytes = twoDeckPackage('1.1.0');
+    mtime = 2000;
+    await scanSingleLocalFolder(folder, ctx);
+    expect(state.decks.has(verbs)).toBe(false);
+    expect(deckNamed(state, 'Nouns')).toBeDefined();
+
+    await linkAndScanLocalFolder(ctx);
+    expect(state.decks.get(verbs)?.name).toBe('Verbs');
   });
 });

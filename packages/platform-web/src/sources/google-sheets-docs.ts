@@ -1,5 +1,5 @@
 import { SyncTransportError } from '@flash/core';
-import { columnIndexToA1, isCardIdHeaderName } from '@flash/core/sources';
+import { columnIndexToA1 } from '@flash/core/sources';
 import type {
   Auth,
   GoogleDriveFileInfo,
@@ -83,13 +83,22 @@ function isComputedFormula(cell: string): boolean {
 }
 
 /**
- * Swaps each formula for the value the Sheet shows, so a column of
- * `=GOOGLETRANSLATE(B2, "ko", "en")` imports the English, not the formula text. Every other column
- * is content the user sees, so the shown value is right there. The Card ID column (any header the
- * importer reads as one: "Card ID", "card_id", "ID", "source_key") keeps its formula text instead,
- * so write-back never sees a formula that shows nothing as an empty cell and writes over it. A
- * column mapped to Card ID by hand under another header is not known here (the mapping lives on
- * the deck), so it gets shown values like any other column.
+ * The app's own Card ID column keeps formula text, so write-back never sees it as empty. Only
+ * this header: every other column is content the user sees, so the shown value is what imports,
+ * and a user's own "ID" column numbered by formula (`=ROW()-1`) keeps importing keys 1, 2, 3.
+ */
+function isCardIdHeader(cell: string | undefined): boolean {
+  return (
+    (cell ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, ' ') === 'card id'
+  );
+}
+
+/**
+ * Swaps each other formula for the value the Sheet shows, so a column of
+ * `=GOOGLETRANSLATE(B2, "ko", "en")` imports the English, not the formula text.
  */
 function withComputedValues(
   formulas: string[][],
@@ -103,7 +112,7 @@ function withComputedValues(
   return formulas.map((row, r) => {
     if (r === 0) return header;
     return row.map((cell, c) => {
-      if (!isComputedFormula(cell) || isCardIdHeaderName(header[c] ?? '')) return cell;
+      if (!isComputedFormula(cell) || isCardIdHeader(header[c])) return cell;
       return shownCell(r, c);
     });
   });

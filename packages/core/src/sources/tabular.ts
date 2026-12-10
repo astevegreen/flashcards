@@ -332,15 +332,6 @@ function fieldRole(
 }
 
 /**
- * A header the importer reads as the Card ID column when no saved mapping says otherwise. The
- * Sheets reader keeps formula text in exactly these columns, so the two never disagree.
- */
-export function isCardIdHeaderName(header: string): boolean {
-  const norm = header.trim().toLowerCase();
-  return norm === 'card id' || norm === 'card_id' || norm === 'id' || norm === 'source_key';
-}
-
-/**
  * Matches tabular headers to Note Type fields by name (never position alone, except Flashcards Deluxe `Text 1..N`).
  * A saved `columnMap` (the Bring my cards mapping step) decides first for every header it lists.
  */
@@ -410,7 +401,7 @@ export function mapTabularHeaders(
     }
     seenNormalized.add(norm);
 
-    if (isCardIdHeaderName(norm)) {
+    if (norm === 'card id' || norm === 'card_id' || norm === 'id' || norm === 'source_key') {
       if (cardIdColumnIndex === -1) {
         cardIdColumnIndex = colIdx;
         mappedHeaders[header] = 'source_key';
