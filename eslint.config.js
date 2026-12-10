@@ -16,6 +16,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/node_modules/**',
       'playwright-report/**',
+      'store-screenshots-out/**',
       'test-results/**',
       'coverage/**',
       // Generated native projects (copies of apps/web/dist, Rust target, Gradle/Xcode output)
