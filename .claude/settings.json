@@ -20,6 +20,7 @@
       "Bash(pnpm test:e2e *)",
       "Bash(pnpm test:tools)",
       "Bash(pnpm build)",
+      "Bash(pnpm build:e2e)",
       "Bash(pnpm size)",
       "Bash(pnpm install)",
       "Bash(pnpm install --frozen-lockfile)",

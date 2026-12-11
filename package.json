@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "pnpm --filter @flash/web dev",
     "build": "pnpm -r --filter \"!@flash/desktop\" build",
+    "build:e2e": "pnpm --filter @flash/web build:e2e",
     "typecheck": "pnpm -r typecheck && tsc -p tsconfig.e2e.json",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -24,7 +25,7 @@
     "test:e2e": "playwright test",
     "screenshots:store": "playwright test --config playwright.store.config.ts",
     "test:tools": "node --test \"tools/hooks/*.test.mjs\" \"tools/gemini/*.test.mjs\" \"tools/*.test.mjs\"",
-    "size": "size-limit && node scripts/check-no-fonts.mjs",
+    "size": "size-limit && node scripts/check-no-fonts.mjs && node scripts/check-release-bundle.mjs",
     "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm packs:check && pnpm coverage && pnpm test:tools && pnpm build && pnpm size",
     "gate": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm packs:check && pnpm test && pnpm test:tools",
     "prepare": "node scripts/install-git-hooks.mjs",
