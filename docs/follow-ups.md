@@ -9,6 +9,7 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 - [ ] #289 (merged 9 Dec 2026, non-rail): agy could not answer.
 - [ ] #290, #291, #292 (merged 9 Dec 2026, rail; the owner approved them by hand while agy could not run): agy's rail audit, including whether they loosen a check.
 - [ ] #298, #299 (merged 10 Dec 2026, non-rail): agy could not answer.
+- [ ] #305, #306 (merged 11 Dec 2026, rail; the owner waived waiting for agy in chat): agy's rail audit, including whether they loosen a check.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
