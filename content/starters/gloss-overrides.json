@@ -681,6 +681,41 @@
       "word": "来",
       "upstream": "come, coming; return, returning",
       "meaning": "to come"
+    },
+    "unihan:U+662F": {
+      "word": "是",
+      "upstream": "indeed, yes, right; to be; demonstrative pronoun, this, that",
+      "meaning": "to be (is, am, are); yes, right"
+    },
+    "unihan:U+53BB": {
+      "word": "去",
+      "upstream": "go away, leave, depart",
+      "meaning": "to go; to leave"
+    },
+    "unihan:U+4EEC": {
+      "word": "们",
+      "upstream": "adjunct pronoun indicate plural",
+      "meaning": "plural suffix for people (我们 \"we\", 他们 \"they\")"
+    },
+    "unihan:U+81EA": {
+      "word": "自",
+      "upstream": "self, private, personal; from; Kangxi radical 132",
+      "meaning": "self; oneself; from (自己 \"oneself\")"
+    },
+    "unihan:U+9762": {
+      "word": "面",
+      "upstream": "face; surface; plane; side, dimension; Kangxi radical 176",
+      "meaning": "face; surface; side; noodles"
+    },
+    "unihan:U+529B": {
+      "word": "力",
+      "upstream": "power, capability, influence; Kangxi radical 19",
+      "meaning": "strength; power; force"
+    },
+    "unihan:U+8D70": {
+      "word": "走",
+      "upstream": "walk, go on foot; run; leave; Kangxi radical 156",
+      "meaning": "to walk; to go on foot; to leave"
     }
   }
 }
