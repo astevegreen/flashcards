@@ -1,6 +1,6 @@
-import type { CollectionState } from '@flash/core';
+import { clockLooksWrong, type CollectionState } from '@flash/core';
 import type { DeviceMeta } from '@flash/platform';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { requestSettingsSection } from '../settings/sectionRequest.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
@@ -62,6 +62,19 @@ function backupReminderDueFrom(
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
+ * The latest time this device has seen (CS-06): its own HLC wall (which a remote clock pulls
+ * forward) and every review time. When it is more than a day after this device's clock, this
+ * device's clock is behind, or a synced device's clock is ahead; either way reviews schedule wrongly.
+ */
+function latestSeenMs(state: CollectionState, meta: DeviceMeta | null): number {
+  let latest = meta?.hlc.wallMs ?? 0;
+  for (const list of state.reviewsByCard.values()) {
+    for (const review of list) if (review.reviewed_at > latest) latest = review.reviewed_at;
+  }
+  return latest;
+}
+
+/**
  * The secure-keys-lost notice and the weekly backup reminder, at the top of the main viewport.
  * Both are rare, so AppShell loads this lazily, outside the initial chunk (§8).
  */
@@ -106,8 +119,39 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
     return () => clearTimeout(timer);
   }, [showBackupReminder, backupDueFrom, now]);
 
+  // Judged against the clock each time the latest seen time changes (a review or a sync), off the
+  // render path; a verdict for an older `latestSeen` is never shown.
+  const latestSeen = useMemo(() => latestSeenMs(state, meta), [state, meta]);
+  const [clockCheck, setClockCheck] = useState({ seen: -1, wrong: false });
+  useEffect(() => {
+    const timer = setTimeout(() =>
+      setClockCheck({ seen: latestSeen, wrong: clockLooksWrong(Date.now(), latestSeen) }),
+    );
+    return () => clearTimeout(timer);
+  }, [latestSeen]);
+  const clockWrong = clockCheck.wrong && clockCheck.seen === latestSeen;
+  const [clockDismissed, setClockDismissed] = useState(false);
+
   return (
     <>
+      {clockWrong && !clockDismissed && (
+        <div role="alert" data-testid="clock-wrong-notice" className={BANNER}>
+          <span className="min-w-0 flex-1 basis-48 break-words">
+            Your device clock looks wrong: some study times are dated{' '}
+            {new Date(latestSeen).toLocaleDateString()}, later than today on this device. Check the
+            date and time settings here and on your other synced devices, or reviews will be
+            scheduled wrongly.
+          </span>
+          <button
+            type="button"
+            onClick={() => setClockDismissed(true)}
+            className="min-h-11 rounded-md px-2 py-1 text-[var(--muted)] hover:bg-[var(--surface-2)]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {keysLost && (
         <div role="alert" data-testid="secure-keys-lost-notice" className={BANNER}>
           <span className="min-w-0 flex-1 basis-48 break-words">{SECURE_KEYS_LOST_MESSAGE}</span>
