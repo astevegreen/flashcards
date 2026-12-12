@@ -3,8 +3,12 @@ import { invoke } from '@tauri-apps/api/core';
 /** An update the direct-download desktop build can install. */
 export interface DesktopUpdate {
   version: string;
-  /** Downloads, verifies (updater signature) and installs it, then restarts the app. */
-  install(): Promise<void>;
+  /**
+   * Downloads and verifies it (updater signature), awaits `beforeRestart` (the app saves its
+   * queued writes there), then installs it and restarts the app. The download comes first so the
+   * writes made while it runs are saved too; installing closes the app on Windows.
+   */
+  install(beforeRestart?: () => Promise<void>): Promise<void>;
 }
 
 /**
@@ -30,9 +34,11 @@ export async function checkForDesktopUpdate(): Promise<DesktopUpdate | null> {
   if (!update) return null;
   return {
     version: update.version,
-    install: async () => {
+    install: async (beforeRestart) => {
+      await update.download();
+      await beforeRestart?.();
       // On Windows the installer closes the app and starts it again; elsewhere relaunch here.
-      await update.downloadAndInstall();
+      await update.install();
       const { relaunch } = await import('@tauri-apps/plugin-process');
       await relaunch();
     },

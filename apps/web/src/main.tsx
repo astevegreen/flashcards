@@ -343,7 +343,8 @@ async function boot(): Promise<void> {
           // Direct-download desktop build: one update check, its own lazy chunk.
           if (nativeRuntime === 'tauri') {
             void import('./desktop-update.tsx')
-              .then((m) => m.startDesktopUpdateCheck(import.meta.env.DEV))
+              // The restart waits for queued writes; read `saved` then, so it is the latest one.
+              .then((m) => m.startDesktopUpdateCheck(import.meta.env.DEV, async () => saved?.()))
               .catch(() => undefined);
           }
         }}

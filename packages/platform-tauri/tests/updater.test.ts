@@ -13,7 +13,63 @@ vi.mock('@tauri-apps/api/core', () => ({
   },
 }));
 
-const { desktopUpdaterEnabled } = await import('../src/native/updater.ts');
+const plugin = vi.hoisted(() => ({ steps: [] as string[] }));
+vi.mock('@tauri-apps/plugin-updater', () => ({
+  check: () =>
+    Promise.resolve({
+      version: '0.2.0',
+      download: () => {
+        plugin.steps.push('download');
+        return Promise.resolve();
+      },
+      install: () => {
+        plugin.steps.push('install');
+        return Promise.resolve();
+      },
+    }),
+}));
+vi.mock('@tauri-apps/plugin-process', () => ({
+  relaunch: () => {
+    plugin.steps.push('relaunch');
+    return Promise.resolve();
+  },
+}));
+
+const { checkForDesktopUpdate, desktopUpdaterEnabled } = await import('../src/native/updater.ts');
+
+describe('installing a desktop update', () => {
+  beforeEach(() => {
+    plugin.steps = [];
+  });
+
+  const found = async () => {
+    const update = await checkForDesktopUpdate();
+    if (!update) throw new Error('expected an update');
+    return update;
+  };
+
+  it('downloads, then waits for beforeRestart before it installs and relaunches', async () => {
+    const update = await found();
+    expect(update.version).toBe('0.2.0');
+    let finishSaving!: () => void;
+    const beforeRestart = () =>
+      new Promise<void>((resolve) => {
+        plugin.steps.push('saving');
+        finishSaving = resolve;
+      });
+    const installing = update.install(beforeRestart);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(plugin.steps).toEqual(['download', 'saving']);
+    finishSaving();
+    await installing;
+    expect(plugin.steps).toEqual(['download', 'saving', 'install', 'relaunch']);
+  });
+
+  it('installs without a beforeRestart', async () => {
+    await (await found()).install();
+    expect(plugin.steps).toEqual(['download', 'install', 'relaunch']);
+  });
+});
 
 describe('desktopUpdaterEnabled', () => {
   beforeEach(() => {
