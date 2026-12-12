@@ -221,8 +221,9 @@ describe('the yellow "archived" flag on an unlinked deck', () => {
         'the flag',
       ),
     );
-    expect(flag.textContent).toBe('archived');
-    expect(flag.className).toContain('text-yellow-600');
+    expect(flag.textContent).toContain('archived');
+    expect(flag.textContent).toContain('linked file was unlinked');
+    expect(flag.className).toContain('text-[var(--fg)]');
     expect(m.container.querySelector(`[data-testid="unlinked-deck-flag-${PLAIN_ID}"]`)).toBeNull();
 
     await click(flag);
