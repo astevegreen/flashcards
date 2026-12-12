@@ -28,7 +28,13 @@ import {
   type ReviewRecordedPayload,
   type SyncCursorState,
 } from '@flash/core';
-import type { DeviceMeta, EntitlementState, PlatformServices, SyncConfig } from '@flash/platform';
+import {
+  UNLOCK_KV_KEYS,
+  type DeviceMeta,
+  type EntitlementState,
+  type PlatformServices,
+  type SyncConfig,
+} from '@flash/platform';
 import {
   createContext,
   Suspense,
@@ -939,10 +945,19 @@ export function AppProvider({
     setActiveDeckId(undefined);
     setStateVersion((v) => v + 1);
     await enqueuePersist(async () => {
+      // The paid unlock belongs to the learner, not to the collection (RL-2): it is read before
+      // the clear and written back in the same write.
+      const kept: Array<[string, unknown]> = [];
+      for (const key of UNLOCK_KV_KEYS) {
+        const value = await platform.storage.getKv(key);
+        if (value !== undefined) kept.push([key, value]);
+      }
       await platform.storage.clearAll();
       await platform.storage.setDeviceMeta(freshMeta);
+      for (const [key, value] of kept) await platform.storage.setKv(key, value);
     });
-    await refreshEntitlement();
+    // As at launch: the kept unlock at once, then the store's own answer (a refund still locks).
+    await refreshThenRecheckStore(platform.getPurchase, refreshEntitlement);
   }, [
     audio,
     enqueuePersist,

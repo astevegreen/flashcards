@@ -7,7 +7,7 @@ import {
   type EntitlementState,
   type LicenseVerifyResult,
 } from '@flash/core/license';
-import type { Purchase, Storage } from '@flash/platform';
+import { STORE_ENTITLEMENT_KV_KEY, type Purchase, type Storage } from '@flash/platform';
 import {
   LICENSE_PUBLIC_KEY_MISSING_REASON,
   usableLicensePublicKey,
@@ -56,7 +56,6 @@ export function unacknowledgedPlayTokens(txs: readonly StoreTransactionState[]):
     .flatMap((tx) => (tx.purchaseToken ? [tx.purchaseToken] : []));
 }
 
-const STORE_ENTITLEMENT_KV_KEY = 'capacitor_store_entitlement_v1';
 const RESTORED_TRANSACTION_ID = 'restored-store-entitlement';
 
 interface CachedStoreEntitlement {

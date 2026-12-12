@@ -127,8 +127,16 @@ export interface Storage {
    * backups. `clearAll` keeps them, so a reset can be undone by restoring one.
    */
   openBackupStore?(): Promise<BackupStore>;
+  /** Empties the store, `UNLOCK_KV_KEYS` included: Reset Local Device Data writes those back. */
   clearAll(): Promise<void>;
 }
+
+/** KV key of the licence-key unlock (web, desktop and a store build that takes licence keys). */
+export const LICENSE_KV_KEY = 'license_entitlement_v1';
+/** KV key of the cached App Store / Play unlock (Capacitor). */
+export const STORE_ENTITLEMENT_KV_KEY = 'capacitor_store_entitlement_v1';
+/** The paid unlock's KV keys, which Reset Local Device Data keeps (RL-2). */
+export const UNLOCK_KV_KEYS: readonly string[] = [LICENSE_KV_KEY, STORE_ENTITLEMENT_KV_KEY];
 
 /** Rolling backups kept apart from the key-value store, so listing never loads an archive. */
 export interface BackupStore {
