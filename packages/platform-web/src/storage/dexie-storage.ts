@@ -55,7 +55,8 @@ export class FlashcardsDexieDb extends Dexie {
   snapshots!: Table<StoredSnapshotRow, string>;
   kv!: Table<StoredKvRow, string>;
 
-  constructor(dbName: string) {
+  /** `onUpgrade` is called as Dexie starts upgrading an existing database to this schema. */
+  constructor(dbName: string, onUpgrade?: () => void) {
     super(dbName);
     this.version(1).stores({
       events: 'id, [device+seq], hlc, type, card_id',
@@ -73,6 +74,7 @@ export class FlashcardsDexieDb extends Dexie {
         kv: 'key',
       })
       .upgrade(async (tx) => {
+        onUpgrade?.();
         const eventsTable = tx.table<StoredEventRow, string>('events');
         const kvTable = tx.table<StoredKvRow, string>('kv');
         const all = await eventsTable.orderBy('hlc').toArray();
@@ -97,10 +99,12 @@ export class FlashcardsDexieDb extends Dexie {
     // Rolling backups (lazy: ./dexie-backup-store.ts).
     this.version(3).stores({ backups: 'backup_id, created_at', backup_blobs: 'id' });
     // P5: boot reads the local snapshot plus newer events, so the card cache goes unread. Its rows
-    // were derived from events; clearing them loses nothing.
+    // were derived from events; clearing them loses nothing. Every upgrade of an existing database
+    // runs this step or v2's, so `onUpgrade` hears of each.
     this.version(4)
       .stores({})
       .upgrade(async (tx) => {
+        onUpgrade?.();
         await tx.table('cards_cache').clear();
       });
   }
@@ -133,9 +137,10 @@ export class DexieStorage implements Storage {
   private readonly db: FlashcardsDexieDb;
   readonly dbName: string;
 
-  constructor(deviceSlug?: string) {
+  /** `onUpgrade`: see `FlashcardsDexieDb`. */
+  constructor(deviceSlug?: string, onUpgrade?: () => void) {
     this.dbName = collectionDbName(deviceSlug);
-    this.db = new FlashcardsDexieDb(this.dbName);
+    this.db = new FlashcardsDexieDb(this.dbName, onUpgrade);
   }
 
   async appendEvents(events: readonly FlashEvent[]): Promise<void> {

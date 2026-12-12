@@ -55,6 +55,8 @@ interface LazyState {
   order: Promise<unknown>;
   /** A boot read has settled, so IndexedDB answers: no read times out from then on. */
   opened: boolean;
+  /** Dexie began upgrading the database's schema: no boot read times out from then on. */
+  upgrading: boolean;
   openTimeoutMs: number;
 }
 
@@ -79,6 +81,10 @@ export const STORAGE_OPEN_TIMEOUT = 'StorageOpenTimeoutError';
  * was issued. The read itself goes on: a retry waits on the same open (the reader and Dexie each
  * open once), and a read that answers late marks the database open for every read after it. The
  * timer is left to run out: once a read has settled it does nothing.
+ *
+ * Nor does it while Dexie upgrades the schema: an old, big collection can take longer than the
+ * deadline to upgrade, and the retry screen's reload would abort the upgrade, which then starts
+ * over on the next boot. An open that hangs before any upgrade starts still times out.
  */
 function withOpenDeadline<T>(state: LazyState, read: Promise<T>): Promise<T> {
   if (state.opened) return read;
@@ -89,7 +95,8 @@ function withOpenDeadline<T>(state: LazyState, read: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     read.then(resolve, reject);
     setTimeout(() => {
-      if (!state.opened) reject(Object.assign(new Error(), { name: STORAGE_OPEN_TIMEOUT }));
+      if (!state.opened && !state.upgrading)
+        reject(Object.assign(new Error(), { name: STORAGE_OPEN_TIMEOUT }));
     }, state.openTimeoutMs);
   });
 }
@@ -127,7 +134,7 @@ function bootRead<R, T>(
 
 /** What the Dexie chunk must provide. */
 interface DexieModule {
-  DexieStorage: new (deviceSlug?: string) => DexieStorage;
+  DexieStorage: new (deviceSlug?: string, onUpgrade?: () => void) => DexieStorage;
 }
 
 export interface LazyWebStorageOptions {
@@ -155,11 +162,14 @@ function startState(
     pending: new Set(),
     order: Promise.resolve(),
     opened: false,
+    upgrading: false,
     openTimeoutMs,
   };
   state.load = loadOnceUntilFailure(() =>
     loadDexie().then((m) => {
-      const storage = new m.DexieStorage(deviceSlug);
+      const storage = new m.DexieStorage(deviceSlug, () => {
+        state.upgrading = true;
+      });
       if (state.closed) storage.close();
       state.ready = storage;
       state.reader.close();

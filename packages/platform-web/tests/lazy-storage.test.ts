@@ -471,3 +471,122 @@ describe('LazyWebStorage when IndexedDB does not open', () => {
     expect(blocked).toBe(false);
   });
 });
+
+/** A collection Dexie must upgrade from v1 (no `local_seq`, no kv store), with two events. */
+async function seedV1(slug: string): Promise<void> {
+  const v1 = new Dexie(`flashcards-db-${slug}`);
+  v1.version(1).stores({
+    events: 'id, [device+seq], hlc, type, card_id',
+    cards_cache: 'id, deck_id, due',
+    meta: 'key',
+    media: 'hash',
+  });
+  const row = (seq: number) => ({
+    id: `e${seq}`,
+    device: 'dev-a',
+    seq,
+    hlc: `01950000000${seq}-0000-dev-a`,
+    type: 'PreferencesChanged',
+    v: 1,
+    payload: { preferences: {} },
+  });
+  await v1.table('events').bulkPut([row(1), row(2)]);
+  const hlc = createHlcState('dev-a', 1);
+  await v1.table('meta').put({ key: 'device', value: { deviceId: 'dev-a', seq: 2, hlc } });
+  v1.close();
+}
+
+/**
+ * The `indexedDB` Dexie opens with, for the collection `name`: `'slow'` runs the upgrade at once
+ * but holds the open's success until `release` (an upgrade still running); `'hung'` never answers.
+ */
+function dexieOpenFor(name: string, mode: 'slow' | 'hung') {
+  const real = indexedDB;
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  let upgradeStarted = 0;
+  const idb = {
+    open: (n: string, v?: number) => {
+      if (n !== name) return v === undefined ? real.open(n) : real.open(n, v);
+      const fake = {} as { -readonly [K in keyof IDBOpenDBRequest]?: IDBOpenDBRequest[K] };
+      if (mode === 'hung') return fake as IDBOpenDBRequest;
+      const req = v === undefined ? real.open(n) : real.open(n, v);
+      for (const key of ['result', 'transaction', 'error', 'readyState'] as const) {
+        Object.defineProperty(fake, key, { get: () => req[key] });
+      }
+      const forward =
+        (type: 'onsuccess' | 'onerror' | 'onupgradeneeded' | 'onblocked', held = false) =>
+        (e: Event) => {
+          const fire = () => (fake[type] as ((e: Event) => void) | null | undefined)?.(e);
+          if (held) void gate.then(fire);
+          else fire();
+        };
+      req.onupgradeneeded = (e) => {
+        upgradeStarted = Date.now();
+        forward('onupgradeneeded')(e);
+      };
+      req.onsuccess = forward('onsuccess', true);
+      req.onerror = forward('onerror');
+      req.onblocked = forward('onblocked');
+      return fake as IDBOpenDBRequest;
+    },
+    deleteDatabase: (n: string) => real.deleteDatabase(n),
+    cmp: (a: unknown, b: unknown) => real.cmp(a, b),
+    databases: () => real.databases(),
+  } as IDBFactory;
+  return {
+    idb,
+    release: () => release(),
+    get upgradeStarted() {
+      return upgradeStarted;
+    },
+  };
+}
+
+describe('LazyWebStorage while Dexie upgrades an old collection', () => {
+  const realIdb = Dexie.dependencies.indexedDB;
+  afterEach(() => {
+    Dexie.dependencies.indexedDB = realIdb;
+  });
+
+  it('does not time out while the upgrade runs, then answers; a retry after it boots normally', async () => {
+    const slug = freshSlug('upgrade');
+    await seedV1(slug);
+    const slow = dexieOpenFor(`flashcards-db-${slug}`, 'slow');
+    Dexie.dependencies.indexedDB = slow.idb;
+    const openTimeoutMs = 200;
+    const lazy = new LazyWebStorage(slug, { openTimeoutMs });
+    let settled = false;
+    const meta = lazy.getDeviceMeta().finally(() => {
+      settled = true;
+    });
+    // The reader declines v1; Dexie upgrades it, and its open is still running past the deadline.
+    while (!slow.upgradeStarted) await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, openTimeoutMs * 3));
+    expect(settled).toBe(false);
+    slow.release();
+    expect((await meta)?.seq).toBe(2);
+    lazy.close();
+    Dexie.dependencies.indexedDB = realIdb;
+
+    // Try again (a reload): the upgraded database opens at once from the boot reader.
+    const held = heldDexie();
+    const again = new LazyWebStorage(slug, { loadDexie: held.loadDexie, openTimeoutMs });
+    expect((await again.getDeviceMeta())?.seq).toBe(2);
+    expect(await again.getMaxLocalSeq()).toBe(2);
+    expect((await again.getAllEvents()).map((e) => e.id)).toEqual(['e1', 'e2']);
+    expect(held.loaded).toBe(0);
+    again.close();
+  });
+
+  it('still times out when Dexie’s open of an old collection never answers (no upgrade began)', async () => {
+    const slug = freshSlug('upgrade-hung');
+    await seedV1(slug);
+    Dexie.dependencies.indexedDB = dexieOpenFor(`flashcards-db-${slug}`, 'hung').idb;
+    const lazy = new LazyWebStorage(slug, { openTimeoutMs: 50 });
+    await expect(lazy.getDeviceMeta()).rejects.toMatchObject({ name: STORAGE_OPEN_TIMEOUT });
+    lazy.close();
+  });
+});
