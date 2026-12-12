@@ -91,8 +91,18 @@ const LINKED_SOURCE_NAMES: Partial<Record<SourceRef['kind'], string>> = {
   package: 'a package',
   package_url: 'a package',
   google_sheets: 'a Google Sheet',
-  google_docs: 'a Google Doc',
 };
+
+/**
+ * Whether a refresh rewrites this deck's notes. A package refreshes only when a linked folder
+ * re-reads it (its `external_id`); a one-off import or an Inbox package (`<folder>:Inbox/…`,
+ * moved away after import) never does. A Doc refresh builds a Page, never a deck.
+ */
+function refreshesDeck(source: SourceRef): boolean {
+  if (source.kind === 'native' || source.kind === 'google_docs') return false;
+  if (source.kind !== 'package') return true;
+  return source.external_id !== undefined && !source.external_id.toLowerCase().includes(':inbox/');
+}
 
 function linkedSourceEditNotice(source: SourceRef): string {
   const from = LINKED_SOURCE_NAMES[source.kind] ?? 'a linked file in your cloud storage';
@@ -492,7 +502,7 @@ export function NoteEditDialog({
           )}
 
         {deckSource &&
-          deckSource.kind !== 'native' &&
+          refreshesDeck(deckSource) &&
           !(
             deckSource.kind === 'google_sheets' &&
             deckSource.uri?.startsWith('https://docs.google.com/spreadsheets/')

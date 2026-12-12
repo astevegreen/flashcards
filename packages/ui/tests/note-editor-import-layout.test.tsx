@@ -34,9 +34,8 @@ describe('NoteEditDialog linked-deck banner and focus', () => {
     { kind: 'onedrive_file' },
     { kind: 'google_drive_file' },
     { kind: 'dropbox_file' },
-    { kind: 'package', package_id: 'p' },
+    { kind: 'package', package_id: 'p', external_id: 'folder1:decks/p.flashpkg' },
     { kind: 'package_url', uri: 'https://example.com/p.flashpkg' },
-    { kind: 'google_docs' },
     { kind: 'google_sheets', uri: 'https://example.com/not-a-sheet' },
   ];
 
@@ -72,6 +71,13 @@ describe('NoteEditDialog linked-deck banner and focus', () => {
     await mounted.rerender(render({ kind: 'native' }));
     expect(byTestId(mounted, 'linked-source-edit-banner')).toBeNull();
     await mounted.rerender(render());
+    expect(byTestId(mounted, 'linked-source-edit-banner')).toBeNull();
+    // Packages that never refresh: a Library or cloud import (no folder link) and an Inbox one.
+    await mounted.rerender(render({ kind: 'package', package_id: 'p' }));
+    expect(byTestId(mounted, 'linked-source-edit-banner')).toBeNull();
+    await mounted.rerender(
+      render({ kind: 'package', package_id: 'p', external_id: 'folder1:Inbox/p.flashpkg' }),
+    );
     expect(byTestId(mounted, 'linked-source-edit-banner')).toBeNull();
     const first = must(
       mounted.container.querySelector('dialog [data-testid^="field-input-"]'),
