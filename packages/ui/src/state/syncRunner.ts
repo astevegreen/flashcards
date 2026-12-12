@@ -528,7 +528,7 @@ export async function runSyncCycle(
       });
     }
 
-    const notice = result.message ?? result.pullWarnings?.[0];
+    const notice = result.message ?? result.pushWarnings?.[0] ?? result.pullWarnings?.[0];
     ctx.setSyncState({
       provider,
       status: result.readOnly ? 'upgrade_required' : 'synced',
@@ -541,7 +541,8 @@ export async function runSyncCycle(
         ? { localFolderName: ctx.configRef.current.localFolderName }
         : {}),
       pendingCount: Math.max(0, ctx.metaRef.current.seq - result.cursor.lastPushedSeq),
-      // A segment another device wrote that could not be read is retried; say so in Settings.
+      // A segment another device wrote that could not be read is retried, and an own event too big
+      // to upload holds back this device's push; say so in Settings.
       ...(notice !== undefined ? { errorMessage: notice } : {}),
       lastPulledCount: result.pulledEvents.length,
       lastPushedCount: result.pushedEventCount,

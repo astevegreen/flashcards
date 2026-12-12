@@ -20,8 +20,11 @@ import {
   deviceSegmentPath,
   devicesPrefix,
   encodeDeviceHead,
+  chunkEventsForSegments,
   encodeEventsSegment,
+  encodeEventsSegmentChecked,
   encodeManifest,
+  eventsSegmentLineBytes,
   encodeSyncSnapshotWithSize,
   manifestPath,
   mediaObjectPath,
@@ -31,9 +34,11 @@ import {
   snapshotPath,
   snapshotsPrefix,
   SYNC_MEDIA_LIMITS,
+  SYNC_SEGMENT_TARGET_BYTES,
   type SYNC_SNAPSHOT_LIMITS,
   syncMediaMime,
   SyncCodecError,
+  SyncEventTooLargeError,
 } from './codec.ts';
 import { assertSyncReadCapsCover } from './read-caps.ts';
 import {
@@ -81,6 +86,11 @@ export interface SyncEngineOptions {
   maxFormatVersion?: number;
   /** Max events packed into a single write-once segment (default `2000`). */
   maxEventsPerSegment?: number;
+  /**
+   * Max JSONL bytes packed into a segment of more than one event (default and ceiling
+   * `SYNC_SEGMENT_TARGET_BYTES`, so every reader accepts it); tests pass less.
+   */
+  maxSegmentBytes?: number;
   /**
    * Fold the tail of this device's `head.json` `segments` into full segments once it lists more
    * than this many segments that are not full (default `1000`). Keeps the head small.
@@ -215,11 +225,16 @@ function mergeSegmentRanges(
  * full segments after the small ones before it). The head still ends up with at most half the
  * budget plus one segment that is not full.
  */
+interface HeadCompactionPlan {
+  keep: SegmentRange[];
+  fold: SegmentRange[];
+}
+
 function planHeadCompaction(
   segments: readonly SegmentRange[],
   packedCount: number,
   maxUnpacked: number,
-): { keep: SegmentRange[]; fold: SegmentRange[] } | null {
+): HeadCompactionPlan | null {
   const isFull = (s: SegmentRange | undefined) => (s?.count ?? 0) >= packedCount;
   let firstPartial = 0;
   while (firstPartial < segments.length && isFull(segments[firstPartial])) firstPartial++;
@@ -300,6 +315,98 @@ function eventsForFold(
 }
 
 /**
+ * The segments a push writes, cut by count and by bytes, and the head ranges they follow.
+ * `folded` (head compaction) is written with the pending events only when that leaves the head
+ * shorter. A segment closed by size, not count, looks "not full" to the plan; when chunking would
+ * cut a leading folded range again exactly as it is, that range stays listed instead of being
+ * written again, so a head of large segments isn't refolded on every push.
+ */
+function segmentChunksForPush(
+  current: readonly SegmentRange[],
+  pending: readonly FlashEvent[],
+  folded: { events: readonly FlashEvent[]; plan: HeadCompactionPlan } | null,
+  maxCount: number,
+  maxBytes: number,
+): { baseSegments: readonly SegmentRange[]; chunks: { events: FlashEvent[]; bytes: number }[] } {
+  const sizes = new Map<FlashEvent, number>();
+  const lineBytes = (ev: FlashEvent): number => {
+    let n = sizes.get(ev);
+    if (n === undefined) {
+      n = eventsSegmentLineBytes(ev);
+      sizes.set(ev, n);
+    }
+    return n;
+  };
+  const plain = chunkEventsForSegments(pending, maxCount, maxBytes, lineBytes);
+  if (!folded) return { baseSegments: current, chunks: plain };
+  const { fold, keep } = folded.plan;
+  const all = chunkEventsForSegments([...folded.events, ...pending], maxCount, maxBytes, lineBytes);
+  let same = 0;
+  for (; same < fold.length && same < all.length; same++) {
+    const range = fold[same];
+    const evs = all[same]?.events ?? [];
+    if (
+      !range ||
+      evs.length !== range.count ||
+      evs[0]?.seq !== range.from_seq ||
+      evs[evs.length - 1]?.seq !== range.to_seq
+    ) {
+      break;
+    }
+  }
+  const chunks = all.slice(same);
+  if (chunks.length >= fold.length - same + plain.length) {
+    return { baseSegments: current, chunks: plain };
+  }
+  return { baseSegments: [...keep, ...fold.slice(0, same)], chunks };
+}
+
+/**
+ * The first chunk no reader would accept, with the error, or `null`. Only a chunk of one event
+ * past `maxBytes` can be one, so only those are encoded here.
+ */
+function findUnwritableChunk(
+  chunks: readonly { events: readonly FlashEvent[]; bytes: number }[],
+  maxBytes: number,
+): { index: number; error: SyncEventTooLargeError } | null {
+  for (let index = 0; index < chunks.length; index++) {
+    const chunk = chunks[index];
+    if (!chunk || chunk.bytes <= maxBytes) continue;
+    try {
+      encodeEventsSegmentChecked(chunk);
+    } catch (err) {
+      if (err instanceof SyncEventTooLargeError) return { index, error: err };
+      throw err;
+    }
+  }
+  return null;
+}
+
+/**
+ * {@link segmentChunksForPush}, cut short before the first event no reader would accept (`refused`):
+ * the events before it are pushed, it and the rest stay local, and the run reports it. Segments
+ * are write-once, so writing it would stop every reader at it for good. With a fold in the way,
+ * the fold is dropped, so the events written are only pending ones.
+ */
+function planSegmentPush(
+  current: readonly SegmentRange[],
+  pending: readonly FlashEvent[],
+  folded: { events: readonly FlashEvent[]; plan: HeadCompactionPlan } | null,
+  maxCount: number,
+  maxBytes: number,
+): ReturnType<typeof segmentChunksForPush> & { refused?: SyncEventTooLargeError } {
+  let plan = segmentChunksForPush(current, pending, folded, maxCount, maxBytes);
+  let bad = findUnwritableChunk(plan.chunks, maxBytes);
+  if (!bad) return plan;
+  if (folded) {
+    plan = segmentChunksForPush(current, pending, null, maxCount, maxBytes);
+    bad = findUnwritableChunk(plan.chunks, maxBytes);
+    if (!bad) return plan;
+  }
+  return { ...plan, chunks: plan.chunks.slice(0, bad.index), refused: bad.error };
+}
+
+/**
  * Reads and decodes a segment, streamed when the transport has `readStream` (the codec then
  * enforces its caps while the file downloads), else whole. Both give the same events.
  */
@@ -348,6 +455,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
     appVersion = APP_SYNC_VERSION,
     maxFormatVersion = SYNC_FORMAT_VERSION,
     maxEventsPerSegment = DEFAULT_MAX_EVENTS_PER_SEGMENT,
+    maxSegmentBytes: maxSegmentBytesOption = SYNC_SEGMENT_TARGET_BYTES,
     snapshotThreshold = DEFAULT_SNAPSHOT_THRESHOLD,
     snapshotBytesPerEvent = DEFAULT_SNAPSHOT_BYTES_PER_EVENT,
     maxUnpackedHeadSegments = DEFAULT_MAX_UNPACKED_HEAD_SEGMENTS,
@@ -365,6 +473,8 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
     ...(snapshotLimits ? { codec: snapshotLimits } : {}),
     maxMediaBlobBytes,
   });
+
+  const maxSegmentBytes = Math.min(maxSegmentBytesOption, SYNC_SEGMENT_TARGET_BYTES);
 
   const deviceId = sanitizeDeviceId(options.deviceId);
   const cursor = cloneCursor(options.cursor);
@@ -445,6 +555,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
   let hydratedSnapshot: SyncSnapshot | undefined;
   const pulledEvents: FlashEvent[] = [];
   const pullWarnings: string[] = [];
+  const pushWarnings: string[] = [];
   let maxRemoteHlc: string | undefined;
 
   if (
@@ -710,8 +821,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
     if (pendingEvents.length > 0) {
       let nextSeg = cursor.lastPushedSegment;
       const newRanges: SegmentRange[] = [];
-      let baseSegments: readonly SegmentRange[] = cursor.pushedSegments;
-      let eventsToWrite: readonly FlashEvent[] = pendingEvents;
+      let folded: { events: FlashEvent[]; plan: HeadCompactionPlan } | null = null;
 
       // Head compaction: the unpacked tail of `segments` is rewritten, with this push, as new full
       // segments listed in its place. The old segment files stay where they are (write-once);
@@ -738,16 +848,21 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
         const own = (await getLocalEventsAfterSeq(firstFold.from_seq - 1))
           .filter((ev) => ev.device === deviceId && ev.seq >= firstFold.from_seq)
           .sort((a, b) => a.seq - b.seq);
-        const folded = eventsForFold(own, plan.fold);
+        const foldEvents = eventsForFold(own, plan.fold);
         // Without every folded event in local storage, push as usual and keep the long head.
-        if (folded) {
-          baseSegments = plan.keep;
-          eventsToWrite = [...folded, ...pendingEvents];
-        }
+        if (foldEvents) folded = { events: foldEvents, plan };
       }
 
-      for (let offset = 0; offset < eventsToWrite.length; offset += maxEventsPerSegment) {
-        const chunk = eventsToWrite.slice(offset, offset + maxEventsPerSegment);
+      const { baseSegments, chunks, refused } = planSegmentPush(
+        cursor.pushedSegments,
+        pendingEvents,
+        folded,
+        maxEventsPerSegment,
+        maxSegmentBytes,
+      );
+      if (refused) pushWarnings.push(refused.message);
+      for (const sized of chunks) {
+        const chunk = sized.events;
         const firstEv = chunk[0];
         const lastEv = chunk[chunk.length - 1];
         if (!firstEv || !lastEv) continue;
@@ -791,9 +906,11 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
           count: chunk.length,
         });
       }
-      pushedEventCount = pendingEvents.length;
-
-      const lastPushed = pendingEvents[pendingEvents.length - 1];
+      const lastChunk = chunks[chunks.length - 1]?.events;
+      const lastPushed = lastChunk?.[lastChunk.length - 1];
+      pushedEventCount = lastPushed
+        ? pendingEvents.filter((ev) => ev.seq <= lastPushed.seq).length
+        : 0;
       if (lastPushed) {
         const mergedSegments = mergeSegmentRanges(baseSegments, newRanges);
         const head: DeviceHead = {
@@ -988,6 +1105,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
     ...(mediaStore ? { pushedMediaCount, pulledMediaCount } : {}),
     ...(mediaWarnings.length > 0 ? { mediaWarnings } : {}),
     ...(pullWarnings.length > 0 ? { pullWarnings } : {}),
+    ...(pushWarnings.length > 0 ? { pushWarnings } : {}),
     ...(hydratedSnapshot !== undefined ? { hydratedSnapshot } : {}),
     ...(snapshotWritten !== undefined ? { snapshotWritten } : {}),
     ...(maxRemoteHlc !== undefined ? { maxRemoteHlc } : {}),
