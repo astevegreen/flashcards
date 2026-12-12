@@ -95,6 +95,13 @@ function isEveryNoteSelected(visibleCount: number, selectedCount: number): boole
   return visibleCount > 0 && selectedCount === visibleCount;
 }
 
+/** Short accessible name for a row checkbox: the first field's text, trimmed. */
+function noteSelectLabel(text: string): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (t === '') return 'note';
+  return t.length > 60 ? `${t.slice(0, 60)}...` : t;
+}
+
 export function BrowseScreen({
   onOpenSettings,
   initialDeckId,
@@ -622,6 +629,8 @@ export function BrowseScreen({
               </div>
             ) : (
               <div
+                role="list"
+                aria-label="Notes"
                 style={{
                   height: `${rowWindow.totalHeight}px`,
                   width: '100%',
@@ -660,6 +669,9 @@ export function BrowseScreen({
                   return (
                     <div
                       key={note.id}
+                      role="listitem"
+                      aria-setsize={filteredNotes.length}
+                      aria-posinset={rowWindow.start + offset + 1}
                       data-testid={`browse-row-${note.id}`}
                       style={{
                         position: 'absolute',
@@ -677,7 +689,7 @@ export function BrowseScreen({
                       <input
                         type="checkbox"
                         data-testid={`browse-select-${note.id}`}
-                        aria-label="Select note"
+                        aria-label={`Select ${noteSelectLabel(stripCloze(noteField(note, primaryKey) ?? ''))}`}
                         checked={selected.has(note.id)}
                         onChange={() => toggleSelected(note.id)}
                         className="shrink-0"

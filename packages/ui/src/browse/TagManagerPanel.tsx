@@ -65,7 +65,15 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
   const [mergeTarget, setMergeTarget] = useState('');
   // Open by default until the reader dismisses it once on this device.
   const [showGuide, setShowGuide] = useState(() => !readTagsGuideDismissed());
+  const [filterText, setFilterText] = useState('');
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+
+  // Code-unit, locale-free matching (no localeCompare, no locale-aware case folding).
+  const visibleTags = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (q === '') return summary.tags;
+    return summary.tags.filter((t) => t.label.toLowerCase().includes(q));
+  }, [summary, filterText]);
 
   const labelOf = (key: string) => summary.tags.find((t) => t.key === key)?.label ?? key;
 
@@ -172,15 +180,18 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
         a tag also changes its <code>::</code> nested tags.
       </p>
 
-      {message && (
-        <p
-          role={message.kind === 'error' ? 'alert' : 'status'}
-          data-testid="tag-manager-message"
-          className={`text-xs ${message.kind === 'error' ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}
-        >
-          {message.text}
-        </p>
-      )}
+      {/* Always mounted so a screen reader announces the text when it appears. */}
+      <div role="status" aria-live="polite" data-testid="tag-manager-live">
+        {message && (
+          <p
+            role={message.kind === 'error' ? 'alert' : undefined}
+            data-testid="tag-manager-message"
+            className={`text-xs ${message.kind === 'error' ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}
+          >
+            {message.text}
+          </p>
+        )}
+      </div>
 
       {summary.unnormalizedNoteCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
@@ -227,108 +238,136 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
       {summary.tags.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">No tags yet. Add them to notes in Library.</p>
       ) : (
-        <ul className="flex max-h-[50dvh] flex-col overflow-y-auto" data-testid="tag-manager-list">
-          {summary.tags.map((tag) => {
-            const segments = tag.label.split(TAG_HIERARCHY_SEPARATOR);
-            const leaf = segments[segments.length - 1] ?? tag.label;
-            return (
-              <li
-                key={tag.key}
-                data-testid={`tag-row-${tag.key}`}
-                className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] py-1.5 last:border-b-0"
-                style={{ paddingLeft: `${tag.depth * 1.25}rem` }}
-              >
-                <input
-                  type="checkbox"
-                  aria-label={`Select ${tag.label} to merge`}
-                  data-testid={`tag-merge-${tag.key}`}
-                  checked={mergeSelection.has(tag.key)}
-                  onChange={() => toggleMerge(tag.key)}
-                />
-                {renaming === tag.key ? (
-                  <form
-                    onSubmit={(e) => submitRename(e, tag.key)}
-                    className="flex flex-1 items-center gap-2"
-                  >
-                    <input
-                      ref={focusOnMount}
-                      aria-label={`New name for ${tag.label}`}
-                      data-testid="tag-rename-input"
-                      value={renameText}
-                      onChange={(e) => setRenameText(e.target.value)}
-                      className={inputClass}
-                    />
-                    <button type="submit" data-testid="tag-rename-submit" className={buttonClass}>
-                      Save
-                    </button>
-                    <button type="button" onClick={() => setRenaming(null)} className={buttonClass}>
-                      Cancel
-                    </button>
-                  </form>
-                ) : (
-                  <>
-                    <span className="min-w-0 flex-1 truncate text-sm" title={tag.label}>
-                      {tag.depth > 0 && <span className="text-[var(--muted)]">↳ </span>}#{leaf}
-                    </span>
-                    <span
-                      data-testid={`tag-count-${tag.key}`}
-                      className="tabular-nums text-xs text-[var(--muted)]"
-                      title={`${tag.directNoteCount} tagged directly`}
+        <>
+          <input
+            type="search"
+            aria-label="Filter tags"
+            placeholder="Filter tags"
+            data-testid="tag-manager-filter"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            className={inputClass}
+          />
+          <p role="status" data-testid="tag-manager-filter-count" className="sr-only">
+            {filterText.trim() === ''
+              ? ''
+              : `${visibleTags.length} of ${summary.tags.length} tags shown`}
+          </p>
+          {visibleTags.length === 0 && (
+            <p data-testid="tag-manager-filter-empty" className="text-sm text-[var(--muted)]">
+              No tags match.
+            </p>
+          )}
+          <ul
+            className="flex max-h-[50dvh] flex-col overflow-y-auto"
+            data-testid="tag-manager-list"
+          >
+            {visibleTags.map((tag) => {
+              const segments = tag.label.split(TAG_HIERARCHY_SEPARATOR);
+              const leaf = segments[segments.length - 1] ?? tag.label;
+              return (
+                <li
+                  key={tag.key}
+                  data-testid={`tag-row-${tag.key}`}
+                  className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] py-1.5 last:border-b-0"
+                  style={{ paddingLeft: `${tag.depth * 1.25}rem` }}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${tag.label} to merge`}
+                    data-testid={`tag-merge-${tag.key}`}
+                    checked={mergeSelection.has(tag.key)}
+                    onChange={() => toggleMerge(tag.key)}
+                  />
+                  {renaming === tag.key ? (
+                    <form
+                      onSubmit={(e) => submitRename(e, tag.key)}
+                      className="flex flex-1 items-center gap-2"
                     >
-                      {tag.noteCount}
-                    </span>
-                    {tag.archivedNoteCount > 0 && (
-                      <span
-                        data-testid={`tag-archived-count-${tag.key}`}
-                        className="text-xs text-[var(--muted)]"
-                      >
-                        +{tag.archivedNoteCount} archived
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      data-testid={`tag-rename-${tag.key}`}
-                      className={buttonClass}
-                      onClick={() => {
-                        setRenaming(tag.key);
-                        setRenameText(tag.label);
-                        setConfirmDelete(null);
-                      }}
-                    >
-                      Rename
-                    </button>
-                    {confirmDelete === tag.key ? (
+                      <input
+                        ref={focusOnMount}
+                        aria-label={`New name for ${tag.label}`}
+                        data-testid="tag-rename-input"
+                        value={renameText}
+                        onChange={(e) => setRenameText(e.target.value)}
+                        className={inputClass}
+                      />
+                      <button type="submit" data-testid="tag-rename-submit" className={buttonClass}>
+                        Save
+                      </button>
                       <button
                         type="button"
-                        data-testid={`tag-delete-confirm-${tag.key}`}
-                        className={`${buttonClass} border-rose-500/50 text-rose-700 dark:text-rose-300`}
+                        onClick={() => setRenaming(null)}
+                        className={buttonClass}
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 truncate text-sm" title={tag.label}>
+                        {tag.depth > 0 && <span className="text-[var(--muted)]">↳ </span>}#{leaf}
+                      </span>
+                      <span
+                        data-testid={`tag-count-${tag.key}`}
+                        className="tabular-nums text-xs text-[var(--muted)]"
+                        title={`${tag.directNoteCount} tagged directly`}
+                      >
+                        {tag.noteCount}
+                      </span>
+                      {tag.archivedNoteCount > 0 && (
+                        <span
+                          data-testid={`tag-archived-count-${tag.key}`}
+                          className="text-xs text-[var(--muted)]"
+                        >
+                          +{tag.archivedNoteCount} archived
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        data-testid={`tag-rename-${tag.key}`}
+                        className={buttonClass}
                         onClick={() => {
-                          run(
-                            { kind: 'delete', tags: [tag.key] },
-                            (n) => `Removed "${tag.label}" from ${notesText(n)}.`,
-                          );
+                          setRenaming(tag.key);
+                          setRenameText(tag.label);
                           setConfirmDelete(null);
-                          setMergeSelection(new Set());
                         }}
                       >
-                        Remove from {notesText(tag.noteCount + tag.archivedNoteCount)}?
+                        Rename
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        data-testid={`tag-delete-${tag.key}`}
-                        className={buttonClass}
-                        onClick={() => setConfirmDelete(tag.key)}
-                      >
-                        Delete
-                      </button>
-                    )}
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                      {confirmDelete === tag.key ? (
+                        <button
+                          type="button"
+                          data-testid={`tag-delete-confirm-${tag.key}`}
+                          className={`${buttonClass} border-rose-500/50 text-rose-700 dark:text-rose-300`}
+                          onClick={() => {
+                            run(
+                              { kind: 'delete', tags: [tag.key] },
+                              (n) => `Removed "${tag.label}" from ${notesText(n)}.`,
+                            );
+                            setConfirmDelete(null);
+                            setMergeSelection(new Set());
+                          }}
+                        >
+                          Remove from {notesText(tag.noteCount + tag.archivedNoteCount)}?
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`tag-delete-${tag.key}`}
+                          className={buttonClass}
+                          onClick={() => setConfirmDelete(tag.key)}
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </div>
   );

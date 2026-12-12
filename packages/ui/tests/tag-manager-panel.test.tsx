@@ -90,7 +90,7 @@ describe('TagManagerPanel', () => {
     await typeInto(input, '  everyday ');
     await submit(m, 'tag-rename-submit');
 
-    expect(message(m)?.getAttribute('role')).toBe('status');
+    expect(message(m)?.closest('[role="status"]')).not.toBeNull();
     expect(message(m)?.textContent).toBe(
       `Renamed "daily" to "everyday" on ${daily} note${daily === 1 ? '' : 's'}.`,
     );
