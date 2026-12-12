@@ -178,6 +178,8 @@ export function PointerInkCanvas({
     e.stopPropagation();
     if (disabled) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // A stroke is under way: a second pointer (a resting palm) must not restart it.
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
     activePointerIdRef.current = e.pointerId;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
