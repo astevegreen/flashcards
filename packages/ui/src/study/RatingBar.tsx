@@ -165,6 +165,9 @@ export function RatingBar({
   // button has focus) flips or rates, the focused button unmounts. Remember when that happened.
   const keyboardActionAtRef = useRef(-Infinity);
   const wasRevealedRef = useRef(isRevealed);
+  // What had focus at the latest click or key press on the page, to tell whether answering took
+  // its control away (a key pressed with nothing focused leaves body here, so nothing moves).
+  const lastFocusedRef = useRef<Element | null>(null);
 
   // Native listeners: the bar itself is a layout wrapper, not an interactive element.
   useEffect(() => {
@@ -176,7 +179,12 @@ export function RatingBar({
     const onKey = (e: KeyboardEvent) => /^[1-4]$/.test(e.key) && mark();
     bar.addEventListener('click', onClick, true);
     bar.addEventListener('keydown', onKey);
+    const note = () => (lastFocusedRef.current = document.activeElement);
+    document.addEventListener('click', note, true);
+    document.addEventListener('keydown', note, true);
     return () => {
+      document.removeEventListener('click', note, true);
+      document.removeEventListener('keydown', note, true);
       bar.removeEventListener('click', onClick, true);
       bar.removeEventListener('keydown', onKey);
     };
@@ -185,7 +193,13 @@ export function RatingBar({
   useLayoutEffect(() => {
     // Answering on the card (a Choice option, the typed Check button) also reveals, and the
     // control that had focus is then disabled or gone, so focus would be lost with no key press.
-    const justAnswered = isRevealed && !wasRevealedRef.current;
+    const last = lastFocusedRef.current;
+    const justAnswered =
+      isRevealed &&
+      !wasRevealedRef.current &&
+      last !== null &&
+      !barRef.current?.contains(last) &&
+      (!last.isConnected || (last instanceof HTMLButtonElement && last.disabled));
     wasRevealedRef.current = isRevealed;
     if (!justAnswered && performance.now() - keyboardActionAtRef.current > 1000) return;
     keyboardActionAtRef.current = -Infinity;
