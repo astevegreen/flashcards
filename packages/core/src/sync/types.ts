@@ -158,6 +158,11 @@ export interface SyncRunResult {
   mediaWarnings?: string[];
   /** Listed segments that could not be read; the pull stopped there and retries next run. */
   pullWarnings?: string[];
+  /**
+   * An own event too big for any reader: the push stopped before it (the events before it went
+   * up), and every run retries and stops there again until it is fixed.
+   */
+  pushWarnings?: string[];
   hydratedSnapshot?: SyncSnapshot;
   snapshotWritten?: string;
   maxRemoteHlc?: string;
