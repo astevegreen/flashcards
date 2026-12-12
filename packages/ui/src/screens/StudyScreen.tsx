@@ -433,6 +433,22 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     return resolveCardAudioTarget(currentNote, currentLayout, currentNoteType, currentDeck);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentDeck, currentLayout, currentNote, currentNoteType, stateVersion]);
+  // The front leaves out the cloze deletions it hides; other layouts speak the same on both sides.
+  const currentVariant = currentCard?.variant;
+  const frontAudioTarget = useMemo(() => {
+    if (!currentNote || !currentLayout || !currentDeck) return undefined;
+    return resolveCardAudioTarget(currentNote, currentLayout, currentNoteType, currentDeck, {
+      side: 'front',
+      ...(currentVariant !== undefined ? { variant: currentVariant } : {}),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentDeck, currentLayout, currentNote, currentNoteType, currentVariant, stateVersion]);
+  /** The front speaks less than the back (a cloze blank): the back speaks again on reveal. */
+  const frontSpeechDiffers =
+    frontAudioTarget !== undefined &&
+    currentAudioTarget !== undefined &&
+    (frontAudioTarget.normalizedText !== currentAudioTarget.normalizedText ||
+      frontAudioTarget.attachedMediaHash !== currentAudioTarget.attachedMediaHash);
 
   const currentSpeakTiming = currentLayout ? resolveLayoutSpeakTiming(currentLayout) : 'manual';
 
@@ -440,7 +456,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     preloadCards: preloadAudioCards,
     stop: stopAudio,
     unlock: unlockAudio,
-    speakCard: speakAudioCard,
+    speakTarget: speakAudioTarget,
     ttsConfig,
   } = audio;
 
@@ -548,15 +564,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     const autoPlayFront =
       currentLayout?.answer_mode === 'listen' ||
       (Boolean(state.preferences.auto_play_audio) && currentSpeakTiming === 'front');
-    if (autoPlayFront && currentCard && currentNote && currentLayout && currentDeck) {
-      void audio.speakCard(
-        currentCard,
-        currentNote,
-        currentLayout,
-        currentNoteType,
-        currentDeck,
-        1.0,
-      );
+    if (autoPlayFront && currentCard && frontAudioTarget) {
+      void audio.speakTarget(frontAudioTarget, 1.0);
     }
     // Only re-run when the active card changes or is shown again (not on unrelated state ticks)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -577,7 +586,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
   const ratingMode = state.preferences.rating_button_mode;
 
-  // Speaks on the first 0 -> 1 flip (not on later flips round) when the layout speaks on reveal.
+  // Speaks on the first 0 -> 1 flip (not on later flips round) when the layout speaks on reveal,
+  // or when the front spoke a cloze blank and the back now speaks the whole sentence.
   // Runs synchronously inside the gesture so iOS Safari allows playback (§7.2).
   const speakOnFirstReveal = useCallback(() => {
     unlockAudio();
@@ -585,27 +595,18 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       revealStep === 0 &&
       !answerSeen &&
       state.preferences.auto_play_audio &&
-      currentSpeakTiming === 'reveal';
-    if (speakNow && currentCard && currentNote && currentLayout && currentDeck) {
-      void speakAudioCard(
-        currentCard,
-        currentNote,
-        currentLayout,
-        currentNoteType,
-        currentDeck,
-        1.0,
-      );
+      (currentSpeakTiming === 'reveal' || (currentSpeakTiming === 'front' && frontSpeechDiffers));
+    if (speakNow && currentCard && currentAudioTarget) {
+      void speakAudioTarget(currentAudioTarget, 1.0);
     }
   }, [
     answerSeen,
+    currentAudioTarget,
     currentCard,
-    currentDeck,
-    currentLayout,
-    currentNote,
-    currentNoteType,
     currentSpeakTiming,
+    frontSpeechDiffers,
     revealStep,
-    speakAudioCard,
+    speakAudioTarget,
     state.preferences.auto_play_audio,
     unlockAudio,
   ]);
@@ -652,28 +653,15 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     [speakOnFirstReveal, totalRevealSteps],
   );
 
+  // The speaker button speaks the side on screen: a cloze front never speaks its answer.
   const handleSpeak = useCallback(
     (rate = 1.0) => {
-      if (!currentCard || !currentNote || !currentLayout || !currentDeck) return;
+      const target = isRevealed ? currentAudioTarget : frontAudioTarget;
+      if (!currentCard || !target) return;
       unlockAudio();
-      void speakAudioCard(
-        currentCard,
-        currentNote,
-        currentLayout,
-        currentNoteType,
-        currentDeck,
-        rate,
-      );
+      void speakAudioTarget(target, rate);
     },
-    [
-      currentCard,
-      currentDeck,
-      currentLayout,
-      currentNote,
-      currentNoteType,
-      speakAudioCard,
-      unlockAudio,
-    ],
+    [currentAudioTarget, currentCard, frontAudioTarget, isRevealed, speakAudioTarget, unlockAudio],
   );
 
   const handleRate = useCallback(
