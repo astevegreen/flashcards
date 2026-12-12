@@ -18,6 +18,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } f
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import type { DriveLinkItem } from '../sources/GoogleDriveFileLinkPanel.tsx';
 import { GoogleDriveFileRows } from '../sources/GoogleDriveFileRows.tsx';
+import { SourceRowError } from '../sources/SourceRowError.tsx';
 import type * as SourceRunner from '../sources/sourceRunner.ts';
 import type { ArchivePreviewRequest } from '../sources/sourcesRegistry.ts';
 import { emptyLinkedSourcesHint, linkedSourcesDescription } from '../sources/sourceProviders.ts';
@@ -612,13 +613,22 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
       setBusy(true);
       onErrorMessage(null);
       try {
-        const { loadSourcesRegistry, refreshSingleGoogleSource, saveSourcesRegistry } =
-          await import('../sources/sourceRunner.ts');
-        const nextReg = await loadSourcesRegistry(platform, state);
+        const runner = await import('../sources/sourceRunner.ts');
+        const nextReg = await runner.loadSourcesRegistry(platform, state);
         const target = nextReg.googleSources.find((s) => s.id === src.id);
         if (!target) return;
-        const res = await refreshSingleGoogleSource(target, makeRunnerCtx(), { force: true });
-        await saveSourcesRegistry(platform, nextReg);
+        let res: Awaited<ReturnType<typeof runner.refreshSingleGoogleSource>>;
+        try {
+          res = await runner.refreshSingleGoogleSource(target, makeRunnerCtx(), { force: true });
+        } catch (err) {
+          // The row says what failed in plain words, and keeps saying it.
+          const message = runner.markGoogleSourceFailed(target, err);
+          await runner.saveSourcesRegistry(platform, nextReg);
+          setRegistry(nextReg);
+          onErrorMessage(message);
+          return;
+        }
+        await runner.saveSourcesRegistry(platform, nextReg);
         setRegistry(nextReg);
         if (target.skipReason && target.lastError) {
           // An archived deck: nothing was pulled, so "up to date" would be wrong.
@@ -1385,11 +1395,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                     Last synced:{' '}
                     {src.lastSyncedAt ? new Date(src.lastSyncedAt).toLocaleString() : 'Never'}
                   </div>
-                  {src.lastError && (
-                    <div className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
-                      {src.lastError}
-                    </div>
-                  )}
+                  <SourceRowError message={src.lastError} />
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -1483,11 +1489,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                     Last synced:{' '}
                     {src.lastSyncedAt ? new Date(src.lastSyncedAt).toLocaleString() : 'Never'}
                   </div>
-                  {src.lastError && (
-                    <div className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
-                      {src.lastError}
-                    </div>
-                  )}
+                  <SourceRowError message={src.lastError} />
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -1550,11 +1552,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                     {src.pathDisplay ? `${src.pathDisplay} · ` : ''}Last synced:{' '}
                     {src.lastSyncedAt ? new Date(src.lastSyncedAt).toLocaleString() : 'Never'}
                   </div>
-                  {src.lastError && (
-                    <div className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
-                      {src.lastError}
-                    </div>
-                  )}
+                  <SourceRowError message={src.lastError} />
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -1629,11 +1627,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                       Write Card IDs to CSV/TSV
                     </label>
                   </div>
-                  {folder.lastError && (
-                    <div className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
-                      {folder.lastError}
-                    </div>
-                  )}
+                  <SourceRowError message={folder.lastError} />
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -1687,11 +1681,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                     {sub.url} · Checked:{' '}
                     {sub.lastSyncedAt ? new Date(sub.lastSyncedAt).toLocaleString() : 'Never'}
                   </div>
-                  {sub.lastError && (
-                    <div className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
-                      {sub.lastError}
-                    </div>
-                  )}
+                  <SourceRowError message={sub.lastError} />
                 </div>
 
                 <div className="flex items-center gap-1.5">

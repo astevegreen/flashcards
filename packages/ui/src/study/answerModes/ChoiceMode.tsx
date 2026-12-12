@@ -149,6 +149,7 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
                 // as plain text the way the card shows it (no markup, no hidden readings).
                 title={stripRuby(stripRichText(opt.text), rubyDisplay)}
                 disabled={isRevealed}
+                lang={opt.lang}
                 onClick={() => handleSelectOption(opt.id, opt.isCorrect)}
                 className={`flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-colors [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:rounded-xl [@media(max-height:700px)]:px-2 [@media(max-height:700px)]:py-1.5 [@media(max-height:700px)]:text-[13px] ${stateClasses}`}
               >
@@ -166,6 +167,17 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
                     pinyinToneColors={pinyinToneColors}
                   />
                 </span>
+                {isRevealed && (opt.isCorrect || isSelected) && (
+                  // More than colour: a mark and words, so the verdict reads without the hue.
+                  <>
+                    <span aria-hidden="true" className="shrink-0 font-bold">
+                      {opt.isCorrect ? '✓' : '✗'}
+                    </span>
+                    <span className="sr-only">
+                      {opt.isCorrect ? '(correct answer)' : '(your answer, incorrect)'}
+                    </span>
+                  </>
+                )}
               </button>
             );
           })}

@@ -74,7 +74,12 @@ way and checks them against the `contentHash` those releases' catalogs recorded.
 changes an override's `upstream`, that test fails, so the lost 1.0.0 gloss is reviewed rather than
 dropped.
 
-The upgrade only runs while the catalog is at `STARTER_UPGRADE_TARGET` (1.3.0). A release that
+- **Meaning, 1.3.0 and older:** the Mandarin notes whose override first shipped in 1.4.0 (是 去 们
+  自 面 力 走, listed in `REWORDED_IN_1_4_0` in `upgrade.ts`) showed the upstream gloss in every
+  older release, the same `legacy-glosses.ts` value 1.0.0 used. 1.3.0 also had today's fields,
+  photos included.
+
+The upgrade only runs while the catalog is at `STARTER_UPGRADE_TARGET` (1.4.0). A release that
 changes deck text again must first teach the upgrade the outgoing release's values (a formula over
 the new data, or a table the build writes before the data changes, as `legacy-glosses.ts` does for
 1.0.0) and then move the target; until then a test fails, and no deck is stamped as current while

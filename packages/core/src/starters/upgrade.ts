@@ -70,11 +70,28 @@ import type {
 export { STARTER_PACKAGE_ID_PREFIX };
 
 /** The starter release the rebuilt values below are written against (see the module comment). */
-export const STARTER_UPGRADE_TARGET = '1.3.0';
+export const STARTER_UPGRADE_TARGET = '1.4.0';
 
 /** Starter releases whose generated text the upgrade recognises (each rebuilt below). */
-export type LegacyStarterVersion = '1.0.0' | '1.1.0' | '1.2.0';
-const LEGACY_VERSIONS: readonly LegacyStarterVersion[] = ['1.0.0', '1.1.0', '1.2.0'];
+export type LegacyStarterVersion = '1.0.0' | '1.1.0' | '1.2.0' | '1.3.0';
+const LEGACY_VERSIONS: readonly LegacyStarterVersion[] = ['1.0.0', '1.1.0', '1.2.0', '1.3.0'];
+
+/**
+ * Notes whose gloss override first shipped in 1.4.0 (`content/starters/gloss-overrides.json`), by
+ * deck slug. Every older release showed the upstream gloss for them, which the generated
+ * `legacy-glosses.ts` table holds for each reworded note.
+ */
+const REWORDED_IN_1_4_0: Readonly<Record<string, ReadonlySet<string>>> = {
+  'starter-zh-common': new Set([
+    'unihan:U+662F',
+    'unihan:U+53BB',
+    'unihan:U+4EEC',
+    'unihan:U+81EA',
+    'unihan:U+9762',
+    'unihan:U+529B',
+    'unihan:U+8D70',
+  ]),
+};
 
 /**
  * Fields no release before 1.3.0 wrote: the photos (`image`) on a few Korean notes. The upgrade
@@ -82,6 +99,11 @@ const LEGACY_VERSIONS: readonly LegacyStarterVersion[] = ['1.0.0', '1.1.0', '1.2
  * an image the user set, or cleared, always stays.
  */
 const FIELDS_ADDED_IN_1_3_0: ReadonlySet<string> = new Set(['image']);
+
+/** Whether the note's meaning was reworded in 1.4.0 (older releases show the upstream gloss). */
+export function isRewordedIn1_4_0(slug: string, key: string): boolean {
+  return REWORDED_IN_1_4_0[slug]?.has(key) === true;
+}
 
 /** The per-note credit an older release put in Notes, by deck slug. */
 const LEGACY_CREDITS: Readonly<
@@ -101,7 +123,8 @@ const LEGACY_CREDITS: Readonly<
  * note, or undefined for a deck that release did not have. 1.0.0 had no gloss overrides (every
  * meaning was the upstream gloss, and no credit said "edited"); 1.1.0 had today's meanings; both
  * put the credit in Notes (after the Mandarin "Also read: …"). 1.2.0 had today's fields but no
- * photos, and none of them had the fields 1.3.0 added.
+ * photos, and none of them had the fields 1.3.0 added. 1.3.0 had today's fields too. Every
+ * release before 1.4.0 showed the upstream gloss on the notes in `REWORDED_IN_1_4_0`.
  */
 export function legacyStarterFields(
   slug: string,
@@ -111,11 +134,18 @@ export function legacyStarterFields(
 ): Record<string, string> | undefined {
   const credit = LEGACY_CREDITS[slug];
   if (credit === undefined) return undefined;
-  const edited = note.meaningEdited === true;
+  const reworded = isRewordedIn1_4_0(slug, note.key);
+  const edited = note.meaningEdited === true && !reworded;
+  const hasPhotos = version === '1.3.0';
   const fields = Object.fromEntries(
-    Object.entries(note.fields).filter(([field]) => !FIELDS_ADDED_IN_1_3_0.has(field)),
+    Object.entries(note.fields).filter(([field]) => hasPhotos || !FIELDS_ADDED_IN_1_3_0.has(field)),
   );
-  if (version === '1.2.0') return fields;
+  if (reworded) {
+    const gloss = legacyGlosses[slug]?.[note.key];
+    if (gloss === undefined) return undefined;
+    fields['meaning'] = gloss;
+  }
+  if (version === '1.2.0' || version === '1.3.0') return fields;
   if (version === '1.0.0') {
     if (edited) {
       const gloss = legacyGlosses[slug]?.[note.key];

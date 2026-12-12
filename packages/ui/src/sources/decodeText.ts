@@ -53,6 +53,9 @@ export function decodeText(bytes: Uint8Array, fileName: string): DecodeTextResul
   } catch {
     return { ok: false, message: textEncodingMessage(fileName) };
   }
+  // A UTF-16 file without its byte order mark that holds only ASCII is valid UTF-8, full of
+  // U+0000. No text file holds NUL (core's import detection says so too): refuse it the same way.
+  if (text.includes('\u0000')) return { ok: false, message: textEncodingMessage(fileName) };
   return { ok: true, text, encoding, bom: bom !== undefined, lineEnding: lineEndingOf(text) };
 }
 

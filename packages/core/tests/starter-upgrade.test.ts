@@ -29,6 +29,7 @@ import {
 } from '../src/starters/index.ts';
 import {
   buildStarterDeckUpgradeEvents,
+  isRewordedIn1_4_0,
   legacyStarterFields,
   loadStarterLegacyGlosses,
   planStarterDeckUpgrade,
@@ -49,11 +50,13 @@ const RELEASE_HASHES: Record<string, Record<LegacyStarterVersion, string>> = {
     '1.0.0': '58bd853d525abe03c1bec52fe82ffd50ebca33d13b840c94486ac5c4001419a0',
     '1.1.0': 'ad426ef9a1bb5410ada98073604bdbb8ce735920e8d5444e8ff5ccdb10bb3daa',
     '1.2.0': '3bc9dee82bc11d93349770e4c2cf8e4bf12a70148a684120cb4adee85e7adf63',
+    '1.3.0': 'a51d29c3d1aaf1b2b9d5a90224abaf47ad4c72fa87577deade1a09cc96d45c88',
   },
   'starter-zh-common': {
     '1.0.0': '26a08bc5ecbd38a13d3f5cd439d3fa8ff43f9daffb56963ffc05fe637cd6e6bc',
     '1.1.0': 'bd074cc957f5558757a6ea74a6de2a89a185e07f912f2d3ac3364c786273495a',
     '1.2.0': '9b3d5c25bc68184e912b68a3609b458095671b533d45e9087ddd5a0c94f9be68',
+    '1.3.0': '9b3d5c25bc68184e912b68a3609b458095671b533d45e9087ddd5a0c94f9be68',
   },
 };
 
@@ -191,14 +194,20 @@ const SLUGS = STARTER_DECKS.map((d) => d.slug);
 
 describe('older starter releases are rebuilt exactly', () => {
   it.each(
-    SLUGS.flatMap((slug) => (['1.0.0', '1.1.0', '1.2.0'] as const).map((v) => [slug, v] as const)),
+    SLUGS.flatMap((slug) =>
+      (['1.0.0', '1.1.0', '1.2.0', '1.3.0'] as const).map((v) => [slug, v] as const),
+    ),
   )(
     '%s %s: the rebuilt notes hash to that release’s catalog contentHash',
     async (slug, version) => {
       const { content, legacy } = await deck(slug);
       const notes = content.notes.map((n) => {
         const fields = legacyStarterFields(slug, n, legacy, version);
-        return version === '1.2.0' ? { ...n, fields } : { key: n.key, fields, tags: n.tags };
+        if (version !== '1.2.0' && version !== '1.3.0') return { key: n.key, fields, tags: n.tags };
+        // Not yet reworded then: no `meaningEdited` in the notes of those releases.
+        const note = { ...n, fields };
+        if (isRewordedIn1_4_0(slug, n.key)) delete note.meaningEdited;
+        return note;
       });
       const hash = createHash('sha256').update(JSON.stringify(notes)).digest('hex');
       expect(hash).toBe(must(RELEASE_HASHES[slug], slug)[version]);
@@ -289,6 +298,50 @@ describe('starter-deck upgrade', () => {
       expect(Object.keys(ev.payload)).toEqual(['note_id', 'fields', 'package_version']);
       expect(ev.payload.package_version).toBe(info.version);
     }
+  });
+
+  it('a 1.3.0 Mandarin deck gets the seven 1.4.0 glosses and keeps a user’s own wording', async () => {
+    const slug = 'starter-zh-common';
+    const { content } = await deck(slug);
+    const mine = 'unihan:U+662F';
+    const seed = await legacySeed(device('dev-a'), slug, '1.3.0');
+    const state = replay(seed);
+    const edit1 = edit(device('dev-b'), state, slug, 'unihan:U+53BB', { meaning: 'my own gloss' });
+    const before = replay(seed, [edit1]);
+    expect(noteFields(before, slug)[mine]?.['meaning']).toMatch(/^indeed, yes/);
+    const events = await upgrade(device('dev-a'), before);
+    const after = replay(seed, [edit1], events);
+    const fields = noteFields(after, slug);
+    expect(fields[mine]?.['meaning']).toBe('to be (is, am, are); yes, right');
+    expect(fields['unihan:U+53BB']?.['meaning']).toBe('my own gloss');
+    const changed = events.flatMap((e) => (e.type === 'StarterNoteUpgraded' ? [e.payload] : []));
+    // The upgrade restates already-current fields too (see the module comment): count the notes
+    // whose meaning really changed.
+    const reworded = changed.filter((p) => {
+      const note = must(before.notes.get(p.note_id), p.note_id);
+      return (
+        p.fields['meaning'] !== undefined && p.fields['meaning'].value !== note.fields['meaning']
+      );
+    });
+    expect(reworded).toHaveLength(6);
+    for (const n of content.notes) {
+      if (n.key === 'unihan:U+53BB') continue;
+      expect(fields[n.key]).toEqual(n.fields);
+    }
+  });
+
+  it('the Mandarin deck’s fixed glosses read well and carry no radical noise', async () => {
+    const { content } = await deck('starter-zh-common');
+    const gloss = (word: string) =>
+      must(
+        content.notes.find((n) => n.fields['word'] === word),
+        word,
+      ).fields['meaning'] ?? '';
+    expect(gloss('是')).toMatch(/^to be\b/);
+    expect(gloss('去')).toMatch(/^to go\b/);
+    expect(gloss('们')).toContain('plural suffix');
+    for (const word of ['自', '面', '力', '走']) expect(gloss(word)).not.toMatch(/radical/i);
+    for (const n of content.notes) expect(n.fields['meaning']).not.toMatch(/Kangxi radical/);
   });
 
   it('a 1.1.0 deck loses its credits and restates its (already current) reworded meanings', async () => {
@@ -499,7 +552,7 @@ describe('starter-deck upgrade', () => {
   it('a later release it has no older values for gets no upgrade, not a stale stamp', async () => {
     const { info, content, legacy } = await deck('starter-ko-core');
     const state = replay(await legacySeed(device('dev-a'), info.slug, '1.0.0'));
-    const later = { ...info, version: '1.4.0' };
+    const later = { ...info, version: '1.5.0' };
     expect(planStarterDeckUpgrade(state, later, content, legacy)).toBeUndefined();
     expect(starterDeckVersion(state, info)).toBe('1.0.0');
   });
@@ -1032,19 +1085,19 @@ describe('seed markers order a seed by release, not by the device clock', () => 
   });
 
   /**
-   * A seed of a release newer than every upgrade (a future 1.3.0 that rewords one gloss again),
+   * A seed of a release newer than every upgrade (a future 1.5.0 that rewords one gloss again),
    * written by today's `buildStarterDeckEvents` with its marker.
    */
-  const FUTURE_GLOSS = 'a 1.3.0 gloss no upgrade knows';
+  const FUTURE_GLOSS = 'a 1.5.0 gloss no upgrade knows';
   async function futureSeed(factory: EventFactory): Promise<KnownEvent[]> {
     const { info, content } = await deck(slug);
     const notes = content.notes.map((n) =>
       n.key === REWORDED ? { ...n, fields: { ...n.fields, meaning: FUTURE_GLOSS } } : n,
     );
-    return buildStarterDeckEvents(factory, { ...info, version: '1.3.0' }, { slug, notes });
+    return buildStarterDeckEvents(factory, { ...info, version: '1.5.0' }, { slug, notes });
   }
 
-  it('a fresh 1.3.0 seed (at the epoch) shows an older 1.2.0 upgrade until a recheck', async () => {
+  it('a fresh 1.5.0 seed (at the epoch) shows an older 1.2.0 upgrade until a recheck', async () => {
     // Pinned known gap (module doc of `events/starter-upgrades.ts`): a register stamped at the
     // seed epoch lets every upgrade show before the marker is read, so the marker's newer
     // release does not hide the older upgrade. Change this test only with that doc.
@@ -1053,7 +1106,7 @@ describe('seed markers order a seed by release, not by the device clock', () => 
     const upA = await upgradeSeeing(a, seedA);
     const seedB = await futureSeed(fresh('dev-b'));
     expect(must(seedB[0], 'first').hlc.startsWith(EPOCH_WALL)).toBe(true);
-    expect(seedB.at(-1)?.payload).toMatchObject({ package_version: '1.3.0' });
+    expect(seedB.at(-1)?.payload).toMatchObject({ package_version: '1.5.0' });
     const expected = await target();
     for (const order of everyOrder([seedA, seedB, upA])) {
       const fields = noteFields(replayInTurn(...order), slug);
@@ -1066,7 +1119,7 @@ describe('seed markers order a seed by release, not by the device clock', () => 
     expect(noteFields(hydrated, slug)[REWORDED]?.['meaning']).toBe(expected[REWORDED]?.['meaning']);
   });
 
-  it('the same 1.3.0 seed on a device past the epoch keeps its newer gloss', async () => {
+  it('the same 1.5.0 seed on a device past the epoch keeps its newer gloss', async () => {
     // The contrast: off the epoch, the marker decides, and its release is newer than the upgrade.
     const a = fresh('dev-a');
     const seedA = await markedSeed(a, slug, '1.0.0');

@@ -71,6 +71,23 @@ function folderContext(files: Map<string, Uint8Array>) {
   return { ctx, state, written };
 }
 
+/** `text` in Shift_JIS: ASCII, and the two words these tests use. */
+function shiftJis(text: string): Uint8Array {
+  const kanji: Record<string, number[]> = {
+    日: [0x93, 0xfa],
+    本: [0x96, 0x7b],
+    語: [0x8c, 0xea],
+  };
+  const out: number[] = [];
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    const mapped = code < 0x80 ? [code] : kanji[ch];
+    if (!mapped) throw new Error(`no Shift_JIS fixture for ${ch}`);
+    out.push(...mapped);
+  }
+  return new Uint8Array(out);
+}
+
 function noteWords(state: ReturnType<typeof createEmptyState>): string[] {
   return [...state.notes.values()].map((n) => n.fields['word'] ?? '').sort(compareCodeUnits);
 }
@@ -104,6 +121,40 @@ describe('linked local folder CSV/TSV encodings (UIB-01)', () => {
     files.set('shiftjis.csv', encodeUtf8('Word,Meaning\n日本語,Japan\n本,book\n'));
     await scanSingleLocalFolder(linked.folder, ctx);
     expect(noteWords(state)).toContain('本');
+  });
+
+  it('refuses a UTF-16 file without its byte order mark instead of reading NULs', async () => {
+    const files = new Map([
+      ['nobom.csv', utf16Bytes('Word,Meaning\r\ncat,neko\r\n', 'le').subarray(2)],
+    ]);
+    const { ctx, state } = folderContext(files);
+    const linked = await linkAndScanLocalFolder(ctx);
+    expect(state.notes.size).toBe(0);
+    const refused = linked.folder?.warnings?.find((w) => w.code === 'text_encoding');
+    expect(refused?.file).toBe('nobom.csv');
+    expect(refused?.message).toContain('"nobom.csv"');
+    expect(refused?.message).toContain('CSV UTF-8');
+  });
+
+  it('a linked UTF-8 file re-saved as Shift_JIS leaves its notes alone on rescan', async () => {
+    const files = new Map([['words.csv', encodeUtf8('Word,Meaning\n日本語,Japanese\n本,book\n')]]);
+    const { ctx, state, written } = folderContext(files);
+    const linked = await linkAndScanLocalFolder(ctx);
+    if (!linked.folder) throw new Error('no folder');
+    const before = structuredClone([...state.notes.values()]);
+    expect(before.map((n) => n.fields['word'] ?? '').sort(compareCodeUnits)).toEqual([
+      '日本語',
+      '本',
+    ]);
+
+    // Excel saves the same sheet, Card IDs and all, in the PC's legacy code page.
+    expect(written.get('words.csv')).toMatch(/^Word,Meaning,Card ID\n日本語,Japanese,/);
+    files.set('words.csv', shiftJis(written.get('words.csv') ?? ''));
+    await scanSingleLocalFolder(linked.folder, ctx);
+
+    expect([...state.notes.values()]).toEqual(before);
+    expect([...state.notes.values()].some((n) => n.archived)).toBe(false);
+    expect(linked.folder.warnings?.map((w) => w.code)).toContain('text_encoding');
   });
 
   it('keeps a UTF-8 byte order mark and CRLF line endings on Card ID write-back', async () => {

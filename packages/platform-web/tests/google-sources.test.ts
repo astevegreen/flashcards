@@ -329,4 +329,19 @@ describe('WebGoogleSourcesClient', () => {
       (err) => isSyncTransportError(err) && err.code === 'PERMISSION_DENIED',
     );
   });
+
+  it("a refused reply names neither Google's reply text nor the file id", async () => {
+    const client = new WebGoogleSourcesClient({
+      auth: makeMockAuth(),
+      fetchImpl: vi.fn(
+        async () =>
+          new Response('{"error":{"message":"Invalid value at sheet-42"}}', { status: 400 }),
+      ),
+      sleep: async () => {},
+    });
+    const err: unknown = await client.getFileMetadata('sheet-42').catch((e: unknown) => e);
+    expect(isSyncTransportError(err) && err.status).toBe(400);
+    const message = err instanceof Error ? err.message : '';
+    expect(message).toBe('Failed to read the Google file details (HTTP 400).');
+  });
 });

@@ -27,6 +27,7 @@ export interface DuplicateFinderPanelProps {
 const buttonClass =
   'shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--fg)] hover:opacity-90 disabled:opacity-40';
 
+const plural = (n: number) => (n === 1 ? '' : 's');
 const notesText = (n: number) => `${n} note${n === 1 ? '' : 's'}`;
 
 /** Asks before archiving more than one note; one note archives at once, as before. */
@@ -133,6 +134,11 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
     return meaning ? (noteField(note, meaning.key) ?? '') : '';
   };
 
+  const summaryText =
+    groups.length === 0
+      ? 'No duplicates found.'
+      : `${groups.length} duplicate group${plural(groups.length)} found.`;
+
   return (
     <div
       role="region"
@@ -232,11 +238,17 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
           </form>
         </div>
       )}
-      {message && (
-        <div data-testid="duplicate-message" className="text-xs text-[var(--muted)]">
-          {message}
-        </div>
-      )}
+      {/* Always mounted so a screen reader announces results and changes as they appear. */}
+      <div role="status" aria-live="polite" data-testid="duplicate-live">
+        {message && (
+          <div data-testid="duplicate-message" className="text-xs text-[var(--muted)]">
+            {message}
+          </div>
+        )}
+        <span className="sr-only" data-testid="duplicate-summary">
+          {summaryText}
+        </span>
+      </div>
       {groups.length === 0 ? (
         <div className="py-4 text-center text-sm text-[var(--muted)]">No duplicates found.</div>
       ) : (

@@ -66,7 +66,7 @@ export function AutoBackupRuntime() {
   if (!persistNotice) return null;
   return (
     <div
-      role="dialog"
+      role="status"
       aria-label="Storage notice"
       data-testid="persist-notice"
       className="fixed inset-x-4 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem)] z-30 rounded-xl border border-amber-500/40 bg-[var(--surface)] p-3 text-xs shadow-lg md:bottom-[calc(env(safe-area-inset-bottom)+1rem)] md:left-auto md:right-4 md:max-w-sm short:bottom-[calc(env(safe-area-inset-bottom)+0.5rem)]"

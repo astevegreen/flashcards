@@ -12,7 +12,7 @@
  */
 
 /** Bump when the generated decks change in a way users should see as a new deck version. */
-export const STARTER_DECKS_VERSION = '1.3.0';
+export const STARTER_DECKS_VERSION = '1.4.0';
 
 /**
  * Photos on a few Korean starter cards (1.3.0), so a new user sees how a card with an image looks.
