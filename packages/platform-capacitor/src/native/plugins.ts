@@ -40,6 +40,7 @@ import {
 } from '../files/capacitor-stream.ts';
 import {
   isCompletedStorePurchase,
+  storePurchaseRefusal,
   unacknowledgedPlayTokens,
   type StoreBillingPlugin,
 } from '../purchase/store-purchase.ts';
@@ -366,14 +367,34 @@ export function createMlKitInkPlugin(): MlKitDigitalInkPlugin {
 export function createStoreBillingPlugin(): StoreBillingPlugin {
   return {
     purchaseNonConsumable: async (productId) => {
-      const tx = await NativePurchases.purchaseProduct({
+      let tx;
+      try {
+        tx = await NativePurchases.purchaseProduct({
+          productIdentifier: productId,
+          productType: PURCHASE_TYPE.INAPP,
+          isConsumable: false,
+          autoAcknowledgePurchases: true,
+        });
+      } catch (err) {
+        // Cancel, pending and already-owned come back as rejections; they are answers.
+        const refusal = storePurchaseRefusal(err);
+        if (refusal) return refusal;
+        throw err;
+      }
+      // A Play purchase can come back PENDING (payment not made yet): that is no unlock (S8).
+      const purchased = isCompletedStorePurchase(tx);
+      return {
+        purchased,
+        transactionId: tx.transactionId,
+        ...(!purchased && tx.purchaseState === '0' ? { pending: true } : {}),
+      };
+    },
+    getProductPrice: async (productId) => {
+      const { product } = await NativePurchases.getProduct({
         productIdentifier: productId,
         productType: PURCHASE_TYPE.INAPP,
-        isConsumable: false,
-        autoAcknowledgePurchases: true,
       });
-      // A Play purchase can come back PENDING (payment not made yet): that is no unlock (S8).
-      return { purchased: isCompletedStorePurchase(tx), transactionId: tx.transactionId };
+      return product.priceString || undefined;
     },
     queryEntitlements: async () => {
       const { purchases } = await NativePurchases.getPurchases({

@@ -68,6 +68,7 @@ function fakeStore(initial: string[] | Error) {
   });
   const plugin: StoreBillingPlugin = {
     purchaseNonConsumable: async () => ({ purchased: true, transactionId: 'GPA.42' }),
+    getProductPrice: async () => '$4.99',
     queryEntitlements,
   };
   return {

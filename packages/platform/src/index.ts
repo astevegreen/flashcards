@@ -880,8 +880,31 @@ export interface DeviceSpeechPlayer {
   stop(): void;
 }
 
+/**
+ * What an in-app store purchase came to. `pending`: the store took the order but not the payment
+ * yet (Play's cash and bank payments, Ask to Buy); the app unlocks once the store confirms it. A
+ * purchase that failed throws instead.
+ */
+export interface StoreUnlockOutcome {
+  status: 'unlocked' | 'pending' | 'cancelled';
+  entitlement: EntitlementState;
+}
+
+/** The in-app checkout of an App Store / Google Play build (StoreKit 2, Play Billing). */
+export interface StoreCheckout {
+  /** The store's localized price of the unlock ("$4.99", "₩6,500"); undefined when it can't say. */
+  getProductPrice(): Promise<string | undefined>;
+  /** Opens the store's purchase sheet for the unlock; a completed purchase unlocks at once. */
+  buyUnlock(): Promise<StoreUnlockOutcome>;
+}
+
 export interface Purchase {
   readonly isPersonalBuild: boolean;
+  /**
+   * Set only in an App Store / Play build that can reach the store's billing: Settings then shows
+   * a buy button. Web and desktop builds leave it unset.
+   */
+  readonly storeCheckout?: StoreCheckout;
   /**
    * Set when this build refuses licence keys (a store build without `VITE_STORE_LICENSE_KEYS`):
    * says how it unlocks instead, and Settings shows it in place of the key field.
