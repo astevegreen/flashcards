@@ -190,7 +190,8 @@ function looksLikeLegacyDelimitedText(sample: Uint8Array): boolean {
   return sawNewline && delimiterInFirstLine;
 }
 
-const TEXT_ENCODING_MESSAGE =
+/** A text file that is not UTF-8: Bring my cards and the linked-file refreshes show this. */
+export const TEXT_ENCODING_MESSAGE =
   'This text file isn\'t saved as UTF-8. In Excel choose Save As > "CSV UTF-8" (or in Google Sheets File > Download > CSV) and try again.';
 
 function detectBinary(bytes: Uint8Array, fileName: string | undefined): DetectedImport {
