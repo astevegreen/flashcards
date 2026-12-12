@@ -46,12 +46,13 @@ const deck: StarterDeckContent = {
       fields: {
         word: '是',
         reading: 'shì',
-        meaning: 'indeed, yes, right; to be; demonstrative pronoun, this, that',
+        meaning: 'to be (is, am, are); yes, right',
         example: '',
         notes: 'Also read: shi.',
       },
       tags: ['hanzi-common'],
       meaningSource: 'Unihan 17.0.0 kDefinition',
+      meaningEdited: true,
     },
     {
       key: 'unihan:U+4E0D',
@@ -144,12 +145,13 @@ const deck: StarterDeckContent = {
       fields: {
         word: '们',
         reading: 'men',
-        meaning: 'adjunct pronoun indicate plural',
+        meaning: 'plural suffix for people (我们 "we", 他们 "they")',
         example: '',
         notes: '',
       },
       tags: ['hanzi-common'],
       meaningSource: 'Unihan 17.0.0 kDefinition',
+      meaningEdited: true,
     },
     {
       key: 'unihan:U+6765',
@@ -357,12 +359,13 @@ const deck: StarterDeckContent = {
       fields: {
         word: '去',
         reading: 'qù',
-        meaning: 'go away, leave, depart',
+        meaning: 'to go; to leave',
         example: '',
         notes: '',
       },
       tags: ['hanzi-common'],
       meaningSource: 'Unihan 17.0.0 kDefinition',
+      meaningEdited: true,
     },
     {
       key: 'unihan:U+90A3',
@@ -820,12 +823,13 @@ const deck: StarterDeckContent = {
       fields: {
         word: '自',
         reading: 'zì',
-        meaning: 'self, private, personal; from; Kangxi radical 132',
+        meaning: 'self; oneself; from (自己 "oneself")',
         example: '',
         notes: '',
       },
       tags: ['hanzi-common'],
       meaningSource: 'Unihan 17.0.0 kDefinition',
+      meaningEdited: true,
     },
     {
       key: 'unihan:U+6837',
@@ -856,12 +860,13 @@ const deck: StarterDeckContent = {
       fields: {
         word: '面',
         reading: 'miàn',
-        meaning: 'face; surface; plane; side, dimension; Kangxi radical 176',
+        meaning: 'face; surface; side; noodles',
         example: '',
         notes: 'Also read: mian.',
       },
       tags: ['hanzi-common'],
       meaningSource: 'Unihan 17.0.0 kDefinition',
+      meaningEdited: true,
     },
     {
       key: 'unihan:U+6210',
@@ -1266,12 +1271,13 @@ const deck: StarterDeckContent = {
       fields: {
         word: '走',
         reading: 'zǒu',
-        meaning: 'walk, go on foot; run; leave; Kangxi radical 156',
+        meaning: 'to walk; to go on foot; to leave',
         example: '',
         notes: '',
       },
       tags: ['hanzi-common'],
       meaningSource: 'Unihan 17.0.0 kDefinition',
+      meaningEdited: true,
     },
     {
       key: 'unihan:U+884C',
@@ -1536,12 +1542,13 @@ const deck: StarterDeckContent = {
       fields: {
         word: '力',
         reading: 'lì',
-        meaning: 'power, capability, influence; Kangxi radical 19',
+        meaning: 'strength; power; force',
         example: '',
         notes: 'Also read: li.',
       },
       tags: ['hanzi-common'],
       meaningSource: 'Unihan 17.0.0 kDefinition',
+      meaningEdited: true,
     },
     {
       key: 'unihan:U+5DF1',
