@@ -196,6 +196,23 @@ const LENIENCY_CASES: ReadonlyArray<readonly [string, string, string, Verdict]> 
   ['コーヒー', 'kohi', 'ja', 'wrong'],
   ['ビール', 'biru', 'ja', 'wrong'],
   ['おばあさん', 'obasan', 'ja', 'wrong'],
+  // F4: the article drop is English-only; "a" and "an" are Mandarin syllables (阿姨 a yi)
+  ['a dog', 'dog', 'en', 'right'],
+  ['dog', 'a dog', 'en', 'right'],
+  ['yi', 'a yi', 'zh-Latn-pinyin', 'wrong'],
+  ['a yi', 'yi', 'zh-Latn-pinyin', 'wrong'],
+  ['yi', 'a yi', 'zh', 'wrong'],
+  ['a yi', 'yi', 'zh-Hans', 'wrong'],
+  ['an', 'an quan', 'zh-Latn-pinyin', 'wrong'],
+  ['a yi', 'a yi', 'zh-Latn-pinyin', 'right'],
+  ['ā yí', 'ā yí', 'zh-Latn-pinyin', 'right'],
+  ['ā yí', 'a1 yi2', 'zh-Latn-pinyin', 'right'],
+  ['ā yí', 'āyí', 'zh-Latn-pinyin', 'right'],
+  ['a yi', 'ayi', 'zh', 'right'],
+  ['阿姨[ā yí]', '阿姨', 'zh-Hans', 'right'],
+  ['阿姨[ā yí]', 'a1 yi2', 'zh-Hans', 'right'],
+  ['阿姨[ā yí]', 'yi2', 'zh-Hans', 'wrong'],
+  ['to be', 'be', 'zh-Latn-pinyin', 'wrong'],
 ];
 
 describe('typed-answer leniency (LE-01, LE-02, LE-03, LE-14)', () => {
@@ -227,6 +244,22 @@ describe('typed-answer leniency (LE-01, LE-02, LE-03, LE-14)', () => {
     expect(latin.correct).toBe(false);
     expect(latin.normalizedExpected).toBe('to eat');
     expect(latin.normalizedInput).toBe('drink');
+  });
+
+  it('never drops a leading "a" syllable from pinyin, even with tones ignored (F4)', () => {
+    const toneless = { zhIgnoreTones: true };
+    expect(matchTypedAnswer('yi', 'ā yí', { lang: 'zh-Latn-pinyin', ...toneless }).correct).toBe(
+      false,
+    );
+    expect(matchTypedAnswer('yi', '阿姨[ā yí]', { lang: 'zh-Hans', ...toneless }).correct).toBe(
+      false,
+    );
+    expect(matchTypedAnswer('a yi', '阿姨[ā yí]', { lang: 'zh-Hans', ...toneless }).correct).toBe(
+      true,
+    );
+    expect(matchTypedAnswer('a yi', 'ā yí', { lang: 'zh-Latn-pinyin', ...toneless }).correct).toBe(
+      true,
+    );
   });
 
   it('keeps hiragana and katakana apart when equivalence is off, long vowels still folded', () => {

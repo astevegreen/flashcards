@@ -272,9 +272,14 @@ function foldJaLongVowels(text: string): string {
   return out;
 }
 
-/** Leading words dropped on both sides: "to eat" = "eat", "the book" = "book" (en, zh; ko keeps "an"). */
+/**
+ * Leading English words dropped on both sides: "to eat" = "eat", "the book" = "book". Each set
+ * leaves out the words that are also syllables of the field's language: ko keeps "an"; zh keeps
+ * "a" and "an" (阿 ā, 安 ān), so "a yi" (阿姨) never loses its first syllable.
+ */
 const LEADING_FUNCTION_WORD_EN = /^(?:to|a|an|the) (?=\S)/;
 const LEADING_FUNCTION_WORD_KO = /^(?:to|a|the) (?=\S)/;
+const LEADING_FUNCTION_WORD_ZH = /^(?:to|the) (?=\S)/;
 
 function stripPinyinTones(text: string): string {
   // Decompose NFD so tone combining marks (macron, acute, caron, grave) separate cleanly
@@ -481,13 +486,23 @@ function optionsForCandidate(cand: string, options: AnswerMatchOptions): AnswerM
   return options;
 }
 
-/** The lenient comparison key of a normalized string: long vowels folded (ja), a leading to/a/an/the dropped (en, zh, ko). */
+/** A romanized Mandarin field (`zh-Latn-pinyin`): its text is pinyin, never English. */
+function isPinyinLang(lang: string): boolean {
+  const subtags = lang.toLowerCase().split('-');
+  return subtags[0] === 'zh' && subtags.includes('latn');
+}
+
+/**
+ * The lenient comparison key of a normalized string: long vowels folded (ja); a leading English
+ * function word dropped for en, ko and zh (see {@link LEADING_FUNCTION_WORD_EN}), never in a
+ * pinyin field.
+ */
 function matchKey(normalized: string, lang: string): string {
   if (isJapaneseLang(lang)) return foldJaLongVowels(normalized);
   if (isKoreanLang(lang)) return normalized.replace(LEADING_FUNCTION_WORD_KO, '');
-  if (isEnglishLang(lang) || isChineseLang(lang)) {
-    return normalized.replace(LEADING_FUNCTION_WORD_EN, '');
-  }
+  if (isPinyinLang(lang)) return normalized;
+  if (isChineseLang(lang)) return normalized.replace(LEADING_FUNCTION_WORD_ZH, '');
+  if (isEnglishLang(lang)) return normalized.replace(LEADING_FUNCTION_WORD_EN, '');
   return normalized;
 }
 
