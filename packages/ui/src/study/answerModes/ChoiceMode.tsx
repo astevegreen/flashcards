@@ -30,6 +30,9 @@ export function choiceQuestionKey(
   ]);
 }
 
+/** Plain-text length past which an option may clamp at two lines and gets a "More" toggle. */
+const LONG_OPTION_CHARS = 36;
+
 function ChoiceModeView(props: AnswerModeRenderProps) {
   const {
     state,
@@ -108,6 +111,15 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleSelectOption, isRevealed, question.options]);
 
+  // Options the learner expanded in place; expanding never answers.
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
+  const toggleExpanded = (id: string) =>
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
   const selectedOption = question.options.find((o) => o.id === selectedOptionId);
 
   return (
@@ -139,46 +151,63 @@ function ChoiceModeView(props: AnswerModeRenderProps) {
               }
             }
 
+            const plainText = stripRuby(stripRichText(opt.text), rubyDisplay);
+            const isLong = plainText.length > LONG_OPTION_CHARS;
+            const isExpanded = expandedIds.has(opt.id);
+
             return (
-              <button
-                key={opt.id}
-                type="button"
-                data-testid={`choice-option-${idx + 1}`}
-                data-correct={opt.isCorrect ? 'true' : 'false'}
-                // Long meanings clamp to two lines below; the full text stays in the tooltip,
-                // as plain text the way the card shows it (no markup, no hidden readings).
-                title={stripRuby(stripRichText(opt.text), rubyDisplay)}
-                disabled={isRevealed}
-                lang={opt.lang}
-                onClick={() => handleSelectOption(opt.id, opt.isCorrect)}
-                className={`flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-colors [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:rounded-xl [@media(max-height:700px)]:px-2 [@media(max-height:700px)]:py-1.5 [@media(max-height:700px)]:text-[13px] ${stateClasses}`}
-              >
-                <span className="flex h-6 w-6 shrink-0 [@media(max-height:700px)]:h-5 [@media(max-height:700px)]:w-5 [@media(max-height:700px)]:text-[10px] items-center justify-center rounded-full border border-current/30 text-xs font-bold tabular-nums">
-                  {idx + 1}
-                </span>
-                <span
-                  data-testid={`choice-text-${idx + 1}`}
-                  className="line-clamp-2 min-w-0 flex-1 break-words"
+              <div key={opt.id} className="flex min-w-0 items-stretch gap-1">
+                <button
+                  type="button"
+                  data-testid={`choice-option-${idx + 1}`}
+                  data-correct={opt.isCorrect ? 'true' : 'false'}
+                  // Long meanings clamp to two lines below; the full text stays in the tooltip
+                  // (plain text the way the card shows it) and behind the "more" toggle for touch.
+                  title={plainText}
+                  disabled={isRevealed}
+                  lang={opt.lang}
+                  onClick={() => handleSelectOption(opt.id, opt.isCorrect)}
+                  className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-colors [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:rounded-xl [@media(max-height:700px)]:px-2 [@media(max-height:700px)]:py-1.5 [@media(max-height:700px)]:text-[13px] ${stateClasses}`}
                 >
-                  <RichText
-                    text={opt.text}
-                    lang={opt.lang}
-                    hideRuby={false}
-                    pinyinToneColors={pinyinToneColors}
-                  />
-                </span>
-                {isRevealed && (opt.isCorrect || isSelected) && (
-                  // More than colour: a mark and words, so the verdict reads without the hue.
-                  <>
-                    <span aria-hidden="true" className="shrink-0 font-bold">
-                      {opt.isCorrect ? '✓' : '✗'}
-                    </span>
-                    <span className="sr-only">
-                      {opt.isCorrect ? '(correct answer)' : '(your answer, incorrect)'}
-                    </span>
-                  </>
+                  <span className="flex h-6 w-6 shrink-0 [@media(max-height:700px)]:h-5 [@media(max-height:700px)]:w-5 [@media(max-height:700px)]:text-[10px] items-center justify-center rounded-full border border-current/30 text-xs font-bold tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span
+                    data-testid={`choice-text-${idx + 1}`}
+                    className={`min-w-0 flex-1 break-words ${isExpanded ? '' : 'line-clamp-2'}`}
+                  >
+                    <RichText
+                      text={opt.text}
+                      lang={opt.lang}
+                      hideRuby={false}
+                      pinyinToneColors={pinyinToneColors}
+                    />
+                  </span>
+                  {isRevealed && (opt.isCorrect || isSelected) && (
+                    // More than colour: a mark and words, so the verdict reads without the hue.
+                    <>
+                      <span aria-hidden="true" className="shrink-0 font-bold">
+                        {opt.isCorrect ? '✓' : '✗'}
+                      </span>
+                      <span className="sr-only">
+                        {opt.isCorrect ? '(correct answer)' : '(your answer, incorrect)'}
+                      </span>
+                    </>
+                  )}
+                </button>
+                {isLong && (
+                  <button
+                    type="button"
+                    data-testid={`choice-more-${idx + 1}`}
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? 'Show less of' : 'Show full text of'} option ${idx + 1}`}
+                    onClick={() => toggleExpanded(opt.id)}
+                    className="min-h-11 min-w-11 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)]"
+                  >
+                    {isExpanded ? 'Less' : 'More'}
+                  </button>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>
