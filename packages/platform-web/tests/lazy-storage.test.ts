@@ -13,7 +13,7 @@ import type { Storage } from '@flash/platform';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DexieStorage } from '../src/storage/dexie-storage.ts';
-import { LazyWebStorage } from '../src/storage/lazy-storage.ts';
+import { LazyWebStorage, STORAGE_OPEN_TIMEOUT } from '../src/storage/lazy-storage.ts';
 import { COLLECTION_IDB_VERSION } from '../src/storage/rows.ts';
 
 const createdDbs: string[] = [];
@@ -382,5 +382,92 @@ describe('connections and ordering', () => {
     expect(await lazy.getKv('k')).toBe('v');
     expect(attempts).toBe(2);
     lazy.close();
+  });
+});
+
+/**
+ * `indexedDB` whose `open` answers only once `release` is called (never, unless it is), and whose
+ * `databases()` never answers. Counts the opens.
+ */
+function stalledOpen() {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  let opens = 0;
+  const idb = {
+    databases: () => new Promise<IDBDatabaseInfo[]>(() => undefined),
+    open: (name: string) => {
+      opens++;
+      const fake = {} as { -readonly [K in keyof IDBOpenDBRequest]?: IDBOpenDBRequest[K] };
+      void gate.then(() => {
+        const real = indexedDB.open(name);
+        const forward = (type: 'onsuccess' | 'onerror' | 'onupgradeneeded') => (e: Event) => {
+          Object.assign(fake, { result: real.result, transaction: real.transaction });
+          (fake[type] as ((e: Event) => void) | null | undefined)?.(e);
+        };
+        real.onsuccess = forward('onsuccess');
+        real.onerror = forward('onerror');
+        real.onupgradeneeded = forward('onupgradeneeded');
+      });
+      return fake as IDBOpenDBRequest;
+    },
+  } as unknown as IDBFactory;
+  return {
+    idb,
+    release: () => release(),
+    get opens() {
+      return opens;
+    },
+  };
+}
+
+describe('LazyWebStorage when IndexedDB does not open', () => {
+  it('a boot read gives up with a timeout error when the open never answers', async () => {
+    const slug = freshSlug('stalled');
+    const stalled = stalledOpen();
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, {
+      idb: stalled.idb,
+      loadDexie: held.loadDexie,
+      openTimeoutMs: 50,
+    });
+    const read = lazy.getDeviceMeta();
+    await expect(read).rejects.toMatchObject({ name: 'StorageOpenTimeoutError' });
+    // The database list that never answered did not hold the open back.
+    expect(stalled.opens).toBe(1);
+    lazy.close();
+  });
+
+  it('a retry after the open succeeded late reads from that open: no second open, no leak', async () => {
+    const slug = freshSlug('late');
+    await seedCollection(slug);
+    const stalled = stalledOpen();
+    const held = heldDexie();
+    const lazy = new LazyWebStorage(slug, {
+      idb: stalled.idb,
+      loadDexie: held.loadDexie,
+      openTimeoutMs: 50,
+    });
+    await expect(lazy.getDeviceMeta()).rejects.toMatchObject({ name: STORAGE_OPEN_TIMEOUT });
+
+    stalled.release(); // The open succeeds late, after boot gave up.
+    expect((await lazy.getDeviceMeta())?.seq).toBe(2);
+    expect((await lazy.getSyncConfig())?.connectedAt).toBe(12345);
+    expect(stalled.opens).toBe(1);
+    expect(held.loaded).toBe(0);
+
+    // Closing releases the late connection: a delete is not blocked by it.
+    lazy.close();
+    let blocked = false;
+    await new Promise<void>((resolve, reject) => {
+      const del = indexedDB.deleteDatabase(`flashcards-db-${slug}`);
+      del.onblocked = () => {
+        blocked = true;
+      };
+      del.onsuccess = () => resolve();
+      del.onerror = () => reject(del.error ?? new Error('delete failed'));
+    });
+    expect(blocked).toBe(false);
   });
 });

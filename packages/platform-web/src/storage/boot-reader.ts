@@ -58,13 +58,19 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-/** Opens the database as it is: `ABSENT` when there is none, `undefined` to leave it to Dexie. */
-async function openExisting(idb: IDBFactory, name: string): Promise<Opened> {
+/**
+ * Opens the database as it is: `ABSENT` when there is none, `undefined` to leave it to Dexie.
+ * The database list may take `listMs` before the open goes ahead without it: some WebViews never
+ * answer `databases()` (agy, #272), and the open alone tells a missing database apart too.
+ */
+async function openExisting(idb: IDBFactory, name: string, listMs: number): Promise<Opened> {
   // Where the browser can list databases, a missing one is never opened at all.
   if (typeof idb.databases === 'function') {
     try {
-      const list = await idb.databases();
-      if (!list.some((d) => d.name === name)) return ABSENT;
+      // The timer is left to run out: resolving the race late does nothing.
+      const late = new Promise<undefined>((r) => setTimeout(r, listMs));
+      const list = await Promise.race([idb.databases(), late]);
+      if (list && !list.some((d) => d.name === name)) return ABSENT;
     } catch {
       // Fall through to the open below.
     }
@@ -104,11 +110,20 @@ async function openExisting(idb: IDBFactory, name: string): Promise<Opened> {
   });
 }
 
-export function createBootReader(idb: IDBFactory | undefined, name: string): BootReader {
+/**
+ * The reader opens the database at most once: a read issued while the open is pending (a retry
+ * after `lazy-storage.ts` gave up waiting, say) waits for that same open, and one that opens late
+ * is this reader's connection like any other, closed by `close` or a version change.
+ */
+export function createBootReader(
+  idb: IDBFactory | undefined,
+  name: string,
+  listMs: number,
+): BootReader {
   let closed = false;
   let opening: Promise<Opened> | undefined;
   const open = (): Promise<Opened> => {
-    opening ??= (idb ? openExisting(idb, name) : Promise.resolve(undefined)).then((db) => {
+    opening ??= (idb ? openExisting(idb, name, listMs) : Promise.resolve(undefined)).then((db) => {
       if (db && db !== ABSENT) {
         // Another tab or Dexie upgrading: step aside at once, and leave every later read to Dexie.
         db.onversionchange = () => {
