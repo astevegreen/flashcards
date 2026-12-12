@@ -77,6 +77,38 @@ describe('safeFileStem', () => {
     expect(safeFileStem('nul')).not.toBe('nul');
     expect(Array.from(safeFileStem('가'.repeat(200)))).toHaveLength(80);
   });
+
+  it('keeps combining marks, in NFC and NFD input', () => {
+    const names = ['हिन्दी', 'ภาษาไทย', 'が', 'Tiếng Việt', '한국어'];
+    for (const name of names) {
+      const expected = name.toLowerCase().replaceAll(' ', '-').normalize('NFC');
+      expect(safeFileStem(name)).toBe(expected);
+      expect(safeFileStem(name.normalize('NFD'))).toBe(expected);
+    }
+    expect(safeFileStem('हिन्दी')).toBe('हिन्दी');
+    expect(safeFileStem('ภาษาไทย')).toBe('ภาษาไทย');
+    expect(safeFileStem('が')).toBe('が');
+    expect(safeFileStem('Tiếng Việt')).toBe('tiếng-việt');
+    expect(safeFileStem('각')).toBe('각');
+  });
+
+  it('never cuts a letter from its marks or splits a surrogate pair when capping', () => {
+    const marked = `${'a'.repeat(79)}q\u0301\u0302\u0303b`;
+    const cut = safeFileStem(marked);
+    expect(cut).toBe('a'.repeat(79));
+    expect(safeFileStem(`${'a'.repeat(78)}é`)).toBe(`${'a'.repeat(78)}é`);
+    const hindi = safeFileStem('हिन्दी'.repeat(40));
+    expect(Array.from(hindi).length).toBeLessThanOrEqual(80);
+    const astral = safeFileStem('𠀀'.repeat(100));
+    expect(Array.from(astral)).toHaveLength(80);
+    expect(encodeURIComponent(astral)).not.toBe('');
+  });
+
+  it('still drops reserved characters, control characters and trailing dots', () => {
+    expect(safeFileStem('a\u0000b\u001Fc\u007Fd')).toBe('a-b-c-d');
+    expect(safeFileStem('हिन्दी: 1/2.')).toBe('हिन्दी-1-2');
+    expect(safeFileStem('NUL.')).toBe('nul-file');
+  });
 });
 
 describe('Library screen', () => {
