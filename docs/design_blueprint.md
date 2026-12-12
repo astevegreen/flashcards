@@ -291,10 +291,14 @@ Registered in a pluggable answer-mode registry; layouts pick one by name:
 | `draw` | Graded stroke drawing (§6.4) | Derived from stroke mistakes |
 
 **Typed-answer matching (`packages/core`):**
-- All languages: Unicode NFKC, trimmed, collapsed spaces, case-folded, punctuation ignored; `;` or `|` for alternate answers; `(…)` optional.
-- `ja`: Live romaji → kana via `wanakana` (MIT); optional hiragana/katakana equivalence.
+- All languages: Unicode NFKC first (so fullwidth `；` `｜` `，` separate too), trimmed, collapsed spaces, case-folded, punctuation ignored; `;` or `|` for alternate answers; `(…)` optional.
+- List parts: unless the expected text reads as a sentence (`.?!。？！` outside `(…)`, ignoring `…` and `etc.`), each alternate's `,` `/` `、` parts (outside `(…)`, not between digits) are extra candidates; the whole alternate still counts and is shown first.
+- Leading words: `en` and `zh` drop a leading `to`/`a`/`an`/`the` on both sides; `ko` drops `to`/`a`/`the`.
+- Spacing (`ko`, `ja`, `zh`): an answer in Hangul, Han or kana that matches only with spaces removed is correct, with a "spacing differs" note; pinyin spacing is ignored silently.
+- `ja`: Live romaji → kana via `wanakana` (MIT); optional hiragana/katakana equivalence. Macron romaji becomes doubled vowels (`ō` → `ou`), and long vowels fold on both sides (`ー`, a repeated vowel, `う` after an o-row and `い` after an e-row kana compare equal: `コーヒー` = `koohii` = `こうひい`). A candidate with no kana or kanji is matched as `en`, never turned into kana.
 - `zh`: Tone marks and tone numbers compare equal (`ni3` = `nǐ`); optional ignore-tones toggle.
 - `ko`: Unicode NFC so composed and decomposed jamo compare equal.
+- The verdict is a suggestion: the learner can always override the rating.
 - **IME safety:** Ignore `Enter` while `event.isComposing` is true or `keyCode === 229`.
 
 ---
