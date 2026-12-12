@@ -264,7 +264,7 @@ function ImportExportPanel({
                 fallback={
                   <div
                     data-testid="bring-my-cards-loading"
-                    className="py-6 text-xs text-[var(--muted)]"
+                    className="min-h-[24rem] py-6 text-xs text-[var(--muted)]"
                   >
                     Loading spreadsheet import…
                   </div>
@@ -304,7 +304,7 @@ function ImportExportPanel({
                 fallback={
                   <div
                     data-testid="anki-import-loading"
-                    className="py-6 text-xs text-[var(--muted)]"
+                    className="min-h-[24rem] py-6 text-xs text-[var(--muted)]"
                   >
                     Loading Anki import…
                   </div>

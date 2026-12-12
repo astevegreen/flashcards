@@ -85,6 +85,20 @@ export interface NoteEditDialogProps {
   add?: NoteEditAddMode | undefined;
 }
 
+/** The edit warning for a linked deck, worded for where its cards come from. */
+const LINKED_SOURCE_NAMES: Partial<Record<SourceRef['kind'], string>> = {
+  local_file: 'a file in your linked folder',
+  package: 'a package',
+  package_url: 'a package',
+  google_sheets: 'a Google Sheet',
+  google_docs: 'a Google Doc',
+};
+
+function linkedSourceEditNotice(source: SourceRef): string {
+  const from = LINKED_SOURCE_NAMES[source.kind] ?? 'a linked file in your cloud storage';
+  return `This deck is linked to ${from}. Edits made here are replaced the next time it refreshes; change the source to keep them.`;
+}
+
 /**
  * Native modal `<dialog>` note editor following modern-web-guidance `dialog` best practices:
  * - Opened via `showModal()` (top-layer, inert background, Esc/back dismiss, focus return)
@@ -199,6 +213,10 @@ export function NoteEditDialog({
       closedByCodeRef.current = false;
       if (!dialog.open) {
         dialog.showModal();
+        // showModal() focuses the first focusable element, the close button: start at the first field.
+        dialog
+          .querySelector<HTMLElement>('[data-testid^="field-input-"], [data-image-drop-field]')
+          ?.focus();
       } else if (addMode) {
         // "Save and add another" swapped in a blank note: the next card starts at the first field.
         dialog.querySelector<HTMLElement>('[data-testid^="field-input-"]')?.focus();
@@ -470,6 +488,20 @@ export function NoteEditDialog({
               >
                 Open in Google Sheets ↗
               </a>
+            </div>
+          )}
+
+        {deckSource &&
+          deckSource.kind !== 'native' &&
+          !(
+            deckSource.kind === 'google_sheets' &&
+            deckSource.uri?.startsWith('https://docs.google.com/spreadsheets/')
+          ) && (
+            <div
+              data-testid="linked-source-edit-banner"
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]"
+            >
+              {linkedSourceEditNotice(deckSource)}
             </div>
           )}
 
