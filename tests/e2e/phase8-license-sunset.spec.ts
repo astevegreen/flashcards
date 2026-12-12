@@ -99,7 +99,11 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
       'Cloud sync requires the one-time Unlock upgrade',
     );
 
-    // Creating a new deck beyond FREE_TIER_MAX_DECKS (1) is gated on the commercial free tier
+    // The sample decks came with the app, so the learner's first own deck is free (RL-11)...
+    await createDeck(page, 'First Own Deck');
+    await expect(page.getByTestId('library-status')).toContainText('Created deck "First Own Deck"');
+
+    // ...and a deck beyond FREE_TIER_MAX_DECKS (1) is gated on the commercial free tier
     await createDeck(page, 'Blocked Free Deck');
     await expect(page.getByRole('alert')).toContainText(
       'The free tier includes one deck of your own',
