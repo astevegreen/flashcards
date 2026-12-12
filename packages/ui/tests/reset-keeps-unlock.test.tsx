@@ -80,6 +80,32 @@ describe.each([
   });
 });
 
+it('writes the unlock back before anything else, so a failure in the next write keeps it', async () => {
+  const storage = createMemoryStorage();
+  const record = { unlocked: true, keyId: 'KEY-1', verifiedAt: 1 };
+  storage.kv.set(LICENSE_KV_KEY, record);
+  const purchase = purchaseReading(storage, LICENSE_KV_KEY);
+  const m = await mountWithApp(null, {
+    initialEvents: sampleEvents(),
+    platform: createTestPlatform(storage, { getPurchase: async () => purchase }),
+  });
+  mounted = m;
+  // The write right after the write-back fails (storage full, the tab closing).
+  storage.setDeviceMeta = async () => {
+    expect(storage.kv.get(LICENSE_KV_KEY)).toEqual(record);
+    throw new Error('QuotaExceededError');
+  };
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  await act(async () => {
+    await m.app().resetLocalData();
+  });
+  await flush();
+  expect(logged).toHaveBeenCalled();
+  logged.mockRestore();
+  expect(storage.kv.get(LICENSE_KV_KEY)).toEqual(record);
+  expect(m.app().entitlement.unlocked).toBe(true);
+});
+
 it('a free learner stays free after a reset, with nothing written back', async () => {
   const storage = createMemoryStorage();
   const purchase = purchaseReading(storage, LICENSE_KV_KEY);
