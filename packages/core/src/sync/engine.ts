@@ -1029,7 +1029,10 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
   // -------------------------------------------------------------------------
   let snapshotWritten: string | undefined;
 
-  if (!readOnly && buildSnapshotState) {
+  // Not while a push is refused: the snapshot is built from all local state, so it would carry
+  // the refused event and later ones that no segment holds, and devices that bootstrap from it
+  // would part ways for good with devices that pull segments.
+  if (!readOnly && buildSnapshotState && pushWarnings.length === 0) {
     const estimatedTotal =
       hydratedSnapshot !== undefined
         ? hydratedSnapshot.total_events + pulledEvents.length

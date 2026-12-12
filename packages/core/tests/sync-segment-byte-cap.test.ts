@@ -1,6 +1,8 @@
 import { gunzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { createEventFactory } from '../src/events/replay.ts';
+import { compareCodeUnits } from '../src/compare.ts';
+import { applyEvents, createEmptyState, createEventFactory } from '../src/events/replay.ts';
+import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
 import type { FlashEvent } from '../src/events/types.ts';
 import { createHlcState } from '../src/hlc.ts';
 import { deriveNoteId, encodeUtf8 } from '../src/ids.ts';
@@ -228,4 +230,49 @@ describe('sync segments are capped by bytes (CS-01)', () => {
     },
     120_000,
   );
+
+  it('writes no snapshot past a refused push, so bootstrapping and pulling devices agree', async () => {
+    const events = makeEvents(['before', 'x'.repeat(26 * 1024 * 1024), 'after']);
+    const local = applyEvents(createEmptyState(), events);
+    const transport = new MemorySyncTransport();
+
+    const pushed = await pushA(transport, createInitialSyncCursor(), events, {
+      currentTotalEvents: events.length,
+      snapshotThreshold: 1,
+      buildSnapshotState: async () => ({
+        state: serializeCollectionState(local, { 'dev-a': events.length }),
+        totalEvents: events.length,
+      }),
+    });
+    expect(pushed.pushWarnings).toHaveLength(1);
+    expect(pushed.snapshotWritten).toBeUndefined();
+
+    const device = (deviceId: string, canBootstrapFromSnapshot: boolean) =>
+      runSync({
+        transport,
+        deviceId,
+        cursor: createInitialSyncCursor(),
+        localOwnSeq: 0,
+        canBootstrapFromSnapshot,
+        nowMs: () => t0 + 9_000_000,
+        getLocalEventsAfterSeq: async () => [],
+      });
+    const bootstrapping = await device('dev-b', true);
+    const pulling = await device('dev-c', false);
+
+    const stateOf = (res: Awaited<ReturnType<typeof device>>) => {
+      const base = res.hydratedSnapshot
+        ? deserializeCollectionState(res.hydratedSnapshot.state)
+        : createEmptyState();
+      return applyEvents(base, res.pulledEvents);
+    };
+    const notesOf = (res: Awaited<ReturnType<typeof device>>) =>
+      [...stateOf(res).notes.entries()]
+        .sort(([a], [b]) => compareCodeUnits(a, b))
+        .map(([, n]) => n.fields);
+    expect(notesOf(bootstrapping)).toEqual(notesOf(pulling));
+    expect(notesOf(pulling)).toEqual([{ word: 'w0', meaning: 'before' }]);
+    expect(bootstrapping.cursor.remoteWatermarks['dev-a']).toBe(2);
+    expect(pulling.cursor.remoteWatermarks['dev-a']).toBe(2);
+  }, 120_000);
 });
