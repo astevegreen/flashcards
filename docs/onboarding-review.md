@@ -60,6 +60,37 @@ OneDrive run uses an instant fake sign-in, so its timing means nothing for real 
 Phase 14 asks for every first-run path to be walked on real devices, measured with non-technical
 testers rather than developers.
 
+### Recruiting testers (draft; the owner sends it)
+
+Aim for 3–5 people who have never seen the app, on their own phones, ideally a mix of Android and
+iPhone and at least one person who already studies Korean, Japanese or Chinese. Android testers can
+also count toward the 12 that Google Play's closed test needs for 14 days.
+
+> Hi! I'm building a flashcard app for learning languages (Korean, Japanese, Chinese and more),
+> and I'd love 20 minutes of your time to try it before it goes into the app stores.
+>
+> You don't need to know anything about it. I'll send you a link to install it; then I'll ask you
+> to do a few everyday things (start learning, study a few cards, set it up on a second device if
+> you have one) while you say out loud what you're thinking. There are no wrong answers: if
+> something confuses you, that's the app's fault, and it's exactly what I need to find.
+>
+> It works offline and doesn't collect your data. If you're on Android, I'd also ask you to keep it
+> installed for two weeks (you don't have to use it every day) so it can pass Google's test period.
+>
+> Could you do a session in the next week or two? Reply with a couple of times that suit you, and
+> whether you use Android or iPhone.
+
+### Owner device session (Tue 15 Dec, afternoon, 30 minutes)
+
+Pixel 9 Pro and Galaxy Tab, with a build from `main` that day:
+
+- [ ] Sign-in (Google) on both devices.
+- [ ] A licence-tester purchase of the unlock (needs the Play Console app and its `unlock_full`
+      product).
+- [ ] A restore from backup: the restored device gets its own device ID and loses no review.
+- [ ] Allow notifications once, set the daily reminder, reboot, and check the reminder still fires.
+- [ ] Gboard: Enter twice in a typed answer submits once and doesn't rate the card.
+
 ### Devices
 
 | Device                    | OS version | App build | Tester | Date |
