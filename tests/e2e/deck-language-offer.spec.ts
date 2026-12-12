@@ -12,8 +12,27 @@ const DECK = 'Old Sentences';
 const CSV =
   'sentence,translation\n저는 학생이에요.,I am a student.\n커피 주세요.,"Coffee, please."\n';
 
+/**
+ * Waits until the import's events (the deck and both sentences) are in the device's IndexedDB, so a
+ * reload cannot cut the write short.
+ */
+async function expectImportPersisted(page: Page, db: string): Promise<void> {
+  await expect
+    .poll(async () => {
+      const decks = (await storedPayloads(page, db, 'DeckCreated')) as Array<{
+        deck_id: string;
+        name: string;
+      }>;
+      const deck = decks.find((d) => d.name === DECK);
+      if (!deck) return 0;
+      const notes = (await storedPayloads(page, db, 'NoteUpserted')) as Array<{ deck_id: string }>;
+      return notes.filter((n) => n.deck_id === deck.deck_id).length;
+    })
+    .toBe(2);
+}
+
 /** Imports a Korean Sentence CSV as an English deck, then closes the import panel. */
-async function importEnglishKoreanDeck(page: Page): Promise<void> {
+async function importEnglishKoreanDeck(page: Page, db: string): Promise<void> {
   await page.getByTestId('import-export-btn').click();
   await expect(page.getByTestId('bring-my-cards-panel')).toBeVisible();
   await page.getByTestId('bring-drop-zone').evaluate((zone, csv) => {
@@ -27,6 +46,7 @@ async function importEnglishKoreanDeck(page: Page): Promise<void> {
   await page.getByTestId('bring-csv-deck-name').fill(DECK);
   await page.getByTestId('bring-csv-import-btn').click();
   await expect(page.getByTestId('bring-csv-status')).toHaveAttribute('data-phase', 'done');
+  await expectImportPersisted(page, db);
   await page.reload();
   await expect(page.getByTestId('study-card')).toBeVisible();
   await page.getByRole('button', { name: 'Decks' }).first().click();
@@ -38,7 +58,7 @@ test.describe('Deck language offer', () => {
     page,
   }) => {
     await startInLibrary(page, 'langoffer-a');
-    await importEnglishKoreanDeck(page);
+    await importEnglishKoreanDeck(page, 'flashcards-db-langoffer-a');
 
     const row = deckRow(page, DECK);
     // Only the mismatched deck is asked; the sample decks are not.
@@ -67,7 +87,7 @@ test.describe('Deck language offer', () => {
 
   test('keeping the language records the answer and the offer stays gone', async ({ page }) => {
     await startInLibrary(page, 'langoffer-b');
-    await importEnglishKoreanDeck(page);
+    await importEnglishKoreanDeck(page, 'flashcards-db-langoffer-b');
 
     const row = deckRow(page, DECK);
     await row.getByRole('button', { name: 'Keep English' }).click();

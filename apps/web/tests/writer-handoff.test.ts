@@ -231,11 +231,12 @@ describe('takeOver', () => {
     void holdWriterLock(locks, name, { signal: queued.signal }, vi.fn()).then(
       (r) => r && won.abort(),
     );
-    // A long save: the writer answers "yielding" for several rounds before it releases.
+    // A long save: the writer answers "yielding" for several rounds before it releases. A round is
+    // far longer than the beat, so a stalled event loop on a busy runner cannot skip a whole round.
     const holder = new BroadcastChannel(`${name}:writer`);
     const yielding: WriterMessage = { yielding: true };
-    const beat = setInterval(() => holder.postMessage(yielding), 10);
-    setTimeout(() => release?.(), 200);
+    const beat = setInterval(() => holder.postMessage(yielding), 5);
+    setTimeout(() => release?.(), 1000);
     try {
       expect(
         await takeOver(locks, name, {
@@ -243,7 +244,7 @@ describe('takeOver', () => {
           onLost: vi.fn(),
           won,
           queued,
-          roundMs: 50,
+          roundMs: 400,
         }),
       ).toBeNull();
       expect(stats.steals).toBe(0);
