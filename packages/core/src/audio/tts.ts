@@ -1,7 +1,7 @@
 import { noteTypeForDeck } from '../model/deck-note-type.ts';
 import { noteField } from '../model/note-fields.ts';
 import type { Deck, Layout, Note, NoteType, RubyDisplay, SpeakTiming } from '../model/types.ts';
-import { stripCloze } from '../parsers/cloze.ts';
+import { parseCloze, stripCloze } from '../parsers/cloze.ts';
 import { stripRichText } from '../parsers/rich-text.ts';
 import { stripRuby } from '../parsers/ruby.ts';
 import { sha256Hex, sha256String } from '../sources/hash.ts';
@@ -96,18 +96,54 @@ export function toBcp47SpeechTag(lang: string): string {
   }
 }
 
+export interface TtsTextOptions {
+  /**
+   * Speech language. Japanese speaks every ruby reading (`日本[にほん]` -> `にほん`): the kana say
+   * how the word is read, where a voice reading the kanji alone can pick another reading.
+   */
+  lang?: string;
+  /**
+   * Front of a cloze card: the deletions the learner must recall are left out (neither answer
+   * nor hint is spoken). The card's variant: `0` hides every deletion, `N` hides `{{cN::…}}` and
+   * speaks the others' answers, as the card shows them.
+   */
+  hideClozeVariant?: number;
+}
+
+/** Replaces the hidden cloze deletions with a space; the others keep their answers. */
+function blankHiddenClozes(text: string, variant: number): string {
+  if (!text.includes('{{')) return text;
+  return parseCloze(text)
+    .map((seg) => {
+      if (seg.type === 'text') return seg.value;
+      return variant === 0 || seg.index === variant ? ' ' : seg.answer;
+    })
+    .join('');
+}
+
 /**
  * Normalizes raw note/page text for deterministic TTS synthesis & cache keying (§7.1).
  * Strips bold/italic/colour markup (`{b:...}`), cloze markers (`{{c1::...}}`) and inline ruby readings (`漢字[かんじ]`, `{今日|きょう}`),
- * applies NFKC normalization, and collapses whitespace. A layout with `ruby_display: 'readings'`
- * speaks the readings instead of the bases.
+ * applies NFKC normalization, and collapses whitespace. A layout with `ruby_display: 'readings'`,
+ * or a Japanese `options.lang`, speaks the readings instead of the bases;
+ * `options.hideClozeVariant` leaves out the deletions a cloze front hides.
  */
-export function normalizeTtsText(rawText: string, rubyDisplay?: RubyDisplay): string {
+export function normalizeTtsText(
+  rawText: string,
+  rubyDisplay?: RubyDisplay,
+  options: TtsTextOptions = {},
+): string {
   if (!rawText) return '';
-  return stripRuby(stripCloze(stripRichText(rawText)), rubyDisplay)
-    .normalize('NFKC')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const plain = stripRichText(rawText);
+  const unclozed =
+    options.hideClozeVariant === undefined
+      ? stripCloze(plain)
+      : blankHiddenClozes(plain, options.hideClozeVariant);
+  const rubyMode =
+    options.lang !== undefined && normalizeAudioLang(options.lang) === 'ja'
+      ? 'readings'
+      : rubyDisplay;
+  return stripRuby(unclozed, rubyMode).normalize('NFKC').replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -192,17 +228,29 @@ export interface CardAudioTarget {
   sourceField?: string;
 }
 
+export interface CardAudioSideOptions {
+  /** Which side speaks. Defaults to `'back'`, the whole text. */
+  side?: 'front' | 'back';
+  /** The card's variant (`Card.variant`): for a cloze front, which deletion is hidden (`0` = all). */
+  variant?: number;
+}
+
 /**
  * Resolves a study card's audio target per blueprint §7.1:
  * 1. First populated `kind === 'audio'` field (or `note.fields['audio']`) containing a valid `media:<sha256>` URI.
  * 2. TTS text priority: `note.fields['speech_override']` → `layout.speak_field` → first `tts: true` field → `layout.front_fields[0]`.
  * 3. Language derived from the chosen field's `lang` (for `speech_override`, falls back to `speak_field` lang → first `tts` field lang → `deck.language`).
+ *
+ * `options.side: 'front'` on a cloze layout leaves out the deletions the card's `variant` hides and
+ * skips an attached recording, so the front never speaks its answer; the back (the default) speaks
+ * the whole sentence.
  */
 export function resolveCardAudioTarget(
   note: Note,
   layout: Layout,
   deckNoteType: NoteType | undefined,
   deck: Deck,
+  options: CardAudioSideOptions = {},
 ): CardAudioTarget {
   const noteType = deckNoteType ? noteTypeForDeck(deckNoteType, deck.language) : undefined;
   // 1. Check attached audio fields (`kind === 'audio'` or fallback `'audio'` key)
@@ -289,9 +337,25 @@ export function resolveCardAudioTarget(
     }
   }
 
-  const normalizedText = normalizeTtsText(rawText, layout.ruby_display);
   const lang = normalizeAudioLang(chosenLang ?? deck.language);
   const bcp47Lang = toBcp47SpeechTag(lang);
+  const normalizedText = normalizeTtsText(rawText, layout.ruby_display, { lang });
+  if (options.side === 'front' && layout.answer_mode === 'cloze') {
+    const frontText = normalizeTtsText(rawText, layout.ruby_display, {
+      lang,
+      hideClozeVariant: options.variant ?? 0,
+    });
+    if (frontText !== normalizedText) {
+      // A deletion is hidden: a recording of the whole sentence would speak the answer.
+      return {
+        rawText,
+        normalizedText: frontText,
+        lang,
+        bcp47Lang,
+        ...(sourceField !== undefined ? { sourceField } : {}),
+      };
+    }
+  }
 
   return {
     ...(attachedMediaHash !== undefined ? { attachedMediaHash } : {}),
