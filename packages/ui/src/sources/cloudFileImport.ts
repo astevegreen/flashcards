@@ -1,7 +1,6 @@
 import {
   createEventFactory,
   createHlcState,
-  decodeUtf8,
   escapeDelimitedCell,
   type CollectionState,
   type EventFactory,
@@ -15,6 +14,7 @@ import {
 import type { PickedFile, PlatformServices } from '@flash/platform';
 import { describeImportWarnings } from '../import/importWarnings.ts';
 import { putMediaListTracked } from '../state/recentMedia.ts';
+import { decodeTextOrThrow } from './decodeText.ts';
 import {
   FIRST_SHEET_ONLY_NOTICE,
   readXlsxSheets,
@@ -77,7 +77,13 @@ async function importSpreadsheet(
           text: gridToCsv(s.rows),
           firstSheetOnly: s.firstSheetOnly === true,
         }))
-      : [{ sheet: '', text: decodeUtf8(picked.bytes), firstSheetOnly: false }];
+      : [
+          {
+            sheet: '',
+            text: decodeTextOrThrow(picked.bytes, picked.name).text,
+            firstSheetOnly: false,
+          },
+        ];
   const gate = canCreateOrImportDeck(
     activeDeckCount(ctx.state) + Math.max(0, tables.length - 1),
     ctx.entitlement,

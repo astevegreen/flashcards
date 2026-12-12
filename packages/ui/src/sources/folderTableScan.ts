@@ -1,6 +1,5 @@
 import {
   BUILTIN_NOTE_TYPE_IDS,
-  decodeUtf8,
   FLASH_NAMESPACE_UUID,
   uuidv5,
   type Deck,
@@ -27,6 +26,7 @@ import type {
 } from '@flash/platform';
 import { putMediaTracked } from '../state/recentMedia.ts';
 import { archivedDeckRefreshMessage } from './cloudFileSource.ts';
+import { decodeText } from './decodeText.ts';
 import { deckLimitReason } from './deckLimit.ts';
 import { resolveNoteType, type SourceRunContext } from './sourcesRegistry.ts';
 import {
@@ -80,6 +80,11 @@ interface FileRun {
   several: boolean;
   delimiter: ',' | '\t';
   contentHash: string;
+  /**
+   * A `.csv` / `.tsv` file's line ending and byte order mark, kept by Card ID write-back. A
+   * UTF-16 file is written back as UTF-8 with a byte order mark (the adapters write UTF-8).
+   */
+  format?: { lineEnding: '\n' | '\r\n'; bom: boolean };
   main?: { rows: string[][]; noteTypeId: string; language: string };
   /** The cache entry once the main sheet lands, else undefined. */
   entry?: CachedLocalFileEntry;
@@ -160,7 +165,18 @@ async function readFolderSheets(run: FileRun, bytes: Uint8Array): Promise<XlsxSh
     for (const w of named.warnings) run.scan.warnings.push({ ...w, file: run.file.relativePath });
     return named.sheets;
   }
-  const parsed = parseDelimitedText(decodeUtf8(bytes), { delimiter: run.delimiter });
+  // Not UTF-8 or UTF-16: the file's notes are left alone and it isn't cached (UIB-01).
+  const decoded = decodeText(bytes, run.file.name);
+  if (!decoded.ok) {
+    run.scan.warnings.push({
+      code: 'text_encoding',
+      message: decoded.message,
+      file: run.file.relativePath,
+    });
+    return [];
+  }
+  run.format = { lineEnding: decoded.lineEnding, bom: decoded.bom };
+  const parsed = parseDelimitedText(decoded.text, { delimiter: run.delimiter });
   run.delimiter = parsed.delimiter;
   const rows = parsed.headers.length > 0 ? [parsed.headers, ...parsed.rows] : [];
   return rows.length > 0 ? [{ name: '', rows }] : [];
@@ -256,7 +272,13 @@ async function writeBackCardIds(
   if (diff.writeBackPlan.cells.length === 0) return unchanged;
   const guarded = filterSafeWriteBackCells(diff.writeBackPlan, grid, noteType);
   if (guarded.safeCells.length === 0) return unchanged;
-  const nextText = applyCardIdsToGridAndSerialize(grid, run.delimiter, guarded, diff.writeBackPlan);
+  const nextText = applyCardIdsToGridAndSerialize(
+    grid,
+    run.delimiter,
+    guarded,
+    diff.writeBackPlan,
+    run.format,
+  );
   await scan.adapter.writeFileText(scan.folder.id, file.relativePath, nextText);
   return {
     hash: sha256String(nextText),
