@@ -46,6 +46,10 @@ export function clockLooksWrong(nowMs: number, seenWallMs: number): boolean {
  * this device stamps its next events; events already written keep their HLCs, so replay order is
  * unchanged. A capped remote counts as being at the cap with counter 0, and the result is still
  * strictly after `state`, so this device's HLCs stay strictly increasing.
+ *
+ * An HLC this device stamped itself (same device id: its live clock, or its own events pulled
+ * back) is never capped: this device may already have handed out HLCs up to it, even far ahead
+ * of today, and the result must come after every one of them.
  */
 export function receiveHlc(
   state: HlcState,
@@ -54,7 +58,7 @@ export function receiveHlc(
 ): HlcState {
   const parsed = parseHlc(remoteHlc);
   const physical = Math.max(0, Math.floor(nowMs));
-  const cap = physical + MAX_CLOCK_DRIFT_MS;
+  const cap = parsed.deviceId === state.deviceId ? Infinity : physical + MAX_CLOCK_DRIFT_MS;
   const remote =
     parsed.wallMs > cap
       ? { wallMs: cap, counter: 0 }
