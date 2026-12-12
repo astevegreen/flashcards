@@ -262,6 +262,13 @@ export default function TypedAnswerPanel({
             )}
           </div>
 
+          {result.note === 'spacing' && (
+            <div data-testid="typed-answer-note" className="text-xs text-[var(--muted)]">
+              Spacing differs:{' '}
+              <strong className="text-[var(--fg)]">{result.matchedCandidate}</strong>
+            </div>
+          )}
+
           {!result.correct && (
             <div className="text-xs text-[var(--muted)]">
               Expected: <strong className="text-[var(--fg)]">{result.matchedCandidate}</strong>

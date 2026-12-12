@@ -28,6 +28,9 @@ export interface DiffOp {
   text: string;
 }
 
+/** A note on a correct verdict the UI can show: `spacing` = accepted, but the spaces differ (ko/ja/zh). */
+export type AnswerMatchNote = 'spacing';
+
 export interface AnswerMatchResult {
   correct: boolean;
   /** 3 = Good, 1 = Again (always overridable by user). */
@@ -37,6 +40,8 @@ export interface AnswerMatchResult {
   matchedCandidate: string;
   candidates: string[];
   diff: DiffOp[];
+  /** Set only on a correct verdict that needed a lenient step the learner should see. */
+  note?: AnswerMatchNote;
 }
 
 const MAX_OPTIONAL_COMBINATIONS = 16;
@@ -70,6 +75,57 @@ function splitAlternates(raw: string): string[] {
   const tail = current.trim();
   if (tail) parts.push(tail);
   return parts;
+}
+
+const DIGIT = /\d/;
+
+/**
+ * Splits one alternate into its list parts on `,`, `/` or `、` outside parentheses; a `,` or `/`
+ * between two digits (`1,000`, `1/2`) is not a separator. Returns `[]` unless there are 2+ parts.
+ */
+function isListSeparatorAt(chunk: string, i: number): boolean {
+  const ch = chunk[i];
+  if (ch === '、') return true;
+  if (ch !== ',' && ch !== '/') return false;
+  return !(DIGIT.test(chunk[i - 1] ?? '') && DIGIT.test(chunk[i + 1] ?? ''));
+}
+
+function splitListParts(chunk: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let parenDepth = 0;
+
+  for (let i = 0; i < chunk.length; i++) {
+    const ch = chunk[i] ?? '';
+    if (ch === '(') {
+      parenDepth += 1;
+    } else if (ch === ')' && parenDepth > 0) {
+      parenDepth -= 1;
+    }
+    if (parenDepth === 0 && isListSeparatorAt(chunk, i)) {
+      const trimmed = current.trim();
+      if (trimmed) parts.push(trimmed);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+
+  const tail = current.trim();
+  if (tail) parts.push(tail);
+  return parts.length >= 2 ? parts : [];
+}
+
+/**
+ * Whether `text` reads as a sentence (`.?!。？！` outside parentheses, ignoring an ellipsis and a
+ * trailing `etc.`); a sentence's commas are not list separators.
+ */
+function hasSentencePunctuation(text: string): boolean {
+  const outsideParens = text
+    .replace(/\([^()]*\)/g, ' ')
+    .replace(/\.{2,}|…/g, ' ')
+    .replace(/\betc\./gi, ' ');
+  return /[.?!。？！]/.test(outsideParens);
 }
 
 /**
@@ -142,6 +198,84 @@ function isKoreanLang(lang: string): boolean {
   return l === 'ko' || l.startsWith('ko-');
 }
 
+const MACRON_ROMAJI: Readonly<Record<string, string>> = {
+  ā: 'aa',
+  ī: 'ii',
+  ū: 'uu',
+  ē: 'ee',
+  ō: 'ou',
+  Ā: 'AA',
+  Ī: 'II',
+  Ū: 'UU',
+  Ē: 'EE',
+  Ō: 'OU',
+};
+
+/** Kana or kanji: a ja candidate without any is English (or romaji) text and skips the kana path. */
+const JAPANESE_SCRIPT = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]/u;
+/** Hangul, Han or kana: only such candidates may match with the spaces removed. */
+const CJK_SCRIPT = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/** The vowel of each hiragana (katakana is mapped onto it); `ん`, `っ` and symbols have none. */
+const KANA_VOWEL_ROWS: ReadonlyArray<readonly [string, string]> = [
+  ['a', 'あぁかがさざただなはばぱまやゃらわゎ'],
+  ['i', 'いぃきぎしじちぢにひびぴみりゐ'],
+  ['u', 'うぅくぐすずつづぬふぶぷむゆゅるゔ'],
+  ['e', 'えぇけげせぜてでねへべぺめれゑ'],
+  ['o', 'おぉこごそぞとどのほぼぽもよょろを'],
+];
+const KANA_VOWEL = new Map<string, string>();
+for (const [vowel, row] of KANA_VOWEL_ROWS) {
+  for (const ch of row) {
+    KANA_VOWEL.set(ch, vowel);
+    // The katakana twin sits 0x60 above the hiragana
+    KANA_VOWEL.set(String.fromCodePoint((ch.codePointAt(0) ?? 0) + 0x60), vowel);
+  }
+}
+const FULL_VOWEL_KANA = new Map<string, string>([
+  ['あ', 'a'],
+  ['い', 'i'],
+  ['う', 'u'],
+  ['え', 'e'],
+  ['お', 'o'],
+  ['ア', 'a'],
+  ['イ', 'i'],
+  ['ウ', 'u'],
+  ['エ', 'e'],
+  ['オ', 'o'],
+]);
+
+/** Whether the vowel kana `vowel` lengthens a preceding kana ending in `previous`. */
+function lengthensVowel(previous: string, vowel: string): boolean {
+  return (
+    vowel === previous || (previous === 'o' && vowel === 'u') || (previous === 'e' && vowel === 'i')
+  );
+}
+
+/**
+ * Folds Japanese long vowels to `ー`: a vowel kana that repeats the vowel before it, `う` after an
+ * o-row kana and `い` after an e-row kana, so `こーひー`, `こおひい` and `こうひい` (and `ノート`,
+ * `のうと`) compare equal. Used on both sides for matching only, never for display.
+ */
+function foldJaLongVowels(text: string): string {
+  let out = '';
+  let previous = '';
+  for (const ch of text) {
+    const vowel = FULL_VOWEL_KANA.get(ch);
+    if (vowel && previous && lengthensVowel(previous, vowel)) {
+      out += 'ー';
+      continue;
+    }
+    out += ch;
+    if (ch !== 'ー') previous = KANA_VOWEL.get(ch) ?? '';
+  }
+  return out;
+}
+
+/** Leading words dropped on both sides: "to eat" = "eat", "the book" = "book" (en, zh; ko keeps "an"). */
+const LEADING_FUNCTION_WORD_EN = /^(?:to|a|an|the) (?=\S)/;
+const LEADING_FUNCTION_WORD_KO = /^(?:to|a|the) (?=\S)/;
+
 function stripPinyinTones(text: string): string {
   // Decompose NFD so tone combining marks (macron, acute, caron, grave) separate cleanly
   // while preserving diaeresis (\u0308) on `ü`.
@@ -168,6 +302,8 @@ export function normalizeForMatching(raw: string, options: AnswerMatchOptions): 
       text = stripPinyinTones(text);
     }
   } else if (isJapaneseLang(lang)) {
+    // Macron romaji (`gakkō`, `kōhī`) spells a long vowel: `ō` -> `ou`, the others doubled
+    text = text.replace(/[āīūēōĀĪŪĒŌ]/g, (ch) => MACRON_ROMAJI[ch] ?? ch);
     if (jaKanaEquivalent) {
       // Preserve `ー` (U+30FC) so katakana loanwords (`ラーメン`/`コーヒー`) match both `らーめん`/`こーひー` and `ra-men`/`ko-hi-`
       text = toHiragana(text, { passRomaji: false, convertLongVowelMark: false });
@@ -305,8 +441,9 @@ function rubyReductions(rubyDisplay: RubyDisplay | undefined): RubyDisplay[] {
 }
 
 /**
- * Expands `expectedRaw` (stripping bold/italic/colour markup and cloze, reducing ruby per {@link rubyReductions}, splitting
- * `;`/`|`, expanding `(...)`) into displayable candidates.
+ * Expands `expectedRaw` (stripping bold/italic/colour markup and cloze, reducing ruby per {@link rubyReductions}, NFKC,
+ * splitting `;`/`|`, expanding `(...)`) into displayable candidates. Unless the text reads as a sentence, each
+ * alternate's `,` / `/` / `、` list parts follow as extra candidates (the whole alternate still counts).
  */
 export function expandAnswerCandidates(expectedRaw: string, rubyDisplay?: RubyDisplay): string[] {
   const plain = stripCloze(stripRichText(expectedRaw));
@@ -314,9 +451,12 @@ export function expandAnswerCandidates(expectedRaw: string, rubyDisplay?: RubyDi
   const seen = new Set<string>();
 
   for (const reduction of rubyReductions(rubyDisplay)) {
-    const cleaned = stripRuby(plain, reduction).trim();
+    // NFKC first, so fullwidth `；` `｜` `，` `／` `（…）` separate like their ASCII forms
+    const cleaned = stripRuby(plain, reduction).normalize('NFKC').trim();
     if (!cleaned) continue;
-    for (const expanded of splitAlternates(cleaned).flatMap(expandOptionalSegments)) {
+    const alternates = splitAlternates(cleaned);
+    const listParts = hasSentencePunctuation(cleaned) ? [] : alternates.flatMap(splitListParts);
+    for (const expanded of [...alternates, ...listParts].flatMap(expandOptionalSegments)) {
       if (seen.has(expanded)) continue;
       seen.add(expanded);
       candidates.push(expanded);
@@ -329,17 +469,97 @@ export function expandAnswerCandidates(expectedRaw: string, rubyDisplay?: RubyDi
 
 const PINYIN_LETTERS = /^[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ\s]+$/i;
 
-/** Whether `normalizedInput` equals `normCand`, or (Chinese pinyin) does so ignoring spaces. */
-function matchesCandidate(
-  normalizedInput: string,
-  normCand: string,
-  isZhPinyin: boolean,
-  compactInput: string,
-): boolean {
-  if (normalizedInput === normCand) return true;
-  return (
-    isZhPinyin && PINYIN_LETTERS.test(normCand) && compactInput === normCand.replace(/\s+/g, '')
+function isEnglishLang(lang: string): boolean {
+  const l = lang.toLowerCase();
+  return l === 'en' || l.startsWith('en-');
+}
+
+/** A ja candidate with no kana or kanji is English (or romaji) and is matched as `en`, never turned into kana. */
+function optionsForCandidate(cand: string, options: AnswerMatchOptions): AnswerMatchOptions {
+  if (isJapaneseLang(options.lang) && !JAPANESE_SCRIPT.test(cand))
+    return { ...options, lang: 'en' };
+  return options;
+}
+
+/** The lenient comparison key of a normalized string: long vowels folded (ja), a leading to/a/an/the dropped (en, zh, ko). */
+function matchKey(normalized: string, lang: string): string {
+  if (isJapaneseLang(lang)) return foldJaLongVowels(normalized);
+  if (isKoreanLang(lang)) return normalized.replace(LEADING_FUNCTION_WORD_KO, '');
+  if (isEnglishLang(lang) || isChineseLang(lang)) {
+    return normalized.replace(LEADING_FUNCTION_WORD_EN, '');
+  }
+  return normalized;
+}
+
+/** How spaces may differ: `silent` for pinyin letters (zh), `noted` for Hangul/Han/kana (ko, ja, zh). */
+function spacingLeniency(normCand: string, lang: string): 'none' | 'silent' | 'noted' {
+  if (isChineseLang(lang) && PINYIN_LETTERS.test(normCand)) return 'silent';
+  const cjkLang = isKoreanLang(lang) || isJapaneseLang(lang) || isChineseLang(lang);
+  return cjkLang && CJK_SCRIPT.test(normCand) ? 'noted' : 'none';
+}
+
+const compact = (text: string): string => text.replace(/\s+/g, '');
+
+interface PreparedSide {
+  normalized: string;
+  key: string;
+}
+
+interface PreparedCandidate {
+  cand: string;
+  lang: string;
+  expected: PreparedSide;
+  input: PreparedSide;
+}
+
+function prepareCandidates(
+  input: string,
+  candidates: readonly string[],
+  options: AnswerMatchOptions,
+): PreparedCandidate[] {
+  const inputByLang = new Map<string, PreparedSide>();
+  const prepared: PreparedCandidate[] = [];
+  for (const cand of candidates) {
+    const candOptions = optionsForCandidate(cand, options);
+    const { lang } = candOptions;
+    const normalized = normalizeForMatching(cand, candOptions);
+    let inputSide = inputByLang.get(lang);
+    if (!inputSide) {
+      const normalizedIn = normalizeForMatching(input, candOptions);
+      inputSide = { normalized: normalizedIn, key: matchKey(normalizedIn, lang) };
+      inputByLang.set(lang, inputSide);
+    }
+    prepared.push({
+      cand,
+      lang,
+      expected: { normalized, key: matchKey(normalized, lang) },
+      input: inputSide,
+    });
+  }
+  return prepared;
+}
+
+/** First pass: equal after normalizing, or after the lenient key (articles, long vowels). */
+function findExactMatch(prepared: readonly PreparedCandidate[]): PreparedCandidate | undefined {
+  return prepared.find(
+    (p) =>
+      p.expected.normalized.length > 0 &&
+      (p.input.normalized === p.expected.normalized || p.input.key === p.expected.key),
   );
+}
+
+/** Second pass: equal once spaces are removed, where {@link spacingLeniency} allows it. */
+function findSpacingMatch(
+  prepared: readonly PreparedCandidate[],
+): { match: PreparedCandidate; noted: boolean } | undefined {
+  for (const p of prepared) {
+    if (p.expected.normalized.length === 0) continue;
+    const leniency = spacingLeniency(p.expected.normalized, p.lang);
+    if (leniency !== 'none' && compact(p.input.key) === compact(p.expected.key)) {
+      return { match: p, noted: leniency === 'noted' };
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -351,9 +571,9 @@ export function matchTypedAnswer(
   options: AnswerMatchOptions,
 ): AnswerMatchResult {
   const candidates = expandAnswerCandidates(expectedRaw, options.rubyDisplay);
-  const normalizedInput = normalizeForMatching(input, options);
 
   if (candidates.length === 0) {
+    const normalizedInput = normalizeForMatching(input, options);
     const fallbackExpected = normalizeForMatching(expectedRaw, options);
     const correct = normalizedInput === fallbackExpected && fallbackExpected.length > 0;
     return {
@@ -367,36 +587,59 @@ export function matchTypedAnswer(
     };
   }
 
-  const isZhPinyin = isChineseLang(options.lang);
-  const compactInput = isZhPinyin ? normalizedInput.replace(/\s+/g, '') : normalizedInput;
+  const prepared = prepareCandidates(input, candidates, options);
 
-  let bestCandidate = candidates[0] ?? '';
-  let bestNormalized = normalizeForMatching(bestCandidate, options);
-  let bestDiff = computeCharDiff(bestNormalized, normalizedInput);
+  const exact = findExactMatch(prepared);
+  if (exact) {
+    return {
+      correct: true,
+      suggestedRating: 3,
+      normalizedInput: exact.input.normalized,
+      normalizedExpected: exact.expected.normalized,
+      matchedCandidate: exact.cand,
+      candidates,
+      diff: [{ op: 'equal', text: exact.expected.normalized }],
+    };
+  }
+
+  const spaced = findSpacingMatch(prepared);
+  if (spaced) {
+    const { match, noted } = spaced;
+    return {
+      correct: true,
+      suggestedRating: 3,
+      normalizedInput: match.input.normalized,
+      normalizedExpected: match.expected.normalized,
+      matchedCandidate: match.cand,
+      candidates,
+      // A noted match shows where the spaces differ; a pinyin one shows the answer as equal
+      diff: noted
+        ? computeCharDiff(match.expected.normalized, match.input.normalized)
+        : [{ op: 'equal', text: match.expected.normalized }],
+      ...(noted ? { note: 'spacing' as const } : {}),
+    };
+  }
+
+  return closestMiss(prepared, candidates);
+}
+
+/** The wrong verdict, with the diff against the candidate that needs the fewest edits. */
+function closestMiss(
+  prepared: readonly PreparedCandidate[],
+  candidates: string[],
+): AnswerMatchResult {
+  const first = prepared[0];
+  let best = first;
+  let bestDiff = first ? computeCharDiff(first.expected.normalized, first.input.normalized) : [];
   let bestCost = diffEditCost(bestDiff);
 
-  for (const cand of candidates) {
-    const normCand = normalizeForMatching(cand, options);
-    if (normCand.length === 0) continue;
-
-    if (matchesCandidate(normalizedInput, normCand, isZhPinyin, compactInput)) {
-      return {
-        correct: true,
-        suggestedRating: 3,
-        normalizedInput,
-        normalizedExpected: normCand,
-        matchedCandidate: cand,
-        candidates,
-        diff: [{ op: 'equal', text: normCand }],
-      };
-    }
-
-    const diff = computeCharDiff(normCand, normalizedInput);
+  for (const p of prepared) {
+    if (p.expected.normalized.length === 0) continue;
+    const diff = computeCharDiff(p.expected.normalized, p.input.normalized);
     const cost = diffEditCost(diff);
     if (cost < bestCost) {
       bestCost = cost;
-      bestCandidate = cand;
-      bestNormalized = normCand;
+      best = p;
       bestDiff = diff;
     }
   }
@@ -404,9 +647,9 @@ export function matchTypedAnswer(
   return {
     correct: false,
     suggestedRating: 1,
-    normalizedInput,
-    normalizedExpected: bestNormalized,
-    matchedCandidate: bestCandidate,
+    normalizedInput: best?.input.normalized ?? '',
+    normalizedExpected: best?.expected.normalized ?? '',
+    matchedCandidate: best?.cand ?? '',
     candidates,
     diff: bestDiff,
   };
