@@ -13,6 +13,7 @@ import { Suspense, useMemo, useState, type FormEvent } from 'react';
 import { exportAnkiCsvZip } from '../export/ankiExport.ts';
 import { isExportCancelled } from '../export/exportCancelled.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
+import { safeFileStem } from '../export/safeFileStem.ts';
 import { useApp } from '../state/AppContext.tsx';
 
 const LazyFindReplacePanel = lazyWithRetry(
@@ -146,11 +147,7 @@ export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<Bulk
       includeArchived: showingArchived,
       ...(forOtherApps ? { stripRichText: true } : {}),
     });
-    const slug =
-      (deck?.name ?? 'deck')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'deck';
+    const slug = safeFileStem(deck?.name ?? 'deck', 'deck');
     try {
       await platform.files.downloadFile(`${slug}.csv`, encodeUtf8(result.text), 'text/csv');
       setMessage({ kind: 'ok', text: `Exported ${notesText(result.noteCount)} to ${slug}.csv.` });

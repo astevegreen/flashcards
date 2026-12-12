@@ -50,6 +50,7 @@ import { useSyncState } from '../state/syncStateStore.ts';
 import { importFlashpkgBytes, type LibraryImportContext } from '../import/libraryImports.ts';
 import { useNow } from '../state/useNow.ts';
 import { wasSourceUnlinked } from '../sources/unlinkedDeck.ts';
+import { safeFileStem } from '../export/safeFileStem.ts';
 
 const LazyPageViewer = lazyWithRetry(() => import('../pages/PageViewer.tsx'), {
   closeWith: 'onBack',
@@ -1045,13 +1046,9 @@ export function LibraryScreen({
       const { exportFlashpkg } = await import('@flash/core/flashpkg');
       const mediaBlobs = await collectMediaBlobs();
       const bytes = exportFlashpkg(state, { deckId: deck.id, name: deck.name, mediaBlobs });
-      const slug =
-        deck.name
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '') || 'deck';
+      const slug = safeFileStem(deck.name, 'deck');
+      // A one-deck export carries no review history, so it is not a backup: leave lastBackupAt.
       await platform.files.downloadFile(`${slug}.flashpkg`, bytes, 'application/zip');
-      await markBackupCompleted();
       setStatusMessage(`Exported "${deck.name}" as ${slug}.flashpkg.`);
       setErrorMessage(null);
     } catch (err) {
@@ -1082,11 +1079,7 @@ export function LibraryScreen({
       const { exportFlashpkg } = await import('@flash/core/flashpkg');
       const mediaBlobs = await collectMediaBlobs();
       const bytes = exportFlashpkg(state, { ...scope, name: label, mediaBlobs });
-      const slug =
-        label
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '') || ('pageId' in scope ? 'page' : 'course');
+      const slug = safeFileStem(label, 'pageId' in scope ? 'page' : 'course');
       await platform.files.downloadFile(`${slug}.flashpkg`, bytes, 'application/zip');
       setStatusMessage(`Exported "${label}" as ${slug}.flashpkg.`);
       setErrorMessage(null);
@@ -1213,9 +1206,13 @@ export function LibraryScreen({
                   data-testid={`unlinked-deck-flag-${deck.id}`}
                   title="Its linked file was unlinked. Tap to archive this deck."
                   onClick={() => setArchiveAskDeck(deck)}
-                  className="rounded-md bg-yellow-500/10 px-1.5 py-0.5 text-[10px] font-medium text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400"
+                  className="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--fg)] hover:opacity-80"
                 >
                   archived
+                  <span className="sr-only">
+                    {' '}
+                    (its linked file was unlinked; tap to archive this deck)
+                  </span>
                 </button>
               )}
             </div>
@@ -1598,6 +1595,7 @@ export function LibraryScreen({
                       <button
                         type="button"
                         data-testid={`delete-deck-btn-${deck.id}`}
+                        aria-label={`Delete ${deck.name}`}
                         onClick={() =>
                           setDeleteAsk({ deck, cardCount: deckCardCount(state, deck) })
                         }
