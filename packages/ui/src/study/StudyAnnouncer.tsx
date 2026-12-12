@@ -1,4 +1,7 @@
+import type { ReviewRating } from '@flash/core';
 import { useState } from 'react';
+
+const RATING_NAME: Record<ReviewRating, string> = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
 
 export interface StudyAnnouncementState {
   caughtUp: boolean;
@@ -8,6 +11,10 @@ export interface StudyAnnouncementState {
   answerSeen?: boolean;
   /** "Turn the card": each step is a side of its own and the last side shows everything. */
   turn?: boolean;
+  /** Right or wrong, once an answer mode has checked the answer (Choice, Typed, Cloze). */
+  correct?: boolean | undefined;
+  /** The rating that brought this card (or the end of the queue) up. */
+  ratedAs?: ReviewRating | undefined;
 }
 
 /** What the screen reader hears as the study flow moves on (§10). */
@@ -17,9 +24,22 @@ export function studyAnnouncementText({
   totalRevealSteps,
   answerSeen = false,
   turn = false,
+  correct,
+  ratedAs,
 }: StudyAnnouncementState): string {
-  if (caughtUp) return 'No more cards to study right now.';
-  if (revealStep <= 0) return answerSeen ? 'Front shown.' : 'Next card.';
+  const rated = ratedAs === undefined ? '' : `Rated ${RATING_NAME[ratedAs]}. `;
+  if (caughtUp) return `${rated}No more cards to study right now.`;
+  if (revealStep <= 0) return answerSeen ? 'Front shown.' : `${rated}Next card.`;
+  const verdict = verdictText(correct);
+  return verdict + revealText(revealStep, totalRevealSteps, turn);
+}
+
+function verdictText(correct: boolean | undefined): string {
+  if (correct === undefined) return '';
+  return correct ? 'Correct. ' : 'Incorrect. ';
+}
+
+function revealText(revealStep: number, totalRevealSteps: number, turn: boolean): string {
   if (turn && totalRevealSteps > 1) {
     const side = `Side ${revealStep + 1} of ${totalRevealSteps + 1}`;
     return revealStep < totalRevealSteps ? `${side}.` : `${side}, everything shown.`;

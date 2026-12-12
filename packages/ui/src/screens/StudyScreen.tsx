@@ -322,6 +322,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     startedInScrollableBody: boolean;
     startScrollTop: number;
     scrolled: boolean;
+    /** The showing the gesture began on: a different one by pointer-up drops it. */
+    showingKey: string;
   } | null>(null);
   // Set when each showing commits (the layout effect below), before any rating can read it.
   const cardShownAtRef = useRef(0);
@@ -330,6 +332,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const [showing, setShowing] = useState(0);
   // The showing whose hidden rating buttons "Show ratings" brought back.
   const [ratingsShownFor, setRatingsShownFor] = useState(-1);
+  // The rating that brought up the current showing, for the screen reader ("Rated Good.").
+  const [ratedAs, setRatedAs] = useState<{ rating: ReviewRating; showing: number } | null>(null);
 
   const decks = useMemo(
     () =>
@@ -674,6 +678,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       const typedAnswer = evaluation?.typedAnswer;
       // The next showing resets the reveal state as it renders and is timed as it commits.
       setShowing((n) => n + 1);
+      setRatedAs({ rating, showing: showing + 1 });
       stampQueue();
       // Custom study practice records its own answers (never FSRS); everything else is a review.
       const sessionRate = studyFilter?.session?.rate;
@@ -691,6 +696,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       currentCard,
       evaluation?.typedAnswer,
       rateCard,
+      showing,
       stopAudio,
       stampQueue,
       studyFilter,
@@ -811,13 +817,20 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       startedInScrollableBody,
       startScrollTop: scrollEl?.scrollTop ?? 0,
       scrolled: false,
+      showingKey,
     };
     setSwipe({ ...NO_SWIPE, active: true });
+  };
+
+  const dropSwipe = () => {
+    pointerStartRef.current = null;
+    setSwipe(NO_SWIPE);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStartRef.current;
     if (!start || start.id !== e.pointerId) return;
+    if (start.showingKey !== showingKey) return dropSwipe();
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     const scrollEl = cardScrollRef.current;
@@ -847,9 +860,11 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     const start = pointerStartRef.current;
     if (!start || start.id !== e.pointerId) return;
     pointerStartRef.current = null;
+    setSwipe(NO_SWIPE);
+    // A card swapped in under the finger (a sync merge, a clock tick, an undo) is not rated.
+    if (start.showingKey !== showingKey) return;
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
-    setSwipe(NO_SWIPE);
 
     const scrollEl = cardScrollRef.current;
     const didScroll =
@@ -1109,6 +1124,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           totalRevealSteps={totalRevealSteps}
           answerSeen={answerSeen}
           turn={turnCard}
+          correct={evaluation?.correct}
+          ratedAs={ratedAs?.showing === showing ? ratedAs.rating : undefined}
         />
       </Suspense>
 
