@@ -43,7 +43,7 @@ const RATING_BUTTONS: readonly RatingButtonSpec[] = [
     testId: 'rate-again',
     label: 'Again',
     shortcut: '1',
-    tone: 'text-rose-600 hover:bg-rose-500/20 dark:text-rose-400',
+    tone: 'text-rose-800 hover:bg-rose-500/20 dark:text-rose-300',
     normal: 'border-rose-500/30 bg-rose-500/10',
     suggested: 'border-rose-500 bg-rose-500/20 ring-2 ring-rose-500/50',
   },
@@ -52,7 +52,7 @@ const RATING_BUTTONS: readonly RatingButtonSpec[] = [
     testId: 'rate-hard',
     label: 'Hard',
     shortcut: '4',
-    tone: 'text-amber-600 hover:bg-amber-500/20 dark:text-amber-400',
+    tone: 'text-amber-800 hover:bg-amber-500/20 dark:text-amber-400',
     normal: 'border-amber-500/30 bg-amber-500/10',
     suggested: 'border-amber-500/30 bg-amber-500/10',
   },
@@ -61,7 +61,7 @@ const RATING_BUTTONS: readonly RatingButtonSpec[] = [
     testId: 'rate-good',
     label: 'Good',
     shortcut: '2',
-    tone: 'text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400',
+    tone: 'text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-400',
     normal: 'border-emerald-500/30 bg-emerald-500/10',
     suggested: 'border-emerald-500 bg-emerald-500/20 ring-2 ring-emerald-500/50',
   },
@@ -70,7 +70,7 @@ const RATING_BUTTONS: readonly RatingButtonSpec[] = [
     testId: 'rate-easy',
     label: 'Easy',
     shortcut: '3',
-    tone: 'text-sky-600 hover:bg-sky-500/20 dark:text-sky-400',
+    tone: 'text-sky-800 hover:bg-sky-500/20 dark:text-sky-400',
     normal: 'border-sky-500/30 bg-sky-500/10',
     suggested: 'border-sky-500 bg-sky-500/20 ring-2 ring-sky-500/50',
   },
@@ -164,6 +164,7 @@ export function RatingBar({
   // When a keyboard action inside the bar (Enter / Space on a button, or a 1–4 key while a
   // button has focus) flips or rates, the focused button unmounts. Remember when that happened.
   const keyboardActionAtRef = useRef(-Infinity);
+  const wasRevealedRef = useRef(isRevealed);
 
   // Native listeners: the bar itself is a layout wrapper, not an interactive element.
   useEffect(() => {
@@ -182,11 +183,23 @@ export function RatingBar({
   }, []);
 
   useLayoutEffect(() => {
-    if (performance.now() - keyboardActionAtRef.current > 1000) return;
+    // Answering on the card (a Choice option, the typed Check button) also reveals, and the
+    // control that had focus is then disabled or gone, so focus would be lost with no key press.
+    const justAnswered = isRevealed && !wasRevealedRef.current;
+    wasRevealedRef.current = isRevealed;
+    if (!justAnswered && performance.now() - keyboardActionAtRef.current > 1000) return;
     keyboardActionAtRef.current = -Infinity;
     const active = document.activeElement;
-    // Focus was lost only if it sits on <body> or on the button React just removed.
-    if (active && active !== document.body && active.isConnected) return;
+    // Focus was lost only if it sits on <body>, on the button React just removed, or on a
+    // control the answer disabled.
+    if (
+      active &&
+      active !== document.body &&
+      active.isConnected &&
+      !(active instanceof HTMLButtonElement && active.disabled)
+    ) {
+      return;
+    }
     // The default control, else the bar itself (no default at revealStep 0, or while the
     // hidden-ratings hint is still loading: the hint takes focus from the bar when it mounts).
     const bar = barRef.current;
@@ -307,7 +320,7 @@ export function RatingBar({
                       {b.label}
                       {suggested ? ' ★' : ''}
                     </span>
-                    <span className="text-xs opacity-80">
+                    <span className="text-xs">
                       {intervals?.[b.rating].label ?? ''} · {b.shortcut}
                     </span>
                   </button>

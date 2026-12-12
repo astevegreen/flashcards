@@ -265,13 +265,18 @@ export default function TypedAnswerPanel({
           {result.note === 'spacing' && (
             <div data-testid="typed-answer-note" className="text-xs text-[var(--muted)]">
               Spacing differs:{' '}
-              <strong className="text-[var(--fg)]">{result.matchedCandidate}</strong>
+              <strong lang={lang} className="text-[var(--fg)]">
+                {result.matchedCandidate}
+              </strong>
             </div>
           )}
 
           {!result.correct && (
             <div className="text-xs text-[var(--muted)]">
-              Expected: <strong className="text-[var(--fg)]">{result.matchedCandidate}</strong>
+              Expected:{' '}
+              <strong lang={lang} className="text-[var(--fg)]">
+                {result.matchedCandidate}
+              </strong>
             </div>
           )}
         </div>
