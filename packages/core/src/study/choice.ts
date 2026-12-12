@@ -90,6 +90,18 @@ export function generateChoiceOptions(
   }
 
   const correctNorm = normalizeChoiceDedupKey(correctRaw, layout?.ruby_display);
+  // Homographs: a note whose front reads the same as this card's (이 "two" vs 이 "this") has an
+  // answer that is also right for the prompt, so it must never be offered as a wrong option.
+  const frontTextKeys = (layout?.front_fields ?? []).filter((k) => {
+    const f = noteType?.fields.find((nf) => nf.key === k);
+    return f?.kind !== 'image' && f?.kind !== 'audio';
+  });
+  const frontKey = (n: typeof note): string =>
+    frontTextKeys
+      .map((k) => normalizeChoiceDedupKey(noteField(n, k) ?? '', layout?.ruby_display))
+      .join('\u0000');
+  const targetFrontKey = frontKey(note);
+  const checkFront = targetFrontKey.replaceAll('\u0000', '') !== '';
   const noteTags = new Set(note.tags);
   const deckNoteIds = state.noteIdsByDeck.get(card.deck_id);
 
@@ -105,6 +117,7 @@ export function generateChoiceOptions(
       if (!val) continue;
       const norm = normalizeChoiceDedupKey(val, layout?.ruby_display);
       if (!norm || norm === correctNorm) continue;
+      if (checkFront && frontKey(cand) === targetFrontKey) continue;
 
       const sharesTag = noteTags.size > 0 && cand.tags.some((t) => noteTags.has(t));
       if (sharesTag) {
