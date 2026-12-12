@@ -80,6 +80,77 @@ describe('Multiple-choice distractor generator (§5.2)', () => {
     expect(texts).toEqual(new Set(['apple', 'banana', 'grape', 'strawberry']));
   });
 
+  it('never offers a homograph (same front, other meaning) as a wrong option', () => {
+    const t0 = Date.UTC(2026, 4, 1, 9, 0, 0);
+    const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', t0));
+    const deckId = 'deck-homographs';
+    const layoutId = 'layout:vocab-ko:recognition';
+
+    const notesData = [
+      { key: 'i-two', word: '이', meaning: 'two' },
+      { key: 'i-this', word: '이', meaning: 'this' },
+      { key: 'geu-that', word: '그', meaning: 'that' },
+      { key: 'geu-he', word: '그', meaning: 'he' },
+      { key: 'il-one', word: '일', meaning: 'one' },
+      { key: 'il-work', word: '일', meaning: 'work' },
+      { key: 'pal-eight', word: '팔', meaning: 'eight' },
+      { key: 'pal-arm', word: '팔', meaning: 'arm' },
+    ];
+
+    const state = replayAllEvents([
+      factory.create(
+        'DeckCreated',
+        {
+          deck_id: deckId,
+          name: 'Homographs',
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+          created_at: t0,
+        },
+        t0,
+      ),
+      ...notesData.map((n, i) =>
+        factory.create(
+          'NoteUpserted',
+          {
+            note_id: deriveNoteId(deckId, n.key),
+            deck_id: deckId,
+            source_key: n.key,
+            fields: { word: n.word, meaning: n.meaning },
+            tags: ['core'],
+            created_order: i,
+          },
+          t0 + i + 1,
+        ),
+      ),
+    ]);
+
+    const meaningsByWord = new Map<string, string[]>();
+    for (const n of notesData) {
+      meaningsByWord.set(n.word, [...(meaningsByWord.get(n.word) ?? []), n.meaning]);
+    }
+
+    for (const n of notesData) {
+      const card = state.cards.get(deriveCardId(deriveNoteId(deckId, n.key), layoutId, 0));
+      expect(card).toBeDefined();
+      if (!card) return;
+      const homographMeaning = meaningsByWord.get(n.word)?.find((m) => m !== n.meaning);
+      for (let day = 20500; day < 20530; day++) {
+        const q = generateChoiceOptions(state, card, day);
+        expect(q.options).toHaveLength(4);
+        expect(q.insufficientDistractors).toBe(false);
+        expect(q.options.find((o) => o.isCorrect)?.text).toBe(n.meaning);
+        const texts = q.options.map((o) => o.text);
+        expect(texts).not.toContain(homographMeaning);
+        // No distractor comes from a note whose front is the same word.
+        for (const o of q.options.filter((opt) => !opt.isCorrect)) {
+          const src = notesData.find((d) => `choice:${deriveNoteId(deckId, d.key)}` === o.id);
+          expect(src?.word).not.toBe(n.word);
+        }
+      }
+    }
+  });
+
   it('falls back gracefully when deck has fewer than 4 unique answers', () => {
     const t0 = Date.UTC(2026, 4, 1, 9, 0, 0);
     const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', t0));
