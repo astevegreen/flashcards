@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { compareHlc, createHlcState, formatHlc, tickHlc } from '../src/hlc.ts';
+import { compareHlc, createHlcState, formatHlc, tickHlc, type HlcState } from '../src/hlc.ts';
 import { clockLooksWrong, MAX_CLOCK_DRIFT_MS, parseHlc, receiveHlc } from '../src/hlc-merge.ts';
 import {
   deriveCardId,
@@ -112,6 +112,27 @@ describe('Hybrid Logical Clock (HLC)', () => {
 
     expect(clockLooksWrong(now, now + fiveYears)).toBe(true);
     expect(clockLooksWrong(now, now + MAX_CLOCK_DRIFT_MS)).toBe(false);
+  });
+
+  it("never caps this device's own HLC: the merge follows every HLC it already issued", () => {
+    // The device's wall is already five years ahead (its clock was wrong, or a remote dragged it
+    // there before the cap); a sync started from a stale copy while ratings kept ticking.
+    const now = Date.UTC(2026, 11, 12);
+    const farWall = now + 5 * 365 * 24 * 60 * 60 * 1000;
+    const stale = { wallMs: farWall, counter: 3, deviceId: 'dev-a' };
+    let live: HlcState = stale;
+    const issued: string[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const t = tickHlc(live, now);
+      issued.push(t.hlc);
+      live = t.next;
+    }
+    // The sync runner's merge of its stale meta with the device's own live clock.
+    const merged = formatHlc(receiveHlc(stale, formatHlc(live), now));
+    for (const hlc of issued) expect(compareHlc(merged, hlc)).toBeGreaterThan(0);
+    expect(parseHlc(merged)).toEqual({ wallMs: farWall, counter: 9, deviceId: 'dev-a' });
+    // Its own events pulled back are not capped either.
+    expect(receiveHlc(createHlcState('dev-a', now), issued[4] ?? '', now).wallMs).toBe(farWall);
   });
 
   it('never moves backwards and stays deterministic when capping (property)', () => {
