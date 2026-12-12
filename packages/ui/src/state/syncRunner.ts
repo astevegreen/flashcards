@@ -1,5 +1,6 @@
 import {
   applyEventsWithDiff,
+  compareHlc,
   deserializeCollectionState,
   formatHlc,
   getTotalAppliedEventCount,
@@ -44,6 +45,24 @@ function buildWatermarks(
     wm[deviceId] = Math.max(wm[deviceId] ?? 0, ownSeq);
   }
   return wm;
+}
+
+/**
+ * The newest HLC a hydrated state holds: its LWW registers and its reviews (CS-05). Pulled events
+ * report their own newest HLC, but the events a snapshot compacted don't, and a later local edit
+ * must stamp past them or it loses LWW to a register it never saw.
+ */
+export function maxStateHlc(state: CollectionState): string | undefined {
+  let max: string | undefined;
+  for (const hlc of state.fieldHlcs.values()) {
+    if (max === undefined || compareHlc(hlc, max) > 0) max = hlc;
+  }
+  for (const reviews of state.reviewsByCard.values()) {
+    for (const review of reviews) {
+      if (max === undefined || compareHlc(review.hlc, max) > 0) max = review.hlc;
+    }
+  }
+  return max;
 }
 
 /**
@@ -409,6 +428,16 @@ export async function runSyncCycle(
       if (result.pulledEvents.length > 0) {
         applyEventsWithDiff(hydrated, result.pulledEvents);
       }
+      // The clock moves past every HLC the snapshot holds, not only the pulled events' (CS-05).
+      const hydratedHlc = maxStateHlc(hydrated);
+      if (hydratedHlc) {
+        try {
+          nextMeta = { ...nextMeta, hlc: receiveHlc(nextMeta.hlc, hydratedHlc, Date.now()) };
+          ctx.factoryRef.current.setHlc(nextMeta.hlc);
+        } catch {
+          // A malformed register HLC can't be merged; the pulled events' merge above still holds.
+        }
+      }
       if (ctx.metaRef.current.seq > localOwnSeq) {
         // Local events made since the sync started are replayed over the snapshot. Each read
         // awaits, and a rating made during it is persisted after it, so read again until no new
@@ -456,14 +485,17 @@ export async function runSyncCycle(
         // The hydrated state only reaches storage through this snapshot. When a rebuild keeps the
         // snapshot, the cursor must not move past it either: the next sync after reload pulls again.
         if (!(await snapshotWriteAllowed(ctx.platform.storage, ctx.startedAtMs))) return;
-        await ctx.platform.storage.setDeviceMeta(nextMeta);
-        await ctx.platform.storage.setSyncCursor(result.cursor);
+        // Data first, then meta, cursor last (CS-02): a crash or quota error at any step leaves a
+        // cursor that claims nothing the device doesn't hold, so the next sync bootstraps or pulls
+        // the history again instead of skipping it for good.
         const maxLocalSeq = await ctx.platform.storage.getMaxLocalSeq();
         await ctx.platform.storage.setLocalSnapshot({
           snapshot: localSnapPayload,
           localSeq: maxLocalSeq,
           savedAt: Date.now(),
         });
+        await ctx.platform.storage.setDeviceMeta(nextMeta);
+        await ctx.platform.storage.setSyncCursor(result.cursor);
       });
     } else if (result.pulledEvents.length > 0) {
       await applyRemoteEventsOffMainThread(ctx, result.pulledEvents, currentCursor);
