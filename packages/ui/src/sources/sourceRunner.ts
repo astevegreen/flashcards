@@ -856,20 +856,21 @@ interface SheetTabPull {
 /**
  * A pull waits on the network (media, the write-back's re-read) and on the archive preview; the
  * user can delete or archive the deck meanwhile. Then the pull stops and writes nothing to it.
+ * `before` is a copy taken when the pull started: replay changes the state's `Deck` in place.
  */
 function stopIfDeckGone(
   ctx: SourceRunContext,
   deckId: string,
-  existingDeck: Deck | undefined,
+  before: Pick<Deck, 'name' | 'archived'> | undefined,
   base: Pick<SheetTabPull, 'noteTypeId' | 'language' | 'readOnly'>,
 ): SheetTabPull | undefined {
-  if (!existingDeck) return undefined;
+  if (!before) return undefined;
   const now = ctx.getState().decks.get(deckId);
-  if (now && (!now.archived || existingDeck.archived)) return undefined;
+  if (now && (!now.archived || before.archived)) return undefined;
   const stopped = now ? 'archived' : 'deleted';
   const message = now
     ? archivedDeckRefreshMessage(now.name)
-    : deletedDeckRefreshMessage(existingDeck.name);
+    : deletedDeckRefreshMessage(before.name);
   return {
     deckId,
     updated: false,
@@ -910,6 +911,7 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
   const { source, ctx, client, grid, deckId, defaults, nowMs } = args;
   const factory = ctx.getEventFactory();
   const existingDeck = ctx.getState().decks.get(deckId);
+  const deckBefore = existingDeck && { name: existingDeck.name, archived: existingDeck.archived };
   const inferred = inferPresetNoteTypeId(
     grid.values[0] ?? [],
     defaults.inferFallback,
@@ -945,7 +947,7 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
 
   // The media fetches took a while: diff against the collection as it is now.
   const base = { noteTypeId: noteType.id, language, readOnly: grid.readOnly };
-  const goneAfterFetch = stopIfDeckGone(ctx, deckId, existingDeck, base);
+  const goneAfterFetch = stopIfDeckGone(ctx, deckId, deckBefore, base);
   if (goneAfterFetch) return goneAfterFetch;
   const state = ctx.getState();
 
@@ -1033,7 +1035,7 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
 
   const linkHold = await linkArchiveHold(args, existingDeck?.name, diff.stats.archived);
   // The archive preview waits on the user, who may delete the deck from another screen meanwhile.
-  const goneAfterHold = stopIfDeckGone(ctx, deckId, existingDeck, {
+  const goneAfterHold = stopIfDeckGone(ctx, deckId, deckBefore, {
     ...base,
     readOnly: grid.readOnly,
   });
@@ -1267,6 +1269,8 @@ interface AllTabsRun {
   /** Decks this run is adding, for the free tier's deck limit. */
   pendingDecks: Set<string>;
   main?: SheetTabPull;
+  /** The main tab's deck was deleted or archived while its pull waited. */
+  mainStopped?: boolean;
   warnings: SourceWarning[];
   /** Linking the Sheet (not a refresh): a tab's archived deck is restored and pulled. */
   restoreArchived: boolean;
@@ -1354,7 +1358,8 @@ async function pullTabOfSheet(
     ...(isMain && run.chosenColumnMap ? { columnMap: run.chosenColumnMap } : {}),
     nowMs: run.nowMs,
   });
-  if (isMain && !pulled.stopped) run.main = pulled;
+  if (isMain && pulled.stopped) run.mainStopped = true;
+  else if (isMain) run.main = pulled;
   run.warnings.push(...(run.several ? prefixTabWarnings(tab, pulled.warnings) : pulled.warnings));
   return pulled;
 }
@@ -1402,6 +1407,14 @@ async function pullAllSheetTabs(
     const pulled = grid ? await pullTabOfSheet(run, tab, grid) : undefined; // NOSONAR (S9382)
     updated ||= pulled?.updated ?? false;
     notesTouched += pulled?.notesTouched ?? 0;
+  }
+
+  // The main deck went while its pull waited and no other tab's deck is in study: the row says
+  // so as the next refresh's skip will, and is not marked synced, so once the deck is restored
+  // the next refresh pulls this version of the Sheet.
+  if (run.mainStopped && skipArchivedGoogleSheet(source, ctx.getState())) {
+    source.warnings = run.warnings;
+    return { updated, notesTouched, pagesTouched: 0, warnings: run.warnings };
   }
 
   const deleted = await archiveDeletedSheetTabs(source, tabs, ctx, nowMs);
