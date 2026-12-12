@@ -71,6 +71,32 @@
           animation: boot-pulse 1.6s ease-in-out 1.2s infinite;
         }
       }
+      /* Shown by main.tsx when the collection did not open in time; its link reloads the page. */
+      #boot-stuck[hidden] {
+        display: none;
+      }
+      #boot-stuck {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        padding: 1.5rem;
+        text-align: center;
+        font-weight: 400;
+      }
+      #boot-stuck p {
+        position: static;
+        max-width: 28rem;
+      }
+      #boot-stuck a {
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        background: #2563eb;
+        color: #fff;
+        font-weight: 600;
+        text-decoration: none;
+      }
       @keyframes boot-pulse {
         50% {
           opacity: 0.6;
@@ -90,6 +116,10 @@
         <p>Flashcards</p>
         <p id="boot-late">Still starting. If nothing happens, reload the page.</p>
       </div>
+    </div>
+    <div id="boot-stuck" class="boot-splash" role="alert" hidden>
+      <p>Your cards are taking too long to open. Nothing is lost.</p>
+      <a href="">Try again</a>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

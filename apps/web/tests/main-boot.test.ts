@@ -173,6 +173,9 @@ describe('main.tsx resolves `booted` however boot ends', () => {
 const SPLASH_HTML =
   '<div id="root"><div class="boot-splash"><p>Flashcards</p><p id="boot-late">x</p></div></div>';
 
+/** index.html's retry screen, beside #root, hidden until the collection fails to open in time. */
+const STUCK_HTML = '<div id="boot-stuck" hidden><p>x</p><a href="">Try again</a></div>';
+
 describe('boot() reads storage in one round, under the splash', () => {
   it('issues the four boot reads together, before any of them answers', async () => {
     const called: string[] = [];
@@ -238,7 +241,7 @@ describe('boot() reads storage in one round, under the splash', () => {
   });
 
   it('a failed boot leaves the splash up, whose reload line CSS shows later', async () => {
-    document.body.innerHTML = SPLASH_HTML;
+    document.body.innerHTML = `${SPLASH_HTML}${STUCK_HTML}`;
     const failure = new Error('storage gone');
     control.storage = storage({ getLocalSnapshot: () => Promise.reject(failure) });
     control.App = () => null;
@@ -249,6 +252,28 @@ describe('boot() reads storage in one round, under the splash', () => {
       await startMain();
       expect(await unhandled).toBe(failure);
       expect(document.getElementById('boot-late')).not.toBeNull();
+      expect(document.getElementById('boot-stuck')?.hidden).toBe(true);
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      for (const l of others) process.on('unhandledRejection', l);
+    }
+  });
+
+  it('a collection that did not open in time shows the retry screen', async () => {
+    document.body.innerHTML = `${SPLASH_HTML}${STUCK_HTML}`;
+    // main.tsx tells it by name, which lazy-storage.test.ts pins.
+    const failure = Object.assign(new Error('slow'), { name: 'StorageOpenTimeoutError' });
+    control.storage = storage({ getDeviceMeta: () => Promise.reject(failure) });
+    control.App = () => null;
+    const others = process.listeners('unhandledRejection');
+    process.removeAllListeners('unhandledRejection');
+    const unhandled = new Promise<unknown>((r) => process.once('unhandledRejection', r));
+    try {
+      await startMain();
+      expect(await unhandled).toBe(failure);
+      const stuck = document.getElementById('boot-stuck');
+      expect(stuck?.hidden).toBe(false);
+      expect(stuck?.querySelector('a')?.getAttribute('href')).toBe('');
     } finally {
       process.removeAllListeners('unhandledRejection');
       for (const l of others) process.on('unhandledRejection', l);
