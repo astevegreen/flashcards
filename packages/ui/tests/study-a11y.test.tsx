@@ -126,11 +126,11 @@ describe('colour-independent marks and lang', () => {
 });
 
 describe('focus after an answer', () => {
-  it('returns to the rating bar when the control that answered was disabled', async () => {
-    function Harness() {
-      const [revealed, setRevealed] = useState(false);
-      return (
-        <>
+  function Harness({ withOption }: Readonly<{ withOption: boolean }>) {
+    const [revealed, setRevealed] = useState(false);
+    return (
+      <>
+        {withOption && (
           <button
             type="button"
             data-testid="answer"
@@ -139,26 +139,41 @@ describe('focus after an answer', () => {
           >
             option
           </button>
-          <RatingBar
-            isRevealed={revealed}
-            isFullyRevealed={revealed}
-            revealStep={revealed ? 1 : 0}
-            totalRevealSteps={1}
-            ratingMode="3"
-            suggestedRating={3}
-            intervals={null}
-            onRevealNext={() => {}}
-            onRate={() => {}}
-          />
-        </>
-      );
-    }
-    mounted = await mountWithApp(<Harness />);
+        )}
+        <RatingBar
+          isRevealed={revealed}
+          isFullyRevealed={revealed}
+          revealStep={revealed ? 1 : 0}
+          totalRevealSteps={1}
+          ratingMode="3"
+          suggestedRating={3}
+          intervals={null}
+          onRevealNext={() => setRevealed(true)}
+          onRate={() => {}}
+        />
+      </>
+    );
+  }
+
+  it('returns to the rating bar when the control that answered was disabled', async () => {
+    mounted = await mountWithApp(<Harness withOption />);
     const option = must(byTestId<HTMLButtonElement>(mounted, 'answer'));
     option.focus();
     expect(document.activeElement).toBe(option);
     await click(option);
     expect(document.activeElement?.getAttribute('data-testid')).toBe('rate-good');
+  });
+
+  it('leaves focus alone when a click reveals with focus on the page body', async () => {
+    mounted = await mountWithApp(<Harness withOption={false} />);
+    expect(document.activeElement).toBe(document.body);
+    // detail 1: a pointer click (the shared `click` helper sends detail 0, as Enter / Space do).
+    const reveal = must(byTestId(mounted, 'reveal-button'));
+    await act(async () => {
+      reveal.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    });
+    expect(byTestId(mounted, 'rate-good')).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 });
 
