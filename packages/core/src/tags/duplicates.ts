@@ -20,6 +20,8 @@ export interface DuplicateGroup {
   key: string;
   /** Normalized deck language the group belongs to (`ja`, `zh-Hans`, `ko`, ...). */
   language: string;
+  /** Shared normalized Hanja when a Korean group is narrowed to one Hanja form. */
+  hanja?: string;
   /** Note ids, sorted by deck name, then note id. */
   noteIds: string[];
   /** Distinct deck ids in the group, sorted by id. */
@@ -34,9 +36,31 @@ export interface FindDuplicateOptions {
   acrossDecksOnly?: boolean;
   /** Include archived notes (default `false`). Notes of archived decks are always left out. */
   includeArchived?: boolean;
+  /**
+   * In Korean decks, treat notes whose Hanja differ (e.g. `家庭` vs `柯亭`) as distinct homonyms
+   * rather than duplicates (default `true`). Notes without Hanja still match.
+   */
+  distinguishHanja?: boolean;
 }
 
 const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u;
+const HAN_CHARS = /\p{Script=Han}/gu;
+
+/** Drops parenthetical segments (`(...)` / `（...）`) in linear time without regex backtracking. */
+function stripParentheticals(value: string): string {
+  let out = '';
+  let depth = 0;
+  for (const ch of value) {
+    if (ch === '(' || ch === '（') {
+      depth += 1;
+    } else if ((ch === ')' || ch === '）') && depth > 0) {
+      depth -= 1;
+    } else if (depth === 0) {
+      out += ch;
+    }
+  }
+  return out;
+}
 
 /**
  * Width and jamo variants folded to their standard forms: the Halfwidth and Fullwidth Forms
@@ -80,16 +104,76 @@ export function duplicateKeyField(noteType: NoteType | undefined): string | unde
   return (noteType.fields.find((f) => f.sortKey) ?? noteType.fields[0])?.key;
 }
 
+/** The note type's dedicated Hanja field, if it has one. */
+export function duplicateHanjaField(noteType: NoteType | undefined): string | undefined {
+  return noteType?.fields.find((f) => f.key === 'hanja')?.key;
+}
+
+/**
+ * Extracts a normalized Hanja signature for homonym comparison: strips rich text, applies NFC
+ * (canonicalizing CJK Compatibility Ideographs), drops parenthetical variant forms like `床上 (牀上)`
+ * when primary Hanja appear outside parentheses, and keeps only Han ideographs. Pure Hangul
+ * readings or empty fields return `''`.
+ */
+export function normalizeDuplicateHanja(value: string): string {
+  const nfc = stripRichText(value).normalize('NFC');
+  const primary = stripParentheticals(nfc).match(HAN_CHARS)?.join('') ?? '';
+  if (primary !== '') return primary;
+  return nfc.match(HAN_CHARS)?.join('') ?? '';
+}
+
+function noteHanjaKey(note: Note, keyField: string, hanjaField: string | undefined): string {
+  if (hanjaField !== undefined) {
+    const fromHanja = normalizeDuplicateHanja(noteField(note, hanjaField) ?? '');
+    if (fromHanja !== '') return fromHanja;
+  }
+  return normalizeDuplicateHanja(noteField(note, keyField) ?? '');
+}
+
+interface CandidateSlice {
+  hanja?: string;
+  notes: Note[];
+}
+
+function splitByHanja(notes: readonly Note[], hanjaOf: (note: Note) => string): CandidateSlice[] {
+  const byHanja = new Map<string, Note[]>();
+  const blank: Note[] = [];
+  for (const note of notes) {
+    const h = hanjaOf(note);
+    if (h === '') {
+      blank.push(note);
+    } else {
+      const list = byHanja.get(h);
+      if (list) list.push(note);
+      else byHanja.set(h, [note]);
+    }
+  }
+  if (byHanja.size === 0) return [{ notes: [...notes] }];
+  if (byHanja.size === 1) {
+    const [singleHanja] = byHanja.keys();
+    return [{ ...(blank.length === 0 ? { hanja: singleHanja } : {}), notes: [...notes] }];
+  }
+  // When every note carries explicit Hanja and multiple Hanja exist, split into homonym slices so
+  // distinct words never collide. If any note lacks Hanja, keep the bucket together so a real
+  // duplicate with a blank Hanja field is never hidden.
+  if (blank.length > 0) return [{ notes: [...notes] }];
+  return [...byHanja.entries()]
+    .sort((a, b) => compareCodeUnits(a[0], b[0]))
+    .map(([hanja, slice]) => ({ hanja, notes: slice }));
+}
+
 /**
  * Groups notes with the same normalized key field and deck language. Deterministic: groups are
- * sorted by language, then key; notes by deck name, then note id.
+ * sorted by language, then key, then Hanja; notes by deck name, then note id.
  */
 export function findDuplicateGroups(
   state: CollectionState,
   options: FindDuplicateOptions = {},
 ): DuplicateGroup[] {
   const acrossDecksOnly = options.acrossDecksOnly ?? true;
+  const distinguishHanja = options.distinguishHanja ?? true;
   const keyFieldByNoteType = new Map<string, string | undefined>();
+  const hanjaFieldByNoteType = new Map<string, string | undefined>();
   const buckets = new Map<string, { key: string; language: string; notes: Note[] }>();
 
   for (const note of state.notes.values()) {
@@ -98,8 +182,10 @@ export function findDuplicateGroups(
     if (!deck || deck.archived) continue;
     let field = keyFieldByNoteType.get(deck.note_type_id);
     if (!keyFieldByNoteType.has(deck.note_type_id)) {
-      field = duplicateKeyField(state.noteTypes.get(deck.note_type_id));
+      const nt = state.noteTypes.get(deck.note_type_id);
+      field = duplicateKeyField(nt);
       keyFieldByNoteType.set(deck.note_type_id, field);
+      hanjaFieldByNoteType.set(deck.note_type_id, duplicateHanjaField(nt));
     }
     if (field === undefined) continue;
     const language = normalizeLanguage(deck.language);
@@ -112,22 +198,44 @@ export function findDuplicateGroups(
   }
 
   const deckName = (id: string) => state.decks.get(id)?.name ?? '';
+  const hanjaOf = (note: Note): string => {
+    const deck = state.decks.get(note.deck_id);
+    if (!deck) return '';
+    const keyField = keyFieldByNoteType.get(deck.note_type_id);
+    if (keyField === undefined) return '';
+    return noteHanjaKey(note, keyField, hanjaFieldByNoteType.get(deck.note_type_id));
+  };
+
   const groups: DuplicateGroup[] = [];
   for (const { key, language, notes } of buckets.values()) {
     if (notes.length < 2) continue;
-    const deckIds = [...new Set(notes.map((n) => n.deck_id))].sort(compareCodeUnits);
-    if (acrossDecksOnly && deckIds.length < 2) continue;
-    const noteIds = [...notes]
-      .sort(
-        (a, b) =>
-          compareCodeUnits(deckName(a.deck_id), deckName(b.deck_id)) ||
-          compareCodeUnits(a.id, b.id),
-      )
-      .map((n) => n.id);
-    groups.push({ key, language, noteIds, deckIds });
+    const slices: CandidateSlice[] =
+      distinguishHanja && language === 'ko' ? splitByHanja(notes, hanjaOf) : [{ notes }];
+    for (const slice of slices) {
+      if (slice.notes.length < 2) continue;
+      const deckIds = [...new Set(slice.notes.map((n) => n.deck_id))].sort(compareCodeUnits);
+      if (acrossDecksOnly && deckIds.length < 2) continue;
+      const noteIds = [...slice.notes]
+        .sort(
+          (a, b) =>
+            compareCodeUnits(deckName(a.deck_id), deckName(b.deck_id)) ||
+            compareCodeUnits(a.id, b.id),
+        )
+        .map((n) => n.id);
+      groups.push({
+        key,
+        language,
+        ...(slice.hanja !== undefined ? { hanja: slice.hanja } : {}),
+        noteIds,
+        deckIds,
+      });
+    }
   }
   return groups.sort(
-    (a, b) => compareCodeUnits(a.language, b.language) || compareCodeUnits(a.key, b.key),
+    (a, b) =>
+      compareCodeUnits(a.language, b.language) ||
+      compareCodeUnits(a.key, b.key) ||
+      compareCodeUnits(a.hanja ?? '', b.hanja ?? ''),
   );
 }
 
