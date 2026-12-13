@@ -556,14 +556,20 @@ describe('LazyWebStorage while Dexie upgrades an old collection', () => {
     await seedV1(slug);
     const slow = dexieOpenFor(`flashcards-db-${slug}`, 'slow');
     Dexie.dependencies.indexedDB = slow.idb;
-    const openTimeoutMs = 200;
+    // Generous: the upgrade must start inside this window even on a loaded machine under coverage.
+    const openTimeoutMs = 1000;
     const lazy = new LazyWebStorage(slug, { openTimeoutMs });
     let settled = false;
     const meta = lazy.getDeviceMeta().finally(() => {
       settled = true;
     });
     // The reader declines v1; Dexie upgrades it, and its open is still running past the deadline.
-    while (!slow.upgradeStarted) await new Promise((r) => setTimeout(r, 5));
+    const giveUpAt = Date.now() + openTimeoutMs * 2;
+    while (!slow.upgradeStarted && !settled && Date.now() < giveUpAt) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(slow.upgradeStarted, 'Dexie’s upgrade never started').toBeGreaterThan(0);
+    expect(settled, 'the open settled before the upgrade started').toBe(false);
     await new Promise((r) => setTimeout(r, openTimeoutMs * 3));
     expect(settled).toBe(false);
     slow.release();
@@ -579,7 +585,7 @@ describe('LazyWebStorage while Dexie upgrades an old collection', () => {
     expect((await again.getAllEvents()).map((e) => e.id)).toEqual(['e1', 'e2']);
     expect(held.loaded).toBe(0);
     again.close();
-  });
+  }, 20_000);
 
   it('still times out when Dexie’s open of an old collection never answers (no upgrade began)', async () => {
     const slug = freshSlug('upgrade-hung');
