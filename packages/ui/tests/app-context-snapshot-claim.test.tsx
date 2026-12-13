@@ -182,6 +182,43 @@ describe('a device that booted with its history incomplete (cold-start-replay.ts
     expect(notice?.textContent).toContain("history couldn't be read");
   });
 
+  it.each([
+    ['a normal boot saves a snapshot', false],
+    ['an incomplete history saves none', true],
+  ])('retrying failed writes: %s', async (_label, historyIncomplete) => {
+    const storage = createMemoryStorage();
+    const saved: unknown[] = [];
+    storage.setLocalSnapshot = async (s) => {
+      saved.push(s);
+    };
+    let metaWrites = 0;
+    storage.setDeviceMeta = async () => {
+      metaWrites += 1;
+    };
+    mounted = await mountWithApp(null, {
+      platform: createTestPlatform(storage),
+      historyIncomplete,
+    });
+    const m = mounted;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    storage.failAppend = new Error('QuotaExceededError');
+    await deckEmitter(m)(1);
+    await vi.waitFor(() => expect(m.app().persistFailed).toBe(true));
+
+    storage.failAppend = undefined;
+    const metaBefore = metaWrites;
+    await act(async () => m.app().retryPersist());
+    await vi.waitFor(() => expect(storage.appended.flat()).toHaveLength(1));
+    await vi.waitFor(() => expect(metaWrites).toBeGreaterThan(metaBefore));
+    if (historyIncomplete) {
+      await flush(10);
+      await m.app().whenSaved();
+      expect(saved).toEqual([]);
+    } else {
+      await vi.waitFor(() => expect(saved).toHaveLength(1));
+    }
+  });
+
   it('shows no notice on a normal boot', async () => {
     mounted = await mountWithApp(<ShellNotices onSelectTab={() => undefined} />);
     expect(mounted.app().historyIncomplete).toBe(false);
