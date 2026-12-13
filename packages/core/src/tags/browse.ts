@@ -33,9 +33,16 @@ export function filterBrowseNoteIds(
   );
 }
 
-/** Lowercased, NFC-normalized search text (the Browse search box normalization). */
+/**
+ * Search text folded for comparison (the Browse search box normalization): NFKC, so full-width
+ * IME input (`＃`, `ＡＢＣ`) and half-width katakana compare as their plain forms, then lowercased.
+ */
+function foldSearchText(text: string): string {
+  return text.normalize('NFKC').toLowerCase();
+}
+
 function normalizeSearchText(text: string): string {
-  return text.normalize('NFC').trim().toLowerCase();
+  return foldSearchText(text).trim();
 }
 
 /**
@@ -44,11 +51,11 @@ function normalizeSearchText(text: string): string {
  * (`私[わたし]は日本[にほん]` matches `わたしはにほん` and `私は日本`).
  */
 function fieldMatchesText(value: string, needle: string): boolean {
-  if (value.normalize('NFC').toLowerCase().includes(needle)) return true;
+  if (foldSearchText(value).includes(needle)) return true;
   if (!value.includes('[') && !value.includes('{')) return false;
   const plain = stripCloze(value);
   return (['bases', 'readings'] as const).some((display) =>
-    stripRuby(plain, display).normalize('NFC').toLowerCase().includes(needle),
+    foldSearchText(stripRuby(plain, display)).includes(needle),
   );
 }
 

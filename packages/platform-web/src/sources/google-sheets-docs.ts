@@ -61,6 +61,17 @@ async function readJsonCapped(res: Response, maxBytes: number, what: string): Pr
   return JSON.parse(text) as unknown;
 }
 
+/**
+ * A reply Google refused. Says what failed and the HTTP status, never Google's reply text or the
+ * file id; a 401 or 403 that got this far still reads as a lost permission.
+ */
+function replyError(what: string, status: number): SyncTransportError {
+  let code: 'PERMISSION_DENIED' | 'NOT_FOUND' | 'UNKNOWN' = 'UNKNOWN';
+  if (status === 401 || status === 403) code = 'PERMISSION_DENIED';
+  else if (status === 404) code = 'NOT_FOUND';
+  return new SyncTransportError(code, `${what} (HTTP ${status}).`, status);
+}
+
 function quoteSheetTab(sheetTitle: string): string {
   return `'${sheetTitle.replace(/'/g, "''")}'`;
 }
@@ -201,11 +212,7 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       `${DRIVE_FILES_API}/${encodeURIComponent(fileId)}?${params.toString()}`,
     );
     if (!res.ok) {
-      throw new SyncTransportError(
-        'UNKNOWN',
-        `Failed to fetch Drive metadata for "${fileId}" (HTTP ${res.status}).`,
-        res.status,
-      );
+      throw replyError('Failed to read the Google file details', res.status);
     }
     const data = (await readJsonCapped(res, MAX_META_JSON_BYTES, 'file metadata')) as {
       id?: string;
@@ -232,11 +239,7 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
     ]);
 
     if (!sheetInfoRes.ok) {
-      throw new SyncTransportError(
-        'UNKNOWN',
-        `Failed to read Google Sheet metadata (HTTP ${sheetInfoRes.status}).`,
-        sheetInfoRes.status,
-      );
+      throw replyError('Failed to read Google Sheet metadata', sheetInfoRes.status);
     }
     const sheetInfo = (await readJsonCapped(
       sheetInfoRes,
@@ -279,11 +282,7 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       `${SHEETS_API}/${encodeURIComponent(fileId)}/values/${encodeURIComponent(range)}?valueRenderOption=${render}&prettyPrint=false`,
     );
     if (!valuesRes.ok) {
-      throw new SyncTransportError(
-        'UNKNOWN',
-        `Failed to read Google Sheet values (HTTP ${valuesRes.status}).`,
-        valuesRes.status,
-      );
+      throw replyError('Failed to read Google Sheet values', valuesRes.status);
     }
     const valuesData = (await readJsonCapped(
       valuesRes,
@@ -377,11 +376,7 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       },
     );
     if (!res.ok) {
-      throw new SyncTransportError(
-        'UNKNOWN',
-        `Google Sheets Card ID batchUpdate failed (HTTP ${res.status}).`,
-        res.status,
-      );
+      throw replyError('Google Sheets Card ID batchUpdate failed', res.status);
     }
   }
 
@@ -400,11 +395,7 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
     });
 
     if (!createRes.ok) {
-      throw new SyncTransportError(
-        'UNKNOWN',
-        `Failed to create Google Sheet from template (HTTP ${createRes.status}).`,
-        createRes.status,
-      );
+      throw replyError('Failed to create Google Sheet from template', createRes.status);
     }
 
     const created = (await readJsonCapped(createRes, MAX_META_JSON_BYTES, 'created sheet')) as {
@@ -446,11 +437,7 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
       },
     );
     if (!writeRes.ok) {
-      throw new SyncTransportError(
-        'UNKNOWN',
-        `Created Sheet but failed to write template headers (HTTP ${writeRes.status}).`,
-        writeRes.status,
-      );
+      throw replyError('Created Sheet but failed to write template headers', writeRes.status);
     }
 
     return {
@@ -472,11 +459,7 @@ export class WebGoogleSourcesClient implements GoogleSourcesClient {
     ]);
 
     if (!exportRes.ok) {
-      throw new SyncTransportError(
-        'UNKNOWN',
-        `Failed to export Google Doc as Markdown (HTTP ${exportRes.status}).`,
-        exportRes.status,
-      );
+      throw replyError('Failed to export Google Doc as Markdown', exportRes.status);
     }
 
     const markdown = await readTextCapped(exportRes, MAX_DOC_MARKDOWN_BYTES, {

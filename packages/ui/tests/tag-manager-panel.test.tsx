@@ -90,7 +90,7 @@ describe('TagManagerPanel', () => {
     await typeInto(input, '  everyday ');
     await submit(m, 'tag-rename-submit');
 
-    expect(message(m)?.getAttribute('role')).toBe('status');
+    expect(message(m)?.closest('[role="status"]')).not.toBeNull();
     expect(message(m)?.textContent).toBe(
       `Renamed "daily" to "everyday" on ${daily} note${daily === 1 ? '' : 's'}.`,
     );
@@ -215,6 +215,34 @@ describe('TagManagerPanel', () => {
     expect(byTestId(m, 'tag-manager-merge-input')).not.toBeNull();
     await click(byTestId(m, 'tag-merge-topik-2'));
     expect(byTestId(m, 'tag-manager-merge-input')).toBeNull();
+  });
+
+  it('keeps filtered-out merge picks, names them in the merge bar and merges exactly those', async () => {
+    const m = await mount();
+    await click(byTestId(m, 'tag-merge-topik-1'));
+    await click(byTestId(m, 'tag-merge-topik-2'));
+    const picks = () => byTestId(m, 'tag-manager-merge-picks')?.textContent;
+    expect(picks()).toBe('#topik-1, #topik-2');
+
+    await typeInto(must(byTestId<HTMLInputElement>(m, 'tag-manager-filter')), 'topik-2');
+    expect(byTestId(m, 'tag-row-topik-1')).toBeNull();
+    expect(picks()).toBe('#topik-1, #topik-2 (1 hidden by the filter)');
+    expect(byTestId(m, 'tag-manager-filter-count')?.textContent).toContain(
+      '1 picked for merge hidden',
+    );
+    expect(byTestId(m, 'tag-manager-merge-input')).not.toBeNull();
+
+    const union = new Set<string>();
+    for (const note of m.app().state.notes.values()) {
+      if (note.tags.some((t) => ['topik-1', 'topik-2'].includes(tagKey(t)))) union.add(note.id);
+    }
+    await typeInto(must(byTestId<HTMLInputElement>(m, 'tag-manager-merge-input')), 'topik');
+    await submit(m, 'tag-manager-merge-submit');
+    expect(message(m)?.textContent).toBe(
+      `Merged 2 tags into "topik" on ${union.size} note${union.size === 1 ? '' : 's'}.`,
+    );
+    expect(notesTagged(m, 'topik-1')).toBe(0);
+    expect(notesTagged(m, 'topik-2')).toBe(0);
   });
 
   it('shows the guide until it is dismissed, and remembers that on this device', async () => {

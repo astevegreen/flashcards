@@ -1,6 +1,5 @@
 import {
   BUILTIN_NOTE_TYPE_IDS,
-  decodeUtf8,
   FLASH_NAMESPACE_UUID,
   uuidv5,
   type CollectionState,
@@ -34,6 +33,7 @@ import {
   withSourcesLock,
 } from './sourcesRegistry.ts';
 import { deckLimitReason } from './deckLimit.ts';
+import { decodeTextOrThrow } from './decodeText.ts';
 import {
   archiveRemovedSheetDecks,
   deletedDeck,
@@ -207,7 +207,8 @@ export async function readCloudTable(
   if (!lower.endsWith('.csv') && !lower.endsWith('.tsv')) {
     throw new Error(`"${picked.name}" is not a .csv, .tsv or .xlsx file.`);
   }
-  const parsed = parseDelimitedText(decodeUtf8(picked.bytes), {
+  // A file that is not UTF-8 or UTF-16 throws, so the row shows the error and no note changes.
+  const parsed = parseDelimitedText(decodeTextOrThrow(picked.bytes, picked.name).text, {
     delimiter: lower.endsWith('.tsv') ? '\t' : ',',
   });
   const grid = parsed.headers.length > 0 ? [parsed.headers, ...parsed.rows] : [];

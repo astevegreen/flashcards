@@ -1,4 +1,4 @@
-import type { CollectionState } from '@flash/core';
+import { clockLooksWrong, type CollectionState } from '@flash/core';
 import type { DeviceMeta } from '@flash/platform';
 import { useEffect, useRef, useState } from 'react';
 import { requestSettingsSection } from '../settings/sectionRequest.ts';
@@ -61,6 +61,18 @@ function backupReminderDueFrom(
 
 const HOUR_MS = 60 * 60 * 1000;
 
+/** The latest seen time whose clock notice the learner dismissed (CS-06). */
+const CLOCK_NOTICE_DISMISSED_KV_KEY = 'clock-notice-dismissed-seen';
+
+/** The newest review time in the collection: O(all reviews), so only run off the render path. */
+function latestReviewMs(state: CollectionState): number {
+  let latest = 0;
+  for (const list of state.reviewsByCard.values()) {
+    for (const review of list) if (review.reviewed_at > latest) latest = review.reviewed_at;
+  }
+  return latest;
+}
+
 /**
  * The secure-keys-lost notice and the weekly backup reminder, at the top of the main viewport.
  * Both are rare, so AppShell loads this lazily, outside the initial chunk (§8).
@@ -106,8 +118,76 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
     return () => clearTimeout(timer);
   }, [showBackupReminder, backupDueFrom, now]);
 
+  // The clock notice (CS-06): shown when the latest time this device has seen is more than a day
+  // after its own clock (its clock is behind, or a synced device's is ahead). The latest time is
+  // this device's HLC wall (O(1); its own ratings move it) and the newest review time, which is
+  // scanned only at mount and after each sync, in a timer, never per rating or render.
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  const [latestReview, setLatestReview] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setLatestReview(latestReviewMs(stateRef.current)));
+    return () => clearTimeout(timer);
+  }, [syncState.lastSyncedAt]);
+  const latestSeen = Math.max(meta?.hlc.wallMs ?? 0, latestReview);
+  // A dismissed notice stays away until a still later time is seen, so a far-future review that
+  // was already shown once does not bring it back every session after the clock is fixed.
+  const [dismissedSeen, setDismissedSeen] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    storage
+      .getKv<number>(CLOCK_NOTICE_DISMISSED_KV_KEY)
+      .then((seen) => {
+        if (live) setDismissedSeen(typeof seen === 'number' ? seen : 0);
+      })
+      .catch(() => {
+        if (live) setDismissedSeen(0);
+      });
+    return () => {
+      live = false;
+    };
+  }, [storage]);
+  const dismissClock = () => {
+    setDismissedSeen(latestSeen);
+    storage.setKv(CLOCK_NOTICE_DISMISSED_KV_KEY, latestSeen).catch(() => undefined);
+  };
+  // Judged against the clock each time the latest seen time changes, off the render path; a
+  // verdict for an older `latestSeen` is never shown.
+  const [clockCheck, setClockCheck] = useState({ seen: -1, wrong: false });
+  useEffect(() => {
+    const timer = setTimeout(() =>
+      setClockCheck({ seen: latestSeen, wrong: clockLooksWrong(Date.now(), latestSeen) }),
+    );
+    return () => clearTimeout(timer);
+  }, [latestSeen]);
+  const clockWrong =
+    clockCheck.wrong &&
+    clockCheck.seen === latestSeen &&
+    dismissedSeen !== null &&
+    latestSeen > dismissedSeen;
+
   return (
     <>
+      {clockWrong && (
+        <div role="alert" data-testid="clock-wrong-notice" className={BANNER}>
+          <span className="min-w-0 flex-1 basis-48 break-words">
+            Your device clock looks wrong: some study times are dated{' '}
+            {new Date(latestSeen).toLocaleDateString()}, later than today on this device. Check the
+            date and time settings here and on your other synced devices, or reviews will be
+            scheduled wrongly.
+          </span>
+          <button
+            type="button"
+            onClick={dismissClock}
+            className="min-h-11 rounded-md px-2 py-1 text-[var(--muted)] hover:bg-[var(--surface-2)]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {keysLost && (
         <div role="alert" data-testid="secure-keys-lost-notice" className={BANNER}>
           <span className="min-w-0 flex-1 basis-48 break-words">{SECURE_KEYS_LOST_MESSAGE}</span>

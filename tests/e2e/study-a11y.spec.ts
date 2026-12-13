@@ -46,16 +46,16 @@ test.describe('Study accessibility (§10)', () => {
 
     const announcer = page.getByTestId('study-announcer');
     await expect(announcer).toHaveAttribute('aria-live', 'polite');
-    await expect(announcer).toHaveText(/^Next card\.\s?$/);
+    await expect(announcer).toHaveText(/^(Rated \w+\. )?Next card\.\s?$/);
 
     await page.keyboard.press('Space');
     await expect(announcer).toHaveText(/^Answer shown/);
 
-    // Rating moves on: "Next card." again, with the text changed so it is spoken again.
+    // Rating moves on: the rating and "Next card.", with the text changed so it is spoken again.
     const before = await announcer.textContent();
     await page.keyboard.press('3');
     await expect(page.getByTestId('count-new')).toHaveText(String(newCount - 1));
-    await expect(announcer).toHaveText(/^Next card\.\s?$/);
+    await expect(announcer).toHaveText(/^Rated Easy\. Next card\.\s?$/);
     expect(await announcer.textContent()).not.toBe(before);
   });
 

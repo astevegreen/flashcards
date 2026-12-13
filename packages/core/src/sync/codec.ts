@@ -20,6 +20,104 @@ export const SYNC_CODEC_LIMITS = {
 } as const;
 
 /**
+ * The most JSONL bytes (before gzip) the writer puts in one events segment that holds more than
+ * one event. Well under `maxUncompressedBytes`, and a gzip is never more than a few hundred bytes
+ * bigger than its input at this size, so also under `maxCompressedBytes`: every reader, old
+ * builds too, can read the segment. An event bigger than this gets a segment of its own.
+ */
+export const SYNC_SEGMENT_TARGET_BYTES = 8 * 1024 * 1024; // 8 MiB
+
+/**
+ * One event too big for any reader to accept even alone in a segment. Segments are write-once, so
+ * writing it would stop every other device's pull from this device for good; the engine pushes
+ * the events before it and stops there instead, and the message says which event.
+ */
+export class SyncEventTooLargeError extends Error {
+  readonly eventId: string;
+  readonly seq: number;
+
+  constructor(event: FlashEvent, detail: string) {
+    super(
+      `Sync can't upload change ${event.id} (${event.type}, #${event.seq}): it is ${detail}, ` +
+        `more than other devices can read. Changes made on this device from it on stay on this ` +
+        `device; other devices still sync.`,
+    );
+    this.name = 'SyncEventTooLargeError';
+    this.eventId = event.id;
+    this.seq = event.seq;
+  }
+}
+
+/** The UTF-8 byte length of `s`, as `encodeUtf8` would encode it, without encoding it. */
+function utf8ByteLength(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      n += 4;
+      i++;
+    } else n += 3;
+  }
+  return n;
+}
+
+/** The bytes `ev` takes in a segment's JSONL, newline included. */
+export function eventsSegmentLineBytes(ev: FlashEvent): number {
+  return utf8ByteLength(JSON.stringify(ev)) + 1;
+}
+
+/**
+ * Splits `events` into segment chunks, in order, of at most `maxCount` events and `maxBytes` bytes
+ * of JSONL. A single event over `maxBytes` gets a chunk of its own (see
+ * {@link encodeEventsSegmentChecked}). Deterministic: the same events give the same chunks.
+ */
+export function chunkEventsForSegments(
+  events: readonly FlashEvent[],
+  maxCount: number,
+  maxBytes: number,
+  lineBytes: (ev: FlashEvent) => number = eventsSegmentLineBytes,
+): { events: FlashEvent[]; bytes: number }[] {
+  const chunks: { events: FlashEvent[]; bytes: number }[] = [];
+  let current: FlashEvent[] = [];
+  let bytes = 0;
+  for (const ev of events) {
+    const size = lineBytes(ev);
+    if (current.length > 0 && (current.length >= maxCount || bytes + size > maxBytes)) {
+      chunks.push({ events: current, bytes });
+      current = [];
+      bytes = 0;
+    }
+    current.push(ev);
+    bytes += size;
+  }
+  if (current.length > 0) chunks.push({ events: current, bytes });
+  return chunks;
+}
+
+/**
+ * {@link encodeEventsSegment}, refusing a segment no reader would accept (over
+ * `SYNC_CODEC_LIMITS`, raw or gzipped) with a {@link SyncEventTooLargeError}. Only a chunk of one
+ * oversized event can fail: {@link chunkEventsForSegments} keeps the others under the target.
+ */
+export function encodeEventsSegmentChecked(chunk: {
+  events: readonly FlashEvent[];
+  bytes: number;
+}): Uint8Array {
+  const first = chunk.events[0];
+  const limits = SYNC_CODEC_LIMITS;
+  if (first && chunk.bytes > limits.maxUncompressedBytes) {
+    throw new SyncEventTooLargeError(first, `${chunk.bytes} bytes of JSON`);
+  }
+  const encoded = encodeEventsSegment(chunk.events);
+  if (first && encoded.byteLength > limits.maxCompressedBytes) {
+    throw new SyncEventTooLargeError(first, `${encoded.byteLength} bytes once compressed`);
+  }
+  return encoded;
+}
+
+/**
  * Caps for `snapshots/<id>-<seq>.json.gz`. The compressed cap is the codec's, so transport read
  * caps are unchanged; the decompressed cap is higher because a collection's state is mostly
  * repetitive JSON (a 20k-card collection measured 69.7 MiB raw, 5.07 MiB gzipped). It still bounds

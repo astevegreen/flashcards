@@ -36,6 +36,7 @@ import type {
   LinkedLocalFolder,
   PackageSubscription,
   PendingXlsxReconciliation,
+  ScannedLocalFileDescriptor,
   SourcesRegistry,
   SourceWarning,
 } from '@flash/platform';
@@ -51,6 +52,7 @@ import {
 } from './cloudFileSource.ts';
 import { deckLimitReason, newDeckIds } from './deckLimit.ts';
 import { scanFolderTable } from './folderTableScan.ts';
+import { markGoogleSourceFailed } from './googleSourceErrors.ts';
 import {
   GOOGLE_DRIVE_FILES,
   GOOGLE_RECONNECT_MESSAGE,
@@ -85,6 +87,7 @@ export {
   withSourcesLock,
 } from './sourcesRegistry.ts';
 export { readCloudTable as readOneDriveTable } from './cloudFileSource.ts';
+export { markGoogleSourceFailed } from './googleSourceErrors.ts';
 export {
   downloadGoogleDriveFile,
   linkGoogleDriveFile,
@@ -518,10 +521,7 @@ export async function linkPickedGoogleFiles(
         importedPages += res.pagesTouched;
         warningsCount += res.warnings.length;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        src.lastStatus = 'error';
-        src.lastError = msg;
-        errors.push(`${src.name}: ${msg}`);
+        errors.push(`${src.name}: ${markGoogleSourceFailed(src, err)}`);
       }
     }
 
@@ -587,9 +587,7 @@ export async function createAndLinkGoogleSheetTemplate(
     try {
       await refreshSingleGoogleSource(source, ctx, { force: true });
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
-      source.lastStatus = 'error';
-      source.lastError = error;
+      error = markGoogleSourceFailed(source, err);
     }
     await saveSourcesRegistry(ctx.platform, registry);
     return error === undefined ? { source, registry } : { source, registry, error };
@@ -789,6 +787,14 @@ async function pullOneSheetTab(
     ...(chosenColumnMap ? { columnMap: chosenColumnMap } : {}),
     nowMs,
   });
+  if (pulled.stopped) {
+    // As a refresh's skip of a deleted or archived deck: the row says so, nothing was pulled.
+    source.lastStatus = 'idle';
+    source.lastError = pulled.warnings[0]?.message ?? '';
+    source.skipReason = pulled.stopped;
+    source.warnings = pulled.warnings;
+    return { updated: false, notesTouched: 0, pagesTouched: 0, warnings: pulled.warnings };
+  }
   source.name = grid.title || source.name;
   source.deckId = pulled.deckId;
   applySheetTabPull(source, pulled);
@@ -843,6 +849,36 @@ interface SheetTabPull {
   columnMap?: SourceColumnMapping[];
   readOnly: boolean;
   warnings: SourceWarning[];
+  /** The deck was deleted or archived while the pull waited: nothing was written to it. */
+  stopped?: 'deleted' | 'archived';
+}
+
+/**
+ * A pull waits on the network (media, the write-back's re-read) and on the archive preview; the
+ * user can delete or archive the deck meanwhile. Then the pull stops and writes nothing to it.
+ * `before` is a copy taken when the pull started: replay changes the state's `Deck` in place.
+ */
+function stopIfDeckGone(
+  ctx: SourceRunContext,
+  deckId: string,
+  before: Pick<Deck, 'name' | 'archived'> | undefined,
+  base: Pick<SheetTabPull, 'noteTypeId' | 'language' | 'readOnly'>,
+): SheetTabPull | undefined {
+  if (!before) return undefined;
+  const now = ctx.getState().decks.get(deckId);
+  if (now && (!now.archived || before.archived)) return undefined;
+  const stopped = now ? 'archived' : 'deleted';
+  const message = now
+    ? archivedDeckRefreshMessage(now.name)
+    : deletedDeckRefreshMessage(before.name);
+  return {
+    deckId,
+    updated: false,
+    notesTouched: 0,
+    ...base,
+    warnings: [{ code: `deck_${stopped}`, message }],
+    stopped,
+  };
 }
 
 function applySheetTabPull(source: LinkedGoogleSource, pulled: SheetTabPull): void {
@@ -873,16 +909,16 @@ function markSheetSynced(
  */
 async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
   const { source, ctx, client, grid, deckId, defaults, nowMs } = args;
-  const state = ctx.getState();
   const factory = ctx.getEventFactory();
-  const existingDeck = state.decks.get(deckId);
+  const existingDeck = ctx.getState().decks.get(deckId);
+  const deckBefore = existingDeck && { name: existingDeck.name, archived: existingDeck.archived };
   const inferred = inferPresetNoteTypeId(
     grid.values[0] ?? [],
     defaults.inferFallback,
     grid.values.slice(1),
   );
   const noteType = resolveNoteType(
-    state,
+    ctx.getState(),
     existingDeck?.note_type_id ?? defaults.noteTypeId ?? inferred.noteTypeId,
   );
   const language = existingDeck?.language ?? defaults.language ?? inferred.language;
@@ -908,6 +944,12 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
     ...localizedSheetImages.warnings,
     ...localizedSheetAudio.warnings,
   ];
+
+  // The media fetches took a while: diff against the collection as it is now.
+  const base = { noteTypeId: noteType.id, language, readOnly: grid.readOnly };
+  const goneAfterFetch = stopIfDeckGone(ctx, deckId, deckBefore, base);
+  if (goneAfterFetch) return goneAfterFetch;
+  const state = ctx.getState();
 
   const canWriteBack = !grid.readOnly;
   let diff = diffTabularSource({
@@ -975,7 +1017,7 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
         diff = diffTabularSource({
           deckId,
           noteType,
-          state,
+          state: ctx.getState(),
           eventFactory: factory,
           grid: grid.values,
           identityMode: 'card_id',
@@ -992,6 +1034,12 @@ async function pullSheetTab(args: SheetTabPullArgs): Promise<SheetTabPull> {
   }
 
   const linkHold = await linkArchiveHold(args, existingDeck?.name, diff.stats.archived);
+  // The archive preview waits on the user, who may delete the deck from another screen meanwhile.
+  const goneAfterHold = stopIfDeckGone(ctx, deckId, deckBefore, {
+    ...base,
+    readOnly: grid.readOnly,
+  });
+  if (goneAfterHold) return goneAfterHold;
   if (linkHold) extraWarnings.push({ code: 'archive_held', message: linkHold });
   const diffEvents = linkHold ? diff.events.filter((e) => e.type !== 'NoteArchived') : diff.events;
   const archived = linkHold ? 0 : diff.stats.archived;
@@ -1221,6 +1269,8 @@ interface AllTabsRun {
   /** Decks this run is adding, for the free tier's deck limit. */
   pendingDecks: Set<string>;
   main?: SheetTabPull;
+  /** The main tab's deck was deleted or archived while its pull waited. */
+  mainStopped?: boolean;
   warnings: SourceWarning[];
   /** Linking the Sheet (not a refresh): a tab's archived deck is restored and pulled. */
   restoreArchived: boolean;
@@ -1308,7 +1358,8 @@ async function pullTabOfSheet(
     ...(isMain && run.chosenColumnMap ? { columnMap: run.chosenColumnMap } : {}),
     nowMs: run.nowMs,
   });
-  if (isMain) run.main = pulled;
+  if (isMain && pulled.stopped) run.mainStopped = true;
+  else if (isMain) run.main = pulled;
   run.warnings.push(...(run.several ? prefixTabWarnings(tab, pulled.warnings) : pulled.warnings));
   return pulled;
 }
@@ -1356,6 +1407,14 @@ async function pullAllSheetTabs(
     const pulled = grid ? await pullTabOfSheet(run, tab, grid) : undefined; // NOSONAR (S9382)
     updated ||= pulled?.updated ?? false;
     notesTouched += pulled?.notesTouched ?? 0;
+  }
+
+  // The main deck went while its pull waited and no other tab's deck is in study: the row says
+  // so as the next refresh's skip will, and is not marked synced, so once the deck is restored
+  // the next refresh pulls this version of the Sheet.
+  if (run.mainStopped && skipArchivedGoogleSheet(source, ctx.getState())) {
+    source.warnings = run.warnings;
+    return { updated, notesTouched, pagesTouched: 0, warnings: run.warnings };
   }
 
   const deleted = await archiveDeletedSheetTabs(source, tabs, ctx, nowMs);
@@ -1435,6 +1494,56 @@ export function folderScanStatusMessage(
   return res.updated ? `${done} ${heldText}` : heldText;
 }
 
+/** Why one file of a folder scan failed, naming the file (once, if its message already does). */
+function folderFileFailure(file: ScannedLocalFileDescriptor, err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes(file.relativePath) || message.includes(`"${file.name}"`)) return message;
+  return `"${file.relativePath}" was not imported: ${message}`;
+}
+
+/**
+ * Scans a folder's files one at a time, each on the state the last one wrote. Each file fails on
+ * its own: the others still import, and its warning names it. A failed file isn't cached, so the
+ * next scan tries it again. Lost access to the folder stops the scan (every file would fail).
+ */
+async function scanEachFile(
+  files: readonly ScannedLocalFileDescriptor[],
+  scanFile: (file: ScannedLocalFileDescriptor) => Promise<void>,
+  warnings: SourceWarning[],
+): Promise<string[]> {
+  const failures: string[] = [];
+  for (const file of files) {
+    try {
+      await scanFile(file); // NOSONAR (S9382)
+    } catch (err) {
+      if (isSyncTransportError(err) && err.code === 'PERMISSION_DENIED') throw err;
+      const message = folderFileFailure(file, err);
+      failures.push(message);
+      warnings.push({ code: 'file_failed', message, file: file.relativePath });
+    }
+  }
+  return failures;
+}
+
+/** Records a finished folder scan; returns the row's error when a file failed. */
+function markFolderScanned(
+  folder: LinkedLocalFolder,
+  nowMs: number,
+  warnings: SourceWarning[],
+  failures: readonly string[],
+): string | undefined {
+  folder.lastScannedAt = nowMs;
+  folder.warnings = warnings;
+  if (failures.length === 0) {
+    folder.lastStatus = 'synced';
+    delete folder.lastError;
+    return undefined;
+  }
+  folder.lastStatus = 'error';
+  folder.lastError = failures.join(' ');
+  return folder.lastError;
+}
+
 /**
  * Scans a linked PC local folder (.csv/.tsv, .xlsx via lazy read-excel-file, .md, .flashpkg,
  * relative media, and `Inbox/` auto-import) using `lastModified`/content-hash caching (§3.2, §10.3).
@@ -1506,7 +1615,8 @@ export async function scanSingleLocalFolder(
     let inboxImported = 0;
     let updated = false;
 
-    for (const file of files) {
+    // One file; it returns early to skip the rest of a file's steps.
+    const scanFile = async (file: ScannedLocalFileDescriptor): Promise<void> => {
       const state = ctx.getState();
       const factory = ctx.getEventFactory();
 
@@ -1516,7 +1626,7 @@ export async function scanSingleLocalFolder(
         const contentHash = sha256Hex(bytes);
         const already = folder.inboxImported[file.name];
         if (already && already.contentHash === contentHash && !opts?.force) {
-          continue;
+          return;
         }
 
         const pkgRes = importFlashpkg(bytes, state, factory, {
@@ -1528,7 +1638,7 @@ export async function scanSingleLocalFolder(
         });
         // Left in Inbox (and not recorded) so it imports once there's room.
         if (overDeckLimit(state, newDeckIds(state, pkgRes.events, scanDecks), file.relativePath)) {
-          continue;
+          return;
         }
         // Files one at a time: each package checks the deck limit against the state so far.
         await putMediaListTracked(ctx.platform.storage, pkgRes.extractedMedia); // NOSONAR (S9382)
@@ -1552,7 +1662,7 @@ export async function scanSingleLocalFolder(
         notesTouched += pkgRes.notesImported;
         pagesTouched += pkgRes.pagesImported;
         updated = true;
-        continue;
+        return;
       }
 
       const cached = folder.files[file.relativePath];
@@ -1566,7 +1676,7 @@ export async function scanSingleLocalFolder(
         cached.lastModified === file.lastModified &&
         cached.size === file.size
       ) {
-        continue;
+        return;
       }
 
       // An `.xlsx` this device can't read is left alone before reading it, like a linked cloud
@@ -1577,7 +1687,7 @@ export async function scanSingleLocalFolder(
           message: excelUnreadableMessage(file.name),
           file: file.relativePath,
         });
-        continue;
+        return;
       }
 
       const bytes = await adapter.readFileBytes(folder.id, file.relativePath);
@@ -1586,7 +1696,7 @@ export async function scanSingleLocalFolder(
       if (!opts?.force && !hasRenameMap && cached && cached.contentHash === contentHash) {
         cached.lastModified = file.lastModified;
         cached.size = file.size;
-        continue;
+        return;
       }
 
       // 2. .flashpkg package in folder
@@ -1603,7 +1713,7 @@ export async function scanSingleLocalFolder(
         });
         // Not cached, so the next scan tries again.
         if (overDeckLimit(state, newDeckIds(state, pkgRes.events, scanDecks), file.relativePath)) {
-          continue;
+          return;
         }
         // Not cached either: the next scan asks again.
         const request = archivePreviewRequest(
@@ -1614,7 +1724,7 @@ export async function scanSingleLocalFolder(
         const held = await archiveHoldReason(ctx, request); // NOSONAR (S9382)
         if (held) {
           warnings.push({ code: 'archive_held', message: held, file: file.relativePath });
-          continue;
+          return;
         }
         // Files one at a time: each package checks the deck limit against the state so far.
         await putMediaListTracked(ctx.platform.storage, pkgRes.extractedMedia); // NOSONAR (S9382)
@@ -1635,7 +1745,7 @@ export async function scanSingleLocalFolder(
         notesTouched += pkgRes.notesImported;
         pagesTouched += pkgRes.pagesImported;
         updated = true;
-        continue;
+        return;
       }
 
       // 3. .md Markdown Page
@@ -1723,7 +1833,7 @@ export async function scanSingleLocalFolder(
           pagesTouched += 1;
           updated = true;
         }
-        continue;
+        return;
       }
 
       // 4. Tabular files: .csv, .tsv, or read-only .xlsx (one deck per sheet)
@@ -1751,19 +1861,17 @@ export async function scanSingleLocalFolder(
       );
       notesTouched += table.notesTouched;
       updated ||= table.updated;
-    }
+    };
 
-    folder.lastScannedAt = nowMs;
-    folder.lastStatus = 'synced';
-    delete folder.lastError;
-    folder.warnings = warnings;
-
+    const failures = await scanEachFile(files, scanFile, warnings);
+    const error = markFolderScanned(folder, nowMs, warnings, failures);
     return {
       updated,
       notesTouched,
       pagesTouched,
       inboxImported,
       pendingReconciliations,
+      ...(error ? { error } : {}),
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -2011,10 +2119,7 @@ export async function refreshAllSources(
             warningsCount += res.warnings.length;
             if (src.skipReason) skipped.push(`${src.name}: ${src.lastError ?? 'not refreshed'}`);
           } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            src.lastStatus = 'error';
-            src.lastError = msg;
-            errors.push(`${src.name}: ${msg}`);
+            errors.push(`${src.name}: ${markGoogleSourceFailed(src, err)}`);
           }
         }
         if (driveFiles.length > 0) {

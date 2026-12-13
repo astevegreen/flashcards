@@ -9,6 +9,7 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 - [ ] #289 (merged 9 Dec 2026, non-rail): agy could not answer.
 - [ ] #290, #291, #292 (merged 9 Dec 2026, rail; the owner approved them by hand while agy could not run): agy's rail audit, including whether they loosen a check.
 - [ ] #298, #299 (merged 10 Dec 2026, non-rail): agy could not answer.
+- [ ] #305, #306 (merged 11 Dec 2026, rail; the owner waived waiting for agy in chat): agy's rail audit, including whether they loosen a check.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
@@ -25,19 +26,35 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - Open, the owner is working on them: the app name and package ID, the production domain, and confirming the PC distribution order (all under 9 Dec below). The 8 Dec answers are below that.
 
 - [ ] **Release builds require the licence gate by default (`VITE_ENABLE_LICENSE_GATE`) (#287).** Recommend keep.
-- [ ] **The Microsoft Store build has no unlock path yet (#287, #292).** Recommend accepting licence keys in the Store build until a Store purchase exists.
+- [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Recommend accepting licence keys in the Store build until a Store purchase exists. Decided 12 Dec: yes (below).
 - [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Partner Center publisher identity.
-- [ ] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`.
+- [x] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`. Decided 12 Dec: as recommended (below).
 - [ ] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep.
-- [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec).
+- [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec). Scheduled for the device session on Tue 15 Dec (decided 12 Dec, below).
 - [ ] **A phone's "first session" is the first app session with no reviews in the collection (#277).** A device that has studied, synced or imported review history never counts as first; opening Study and rating nothing shows the swipe guide again next launch, until dismissed. Recommend keep.
 - [ ] **Files linked before #278 split into one deck per sheet on their next refresh (#278).** Recommend keep; the alternative is a setting.
 - [ ] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep.
 - [ ] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep.
 - [ ] **The CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to cells starting with `-`, `=`, `+` or `@`, which breaks round-tripping cards like "-ing" or "= equals". Recommend keep it off; it stays available under "For other apps".
 - [ ] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Recommend keep. Web deploys skip today anyway: the VITE_* and Cloudflare secrets are empty.
-- [ ] **Allow `pnpm build:e2e` in `.claude/settings.json` (#300).** The e2e build is now its own script; the settings file is the owner's. Recommend allowing it.
+- [x] **Allow `pnpm build:e2e` in `.claude/settings.json` (#300).** The e2e build is now its own script; the settings file is the owner's. Recommend allowing it. Decided 12 Dec: yes, after #300 (below).
 - [ ] **A Words row whose notes are all hidden now shows the longer "Hidden from study" badge (#298).** Recommend keep; one line in `BrowseScreen.tsx` brings back the short form.
+
+### Decided 2026-12-12 (owner in chat)
+
+Owner, 12 Dec, approving every recommendation in the 12–15 Dec improvement plan: "Re-write the prompt with my approval of all your recommendations". The plan's work items are built in batch PRs from 12 Dec; each one is ticked here when it merges.
+
+- [x] **Capacitor 9 this week,** with Android 8.0 (API 26) and iOS 16 as the minimums. One hand-built PR replaces #309–#312 and #236, which close when it merges.
+- [x] **Fix the package ID now,** before the first Play upload. Play Data safety as recommended: no data collected or shared, target audience 13+, profanity "No". Still owed by the owner: the app name and the package ID.
+- [x] **Publish the dictionary packs this weekend.** Still owed by the owner: the Cloudflare Pages project, the repo variable `CLOUDFLARE_PAGES_PROJECT`, the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the `manual-sources` uploads (`docs/publishing-packs.md`). Then an agent dispatches `publish-packs.yml`, and the release check requires `VITE_PACK_CATALOG_URL`.
+- [x] **Web and desktop purchase flow:** a merchant-of-record checkout, one one-time price, and a licence key pair that an agent generates; the owner keeps the private key, which never goes in the repo. Keys are issued by hand at first. Still owed by the owner: Lemon Squeezy or Paddle, the price and the checkout URL.
+- [x] **Korean conjugation: go, on the smallest slice:** 해요체 and 합쇼체; present, past and future; the common irregulars; a lazy-loaded table view. It comes after the pack's forms show (FT-10).
+- [x] **Three features beyond the blueprint, all yes:** look a word up from the study card (the card's more-menu and a sheet); a daily goal that counts cards, off by default; a read-only card info panel.
+- [x] **A linked CSV refresh confirms whenever it would archive any notes,** as packages and Sheet tabs already do.
+- [x] **#300 and #301 wait for agy,** with no waiver.
+- [x] **Allow `pnpm build:e2e` in `.claude/settings.json`** once #300 merges, as its own small PR that quotes the owner's words.
+- [x] **Windows, all three yes:** the Microsoft Store build takes licence keys; sign with Azure Artifact Signing; an agent dispatches `release-desktop` once as a dry run, then deletes the draft release it creates.
+- [x] **Device QA and testers, yes:** a 30-minute device session with the owner on Tue 15 Dec afternoon (Pixel 9 Pro and Galaxy Tab): sign-in, a licence-tester purchase, a restore from backup, notifications allowed then the reminder-after-reboot check, and Gboard's double Enter. The owner sends the tester recruiting note in `docs/onboarding-review.md`.
 
 ### Decided 2026-12-10 (owner in chat)
 

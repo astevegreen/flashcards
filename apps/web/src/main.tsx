@@ -343,7 +343,8 @@ async function boot(): Promise<void> {
           // Direct-download desktop build: one update check, its own lazy chunk.
           if (nativeRuntime === 'tauri') {
             void import('./desktop-update.tsx')
-              .then((m) => m.startDesktopUpdateCheck(import.meta.env.DEV))
+              // The restart waits for queued writes; read `saved` then, so it is the latest one.
+              .then((m) => m.startDesktopUpdateCheck(import.meta.env.DEV, async () => saved?.()))
               .catch(() => undefined);
           }
         }}
@@ -357,5 +358,11 @@ async function boot(): Promise<void> {
 // chunk to finish evaluating, so with top-level await here boot would wait on itself.
 // A writer asked to hand over during a failed boot still does (`markBooted`).
 // A failed boot renders nothing: the splash stays, and after 15 s shows its reload line (index.html).
+// A collection that did not open in time (`lazy-storage.ts`) shows the retry screen at once.
 // prettier-ignore
-void boot().catch((err: unknown) => { markBooted(); throw err; }); // NOSONAR (S7785)
+void boot().catch((err: unknown) => { // NOSONAR (S7785)
+  markBooted();
+  const stuck = (err as Error | null)?.name === 'StorageOpenTimeoutError';
+  if (stuck) document.getElementById('boot-stuck')?.removeAttribute('hidden');
+  throw err;
+});

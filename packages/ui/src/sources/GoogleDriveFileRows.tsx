@@ -4,6 +4,7 @@ import type {
   SourceSyncStatus,
 } from '@flash/platform';
 import type { ReactNode } from 'react';
+import { SourceRowError } from './SourceRowError.tsx';
 
 const DRIVE_LINK_HOSTS = new Set(['drive.google.com', 'docs.google.com']);
 
@@ -82,11 +83,7 @@ export function GoogleDriveFileRows({
                 Last synced:{' '}
                 {src.lastSyncedAt ? new Date(src.lastSyncedAt).toLocaleString() : 'Never'}
               </div>
-              {src.lastError && (
-                <div className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
-                  {src.lastError}
-                </div>
-              )}
+              <SourceRowError message={src.lastError} />
             </div>
 
             <div className="flex items-center gap-1.5">

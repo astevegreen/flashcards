@@ -8,7 +8,7 @@ export const STARTER_CATALOG: readonly StarterDeckInfo[] = [
     language: 'ko',
     noteTypeId: 'preset:vocab-ko',
     noteCount: 145,
-    version: '1.3.0',
+    version: '1.4.0',
     contentHash: 'a51d29c3d1aaf1b2b9d5a90224abaf47ad4c72fa87577deade1a09cc96d45c88',
     description:
       'Beginner (level A) Korean words from the NIKL learning vocabulary list, most frequent first, with Hanja for Sino-Korean words and English meanings from Wikidata. Credits: word list by the National Institute of Korean Language (국립국어원), 한국어 학습용 어휘 목록 (2003), KOGL Type 1; English meanings from Wikidata lexemes (CC0), some reworded by this app; photos on a few cards from Wikimedia Commons (CC0).',
@@ -50,8 +50,8 @@ export const STARTER_CATALOG: readonly StarterDeckInfo[] = [
     language: 'zh-Hans',
     noteTypeId: 'preset:vocab-zh',
     noteCount: 150,
-    version: '1.3.0',
-    contentHash: '9b3d5c25bc68184e912b68a3609b458095671b533d45e9087ddd5a0c94f9be68',
+    version: '1.4.0',
+    contentHash: 'c5375d9dd15f360f19a578811d7583150b5d16341ca490c87abb9ac4ea6cbf63',
     description:
       'The most frequent characters of modern Mandarin, with pinyin and English definitions from the Unicode Unihan database. Credits: Unicode Unihan 17.0.0, © Unicode, Inc., Unicode License v3; some meanings reworded by this app.',
     sources: [

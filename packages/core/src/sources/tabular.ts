@@ -1052,14 +1052,17 @@ export function filterSafeWriteBackCells(
 
 /**
  * Applies approved `Card ID` write-back cells to a 2D grid and serializes back to RFC 4180 CSV/TSV
- * for local folder `.csv`/`.tsv` write-back (§3.2).
+ * for local folder `.csv`/`.tsv` write-back (§3.2). `format` keeps the file's line ending and
+ * byte order mark (U+FEFF), so a "CSV UTF-8" file still opens in Excel afterwards (UIB-01).
  */
 export function applyCardIdsToGridAndSerialize(
   grid: readonly (readonly string[])[],
   delimiter: ',' | '\t',
   writeBack: SafeWriteBackFilterResult,
   plan: WriteBackPlan,
+  format: { lineEnding?: '\n' | '\r\n'; bom?: boolean } = {},
 ): string {
+  const eol = format.lineEnding ?? '\n';
   const mutable: string[][] = grid.map((row) => [...row]);
   if (mutable.length === 0) return '';
 
@@ -1082,6 +1085,7 @@ export function applyCardIdsToGridAndSerialize(
   // A reduce, not `Math.max(...)`: spreading ~150k+ rows overflows the stack (C16).
   const colCount = mutable.reduce((max, r) => Math.max(max, r.length), 0);
   return (
+    (format.bom ? '\uFEFF' : '') +
     mutable
       .map((row) => {
         const padded = [...row];
@@ -1092,6 +1096,7 @@ export function applyCardIdsToGridAndSerialize(
         // (a quoted cell keeps them, C17), changing cells that were trimmed before the write-back.
         return padded.map((c) => escapeDelimitedCell(c ?? '', delimiter)).join(delimiter);
       })
-      .join('\n') + '\n'
+      .join(eol) +
+    eol
   );
 }
