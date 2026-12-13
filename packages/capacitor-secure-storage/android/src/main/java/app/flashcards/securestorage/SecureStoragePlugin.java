@@ -27,8 +27,8 @@ public class SecureStoragePlugin extends Plugin {
 
     /*
      * The only plaintext token copies removeLegacyPreference may delete: a SharedPreferences file and
-     * a key prefix, both written by @capgo/capacitor-social-login 8.7.x (OAuth2Provider.java PREFS_NAME
-     * and PREFS_KEY_PREFIX; GoogleProvider.java SHARED_PREFERENCE_NAME and GOOGLE_DATA_PREFERENCE).
+     * a key prefix, both written by @capgo/capacitor-social-login 8.7.x and 9.0.x (OAuth2Provider.java
+     * PREFS_NAME and PREFS_KEY_PREFIX; GoogleProvider.java SHARED_PREFERENCE_NAME and GOOGLE_DATA_PREFERENCE).
      */
     private static final String OAUTH2_PREFS_NAME = "CapgoOAuth2ProviderPrefs";
     private static final String OAUTH2_TOKEN_PREFIX = "OAuth2Tokens_";

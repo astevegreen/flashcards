@@ -27,8 +27,8 @@ export interface FlashSecureStoragePlugin {
    * iOS, the named SharedPreferences file on Android), so a token copy can be cleared after it was
    * moved here. Never reads the value. A no-op on the web.
    *
-   * The native side only accepts the token copies `@capgo/capacitor-social-login` 8.7.x writes
-   * (Android: `CapgoOAuth2ProviderPrefs` / `OAuth2Tokens_*` and `GOOGLE_LOGIN_F13oz0I_SHARED_PERF` /
+   * The native side only accepts the token copies `@capgo/capacitor-social-login` 8.7.x and 9.0.x
+   * write (Android: `CapgoOAuth2ProviderPrefs` / `OAuth2Tokens_*` and `GOOGLE_LOGIN_F13oz0I_SHARED_PERF` /
    * `GOOGLE_LOGIN_GOOGLE_DATA_*`; iOS: `CapgoOAuth2ProviderTokens_*`) and rejects anything else
    * with `INVALID_ARGUMENT`.
    */

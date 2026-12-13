@@ -71,8 +71,8 @@ export const MICROSOFT_SOCIAL_LOGIN_PROVIDER_ID = 'microsoft';
 export const DROPBOX_SOCIAL_LOGIN_PROVIDER_ID = 'dropbox';
 
 /**
- * Where `@capgo/capacitor-social-login` 8.7.x writes plaintext OAuth2 tokens for a provider ID:
- * Android `OAuth2Provider.java` (`PREFS_NAME`, `PREFS_KEY_PREFIX`, `persistTokens`), iOS
+ * Where `@capgo/capacitor-social-login` 8.7.x and 9.0.x (same names) write plaintext OAuth2
+ * tokens for a provider ID: Android `OAuth2Provider.java` (`PREFS_NAME`, `PREFS_KEY_PREFIX`, `persistTokens`), iOS
  * `OAuth2Provider.swift` (`tokenStorageKeyPrefix`, `persistTokens` into `UserDefaults.standard`).
  */
 export function socialLoginOAuth2Copy(
@@ -85,8 +85,8 @@ export function socialLoginOAuth2Copy(
 }
 
 /**
- * Where `@capgo/capacitor-social-login` 8.7.x writes the Google ID token and access token on Android
- * (`GoogleProvider.java`: `SHARED_PREFERENCE_NAME`, `GOOGLE_DATA_PREFERENCE`, `persistState`). iOS
+ * Where `@capgo/capacitor-social-login` 8.7.x and 9.0.x write the Google ID token and access
+ * token on Android (`GoogleProvider.java`: `SHARED_PREFERENCE_NAME`, `GOOGLE_DATA_PREFERENCE`, `persistState`). iOS
  * leaves the Google session to the GoogleSignIn SDK, which keeps it in the Keychain.
  */
 export const SOCIAL_LOGIN_GOOGLE_ANDROID_COPY: LegacyPreferenceEntry = {

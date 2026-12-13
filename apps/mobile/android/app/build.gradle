@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
 // One version source: the repository's root package.json `version` (docs/native-shells.md).
 // versionName is that version; versionCode derives from it, so a release only bumps package.json:
 //   versionCode = major * 1000000 + minor * 10000 + patch * 100 + 99
@@ -75,7 +82,7 @@ android {
     defaultConfig {
         applicationId "app.flashcards.localfirst"
         minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
+        // No targetSdkVersion: AGP 9 targets compileSdk when it is unset (Capacitor 9 template).
         versionCode appVersionCode(appVersionName)
         versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -103,15 +110,11 @@ android {
             } else {
                 logger.info('Release signing not configured: the release AAB/APK will be unsigned.')
             }
+            // R8 stays off: the Capacitor 9 template turns it on, but no release build has been
+            // checked with it (plugins reached by reflection need keep rules).
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
-    }
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
 
@@ -124,7 +127,6 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'
