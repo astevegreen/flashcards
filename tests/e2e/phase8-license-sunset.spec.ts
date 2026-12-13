@@ -20,14 +20,15 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    // The licence card and Sunset Promise live under the collapsed "About & legal" section.
+    await expect(page.getByTestId('unlock-sunset-card')).toHaveCount(0);
+    await expect(page.getByTestId('sunset-promise')).toHaveCount(0);
+    await page.getByTestId('about-legal-toggle').click();
     const card = page.getByTestId('unlock-sunset-card');
     await expect(card).toBeVisible();
     await expect(page.getByTestId('license-status-badge')).toContainText(
       'Personal / Family Build (Unlocked)',
     );
-    // The promise text lives under the collapsed "About & legal" section.
-    await expect(page.getByTestId('sunset-promise')).toHaveCount(0);
-    await page.getByTestId('about-legal-toggle').click();
     const promise = page.getByTestId('sunset-promise');
     await expect(promise).toContainText('Sunset Promise (§12.2)');
     await expect(promise).toContainText('keep working offline forever');
@@ -39,6 +40,7 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await page.goto(`/?device=p8link&licenseGate=1&licensePubKey=${'ab'.repeat(32)}`);
     await expect(page.getByTestId('study-card')).toBeVisible();
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByTestId('about-legal-toggle').click();
     await expect(page.getByTestId('license-status-badge')).toContainText(
       'Personal / Family Build (Unlocked)',
     );
@@ -89,6 +91,7 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     }
 
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByTestId('about-legal-toggle').click();
     await expect(page.getByTestId('license-status-badge')).toContainText(
       'Free Starter Tier (one deck of your own + starter decks)',
     );
@@ -111,6 +114,9 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
 
     // Invalid key rejected
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    if ((await page.getByTestId('about-legal-toggle').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('about-legal-toggle').click();
+    }
     await page.getByTestId('license-key-input').fill('FLASH1.invalid.sig');
     await page.getByTestId('license-activate-btn').click();
     await expect(page.getByTestId('license-error')).toBeVisible();
@@ -131,6 +137,9 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     // Reload offline and confirm entitlement persisted
     await page.reload();
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    if ((await page.getByTestId('about-legal-toggle').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('about-legal-toggle').click();
+    }
     await expect(page.getByTestId('license-status-badge')).toContainText('Unlocked (Ed25519 Key)');
 
     // Deactivate key restores free tier
@@ -148,15 +157,15 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await page.getByRole('button', { name: 'Edit' }).click();
     await page.getByTestId('archive-note-btn').click();
 
-    // Verify note appears in Browse -> Archived (1) and can be restored in 1 tap
+    // Verify note appears in Browse -> Filter -> Archived (1) and can be restored in 1 tap
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
-    const archivedFilter = page.getByTestId('archived-notes-filter');
-    await expect(archivedFilter).toContainText('Archived (1)');
-    await archivedFilter.click();
+    const filterSelect = page.getByTestId('browse-state-filter');
+    await expect(filterSelect.locator('option[value="archived"]')).toContainText('Archived (1)');
+    await filterSelect.selectOption('archived');
     const restoreNoteBtn = page.locator('[data-testid^="browse-restore-note-"]').first();
     await expect(restoreNoteBtn).toBeVisible();
     await restoreNoteBtn.click();
-    await expect(archivedFilter).toContainText('Archived (0)');
+    await expect(filterSelect.locator('option[value="archived"]')).toContainText('Archived (0)');
 
     // Archive a deck in Library -> Options -> Archive Deck, then restore it
     await page.getByRole('button', { name: 'Decks' }).first().click();

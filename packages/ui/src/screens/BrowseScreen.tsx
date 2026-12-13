@@ -312,7 +312,7 @@ export function BrowseScreen({
   );
 
   return (
-    <section className="@container flex flex-1 flex-col gap-3">
+    <section className="@container flex flex-1 flex-col gap-4">
       <div className="flex flex-col gap-2.5">
         {/* Row 1: Title + Add card */}
         <div className="flex items-center justify-between gap-2">

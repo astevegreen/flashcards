@@ -341,11 +341,6 @@
       "count": 2
     }
   },
-  "packages/core/tests/duplicates.test.ts": {
-    "sonarjs/no-nested-assignment": {
-      "count": 3
-    }
-  },
   "packages/core/tests/event-validation.test.ts": {
     "sonarjs/no-floating-point-equality": {
       "count": 2
