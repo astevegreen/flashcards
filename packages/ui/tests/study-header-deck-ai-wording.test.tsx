@@ -67,8 +67,15 @@ describe('AI card wording', () => {
     mounted = await mountWithApp(<BrowseScreen />, { initialEvents: sampleEvents() });
     await flush();
     const m = mounted;
-    expect(byTestId(m, 'needs-review-filter')?.textContent).toBe('AI cards to check (1)');
-    await click(byTestId(m, 'needs-review-filter'));
+    const filter = must(byTestId<HTMLSelectElement>(m, 'browse-state-filter'));
+    expect(filter.querySelector('option[value="ai_unreviewed"]')?.textContent).toBe(
+      'AI cards to check (1)',
+    );
+    await act(async () => {
+      filter.value = 'ai_unreviewed';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flush();
     expect(byTestId(m, 'browse-needs-review-badge')?.textContent).toBe('Check AI card');
     expect(m.container.textContent).not.toContain('Needs review');
   }, 30_000);

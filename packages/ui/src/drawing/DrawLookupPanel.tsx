@@ -141,7 +141,7 @@ export function DrawLookupPanel({
       {/* Candidate Character Strip */}
       <div
         data-testid={`${testIdPrefix}-candidates`}
-        className="flex min-h-[2.75rem] w-full max-w-md flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2"
+        className="flex min-h-[3rem] w-full max-w-md flex-wrap items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2"
       >
         {candidates.length === 0 ? (
           <span className="text-xs text-[var(--muted)]">
@@ -160,7 +160,7 @@ export function DrawLookupPanel({
               data-testid={`${testIdPrefix}-candidate-${cand.character}`}
               onClick={() => onSelectCandidate?.(cand.character)}
               title={`Match ${Math.round(cand.score * 100)}% (${cand.strokeCount} strokes)`}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xl font-medium text-[var(--fg)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xl font-medium text-[var(--fg)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
             >
               {cand.character}
             </button>

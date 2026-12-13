@@ -57,6 +57,7 @@ test.describe('System theme follows the OS', () => {
     await expect(html).not.toHaveAttribute('data-theme', /.+/);
 
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByTestId('about-legal-toggle').click();
     // "Reset" carries a dark: text colour, so it differs between the schemes.
     const reset = page.getByRole('button', { name: 'Reset Local Device Data' });
     const colour = () => reset.evaluate((el) => getComputedStyle(el).color);

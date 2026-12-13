@@ -375,10 +375,12 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
 
     // Navigate to Browse and filter by "AI cards to check"
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
-    const filterBtn = page.getByTestId('needs-review-filter');
-    await expect(filterBtn).toContainText('AI cards to check (1)');
-    await filterBtn.click();
-    await expect(filterBtn).toHaveAttribute('aria-pressed', 'true');
+    const filterSelect = page.getByTestId('browse-state-filter');
+    await expect(filterSelect.locator('option[value="ai_unreviewed"]')).toContainText(
+      'AI cards to check (1)',
+    );
+    await filterSelect.selectOption('ai_unreviewed');
+    await expect(filterSelect).toHaveValue('ai_unreviewed');
 
     // Only the 1 AI-drafted note should be listed with badge + Mark checked button
     await expect(page.getByTestId('browse-needs-review-badge')).toHaveCount(1);
@@ -386,7 +388,9 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
 
     // Click 1-tap Mark checked -> badge clears and count drops to 0
     await page.locator('[data-testid^="browse-mark-reviewed-"]').first().click();
-    await expect(filterBtn).toContainText('AI cards to check (0)');
+    await expect(filterSelect.locator('option[value="ai_unreviewed"]')).toContainText(
+      'AI cards to check (0)',
+    );
     await expect(page.getByTestId('browse-needs-review-badge')).toHaveCount(0);
 
     // The UI updates optimistically and persists asynchronously (§8), so wait until the
@@ -417,7 +421,9 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     // Reload and confirm reviewed state persists from IndexedDB
     await page.reload();
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
-    await expect(page.getByTestId('needs-review-filter')).toContainText('AI cards to check (0)');
+    await expect(
+      page.getByTestId('browse-state-filter').locator('option[value="ai_unreviewed"]'),
+    ).toContainText('AI cards to check (0)');
   });
 
   test('Composable typed-cloze, ListenMode (R/S shortcuts), scroll-to-bottom auto-PageRead, and real >1200px image downscaling + spoofed SVG rejection', async ({

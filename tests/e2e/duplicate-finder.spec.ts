@@ -130,7 +130,7 @@ test.describe('Duplicate finder', () => {
     await expect(browseHeading(page)).toContainText('(0)');
 
     // Archived, not deleted: both notes wait under Archived, restorable.
-    await page.getByTestId('archived-notes-filter').click();
+    await page.getByTestId('browse-state-filter').selectOption('archived');
     await expect(browseHeading(page)).toContainText('(2)');
   });
 });

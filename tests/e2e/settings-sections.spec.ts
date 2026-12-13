@@ -18,9 +18,9 @@ test.describe('Settings sections', () => {
     await expect(page.getByTestId('toggle-deck-organization-btn')).toBeVisible();
     await expect(page.getByTestId('cloud-sync-card')).toBeHidden();
     await expect(page.getByTestId('backups-card')).toBeHidden();
-    // The licence card and the device actions stay in sight, outside the sections.
-    await expect(page.getByTestId('unlock-sunset-card')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Reset Local Device Data' })).toBeVisible();
+    // The licence card and device actions are nested under the collapsed "About & legal" section.
+    await expect(page.getByTestId('unlock-sunset-card')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reset Local Device Data' })).toHaveCount(0);
 
     await page.getByTestId('settings-jump-data').click();
     await expect(page.getByTestId('backups-card')).toBeVisible();
@@ -37,6 +37,8 @@ test.describe('Settings sections', () => {
     for (const id of ['study', 'appearance', 'sync', 'languages', 'advanced', 'about']) {
       await page.getByTestId(`settings-jump-${id}`).click();
     }
+    await expect(page.getByTestId('unlock-sunset-card')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reset Local Device Data' })).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

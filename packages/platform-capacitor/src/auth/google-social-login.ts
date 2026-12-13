@@ -3,7 +3,7 @@
  * GoogleSignIn), reduced to an injectable port so it can be unit-tested. `native/plugins.ts` wires
  * the real plugin.
  */
-import { compareCodeUnits } from '@flash/core';
+import { compareCodeUnits, SyncTransportError } from '@flash/core';
 import type { NativeGoogleSignInPlugin } from './native-google-auth.ts';
 
 /** The subset of the plugin's Google login response this adapter reads. */
@@ -42,7 +42,11 @@ export interface GoogleSignInOptions {
    */
   afterLogin?: () => Promise<void>;
   nowMs?: () => number;
+  /** Timeout in ms for silent sign-in before failing with AUTH_REQUIRED (default 20 s). */
+  silentTimeoutMs?: number;
 }
+
+const DEFAULT_SILENT_SIGNIN_TIMEOUT_MS = 20_000;
 
 /**
  * Runs in `online` mode (access token returned directly, no Worker). Google issues no refresh token
@@ -87,14 +91,33 @@ export function createGoogleSignIn(
   // Several adapters refresh at launch at once; each silent sign-in opens its own Credential
   // Manager request (and, when it needs UI, its own sheet), so concurrent ones for the same scopes
   // share one.
+  const silentTimeoutMs = options.silentTimeoutMs ?? DEFAULT_SILENT_SIGNIN_TIMEOUT_MS;
   let silentInFlight: { key: string; result: ReturnType<typeof login> } | undefined;
   const silentLogin = (scopes: string[]) => {
     const key = [...scopes].sort(compareCodeUnits).join(' ');
     if (silentInFlight?.key === key) return silentInFlight.result;
-    const result = login(scopes, true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const rawLogin = login(scopes, true);
+    const result =
+      silentTimeoutMs > 0
+        ? Promise.race([
+            rawLogin,
+            new Promise<never>((_resolve, reject) => {
+              timer = setTimeout(() => {
+                reject(
+                  new SyncTransportError(
+                    'AUTH_REQUIRED',
+                    'Google sign-in timed out. Tap Reconnect Google Drive to sign in again.',
+                  ),
+                );
+              }, silentTimeoutMs);
+            }),
+          ])
+        : rawLogin;
     const entry = { key, result };
     silentInFlight = entry;
     const clear = () => {
+      if (timer !== undefined) clearTimeout(timer);
       if (silentInFlight === entry) silentInFlight = undefined;
     };
     result.then(clear, clear);

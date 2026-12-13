@@ -321,6 +321,7 @@ test.describe('Phase 14 Sync my devices', () => {
       page.getByTestId('cloud-sync-card').getByTestId('sync-my-devices-link-note'),
     ).toContainText('Google Drive');
     // Reset asks for confirmation first (C6).
+    await page.getByTestId('about-legal-toggle').click();
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Reset Local Device Data' }).click();
     await expect(page.getByText('Local device storage cleared.')).toBeVisible();
@@ -340,6 +341,7 @@ test.describe('Phase 14 Sync my devices', () => {
     await page.goto('/');
     await expect(page.getByTestId('onboarding')).toBeVisible();
     await openSettings(page);
+    await page.getByTestId('about-legal-toggle').click();
     await page.getByRole('button', { name: 'Load Sample Decks' }).click();
     await page.getByRole('button', { name: 'Study', exact: true }).first().click();
     await page.getByLabel('Select deck to study').selectOption({ label: 'Mandarin Basics (ZH)' });

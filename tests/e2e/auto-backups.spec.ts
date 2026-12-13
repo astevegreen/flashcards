@@ -53,6 +53,7 @@ test.describe('Automatic backups', () => {
     await expect(row).toContainText('5 decks');
 
     // Reset asks for confirmation first (C6).
+    await page.getByTestId('about-legal-toggle').click();
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Reset Local Device Data' }).click();
     await expect(page.getByText('Local device storage cleared.')).toBeVisible();

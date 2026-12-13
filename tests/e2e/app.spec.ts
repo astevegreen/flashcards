@@ -187,6 +187,7 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     await expect(page.getByTestId('onboarding')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Load Sample Decks' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByTestId('about-legal-toggle').click();
     await page.getByRole('button', { name: 'Load Sample Decks' }).click();
     await page.getByRole('button', { name: 'Study' }).first().click();
     await expect(page.getByTestId('study-card')).toBeVisible();
@@ -229,6 +230,9 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
 
     // Reset local data, then re-import the exported .flashpkg via real file chooser
     await page.getByRole('button', { name: 'Settings' }).first().click();
+    if ((await page.getByTestId('about-legal-toggle').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('about-legal-toggle').click();
+    }
     // Reset asks for confirmation first (C6).
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Reset Local Device Data' }).click();

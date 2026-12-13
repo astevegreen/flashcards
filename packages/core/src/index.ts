@@ -91,6 +91,7 @@ export * from './parsers/rich-text.ts';
 export * from './editor/rich-text-edit.ts';
 export * from './audio/tts.ts';
 export * from './samples/decks.ts';
+export * from './samples/example-course.ts';
 export * from './languages/active-languages.ts';
 export * from './languages/pack-languages.ts';
 export * from './languages/guess-script.ts';

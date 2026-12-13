@@ -38,6 +38,33 @@ function formatProgressLabel(progress: PackInstallProgress | null): string {
   return 'Done';
 }
 
+function formatCatalogStatusMessage(
+  catalog: PackCatalog | null,
+  installed: readonly InstalledPackInfo[],
+  shown: (pack: { kind: string; language: string; script?: string | undefined }) => boolean,
+  showAllLanguages: boolean,
+): string {
+  if (!catalog) return 'Custom pack catalog URL cleared.';
+  const visible = catalog.packs.filter(shown);
+  const instMap = new Map(installed.map((p) => [p.id, p]));
+  const installedVisibleCount = visible.filter((p) => instMap.has(p.id)).length;
+  const updatesCount = visible.filter((p) => {
+    const loc = instMap.get(p.id);
+    return loc !== undefined && loc.version !== p.version;
+  }).length;
+  const hiddenOthers = catalog.packs.length - visible.length;
+  const updatePart = updatesCount > 0 ? `, ${updatesCount} update(s) available` : '';
+  const base =
+    visible.length > 0 && installedVisibleCount === visible.length && updatesCount === 0
+      ? `Catalog checked: all ${visible.length} pack(s) for your languages are already installed and up to date.`
+      : `Catalog loaded: ${visible.length} pack(s) available for your languages (${installedVisibleCount} installed${updatePart}).`;
+  const hiddenHint =
+    hiddenOthers > 0 && !showAllLanguages
+      ? ` ${hiddenOthers} pack(s) for other languages are hidden — turn on “Show all languages” to see them.`
+      : '';
+  return `${base}${hiddenHint}`;
+}
+
 export interface PackManagerPanelProps {
   onInstalledPacksChanged?: (packs: InstalledPackInfo[]) => void;
 }
@@ -60,8 +87,16 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
 
   // Every state update waits for the pack manager to load, so the mount effect sets none itself.
   const refreshState = useCallback(
-    (fetchRemoteCatalog = true): Promise<void> => {
-      if (!platform.getPackManager) return Promise.resolve();
+    (
+      fetchRemoteCatalog = true,
+    ): Promise<{
+      catalog: PackCatalog | null;
+      installed: InstalledPackInfo[];
+      failed: boolean;
+    }> => {
+      if (!platform.getPackManager) {
+        return Promise.resolve({ catalog: null, installed: [], failed: false });
+      }
       return platform.getPackManager().then(async (mgr) => {
         const currentUrl = mgr.getCatalogUrl() ?? '';
         setCatalogUrlDraft(currentUrl);
@@ -75,12 +110,15 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
             const cat = await mgr.fetchCatalog(currentUrl);
             setCatalog(cat);
             setError(null);
+            return { catalog: cat, installed: list, failed: false };
           } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
+            return { catalog: null, installed: list, failed: true };
           } finally {
             setLoadingCatalog(false);
           }
         }
+        return { catalog: null, installed: list, failed: false };
       });
     },
     [onInstalledPacksChanged, platform],
@@ -116,9 +154,12 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
     setStatus(null);
     try {
       const mgr = await platform.getPackManager();
-      await mgr.setCustomCatalogUrl(catalogUrlDraft.trim() || undefined);
-      await refreshState(true);
-      setStatus('Pack catalog URL updated.');
+      const trimmedUrl = catalogUrlDraft.trim();
+      await mgr.setCustomCatalogUrl(trimmedUrl || undefined);
+      const res = await refreshState(true);
+      if (!res.failed) {
+        setStatus(formatCatalogStatusMessage(res.catalog, res.installed, shown, showAllLanguages));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -267,30 +308,39 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
       )}
 
       {/* Unified Static Pack Catalog URL (packs.json) */}
-      <form
-        onSubmit={(e) => void handleSaveCatalogUrl(e)}
-        className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:flex-row sm:items-center"
-      >
-        <label htmlFor="pack-catalog-url-input" className="text-xs font-medium text-[var(--muted)]">
-          Pack Catalog (<code>packs.json</code>)
-        </label>
-        <input
-          id="pack-catalog-url-input"
-          type="text"
-          data-testid="pack-catalog-url-input"
-          placeholder="https://your-packs-host.pages.dev/packs.json"
-          value={catalogUrlDraft}
-          onChange={(e) => setCatalogUrlDraft(e.target.value)}
-          className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--fg)]"
-        />
-        <button
-          type="submit"
-          disabled={loadingCatalog || busyPackId !== null}
-          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-2)] disabled:opacity-40"
+      <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
+        <form
+          onSubmit={(e) => void handleSaveCatalogUrl(e)}
+          className="flex flex-col gap-2 sm:flex-row sm:items-center"
         >
-          {loadingCatalog ? 'Loading…' : 'Load Catalog'}
-        </button>
-      </form>
+          <label
+            htmlFor="pack-catalog-url-input"
+            className="text-xs font-medium text-[var(--muted)]"
+          >
+            Pack Catalog (<code>packs.json</code>)
+          </label>
+          <input
+            id="pack-catalog-url-input"
+            type="text"
+            data-testid="pack-catalog-url-input"
+            placeholder="https://your-packs-host.pages.dev/packs.json"
+            value={catalogUrlDraft}
+            onChange={(e) => setCatalogUrlDraft(e.target.value)}
+            className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--fg)]"
+          />
+          <button
+            type="submit"
+            disabled={loadingCatalog || busyPackId !== null}
+            className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-2)] disabled:opacity-40"
+          >
+            {loadingCatalog ? 'Loading…' : 'Load Catalog'}
+          </button>
+        </form>
+        <p className="text-[11px] text-[var(--muted)]">
+          Refreshes the list of downloadable offline dictionaries and stroke packs. Leave the
+          default URL unless you host your own catalog.
+        </p>
+      </div>
 
       {(catalog || installed.length > 0) && (
         <ShowAllLanguagesSwitch
@@ -308,6 +358,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
             const local = installedById.get(entry.id);
             const hasUpdate = Boolean(local && local.version !== entry.version);
             const isBusy = busyPackId === entry.id;
+            const actionLabel = hasUpdate ? 'Update' : 'Install';
 
             return (
               <div
@@ -365,7 +416,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
                       onClick={() => void handleInstallCatalogPack(entry)}
                       className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
                     >
-                      {isBusy ? 'Installing…' : hasUpdate ? 'Update' : 'Install'}
+                      {isBusy ? 'Installing…' : actionLabel}
                     </button>
                   )}
                   {local?.shardCount !== undefined &&
@@ -397,7 +448,8 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
             );
           })}
         </div>
-      ) : installed.length > 0 ? (
+      ) : null}
+      {!catalog && installed.length > 0 && (
         <div className="flex flex-col gap-2">
           {installedPacks.map((local) => (
             <div
@@ -424,7 +476,8 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
             </div>
           ))}
         </div>
-      ) : (
+      )}
+      {!catalog && installed.length === 0 && (
         <p className="text-xs text-[var(--muted)]">
           Configure <code>VITE_PACK_CATALOG_URL</code> (pointing to a static <code>packs.json</code>{' '}
           manifest) or use <strong>Import Local Pack</strong> to install offline dictionaries and
