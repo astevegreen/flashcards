@@ -22,16 +22,24 @@ export default defineConfig({
     // Node by default; a UI render test opts into a DOM with `// @vitest-environment happy-dom`.
     environment: 'node',
     globals: false,
+    // Local runs only: a PC shared by several sessions starts one worker per core, each takes seconds to
+    // boot, and `pnpm verify` then fails on "Timeout waiting for worker to respond" (398 workers, 415 s).
+    // Half the cores boots fewer at once and finishes sooner under load. CI (`CI` is set) keeps vitest's
+    // default, so its behaviour and timings do not change; `VITEST_MAX_WORKERS` overrides either way.
+    ...(process.env.CI && !process.env.VITEST_MAX_WORKERS
+      ? {}
+      : { maxWorkers: process.env.VITEST_MAX_WORKERS ?? '50%' }),
     ...(coverageRun ? { testTimeout: 8_000 } : {}),
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**', 'tools/*/src/**'],
       reporter: ['text-summary', 'json-summary'],
       reportsDirectory: 'coverage',
-      // About one point under the numbers measured on main on 2026-12-01 (76.78 / 67.32 / 70.63 /
-      // 78.40): open branches and Node or V8 versions shift coverage a little. To adjust, run
-      // `pnpm coverage` on main and set each to its measured number rounded down, minus 1.
-      thresholds: { statements: 75, branches: 66, functions: 69, lines: 77 },
+      // Raised on 2026-12-12 to about one point under CI's measured 81.1 statements / 71.91 branches /
+      // 76.9 functions / 82.78 lines (run 48889158622): open branches and Node or V8 versions shift
+      // coverage a little. To adjust, run `pnpm coverage` on main and set each to its measured
+      // number rounded down, minus 1. Never lower one to pass a run: add the missing tests.
+      thresholds: { statements: 81, branches: 70, functions: 75, lines: 80 },
     },
   },
 });
