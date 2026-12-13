@@ -227,8 +227,8 @@ export class InMemorySqliteDriver implements SqliteDriver {
       return [...gens].map((gen) => ({ gen }) as T);
     }
     if (norm.startsWith('SELECT value_json FROM kv WHERE key = ? OR substr(key, 1, ?) = ?')) {
-      const exact = String(params[0] ?? '');
-      const prefix = String(params[2] ?? '');
+      const exact = typeof params[0] === 'string' ? params[0] : '';
+      const prefix = typeof params[2] === 'string' ? params[2] : '';
       return [...this.kv.entries()]
         .filter(([k]) => k === exact || k.startsWith(prefix))
         .map(([, raw]) => ({ value_json: raw }) as T);

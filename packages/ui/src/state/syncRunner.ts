@@ -342,12 +342,14 @@ export async function runSyncCycle(
       if (expected?.provider === provider) expectedCollectionId = expected.collectionId;
     }
 
-    const buildSnapshotState: SyncSnapshotBuilder = async (pulledEvents, hydratedSnap) =>
-      buildCloudSnapshotState(
-        ctx.stateRef.current,
-        buildWatermarks(deviceId, localOwnSeq, currentCursor),
-        pulledEvents,
-        hydratedSnap?.state,
+    const buildSnapshotState: SyncSnapshotBuilder = (pulledEvents, hydratedSnap) =>
+      Promise.resolve(
+        buildCloudSnapshotState(
+          ctx.stateRef.current,
+          buildWatermarks(deviceId, localOwnSeq, currentCursor),
+          pulledEvents,
+          hydratedSnap?.state,
+        ),
       );
     const result = await runSync({
       transport,
