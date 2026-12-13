@@ -38,11 +38,16 @@ const control = vi.hoisted(() => ({
   WaitingScreen: undefined as (() => null) | undefined,
   /** Gives this tab the lock; `holdWriter` resolves at once when no waiting screen is set. */
   grantLock: (() => undefined) as () => void,
+  /** The `onStorageUpgrade` callback main.tsx gave `createWebPlatform`. */
+  upgrade: undefined as (() => void) | undefined,
 }));
 
 vi.mock('@flash/platform-web', () => ({
   resolveDeviceFromUrl: () => ({}),
-  createWebPlatform: () => ({ storage: control.storage, hasDeviceSlug: false, deviceId: 'web-t' }),
+  createWebPlatform: (o: { onStorageUpgrade?: () => void }) => {
+    control.upgrade = o.onStorageUpgrade;
+    return { storage: control.storage, hasDeviceSlug: false, deviceId: 'web-t' };
+  },
 }));
 vi.mock('@flash/ui', () => ({ FlashcardsApp: (props: AppProps) => control.App(props) }));
 vi.mock('../src/writer-lock.ts', () => ({
@@ -268,6 +273,17 @@ describe('boot() reads storage in one round, under the splash', () => {
       process.removeAllListeners('unhandledRejection');
       for (const l of others) process.on('unhandledRejection', l);
     }
+  });
+
+  it('keeps the reload hint on a slow boot, and swaps it while storage upgrades', async () => {
+    document.body.innerHTML = SPLASH_HTML;
+    control.storage = storage({ getLocalSnapshot: () => new Promise(() => undefined) });
+    control.App = () => null;
+    await startMain();
+    const late = document.getElementById('boot-late');
+    expect(late?.textContent).toBe('x');
+    control.upgrade?.();
+    expect(late?.textContent).toBe('Updating your cards. Keep this page open.');
   });
 
   it('a collection that did not open in time shows the retry screen', async () => {
