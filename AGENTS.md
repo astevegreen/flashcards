@@ -40,7 +40,7 @@ Run from repository root using `pnpm`:
 - `packages/ui` (`@flash/ui`) — lean React UI components & screens consuming `@flash/core` and `@flash/platform` with strict lazy-loading of secondary screens and heavy answer modes.
 - `apps/web` (`@flash/web`) — static Vite + React + Tailwind v4 + `vite-plugin-pwa` shell.
 - `apps/token-helper` (`@flash/token-helper`) — stateless Cloudflare Worker for Web/PWA Google OAuth (`/auth/exchange`, `/auth/refresh`) and Microsoft OneDrive (`/ms/exchange`, `/ms/refresh`) code exchange and token refresh.
-- `apps/mobile` (`@flash/mobile`) & `apps/desktop` (`@flash/desktop`) — Capacitor 8 (`android/`, `ios/`) and Tauri 2 (`src-tauri/`) shells wrapping the identical `apps/web/dist`; `apps/web` lazily boots `@flash/platform-capacitor/native` / `@flash/platform-tauri/native` when it detects the runtime. Local build steps: `docs/native-shells.md`.
+- `apps/mobile` (`@flash/mobile`) & `apps/desktop` (`@flash/desktop`) — Capacitor 9 (`android/`, `ios/`) and Tauri 2 (`src-tauri/`) shells wrapping the identical `apps/web/dist`; `apps/web` lazily boots `@flash/platform-capacitor/native` / `@flash/platform-tauri/native` when it detects the runtime. Local build steps: `docs/native-shells.md`.
 - `tools/cli` (`@flash/cli`) — Node CLI (`validate`, `build`, `audio`, `inbox`) and local JSON-RPC 2.0 MCP server (`mcp`).
 
 ## Hard Architectural Rules
