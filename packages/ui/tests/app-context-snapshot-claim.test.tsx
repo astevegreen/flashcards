@@ -8,6 +8,7 @@ import {
 } from '@flash/core';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ShellNotices } from '../src/layout/ShellNotices.tsx';
 import {
   LOCAL_SNAPSHOT_EVERY_EVENTS,
   localSnapshotEveryEvents,
@@ -150,5 +151,40 @@ describe('local edits snapshot on the cadence for the collection size (perf plan
     await emit(every - 2 * LOCAL_SNAPSHOT_EVERY_EVENTS);
     await emit(1);
     expect(saved).toHaveLength(1);
+  });
+});
+
+describe('a device that booted with its history incomplete (cold-start-replay.ts)', () => {
+  it('saves its edits but never a local snapshot, and says why', async () => {
+    const storage = createMemoryStorage();
+    const saved: unknown[] = [];
+    storage.setLocalSnapshot = async (s) => {
+      saved.push(s);
+    };
+    mounted = await mountWithApp(<ShellNotices onSelectTab={() => undefined} />, {
+      platform: createTestPlatform(storage),
+      historyIncomplete: true,
+    });
+    const m = mounted;
+    expect(m.app().historyIncomplete).toBe(true);
+    const emit = deckEmitter(m);
+    // Due twice over (the first due edit may only load the snapshot code).
+    await emit(LOCAL_SNAPSHOT_EVERY_EVENTS);
+    await emit(LOCAL_SNAPSHOT_EVERY_EVENTS);
+    await emit(1);
+    expect(storage.appended.flat()).toHaveLength(2 * LOCAL_SNAPSHOT_EVERY_EVENTS + 1);
+    expect(saved).toEqual([]);
+    const notice = await vi.waitFor(() => {
+      const el = m.container.querySelector('[data-testid="history-incomplete-notice"]');
+      expect(el).not.toBeNull();
+      return el;
+    });
+    expect(notice?.textContent).toContain("history couldn't be read");
+  });
+
+  it('shows no notice on a normal boot', async () => {
+    mounted = await mountWithApp(<ShellNotices onSelectTab={() => undefined} />);
+    expect(mounted.app().historyIncomplete).toBe(false);
+    expect(mounted.container.querySelector('[data-testid="history-incomplete-notice"]')).toBeNull();
   });
 });

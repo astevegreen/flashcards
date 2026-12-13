@@ -30,7 +30,6 @@ export const COLLECTION_IDB_VERSION = 40;
 export const LOCAL_SEQ_COUNTER_KEY = '__local_seq_counter';
 export const SYNC_CURSOR_KEY = 'sync_cursor';
 export const SYNC_CONFIG_KEY = 'sync_config';
-export const LATEST_SNAPSHOT_KEY = 'latest';
 export const DEVICE_META_KEY = 'device';
 
 /** The IndexedDB database of a `?device=<slug>` session, or the real one. */

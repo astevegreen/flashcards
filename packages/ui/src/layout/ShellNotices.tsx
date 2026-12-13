@@ -11,6 +11,10 @@ import type { NavTab } from './AppShell.tsx';
 const SECURE_KEYS_LOST_MESSAGE =
   'This device lost the secure key that protected your sign-ins (this can happen after a system update or a restore). Your cards are safe. Please sign in again to resume syncing.';
 
+/** Boot found the log without part of this device's history (`historyIncomplete`, CS-02/CS-04). */
+const HISTORY_INCOMPLETE_MESSAGE =
+  "Part of this device's saved history couldn't be read (it may come from a newer version of the app), so some cards or reviews may be missing here. What you study now is still saved. If you went back to an older version, update the app.";
+
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 const BANNER =
@@ -78,7 +82,7 @@ function latestReviewMs(state: CollectionState): number {
  * Both are rare, so AppShell loads this lazily, outside the initial chunk (§8).
  */
 export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavTab) => void }>) {
-  const { platform, state, meta, dismissBackupBanner } = useApp();
+  const { platform, state, meta, dismissBackupBanner, historyIncomplete } = useApp();
   const syncState = useSyncState();
   const storage = platform.storage;
 
@@ -170,6 +174,12 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
 
   return (
     <>
+      {historyIncomplete && (
+        <div role="alert" data-testid="history-incomplete-notice" className={BANNER}>
+          <span className="min-w-0 flex-1 basis-48 break-words">{HISTORY_INCOMPLETE_MESSAGE}</span>
+        </div>
+      )}
+
       {clockWrong && (
         <div role="alert" data-testid="clock-wrong-notice" className={BANNER}>
           <span className="min-w-0 flex-1 basis-48 break-words">

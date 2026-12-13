@@ -134,6 +134,8 @@ export interface FlashcardsAppProps {
   initialSyncConfig?: SyncConfig;
   initialSyncCursor?: SyncCursorState;
   initialOAuthError?: string;
+  /** Boot found the log without part of this device's history (`AppContextValue`). */
+  historyIncomplete?: boolean;
   /** Receives `whenSaved` (the persist queue drained), for handing the writer lock to another tab. */
   exposeWhenSaved?: ((whenSaved: () => Promise<void>) => void) | undefined;
 }
@@ -146,6 +148,7 @@ export function FlashcardsApp({
   initialSyncConfig,
   initialSyncCursor,
   initialOAuthError,
+  historyIncomplete,
   exposeWhenSaved,
 }: Readonly<FlashcardsAppProps>) {
   return (
@@ -153,6 +156,7 @@ export function FlashcardsApp({
       platform={platform}
       initialMeta={initialMeta}
       exposeWhenSaved={exposeWhenSaved}
+      {...(historyIncomplete ? { historyIncomplete } : {})}
       {...(initialEvents !== undefined ? { initialEvents } : {})}
       {...(initialState !== undefined ? { initialState } : {})}
       {...(initialSyncConfig !== undefined ? { initialSyncConfig } : {})}

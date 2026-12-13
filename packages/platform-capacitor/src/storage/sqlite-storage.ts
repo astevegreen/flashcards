@@ -1,12 +1,13 @@
-import type { FlashEvent, SyncCursorState } from '@flash/core';
-import type {
-  DeviceMeta,
-  LocalSnapshotRecord,
-  BackupStore,
-  MediaBlob,
-  StoredBackupInfo,
-  Storage,
-  SyncConfig,
+import { localSnapshotKeys, type FlashEvent, type SyncCursorState } from '@flash/core';
+import {
+  LocalSnapshotUnreadableError,
+  type DeviceMeta,
+  type LocalSnapshotRecord,
+  type BackupStore,
+  type MediaBlob,
+  type StoredBackupInfo,
+  type Storage,
+  type SyncConfig,
 } from '@flash/platform';
 import { base64ToBytes, bytesToBase64 } from '@flash/platform-web/base64';
 
@@ -97,6 +98,11 @@ const SYNC_CURSOR_KV_KEY = 'sync_cursor';
 const SYNC_CONFIG_KV_KEY = 'sync_config';
 const SNAPSHOT_KV_KEY = '__local_snapshot';
 const SNAPSHOT_META_KV_KEY = '__local_snapshot_meta';
+
+/** The kv row naming a snapshot key's current chunk generation; `latest` keeps the row it had. */
+function snapshotMetaKey(key: string): string {
+  return key === 'latest' ? SNAPSHOT_META_KV_KEY : `${SNAPSHOT_META_KV_KEY}:${key}`;
+}
 const SNAPSHOT_CHUNK_CHARS = 512 * 1024;
 const EVENT_QUERY_PAGE = 500;
 /**
@@ -379,32 +385,57 @@ export class CapacitorSqliteStorage implements Storage {
     );
   }
 
+  /**
+   * The first of `localSnapshotKeys()` with a snapshot, never a newer format's. A snapshot that is
+   * there but can't be read whole rejects with `LocalSnapshotUnreadableError`, not `undefined`:
+   * boot then checks the event log before it trusts it (CS-02), and the next save replaces it.
+   */
   async getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined> {
     await this.snapshotWrites;
-    const meta = await this.getKv<SnapshotMeta>(SNAPSHOT_META_KV_KEY);
-    if (meta && typeof meta.gen === 'string' && Number.isInteger(meta.chunks) && meta.chunks > 0) {
-      const parts: string[] = [];
-      for (let idx = 0; idx < meta.chunks; idx++) {
-        // One chunk per call, so no bridge response carries more than one chunk.
-        const rows = await this.readSnapshotChunk(meta.gen, idx); // NOSONAR
-        const part = rows[0]?.chunk;
-        if (part === undefined) return undefined;
-        parts.push(part);
-      }
-      try {
-        const snapshot = JSON.parse(parts.join('')) as LocalSnapshotRecord['snapshot'];
-        return { snapshot, localSeq: meta.localSeq, savedAt: meta.savedAt };
-      } catch {
-        return undefined;
+    for (const key of localSnapshotKeys()) {
+      const meta = await this.getKv<SnapshotMeta>(snapshotMetaKey(key)); // NOSONAR
+      if (
+        meta &&
+        typeof meta.gen === 'string' &&
+        Number.isInteger(meta.chunks) &&
+        meta.chunks > 0
+      ) {
+        return this.readChunkedSnapshot(meta);
       }
     }
     try {
       return await this.getKv<LocalSnapshotRecord>(SNAPSHOT_KV_KEY);
-    } catch {
+    } catch (err) {
       // A legacy single-row snapshot can be too big to read back across the bridge (the reason
-      // for chunking). Boot then replays the log instead, and the next save replaces the row.
-      return undefined;
+      // for chunking).
+      throw new LocalSnapshotUnreadableError(
+        `The saved snapshot could not be read: ${String(err)}`,
+      );
     }
+  }
+
+  private async readChunkedSnapshot(meta: SnapshotMeta): Promise<LocalSnapshotRecord> {
+    const parts: string[] = [];
+    for (let idx = 0; idx < meta.chunks; idx++) {
+      // One chunk per call, so no bridge response carries more than one chunk.
+      const rows = await this.readSnapshotChunk(meta.gen, idx); // NOSONAR
+      const part = rows[0]?.chunk;
+      if (part === undefined) {
+        throw new LocalSnapshotUnreadableError(
+          `Part ${idx + 1} of ${meta.chunks} of the saved snapshot is missing.`,
+        );
+      }
+      parts.push(part);
+    }
+    let snapshot: LocalSnapshotRecord['snapshot'];
+    try {
+      snapshot = JSON.parse(parts.join('')) as LocalSnapshotRecord['snapshot'];
+    } catch (err) {
+      throw new LocalSnapshotUnreadableError(
+        `The saved snapshot could not be read: ${String(err)}`,
+      );
+    }
+    return { snapshot, localSeq: meta.localSeq, savedAt: meta.savedAt };
   }
 
   /**
@@ -448,7 +479,10 @@ export class CapacitorSqliteStorage implements Storage {
       localSeq: record.localSeq,
       savedAt: record.savedAt,
     };
-    await this.setKv(SNAPSHOT_META_KV_KEY, meta);
+    await this.setKv(snapshotMetaKey(localSnapshotKeys()[0] ?? 'latest'), meta);
+    // Every other generation goes, another format's too: a native build is not rolled back past a
+    // format bump (the stores don't downgrade), and if one is, the newer build finds its chunks
+    // gone, which boot handles as an unreadable snapshot.
     await this.driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen <> ?`, [gen]);
     await this.deleteKv(SNAPSHOT_KV_KEY);
   }

@@ -282,6 +282,32 @@ describe("the platform's snapshot caps reach the sync engine", () => {
   });
 });
 
+describe('a device that booted with its history incomplete (cold-start-replay.ts)', () => {
+  const cloudSnapshots = (transport: ReturnType<typeof memoryTransport>) =>
+    [...transport.files.keys()].filter((path) => path.includes('snapshots/'));
+
+  it('still syncs events, but saves no local snapshot and writes no cloud snapshot', async () => {
+    // Enough events to cross both the local and the cloud snapshot thresholds.
+    const count = 600;
+    const control = await remoteWithEvents(count);
+    const plain = heldContext(control);
+    await runSyncCycle(plain.ctx, 'dropbox');
+    expect(await plain.drain()).toEqual([]);
+    expect(plain.snapshots).toHaveLength(1);
+    expect(cloudSnapshots(control)).toHaveLength(1);
+
+    const transport = await remoteWithEvents(count);
+    const held = heldContext(transport);
+    held.ctx.historyIncomplete = true;
+    await runSyncCycle(held.ctx, 'dropbox');
+    expect(held.state.sync.errorMessage).toBeUndefined();
+    expect(held.ctx.stateRef.current.decks.size).toBe(count);
+    expect(await held.drain()).toEqual([]);
+    expect(held.snapshots).toEqual([]);
+    expect(cloudSnapshots(transport)).toEqual([]);
+  });
+});
+
 describe('claimLocalSnapshot', () => {
   it('gives the claim back only while nothing else moved the counter', () => {
     const counter = { current: 10 };

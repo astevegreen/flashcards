@@ -113,6 +113,8 @@ export interface UseSyncControllerOptions {
   lastLocalSnapshotCountRef: MutableRefObject<number>;
   /** When this tab started; sync snapshot writes check the rebuild stamp against it. */
   startedAtMs?: number;
+  /** Boot found the log without part of this device's history: sync writes no snapshot. */
+  historyIncomplete?: boolean;
   onStateMutated: (nextMeta?: DeviceMeta) => void;
   onReplaceState: (nextState: CollectionState, nextMeta: DeviceMeta) => void;
   /** Held by AppProvider (seeded by `initialSyncUiState`) so first paint needs no controller. */
@@ -175,6 +177,7 @@ export function useSyncController({
   enqueuePersist,
   lastLocalSnapshotCountRef,
   startedAtMs,
+  historyIncomplete,
   onStateMutated,
   onReplaceState,
   syncState,
@@ -245,12 +248,14 @@ export function useSyncController({
       collectionChoiceEpochRef,
       enqueuePersist,
       ...(startedAtMs !== undefined ? { startedAtMs } : {}),
+      ...(historyIncomplete ? { historyIncomplete } : {}),
       onStateMutated,
       onReplaceState,
       setSyncState,
     }),
     [
       enqueuePersist,
+      historyIncomplete,
       lastLocalSnapshotCountRef,
       factoryRef,
       metaRef,

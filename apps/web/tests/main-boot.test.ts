@@ -1,11 +1,21 @@
 // @vitest-environment happy-dom
 import { createHlcState, type CollectionState, type FlashEvent } from '@flash/core';
-import { snapshotNeedsLogReplay } from '@flash/core/snapshot';
-import type { DeviceMeta, LocalSnapshotRecord } from '@flash/platform';
+import { SERIALIZED_STATE_FORMAT_VERSION, snapshotNeedsLogReplay } from '@flash/core/snapshot';
+import { createInitialSyncCursor } from '@flash/core/sync';
+import {
+  LocalSnapshotUnreadableError,
+  type DeviceMeta,
+  type LocalSnapshotRecord,
+} from '@flash/platform';
 import { createElement, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WriterSetup } from '../src/writer-lock.ts';
-import { deviceLog, logWithLaterChange, snapshotOf } from './helpers/cold-start-fixtures.ts';
+import {
+  DEVICE,
+  deviceLog,
+  logWithLaterChange,
+  snapshotOf,
+} from './helpers/cold-start-fixtures.ts';
 
 /**
  * `main.tsx` hands `holdWriter` a `booted` promise. A take-over request from another tab is
@@ -16,6 +26,7 @@ import { deviceLog, logWithLaterChange, snapshotOf } from './helpers/cold-start-
 
 interface AppProps {
   initialState?: CollectionState;
+  historyIncomplete?: boolean;
   exposeWhenSaved?: (whenSaved: () => Promise<void>) => void;
 }
 
@@ -352,5 +363,66 @@ describe('boot() hydrates from a local snapshot as planColdStart decides', () =>
     const saved = setLocalSnapshot.mock.calls.at(0)?.at(0) as LocalSnapshotRecord;
     expect(snapshotNeedsLogReplay(saved.snapshot)).toBe(false);
     expect(saved.localSeq).toBe(record.localSeq + 7);
+  });
+});
+
+describe('boot() never trusts a snapshot the log may not back (CS-02, CS-04)', () => {
+  /** Boots with `getLocalSnapshot`, the stored `log` and a sync cursor that pulled `pulled`. */
+  async function boot(
+    getLocalSnapshot: () => Promise<LocalSnapshotRecord | undefined>,
+    log: FlashEvent[],
+    pulled: Record<string, number> = {},
+  ) {
+    const setLocalSnapshot = vi.fn(async (_record: LocalSnapshotRecord) => undefined);
+    let handed: AppProps | undefined;
+    control.storage = storage({
+      getSyncCursor: async () => ({ ...createInitialSyncCursor(), remoteWatermarks: pulled }),
+      getLocalSnapshot,
+      getAllEvents: async () => log,
+      getMaxLocalSeq: async () => 42,
+      setLocalSnapshot,
+    });
+    control.App = (props) => {
+      handed = props;
+      return null;
+    };
+    await startMain();
+    await vi.waitFor(() => expect(handed).toBeDefined());
+    return { setLocalSnapshot, props: handed };
+  }
+
+  it('a newer build snapshot ahead of the log: replays the log, saves nothing, says so', async () => {
+    const log = deviceLog();
+    const record = snapshotOf(log, SERIALIZED_STATE_FORMAT_VERSION + 1);
+    const { setLocalSnapshot, props } = await boot(async () => record, log.slice(0, -1));
+    // The settings change (5) is the last event: the newer snapshot that holds it isn't hydrated.
+    expect(changedNewCardsPerDay(props?.initialState)).toEqual([]);
+    expect(props?.historyIncomplete).toBe(true);
+    expect(setLocalSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('a missing chunk and a cursor ahead of the log: replays the log, saves nothing, says so', async () => {
+    const log = deviceLog();
+    const missing = new LocalSnapshotUnreadableError(
+      'Part 2 of 3 of the saved snapshot is missing.',
+    );
+    const { setLocalSnapshot, props } = await boot(
+      () => Promise.reject(missing),
+      log.slice(0, -1),
+      { [DEVICE]: log.length },
+    );
+    expect(props?.initialState?.decks.size).toBeGreaterThan(0);
+    expect(props?.historyIncomplete).toBe(true);
+    expect(setLocalSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('a missing chunk and a cursor the log covers: boots on the log as usual', async () => {
+    const log = deviceLog();
+    const missing = new LocalSnapshotUnreadableError(
+      'Part 2 of 3 of the saved snapshot is missing.',
+    );
+    const { props } = await boot(() => Promise.reject(missing), log, { [DEVICE]: log.length });
+    expect(changedNewCardsPerDay(props?.initialState)).toEqual([5]);
+    expect(props?.historyIncomplete).toBeUndefined();
   });
 });
