@@ -4,6 +4,7 @@ import { CapacitorSqliteStorage } from '../src/index.ts';
 import {
   CapacitorStorePurchase,
   isCompletedStorePurchase,
+  isPendingStorePurchase,
   unacknowledgedPlayTokens,
   type StoreBillingPlugin,
 } from '../src/purchase/store-purchase.ts';
@@ -14,6 +15,21 @@ describe('store purchases unlock only once they are complete (S8)', () => {
     expect(isCompletedStorePurchase({ transactionId: 'GPA.1', purchaseState: '0' })).toBe(false);
     expect(isCompletedStorePurchase({ transactionId: 'GPA.1', purchaseState: '2' })).toBe(false);
     expect(isCompletedStorePurchase({ transactionId: 'GPA.1', purchaseState: '1' })).toBe(true);
+  });
+
+  it('a transaction neither complete nor revoked is pending, whatever its state', () => {
+    for (const purchaseState of ['0', '2', 'PENDING', '7']) {
+      expect(isPendingStorePurchase({ transactionId: 'GPA.1', purchaseState })).toBe(true);
+    }
+    expect(isPendingStorePurchase({ transactionId: 'GPA.1', purchaseState: '1' })).toBe(false);
+    expect(isPendingStorePurchase({ transactionId: '2000001' })).toBe(false);
+    expect(
+      isPendingStorePurchase({ transactionId: '2000001', revocationDate: '2026-11-20T00:00:00Z' }),
+    ).toBe(false);
+    expect(
+      isPendingStorePurchase({ transactionId: 'GPA.1', purchaseState: '2', isActive: false }),
+    ).toBe(false);
+    expect(isPendingStorePurchase({ purchaseState: '2' })).toBe(false);
   });
 
   it('an App Store transaction (no purchaseState) counts unless revoked', () => {

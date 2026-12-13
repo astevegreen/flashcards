@@ -40,6 +40,7 @@ import {
 } from '../files/capacitor-stream.ts';
 import {
   isCompletedStorePurchase,
+  isPendingStorePurchase,
   storePurchaseRefusal,
   unacknowledgedPlayTokens,
   type StoreBillingPlugin,
@@ -364,12 +365,20 @@ export function createMlKitInkPlugin(): MlKitDigitalInkPlugin {
 // StoreKit 2 / Play Billing (@capgo/native-purchases)
 // ---------------------------------------------------------------------------
 
-export function createStoreBillingPlugin(): StoreBillingPlugin {
+/** The `@capgo/native-purchases` calls the billing adapter makes; tests pass a fake. */
+export type NativePurchasesApi = Pick<
+  typeof NativePurchases,
+  'purchaseProduct' | 'getProduct' | 'getPurchases' | 'acknowledgePurchase'
+>;
+
+export function createStoreBillingPlugin(
+  purchases: NativePurchasesApi = NativePurchases,
+): StoreBillingPlugin {
   return {
     purchaseNonConsumable: async (productId) => {
       let tx;
       try {
-        tx = await NativePurchases.purchaseProduct({
+        tx = await purchases.purchaseProduct({
           productIdentifier: productId,
           productType: PURCHASE_TYPE.INAPP,
           isConsumable: false,
@@ -381,35 +390,35 @@ export function createStoreBillingPlugin(): StoreBillingPlugin {
         if (refusal) return refusal;
         throw err;
       }
-      // A Play purchase can come back PENDING (payment not made yet): that is no unlock (S8).
-      const purchased = isCompletedStorePurchase(tx);
+      // A Play purchase can come back PENDING (payment not made yet): that is no unlock (S8). Any
+      // state that is neither complete nor revoked waits, so the user is not sent to buy again.
       return {
-        purchased,
+        purchased: isCompletedStorePurchase(tx),
         transactionId: tx.transactionId,
-        ...(!purchased && tx.purchaseState === '0' ? { pending: true } : {}),
+        ...(isPendingStorePurchase(tx) ? { pending: true } : {}),
       };
     },
     getProductPrice: async (productId) => {
-      const { product } = await NativePurchases.getProduct({
+      const { product } = await purchases.getProduct({
         productIdentifier: productId,
         productType: PURCHASE_TYPE.INAPP,
       });
       return product.priceString || undefined;
     },
     queryEntitlements: async () => {
-      const { purchases } = await NativePurchases.getPurchases({
+      const { purchases: owned } = await purchases.getPurchases({
         productType: PURCHASE_TYPE.INAPP,
         onlyCurrentEntitlements: true,
       });
       // A purchase that was pending at checkout clears later; unacknowledged, Play refunds it.
       await Promise.all(
-        unacknowledgedPlayTokens(purchases).map((purchaseToken) =>
-          NativePurchases.acknowledgePurchase({ purchaseToken }).catch((err: unknown) => {
+        unacknowledgedPlayTokens(owned).map((purchaseToken) =>
+          purchases.acknowledgePurchase({ purchaseToken }).catch((err: unknown) => {
             console.warn('Could not acknowledge a Play purchase:', err);
           }),
         ),
       );
-      return purchases.filter(isCompletedStorePurchase).map((p) => p.productIdentifier);
+      return owned.filter(isCompletedStorePurchase).map((p) => p.productIdentifier);
     },
   };
 }

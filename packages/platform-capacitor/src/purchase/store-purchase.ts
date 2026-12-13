@@ -63,7 +63,10 @@ export function storePurchaseRefusal(err: unknown): StorePurchaseResult | undefi
 /** The fields of a `@capgo/native-purchases` transaction that say whether it is complete. */
 export interface StoreTransactionState {
   transactionId?: string;
-  /** Android only: `"1"` is PURCHASED, `"0"` is PENDING (e.g. a cash payment not yet made). */
+  /**
+   * Android only: Play Billing's `Purchase.PurchaseState` as a string. `"1"` is PURCHASED, `"2"`
+   * is PENDING (e.g. a cash payment not yet made), `"0"` is UNSPECIFIED_STATE.
+   */
   purchaseState?: string;
   /** iOS only: set when Apple revoked the transaction (a refund). */
   revocationDate?: string;
@@ -81,7 +84,21 @@ export interface StoreTransactionState {
 export function isCompletedStorePurchase(tx: StoreTransactionState): boolean {
   if (!tx.transactionId) return false;
   if (tx.purchaseState !== undefined && tx.purchaseState !== '1') return false;
-  return !tx.revocationDate && tx.isActive !== false;
+  return !isRevokedStorePurchase(tx);
+}
+
+function isRevokedStorePurchase(tx: StoreTransactionState): boolean {
+  return Boolean(tx.revocationDate) || tx.isActive === false;
+}
+
+/**
+ * True for a transaction the store took but that is not complete yet and not revoked: Play's
+ * PENDING (`"2"`), or any state it may add later. It never unlocks, and the user is told to wait
+ * rather than to try again, so nobody pays twice for an order Play still holds.
+ */
+export function isPendingStorePurchase(tx: StoreTransactionState): boolean {
+  if (!tx.transactionId) return false;
+  return !isCompletedStorePurchase(tx) && !isRevokedStorePurchase(tx);
 }
 
 /**
