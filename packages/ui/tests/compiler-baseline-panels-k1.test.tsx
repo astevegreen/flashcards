@@ -153,6 +153,69 @@ describe('PointerInkCanvas', () => {
       [40, 40],
     ]);
   });
+
+  describe('when the active pointer never reports its end', () => {
+    async function setup() {
+      const seen: InkStroke[][] = [];
+      mounted = await mountWithApp(
+        <PointerInkCanvas strokes={[]} onChangeStrokes={(next) => seen.push(next)} />,
+      );
+      const target = must(byTestId(mounted, 'ink-canvas'), 'the ink canvas');
+      const fire = async (type: string, pointerId: number, x: number, y: number) => {
+        await act(() => {
+          target.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerId,
+              pointerType: 'touch',
+              button: 0,
+              clientX: x,
+              clientY: y,
+            }),
+          );
+        });
+      };
+      return { seen, fire };
+    }
+
+    it('keeps the stroke drawn before a lost capture, and the next stroke draws', async () => {
+      const { seen, fire } = await setup();
+      await fire('pointerdown', 1, 10, 10);
+      await fire('pointermove', 1, 30, 30);
+      await fire('lostpointercapture', 1, 30, 30);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toHaveLength(1);
+      await fire('pointerdown', 2, 100, 100);
+      await fire('pointermove', 2, 120, 120);
+      await fire('pointerup', 2, 120, 120);
+      expect(seen).toHaveLength(2);
+      expect(seen[1]).toHaveLength(1);
+    });
+
+    it('ends the stroke when the up lands outside the canvas (no capture)', async () => {
+      const { seen, fire } = await setup();
+      await fire('pointerdown', 1, 10, 10);
+      await fire('pointermove', 1, 30, 30);
+      await act(() => {
+        window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+      });
+      expect(seen).toHaveLength(1);
+      await fire('pointerdown', 2, 100, 100);
+      await fire('pointerup', 2, 100, 100);
+      expect(seen).toHaveLength(2);
+    });
+
+    it('still ignores a palm that lands while the first pointer is pressed', async () => {
+      const { seen, fire } = await setup();
+      await fire('pointerdown', 1, 10, 10);
+      await fire('pointerdown', 2, 200, 200);
+      await fire('pointermove', 2, 210, 210);
+      await fire('pointerup', 2, 210, 210);
+      expect(seen).toHaveLength(0);
+      await fire('pointerup', 1, 10, 10);
+      expect(seen).toHaveLength(1);
+    });
+  });
 });
 
 const candidate = (character: string): HandwritingCandidate => ({
