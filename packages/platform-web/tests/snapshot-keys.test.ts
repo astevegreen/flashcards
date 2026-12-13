@@ -14,18 +14,15 @@ vi.mock('@flash/core', async (importOriginal) => ({
   localSnapshotKeys: () => build.keys,
 }));
 
-/** What `localSnapshotKeys` gives a build of each format. */
-const FORMAT_KEYS: Record<number, string[]> = {
-  6: ['latest'],
-  7: ['latest-v7', 'latest'],
-  8: ['latest-v8', 'latest-v7', 'latest'],
-};
+/** What `localSnapshotKeys` gives a build of `format`: its own key first, then each older one. */
+const keysFor = (format: number): string[] =>
+  [8, 7]
+    .filter((f) => f <= format)
+    .map((f) => `latest-v${f}`)
+    .concat('latest');
 
-const record = (format: number): LocalSnapshotRecord => ({
-  snapshot: { formatVersion: format } as never,
-  localSeq: format,
-  savedAt: format,
-});
+const record = (format: number): LocalSnapshotRecord =>
+  ({ snapshot: { formatVersion: format }, localSeq: format, savedAt: format }) as never;
 
 const slugs: string[] = [];
 afterEach(async () => {
@@ -33,7 +30,7 @@ afterEach(async () => {
 });
 
 async function save(slug: string, format: number): Promise<void> {
-  build.keys = FORMAT_KEYS[format] ?? [];
+  build.keys = keysFor(format);
   const storage = new DexieStorage(slug);
   await storage.setLocalSnapshot(record(format));
   storage.close();
@@ -41,7 +38,7 @@ async function save(slug: string, format: number): Promise<void> {
 
 /** What a build of `format` reads, through Dexie and through the boot reader (Dexie not loaded). */
 async function read(slug: string, format: number) {
-  build.keys = FORMAT_KEYS[format] ?? [];
+  build.keys = keysFor(format);
   const dexie = new DexieStorage(slug);
   const viaDexie = await dexie.getLocalSnapshot();
   dexie.close();
