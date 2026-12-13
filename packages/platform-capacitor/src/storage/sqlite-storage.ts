@@ -70,7 +70,7 @@ const SCHEMA_STATEMENTS = [
   )`,
   // Serialized local snapshots for large collections (25k+ notes) also exceed Android's bridge
   // JSON string budget as a single row, so store them in bounded text chunks too. Each write uses
-  // a new `gen`; the `__local_snapshot_meta` kv row names the generation that is current.
+  // a new `gen`; each format's `__local_snapshot_meta` kv row names its current generation.
   `CREATE TABLE IF NOT EXISTS local_snapshot_chunks (
     gen TEXT NOT NULL,
     idx INTEGER NOT NULL,
@@ -102,6 +102,12 @@ const SNAPSHOT_META_KV_KEY = '__local_snapshot_meta';
 /** The kv row naming a snapshot key's current chunk generation; `latest` keeps the row it had. */
 function snapshotMetaKey(key: string): string {
   return key === 'latest' ? SNAPSHOT_META_KV_KEY : `${SNAPSHOT_META_KV_KEY}:${key}`;
+}
+
+function isSnapshotMeta(meta: unknown): meta is SnapshotMeta {
+  if (typeof meta !== 'object' || meta === null) return false;
+  const m = meta as Partial<SnapshotMeta>;
+  return typeof m.gen === 'string' && Number.isInteger(m.chunks) && (m.chunks ?? 0) > 0;
 }
 const SNAPSHOT_CHUNK_CHARS = 512 * 1024;
 const EVENT_QUERY_PAGE = 500;
@@ -386,32 +392,38 @@ export class CapacitorSqliteStorage implements Storage {
   }
 
   /**
-   * The first of `localSnapshotKeys()` with a snapshot, never a newer format's. A snapshot that is
-   * there but can't be read whole rejects with `LocalSnapshotUnreadableError`, not `undefined`:
-   * boot then checks the event log before it trusts it (CS-02), and the next save replaces it.
+   * The first readable snapshot under `localSnapshotKeys()`, newest format first, never a newer
+   * format's. One that is there but can't be read whole is passed over for an older format's (boot
+   * replays the log over an older snapshot); when none can be read, this rejects with the first
+   * `LocalSnapshotUnreadableError`, not `undefined`: boot then checks the event log before it
+   * trusts it (CS-02), and the next save replaces it.
    */
   async getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined> {
     await this.snapshotWrites;
+    let unreadable: LocalSnapshotUnreadableError | undefined;
     for (const key of localSnapshotKeys()) {
       const meta = await this.getKv<SnapshotMeta>(snapshotMetaKey(key)); // NOSONAR
-      if (
-        meta &&
-        typeof meta.gen === 'string' &&
-        Number.isInteger(meta.chunks) &&
-        meta.chunks > 0
-      ) {
-        return this.readChunkedSnapshot(meta);
+      if (!isSnapshotMeta(meta)) continue;
+      try {
+        return await this.readChunkedSnapshot(meta); // NOSONAR (S9382): newest first, then older
+      } catch (err) {
+        if (!(err instanceof LocalSnapshotUnreadableError)) throw err;
+        unreadable ??= err;
       }
     }
+    let legacy: LocalSnapshotRecord | undefined;
     try {
-      return await this.getKv<LocalSnapshotRecord>(SNAPSHOT_KV_KEY);
+      legacy = await this.getKv<LocalSnapshotRecord>(SNAPSHOT_KV_KEY);
     } catch (err) {
       // A legacy single-row snapshot can be too big to read back across the bridge (the reason
       // for chunking).
-      throw new LocalSnapshotUnreadableError(
-        `The saved snapshot could not be read: ${String(err)}`,
+      throw (
+        unreadable ??
+        new LocalSnapshotUnreadableError(`The saved snapshot could not be read: ${String(err)}`)
       );
     }
+    if (legacy === undefined && unreadable) throw unreadable;
+    return legacy;
   }
 
   private async readChunkedSnapshot(meta: SnapshotMeta): Promise<LocalSnapshotRecord> {
@@ -450,6 +462,8 @@ export class CapacitorSqliteStorage implements Storage {
 
   private async writeLocalSnapshot(record: LocalSnapshotRecord): Promise<void> {
     await this.ensureReady();
+    const metaKey = snapshotMetaKey(localSnapshotKeys()[0] ?? 'latest');
+    const previous = await this.getKv<SnapshotMeta>(metaKey).catch(() => undefined);
     const raw = JSON.stringify(record.snapshot);
     const gen = globalThis.crypto.randomUUID();
     let chunks = 0;
@@ -479,12 +493,40 @@ export class CapacitorSqliteStorage implements Storage {
       localSeq: record.localSeq,
       savedAt: record.savedAt,
     };
-    await this.setKv(snapshotMetaKey(localSnapshotKeys()[0] ?? 'latest'), meta);
-    // Every other generation goes, another format's too: a native build is not rolled back past a
-    // format bump (the stores don't downgrade), and if one is, the newer build finds its chunks
-    // gone, which boot handles as an unreadable snapshot.
-    await this.driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen <> ?`, [gen]);
+    await this.setKv(metaKey, meta);
+    // Only this key's own earlier generation goes, and chunks no meta row names (a write cut off
+    // before its meta row): another format's snapshot stays whole, so a build rolled back to it, or
+    // forward again, still finds its own (`localSnapshotKeys`).
+    if (isSnapshotMeta(previous) && previous.gen !== gen) {
+      await this.driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen = ?`, [previous.gen]);
+    }
+    await this.deleteOrphanSnapshotChunks();
     await this.deleteKv(SNAPSHOT_KV_KEY);
+  }
+
+  /** Deletes the chunks of generations that no format's meta row names. */
+  private async deleteOrphanSnapshotChunks(): Promise<void> {
+    const prefix = `${SNAPSHOT_META_KV_KEY}:`;
+    const metaRows = await this.driver.query<{ value_json: string }>(
+      `SELECT value_json FROM kv WHERE key = ? OR substr(key, 1, ?) = ?`,
+      [SNAPSHOT_META_KV_KEY, prefix.length, prefix],
+    );
+    const named = new Set<string>();
+    for (const row of metaRows) {
+      try {
+        const meta = JSON.parse(row.value_json) as unknown;
+        if (isSnapshotMeta(meta)) named.add(meta.gen);
+      } catch {
+        // A meta row that isn't JSON names no generation.
+      }
+    }
+    const gens = await this.driver.query<{ gen: string }>(
+      `SELECT DISTINCT gen FROM local_snapshot_chunks`,
+    );
+    for (const { gen } of gens) {
+      if (named.has(gen)) continue;
+      await this.driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen = ?`, [gen]); // NOSONAR
+    }
   }
 
   async getKv<T = unknown>(key: string): Promise<T | undefined> {

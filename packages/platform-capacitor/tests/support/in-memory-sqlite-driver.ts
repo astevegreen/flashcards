@@ -220,6 +220,19 @@ export class InMemorySqliteDriver implements SqliteDriver {
       const row = this.backups.get(paramText(params[0], ''));
       return row ? ([{ bytes_b64: row.bytes_b64 }] as T[]) : [];
     }
+    if (norm.startsWith('SELECT DISTINCT gen FROM local_snapshot_chunks')) {
+      const gens = new Set(
+        [...this.snapshotChunks.keys()].map((k) => k.slice(0, k.indexOf('\u0000'))),
+      );
+      return [...gens].map((gen) => ({ gen }) as T);
+    }
+    if (norm.startsWith('SELECT value_json FROM kv WHERE key = ? OR substr(key, 1, ?) = ?')) {
+      const exact = String(params[0] ?? '');
+      const prefix = String(params[2] ?? '');
+      return [...this.kv.entries()]
+        .filter(([k]) => k === exact || k.startsWith(prefix))
+        .map(([, raw]) => ({ value_json: raw }) as T);
+    }
     if (norm.startsWith('SELECT value_json FROM kv WHERE key = ?')) {
       const raw = this.kv.get(String(params[0] ?? ''));
       return raw !== undefined ? ([{ value_json: raw }] as T[]) : [];

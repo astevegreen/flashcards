@@ -6,6 +6,7 @@ import {
   reAddUnlistedMedia,
   removeUnusedMedia,
   runDatabaseCheck,
+  REBUILD_BLOCKED_HISTORY_INCOMPLETE,
   runMediaCheck,
   saveRebuiltCollection,
   type CheckContext,
@@ -56,7 +57,8 @@ const KIND_LABELS: Record<CollectionDifferenceKind, string> = {
 const SHOWN = 20;
 
 export function CheckPanel() {
-  const { platform, state, emitEvents, getEventFactory, syncNow, whenSaved } = useApp();
+  const { platform, state, emitEvents, getEventFactory, syncNow, whenSaved, historyIncomplete } =
+    useApp();
   const syncState = useSyncState();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +74,11 @@ export function CheckPanel() {
   });
   const syncing = syncState.provider !== 'none';
 
-  const ctx = (): CheckContext => ({ platform, getState: () => stateRef.current });
+  const ctx = (): CheckContext => ({
+    platform,
+    getState: () => stateRef.current,
+    ...(historyIncomplete ? { historyIncomplete } : {}),
+  });
 
   const run = async (task: () => Promise<void>) => {
     setBusy(true);
@@ -409,6 +415,11 @@ export function CheckPanel() {
             <p className="text-[var(--muted)]">
               Part of the history came to this device inside a snapshot from another device, so the
               check started from the saved snapshot.
+            </p>
+          )}
+          {comparison.total > 0 && historyIncomplete && (
+            <p data-testid="database-rebuild-blocked" className="text-[var(--muted)]">
+              {REBUILD_BLOCKED_HISTORY_INCOMPLETE}
             </p>
           )}
           {comparison.total > 0 && database.rebuilt && !database.changedDuringCheck && (

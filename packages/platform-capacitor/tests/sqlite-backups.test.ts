@@ -220,7 +220,7 @@ describe.each([
       execute: (sql, params) => driver.execute(sql, params),
       query: async <T>(sql: string, params?: readonly unknown[]) => {
         const rows = await driver.query<T>(sql, params);
-        if (!sql.includes('FROM local_snapshot_chunks')) return rows;
+        if (!sql.includes('SELECT chunk FROM local_snapshot_chunks')) return rows;
         return chunk(Number(params?.[1]), rows as { chunk: string }[]) as T[];
       },
       executeBatch: (statements) => driver.executeBatch(statements),
