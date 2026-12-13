@@ -20,23 +20,25 @@ store's rules on the number of devices and sharing apply too. You may not sell, 
 the app, remove its notices, or work around the licence check, except as the law allows or a
 separate open-source licence in section 10 gives you the right to.
 
-## 2. Free tier and one-time unlock
+## 2. Free desktop, web demo, and mobile one-time unlock
 
-- **Free tier:** the app is free to download. You can study one deck with every study mode, offline,
-  without limit of time. The decks that the app offers when you first open it (the starter decks)
-  do not count toward that deck. [OWNER: confirm the wording of the free tier before release; it is
-  one free deck by your decision of 9 Dec 2026.]
-- **One-time unlock:** a single payment removes the deck limit and enables cloud sync and the other
-  features described in the store listing as part of the unlock. There is no subscription and no
-  recurring charge. The price is shown by the store or on [OWNER: website] before you pay.
-- **How the unlock is delivered:** on Android through Google Play; on Windows through the Microsoft
-  Store or, for the direct-download version, a licence key we send you after payment. A key unlocks
-  the app on your devices without contacting us; keep it private. [OWNER: state the number of devices
-  per key, if you set one.]
-- **Refunds:** store purchases follow the store's refund policy. For keys, [OWNER: refund terms].
-  Nothing here limits rights you have under consumer law.
-- **Restoring:** the store lets you restore a purchase on a device signed in to the same store
-  account. Keep your key, as we cannot see your devices.
+- **Desktop app (free):** the Windows desktop app (direct download and Microsoft Store) is free and
+  unlocked, with unlimited decks, every study mode, offline dictionaries and cloud sync.
+- **Mobile free tier (Android and iOS) and hosted web demo:** the mobile apps are free to download,
+  and the hosted web app runs in free/demo mode. You can study one deck of your own with every study
+  mode, offline, without limit of time (no cloud sync). The decks that the app offers when you first
+  open it (the starter decks) do not count toward that deck.
+- **Mobile one-time unlock:** on Google Play (Android) and the Apple App Store (iOS), a single
+  in-app purchase removes the deck limit and enables cloud sync and the other features described in
+  the store listing as part of the unlock. There is no subscription and no recurring charge. The
+  price is shown by the store before you pay.
+- **How the unlock is delivered:** through Google Play on Android and the Apple App Store on iOS.
+  Because the app has no developer accounts, mobile unlocks are per store and do not transfer
+  between Google Play and the Apple App Store.
+- **Refunds:** store purchases follow Google Play's or Apple's refund policy. Nothing here limits
+  rights you have under consumer law.
+- **Restoring:** Google Play and the Apple App Store let you restore a purchase on any device signed
+  in to the same store account.
 - We may change what the free tier and the unlock include for future versions. We will not take away
   from your installed version a feature you already paid for, and a change will never make a version
   you installed stop working offline.

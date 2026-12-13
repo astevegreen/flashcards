@@ -1,21 +1,22 @@
 > **DRAFT — not legal advice — for owner approval; not published**
 >
-> Microsoft Store is the second PC channel; direct download comes first (owner, 9 Dec 2026). The
+> Windows desktop ships completely free and unlocked via both direct download and the Microsoft Store
+> (owner, 13 Dec 2026; either channel can be dropped later if maintenance is not worth it). The
 > descriptions mirror the Play draft so the two stay consistent. Store limits: title up to 256
 > characters (keep it short), short description 100, description 10000, up to 7 keywords of 40
 > characters, what's new 1500.
 
 # Microsoft Store listing — [OWNER: app name]
 
-| Field              | Draft                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Product name       | [OWNER: app name]                                                                                                                           |
-| Category           | Education (sub-category: Language learning if offered) [OWNER: confirm in Partner Center]                                                   |
-| Price              | Free, with an add-on: one-time unlock [OWNER: price]. Store builds unlock through the Store only, never licence keys (`docs/licensing.md`). |
-| Age rating         | Complete the IARC form with the answers in `play-content-rating.md`                                                                         |
-| Privacy policy URL | [OWNER: URL of the published privacy policy]                                                                                                |
-| Website / support  | [OWNER: website] · [OWNER: contact email]                                                                                                   |
-| Supported devices  | Windows 10/11 PC (the Tauri desktop app) [OWNER: confirm minimum Windows build]                                                             |
+| Field              | Draft                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| Product name       | [OWNER: app name]                                                                         |
+| Category           | Education (sub-category: Language learning if offered) [OWNER: confirm in Partner Center] |
+| Price              | Free (no in-app purchases, no licence key, no subscription; owner, 13 Dec 2026).          |
+| Age rating         | Complete the IARC form with the answers in `play-content-rating.md`                       |
+| Privacy policy URL | [OWNER: URL of the published privacy policy]                                              |
+| Website / support  | [OWNER: website] · [OWNER: contact email]                                                 |
+| Supported devices  | Windows 10/11 PC (the Tauri desktop app) [OWNER: confirm minimum Windows build]           |
 
 ## Short description (≤100)
 
@@ -46,7 +47,7 @@ YOUR DATA STAYS YOURS
 Everything is stored on your PC. To use more than one device, you can sync through your own Google Drive, OneDrive or Dropbox account, or through a folder you choose, such as one a cloud client already mirrors. The app uses only its own folder in your account. You can also link Google Sheets or Docs as card sources and watch an Inbox folder for deck files. We run no servers that hold your data and cannot read it. Export your decks at any time.
 
 PRICING
-Free: one deck, every study mode, offline, with no time limit. The starter decks do not count toward that deck. One-time unlock: unlimited decks and cloud sync, paid once. No subscription.
+Free on desktop — unlimited decks, every study mode, offline dictionaries and cloud sync, with no subscription and no in-app purchases. Mobile apps on Google Play and the App Store are free to try with a one-time unlock for unlimited decks and cloud sync.
 
 IF WE EVER STOP
 Your installed copy keeps working offline, and sync keeps working through your own cloud account. We commit to publishing the source code and a final build without the unlock check, and the file formats are documented.
@@ -67,7 +68,7 @@ release.]
 - Offline Korean, Japanese and Chinese dictionaries, with Hanja readings and stroke order
 - Import CSV/TSV and .flashpkg decks; export any time
 - Optional sync through your own Google Drive, OneDrive, Dropbox or a folder
-- Free for one deck; one-time unlock, no subscription
+- Free on desktop: unlimited decks, cloud sync, no subscription, no ads
 
 ## Search terms (up to 7, ≤40 characters each)
 
@@ -82,7 +83,7 @@ release.]
 ## What's new (first release, ≤1500)
 
 ```text
-First release. Study Korean, Japanese and Chinese flashcards offline with FSRS-6 scheduling, six study modes, downloadable dictionaries and starter decks. Optional sync through your own Google Drive, OneDrive or Dropbox. Free for one deck; one-time unlock for more.
+First release. Study Korean, Japanese and Chinese flashcards offline with FSRS-6 scheduling, six study modes, downloadable dictionaries and starter decks. Optional sync through your own Google Drive, OneDrive or Dropbox. Free on desktop with unlimited decks.
 ```
 
 ## Screenshots
