@@ -38,7 +38,9 @@ import { compareCodeUnits } from '../compare.ts';
 import { addToMapSet } from '../map-set.ts';
 
 export {
+  localSnapshotKeys,
   SERIALIZED_STATE_FORMAT_VERSION,
+  snapshotIsNewerThanBuild,
   snapshotLacksDeckSettingsRecords,
   snapshotLacksMediaRecords,
   snapshotLacksStarterSeedRecords,

@@ -1,4 +1,4 @@
-import type { FlashEvent, SyncCursorState } from '@flash/core';
+import { localSnapshotKeys, type FlashEvent, type SyncCursorState } from '@flash/core';
 import type {
   BackupStore,
   DeviceMeta,
@@ -13,7 +13,6 @@ import type { DexieStorage } from './dexie-storage.ts';
 import {
   collectionDbName,
   DEVICE_META_KEY,
-  LATEST_SNAPSHOT_KEY,
   LOCAL_SEQ_COUNTER_KEY,
   rowToFlashEvent,
   SYNC_CONFIG_KEY,
@@ -235,7 +234,15 @@ export class LazyWebStorage implements Storage {
   getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined> {
     return bootRead(
       this.state,
-      (r) => r.get('snapshots', LATEST_SNAPSHOT_KEY),
+      async (r) => {
+        // The first key with a row, as `DexieStorage` reads it; stops where the reader can't answer.
+        let got: BootRead<unknown> = { value: undefined };
+        for (const key of localSnapshotKeys()) {
+          got = await r.get('snapshots', key); // NOSONAR
+          if (got === undefined || got.value !== undefined) break;
+        }
+        return got;
+      },
       (row) => valueOf<LocalSnapshotRecord>(row),
       (d) => d.getLocalSnapshot(),
     );

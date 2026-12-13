@@ -35,6 +35,8 @@ import { snapshotWriteAllowed } from './rebuildSignal.ts';
 import { MAIN_THREAD_PULL_MAX_EVENTS } from './syncPullThreshold.ts';
 import { isNavigatorOnline } from './syncShell.ts';
 
+type SyncSnapshotBuilder = NonNullable<Parameters<typeof runSync>[0]['buildSnapshotState']>;
+
 function buildWatermarks(
   deviceId: string,
   ownSeq: number,
@@ -141,6 +143,8 @@ export interface SyncRunnerContext {
   enqueuePersist: (task: () => Promise<void>) => Promise<void>;
   /** When this tab started: a collection rebuilt since then keeps its snapshot (rebuildSignal.ts). */
   startedAtMs?: number;
+  /** Boot found the log without part of this device's history: no snapshot is written. */
+  historyIncomplete?: boolean;
   onStateMutated: (nextMeta?: DeviceMeta) => void;
   onReplaceState: (nextState: CollectionState, nextMeta: DeviceMeta) => void;
   setSyncState: React.Dispatch<React.SetStateAction<SyncUiState>>;
@@ -338,6 +342,13 @@ export async function runSyncCycle(
       if (expected?.provider === provider) expectedCollectionId = expected.collectionId;
     }
 
+    const buildSnapshotState: SyncSnapshotBuilder = async (pulledEvents, hydratedSnap) =>
+      buildCloudSnapshotState(
+        ctx.stateRef.current,
+        buildWatermarks(deviceId, localOwnSeq, currentCursor),
+        pulledEvents,
+        hydratedSnap?.state,
+      );
     const result = await runSync({
       transport,
       ...(expectedCollectionId !== undefined ? { expectedCollectionId } : {}),
@@ -357,13 +368,9 @@ export async function runSyncCycle(
         putLocalMedia: (media) => ctx.platform.storage.putMedia(media),
       },
       knownMediaEntries: [...ctx.stateRef.current.media.values()],
-      buildSnapshotState: async (pulledEvents, hydratedSnap) =>
-        buildCloudSnapshotState(
-          ctx.stateRef.current,
-          buildWatermarks(deviceId, localOwnSeq, currentCursor),
-          pulledEvents,
-          hydratedSnap?.state,
-        ),
+      // Events still sync both ways, but a device that booted without part of its history writes
+      // no cloud snapshot: its watermarks would tell new devices they hold that history.
+      ...(ctx.historyIncomplete ? {} : { buildSnapshotState }),
     });
 
     if (result.status === 'collection_choice_required') {
@@ -508,9 +515,11 @@ export async function runSyncCycle(
       // with it, so the next edit doesn't snapshot them again. "Large" grows with the collection,
       // as the local cadence does (syncPullSnapshotEvents).
       const cardCount = ctx.stateRef.current.cards.size;
+      // A device that booted without part of its history saves none (`historyIncomplete`).
       const shouldSaveLocalSnapshot =
-        localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow, cardCount) ||
-        result.pulledEvents.length >= syncPullSnapshotEvents(cardCount);
+        !ctx.historyIncomplete &&
+        (localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow, cardCount) ||
+          result.pulledEvents.length >= syncPullSnapshotEvents(cardCount));
       const localSnapPayload = shouldSaveLocalSnapshot
         ? serializeCollectionState(
             ctx.stateRef.current,

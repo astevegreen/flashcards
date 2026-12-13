@@ -1,4 +1,10 @@
-import { createHlcState, uuidv7, type FlashEvent, type SyncCursorState } from '@flash/core';
+import {
+  createHlcState,
+  localSnapshotKeys,
+  uuidv7,
+  type FlashEvent,
+  type SyncCursorState,
+} from '@flash/core';
 import type {
   DeviceMeta,
   LocalSnapshotRecord,
@@ -11,7 +17,6 @@ import Dexie, { type Table } from 'dexie';
 import {
   collectionDbName,
   DEVICE_META_KEY,
-  LATEST_SNAPSHOT_KEY,
   LOCAL_SEQ_COUNTER_KEY,
   rowToFlashEvent,
   SYNC_CONFIG_KEY,
@@ -290,13 +295,17 @@ export class DexieStorage implements Storage {
     await this.setKv(SYNC_CONFIG_KEY, config);
   }
 
+  /** The first of `localSnapshotKeys()` with a row: this build's format, then older ones. */
   async getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined> {
-    const row = await this.db.snapshots.get(LATEST_SNAPSHOT_KEY);
-    return row?.value;
+    for (const key of localSnapshotKeys()) {
+      const row = await this.db.snapshots.get(key); // NOSONAR
+      if (row) return row.value;
+    }
+    return undefined;
   }
 
   async setLocalSnapshot(record: LocalSnapshotRecord): Promise<void> {
-    await this.db.snapshots.put({ key: LATEST_SNAPSHOT_KEY, value: record });
+    await this.db.snapshots.put({ key: localSnapshotKeys()[0] ?? 'latest', value: record });
   }
 
   async getKv<T = unknown>(key: string): Promise<T | undefined> {

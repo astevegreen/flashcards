@@ -147,6 +147,11 @@ export interface AppContextValue {
   persistFailed: boolean;
   /** Runs the failed storage writes again. */
   retryPersist: () => void;
+  /**
+   * Boot found the log without part of this device's history (`cold-start-replay.ts`): it runs on
+   * the log alone and saves no snapshot, local or cloud, until a launch that finds it whole.
+   */
+  historyIncomplete: boolean;
   /** Sends only `fields` given, and `tags` only when defined: both replay LWW (D7). */
   updateNote: (note: Note, fields: Record<string, string>, tags?: string[]) => void;
   setNoteArchived: (noteId: string, archived: boolean) => void;
@@ -270,6 +275,8 @@ export interface AppProviderProps {
   initialSyncConfig?: SyncConfig;
   initialSyncCursor?: SyncCursorState;
   initialOAuthError?: string;
+  /** See `AppContextValue.historyIncomplete`. */
+  historyIncomplete?: boolean;
   /** Receives `whenSaved`, so a tab handing the writer lock over saves queued writes first. */
   exposeWhenSaved?: ((whenSaved: () => Promise<void>) => void) | undefined;
   children: ReactNode;
@@ -283,6 +290,7 @@ export function AppProvider({
   initialSyncConfig,
   initialSyncCursor,
   initialOAuthError,
+  historyIncomplete = false,
   exposeWhenSaved,
   children,
 }: Readonly<AppProviderProps>) {
@@ -468,7 +476,10 @@ export function AppProvider({
       const totalNow = getTotalAppliedEventCount(st);
       let snapshot: SerializedSnapshot | undefined;
       let releaseSnapshot: (() => void) | undefined;
-      if (localSnapshotDue(lastLocalSnapshotCountRef, totalNow, st.cards.size)) {
+      if (
+        !historyIncomplete &&
+        localSnapshotDue(lastLocalSnapshotCountRef, totalNow, st.cards.size)
+      ) {
         if (snapshotModule) {
           // Serialized now, with the watermarks read now, so a later edit applied before this
           // write runs can't end up in a snapshot whose localSeq predates it (D18).
@@ -502,6 +513,7 @@ export function AppProvider({
     [
       enqueuePersist,
       factoryRef,
+      historyIncomplete,
       lastLocalSnapshotCountRef,
       metaRef,
       platform.storage,
@@ -518,6 +530,7 @@ export function AppProvider({
     // Retried writes may hold an older device meta (seq reuse after a reload) or a snapshot older
     // than the local log: the newest of both go last.
     void enqueuePersist(() => platform.storage.setDeviceMeta(metaRef.current));
+    if (historyIncomplete) return;
     loadSnapshotModule()
       .then((m) => {
         const snapshot = m.serializeCollectionState(
@@ -529,6 +542,7 @@ export function AppProvider({
       .catch(() => undefined);
   }, [
     enqueuePersist,
+    historyIncomplete,
     metaRef,
     persistQueue,
     platform.storage,
@@ -565,6 +579,7 @@ export function AppProvider({
       enqueuePersist={enqueuePersist}
       lastLocalSnapshotCountRef={lastLocalSnapshotCountRef}
       {...(startedAtMs !== undefined ? { startedAtMs } : {})}
+      historyIncomplete={historyIncomplete}
       onStateMutated={handleRemoteStateMutated}
       onReplaceState={handleReplaceState}
       syncStore={syncStore}
@@ -1001,6 +1016,7 @@ export function AppProvider({
     whenSaved,
     persistFailed,
     retryPersist,
+    historyIncomplete,
     activeDeckId,
     setActiveDeckId,
     audio,
