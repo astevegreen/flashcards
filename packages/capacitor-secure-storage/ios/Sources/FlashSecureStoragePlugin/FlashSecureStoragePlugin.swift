@@ -64,7 +64,7 @@ public class FlashSecureStoragePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// The only `UserDefaults.standard` keys `removeLegacyPreference` may delete: the plaintext OAuth2
-    /// token copies `@capgo/capacitor-social-login` 8.7.x writes (`OAuth2Provider.swift`,
+    /// token copies `@capgo/capacitor-social-login` 8.7.x and 9.0.x write (`OAuth2Provider.swift`,
     /// `tokenStorageKeyPrefix`).
     private static let legacyPreferencePrefix = "CapgoOAuth2ProviderTokens_"
 

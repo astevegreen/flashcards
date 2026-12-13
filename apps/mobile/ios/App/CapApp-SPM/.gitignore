@@ -1,6 +1,9 @@
 .DS_Store
 /.build
 /Packages
+/Package.resolved
+# `cap sync ios` links symlinks/capacitor-ios to node_modules/@capacitor/ios on each machine.
+/symlinks
 /*.xcodeproj
 xcuserdata/
 DerivedData/

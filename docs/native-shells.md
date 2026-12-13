@@ -55,9 +55,11 @@ The root `package.json` `version` is the app's only version; a release bumps it 
   a shell stops following root (a stale `version.xcconfig` included) or root's version doesn't fit
   these limits.
 
-## Android (Capacitor 8): Windows, macOS or Linux
+## Android (Capacitor 9): Windows, macOS or Linux
 
-Prerequisites: Android Studio (latest stable), which bundles JDK 21 and the Android SDK.
+The app supports Android 8.0 (API 26) and newer; it compiles and targets API 37 (AGP 9.4, Gradle
+9.8). Prerequisites: Android Studio 2026.1.4 or newer, which bundles JDK 21 and the Android SDK
+(Gradle installs SDK Platform 37 on the first build if it is missing).
 Set `ANDROID_HOME` (for example `%LOCALAPPDATA%\Android\Sdk`) and put the bundled JBR on
 `JAVA_HOME` if you build from the command line. Export `ANDROID_HOME` in the same shell that runs
 `gradlew`; otherwise Gradle stops with "SDK location not found".
@@ -247,10 +249,14 @@ base64 -w0 ~/keys/flashcards-upload.jks | gh secret set ANDROID_UPLOAD_KEYSTORE_
 4. Each later upload needs a higher `versionCode`: bump the root `package.json` version, tag `v` plus
    that version, and upload the new run's AAB.
 
-## iOS (Capacitor 8): macOS only
+## iOS (Capacitor 9): macOS only
 
-`apps/mobile/ios/` is generated and checked in. Capacitor 8 uses Swift Package Manager, so
-no CocoaPods step is needed. On a Mac with Xcode 26+:
+`apps/mobile/ios/` is generated and checked in. The app supports iOS 16 and newer. Capacitor 9
+uses Swift Package Manager and builds Capacitor from `node_modules/@capacitor/ios`, so no
+CocoaPods step is needed. `cap sync ios` links `CapApp-SPM/symlinks/capacitor-ios` (gitignored)
+to that folder and points every plugin's `Package.swift` at the link, including the committed
+`packages/capacitor-secure-storage/Package.swift`. Creating the link needs symlink rights, so on
+Windows `cap sync ios` fails with `EPERM` unless Developer Mode is on. On a Mac with Xcode 27+:
 
 ```powershell
 pnpm --filter @flash/mobile exec cap sync ios
@@ -375,7 +381,8 @@ At launch (`native/boot.ts`):
    connected, it deletes the plugin's Microsoft copy directly. A failed delete is logged and never
    blocks OneDrive; the next launch tries again.
 
-The key names of the plugin's plaintext entries are internal to version 8.7.x. Check them again
+The key names of the plugin's plaintext entries are internal to the plugin; 8.7.x and 9.0.2 use the same names
+(checked 13 Dec 2026). Check them again
 when upgrading `@capgo/capacitor-social-login` (`SOCIAL_LOGIN_GOOGLE_ANDROID_COPY` and
 `socialLoginOAuth2Copy` in `src/secure/secure-store.ts`). The Microsoft migration itself uses only
 the plugin's public API.
