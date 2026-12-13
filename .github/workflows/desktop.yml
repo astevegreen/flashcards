@@ -1,6 +1,6 @@
 name: Desktop builds
 
-# Compiles the Tauri desktop shell for macOS, including the macOS-only iCloud Drive code in
+# Runs the Rust unit tests on Windows, and compiles the Tauri desktop shell for macOS, including the macOS-only iCloud Drive code in
 # `apps/desktop/src-tauri/src/icloud.rs`, which no developer machine here can build. Unsigned: no
 # Apple account, certificate or iCloud entitlement is used, so it proves that the code compiles,
 # links and passes its unit tests. It does not sync with iCloud (see docs/native-shells.md
@@ -79,5 +79,42 @@ jobs:
           file "$binary"
 
       - name: Rust unit tests (keychain allow-list, iCloud file layout)
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked
+
+  # The shipped PC build is Windows, and the Rust that holds learner data (batch writes, SQLite
+  # hardening, keychain allow-list) was proven on macOS only. Advisory, like the macOS job: this
+  # path-filtered workflow is not part of the required `verify` check.
+  windows:
+    name: Windows (Rust unit tests)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # tauri::generate_context! needs the frontend dist at compile time (the macOS job gets it
+      # from `tauri build`), so build the web app first.
+      - name: Build the web app
+        run: pnpm --filter @flash/web build
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # No test is skipped on Windows only: the one test that needs a real keychain
+      # (`round_trips_through_os_keychain`) is already `#[ignore]`d on every OS, and the rest
+      # use no keychain.
+      - name: Rust unit tests
         working-directory: apps/desktop/src-tauri
         run: cargo test --locked
