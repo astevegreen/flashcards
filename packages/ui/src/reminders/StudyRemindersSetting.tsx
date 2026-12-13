@@ -68,15 +68,17 @@ export function StudyRemindersSetting() {
             {reminderSettingDescription(platform)}
           </span>
         </label>
-        <input
-          id="study-reminder-toggle"
-          type="checkbox"
-          data-testid="study-reminder-toggle"
-          checked={config.enabled}
-          disabled={busy}
-          onChange={(e) => void handleToggle(e.target.checked)}
-          className="h-4 w-4 shrink-0"
-        />
+        <label className="touch-hit flex shrink-0 items-center">
+          <input
+            id="study-reminder-toggle"
+            type="checkbox"
+            data-testid="study-reminder-toggle"
+            checked={config.enabled}
+            disabled={busy}
+            onChange={(e) => void handleToggle(e.target.checked)}
+            className="h-4 w-4 shrink-0"
+          />
+        </label>
       </div>
       <label className="flex items-center justify-between gap-4 text-xs text-[var(--muted)]">
         <span>Reminder time</span>

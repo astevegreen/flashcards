@@ -686,14 +686,15 @@ export function BrowseScreen({
                         detailNote?.id === note.id ? SELECTED_BROWSE_ROW_CLASS : ''
                       }`}
                     >
-                      <input
-                        type="checkbox"
-                        data-testid={`browse-select-${note.id}`}
-                        aria-label={`Select ${noteSelectLabel(stripCloze(noteField(note, primaryKey) ?? ''))}`}
-                        checked={selected.has(note.id)}
-                        onChange={() => toggleSelected(note.id)}
-                        className="shrink-0"
-                      />
+                      <label className="touch-hit -ml-2 flex h-full shrink-0 cursor-pointer items-center justify-center px-2">
+                        <input
+                          type="checkbox"
+                          data-testid={`browse-select-${note.id}`}
+                          aria-label={`Select ${noteSelectLabel(stripCloze(noteField(note, primaryKey) ?? ''))}`}
+                          checked={selected.has(note.id)}
+                          onChange={() => toggleSelected(note.id)}
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() => setEditingNote(note)}
