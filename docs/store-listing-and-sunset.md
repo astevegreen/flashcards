@@ -9,9 +9,11 @@ Reference: [design_blueprint.md §11, §12, §15 Phase 8, §16](file:///c:/Antig
 - **Title:** Flashcards — Local-First Language Study
 - **Subtitle:** Offline FSRS flashcards for Japanese, Chinese, Korean & Hanja
 - **Pricing Model:**
-  - **Free Download (Starter Tier):** One local deck of your own plus the curated starter decks (which never count toward it), full offline study (`Flip`, `Typed`, `Choice`, `Cloze`, `Listen`, `Draw`), FSRS-6 scheduling, offline dictionaries & handwriting lookup, `.flashpkg` import/export.
-  - **One-Time Unlock (`unlock_full` non-consumable IAP / Ed25519 desktop license key):** Unlimited decks, cross-device cloud sync (`Google Drive appDataFolder`, `Dropbox App Folder`, `OneDrive App Folder`, `iCloud Drive`, or local folder), Google Sheets/Docs live sync. Zero recurring subscriptions.
-  - **Personal / Family Builds:** `VITE_ENABLE_LICENSE_GATE=false` (default in dev & personal builds) disables the license gate completely.
+  - **Desktop (Windows — Microsoft Store & direct installer):** Completely free and unlocked — unlimited decks, every study mode, offline dictionaries, and cross-device cloud sync (`Google Drive appDataFolder`, `Dropbox App Folder`, `OneDrive App Folder`, `iCloud Drive`, or local folder), plus Google Sheets/Docs live sync.
+  - **Mobile Free Download (Google Play / Apple App Store — Starter Tier):** One local deck of your own plus the curated starter decks (which never count toward it), full offline study (`Flip`, `Typed`, `Choice`, `Cloze`, `Listen`, `Draw`), FSRS-6 scheduling, offline dictionaries & handwriting lookup, `.flashpkg` import/export.
+  - **Mobile One-Time Unlock (`unlock_full` non-consumable IAP on Google Play / Apple App Store):** Unlimited decks, cross-device cloud sync, and Google Sheets/Docs live sync on that store's devices. Zero recurring subscriptions.
+  - **Hosted Web / PWA (Demo / Free Tier):** Starter decks + one local deck of your own, offline study, no cloud sync.
+  - **Personal / Family Builds:** `VITE_ENABLE_LICENSE_GATE=false` disables the license gate completely.
 
 ---
 

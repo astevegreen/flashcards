@@ -556,21 +556,22 @@ on Windows and Linux against a temp folder). It does not sign, notarize or talk 
 
 ## Desktop release
 
+> **Free desktop policy (owner, 13 Dec 2026):** Both Windows channels (direct installer and Microsoft Store) ship **free and unlocked** (`VITE_ENABLE_LICENSE_GATE` unset/false; no licence keys or Store IAP). Follow-up work to update `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` so desktop targets no longer require `VITE_ENABLE_LICENSE_GATE` / `VITE_LICENSE_PUBLIC_KEY` / `VITE_STORE_LICENSE_KEYS` is tracked in `docs/follow-ups.md`.
+
 `.github/workflows/release-desktop.yml` builds the Windows app on a `v*` tag (it must equal
 `v` + the root `package.json` version) or by hand from the Actions tab (**Run workflow**; tick
-_skip_env_check_ for a test build without the sign-in and licence settings). Two jobs:
+_skip_env_check_ for a test build without the sign-in settings). Two jobs:
 
 - **`direct`, the direct-download build:** runs `scripts/check-release-env.mjs --target desktop`,
-  builds with `VITE_STORE_LICENSE_KEYS=true` (licence keys are its only unlock), bundles NSIS
-  (`Flashcards_<version>_x64-setup.exe`) and MSI, and uploads both, their updater signatures and
-  `latest.json` to a **draft** GitHub Release named for the tag (`tauri-apps/tauri-action`).
+  bundles NSIS (`Flashcards_<version>_x64-setup.exe`) and MSI, and uploads both, their updater
+  signatures and `latest.json` to a **draft** GitHub Release named for the tag
+  (`tauri-apps/tauri-action`).
   Nothing is published: open the draft under Releases, check it, and publish it. Only then does
   `releases/latest/download/latest.json` serve it, so installed apps see the update.
 - **`store`, the Microsoft Store build:** `--target desktop-store` env check, then
   `tauri build --bundles msi --config src-tauri/tauri.microsoftstore.conf.json`: MSI only, the
   WebView2 offline installer bundled (`webviewInstallMode: offlineInstaller`, which the Store
-  requires), no updater artifacts. Licence keys stay off (`VITE_STORE_LICENSE_KEYS` unset). The MSI
-  is a workflow artifact only.
+  requires), no updater artifacts. The MSI is a workflow artifact only.
 
 `scripts/desktop-release-config.mjs` writes the extra `--config` each job merges: the updater and
 the code signing, each only when its settings exist. Without any of them the build still runs,
@@ -645,7 +646,6 @@ $env:TAURI_UPDATER_PUBKEY = Get-Content <scratch>\updater.key.pub -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content <scratch>\updater.key -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<its password>'
 $env:UPDATER_ENDPOINT = 'https://github.com/<owner>/<repo>/releases/latest/download/latest.json'
-$env:VITE_STORE_LICENSE_KEYS = 'true'
 node scripts/desktop-release-config.mjs --variant direct --out apps/desktop/src-tauri/release.conf.json
 pnpm --filter @flash/desktop exec tauri build --bundles nsis,msi --config src-tauri/release.conf.json
 ```

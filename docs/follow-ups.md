@@ -23,10 +23,10 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
-- Open, the owner is working on them: the app name and package ID, the production domain, and confirming the PC distribution order (all under 9 Dec below). The 8 Dec answers are below that.
+- Open, the owner is working on them: the app name and package ID, and the production domain (under 9 Dec below). The 8 Dec answers are below that.
 
-- [ ] **Release builds require the licence gate by default (`VITE_ENABLE_LICENSE_GATE`) (#287).** Recommend keep.
-- [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Recommend accepting licence keys in the Store build until a Store purchase exists. Decided 12 Dec: yes (below).
+- [x] **Release builds require the licence gate by default (`VITE_ENABLE_LICENSE_GATE`) (#287).** Superseded 13 Dec (below): mobile (Play / App Store) and hosted web demo run with `VITE_ENABLE_LICENSE_GATE=true`; desktop builds (Microsoft Store and direct installer) ship free and unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false).
+- [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Decided 12 Dec: licence keys; superseded 13 Dec (below): desktop (both Microsoft Store and direct installer) ships free and unlocked.
 - [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Partner Center publisher identity.
 - [x] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`. Decided 12 Dec: as recommended (below).
 - [ ] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep.
@@ -36,9 +36,21 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [ ] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep.
 - [ ] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep.
 - [ ] **The CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to cells starting with `-`, `=`, `+` or `@`, which breaks round-tripping cards like "-ing" or "= equals". Recommend keep it off; it stays available under "For other apps".
-- [ ] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Recommend keep. Web deploys skip today anyway: the VITE_* and Cloudflare secrets are empty.
+- [x] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Superseded 13 Dec (below): the hosted web app ships in demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true`, starter decks + 1 deck, no cloud sync). Web deploys skip today anyway: the VITE_* and Cloudflare secrets are empty.
 - [x] **Allow `pnpm build:e2e` in `.claude/settings.json` (#300).** The e2e build is now its own script; the settings file is the owner's. Recommend allowing it. Decided 12 Dec: yes, after #300 (below).
 - [ ] **A Words row whose notes are all hidden now shows the longer "Hidden from study" badge (#298).** Recommend keep; one line in `BrowseScreen.tsx` brings back the short form.
+
+### Decided 2026-12-13 (owner in chat)
+
+Owner, 13 Dec: desktop ships free and unlocked; mobile stores keep the one-time IAP unlock; hosted web stays limited to a demo / free tier. Supersedes the 12 Dec web/desktop merchant-of-record & licence-key plan and the 9 Dec PC distribution order note.
+
+- [x] **Free desktop (Windows — Microsoft Store and direct installer):** Both Windows channels ship completely free and unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false; unlimited decks and cloud sync, no licence keys, no merchant-of-record checkout, no Lemon Squeezy / Paddle). Shoot for both Microsoft Store and direct installer; either channel can be dropped later if maintenance is too annoying.
+- [x] **Paid mobile stores only (Google Play and Apple App Store):** Free tier (1 local deck of your own + starter decks, no cloud sync) + one-time native IAP unlock (`unlock_full`, Play Billing / StoreKit 2), per store.
+- [x] **Hosted web app (PWA) stays demo / free tier:** `VITE_ENABLE_LICENSE_GATE=true` with no purchase or key-entry path (starter decks + 1 local deck, no cloud sync), so visitors can try the app in a browser without undercutting mobile sales.
+- [ ] **To build (follow-up code/workflow alignment):**
+  - Update `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` (`--target desktop`, `--target desktop-store`) so desktop release builds ship unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false) and no longer require `VITE_LICENSE_PUBLIC_KEY` or `VITE_STORE_LICENSE_KEYS`.
+  - Update desktop Settings UI copy so an unlocked desktop build does not label itself "Personal build" (e.g., hide the upgrade/licence banner or label it "Desktop edition — free").
+  - Update `.github/workflows/deploy-web.yml` and `scripts/check-release-env.mjs --target web` (plus web Settings UI copy) for demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true` with no key-entry or checkout prompt, pointing visitors to the free desktop app or mobile stores).
 
 ### Decided 2026-12-12 (owner in chat)
 
@@ -47,13 +59,13 @@ Owner, 12 Dec, approving every recommendation in the 12–15 Dec improvement pla
 - [x] **Capacitor 9 this week,** with Android 8.0 (API 26) and iOS 16 as the minimums. One hand-built PR replaces #309–#312 and #236, which close when it merges.
 - [x] **Fix the package ID now,** before the first Play upload. Play Data safety as recommended: no data collected or shared, target audience 13+, profanity "No". Still owed by the owner: the app name and the package ID.
 - [x] **Publish the dictionary packs this weekend.** Done 13 Dec: the Pages project `flashcards-packs`, the variable and the two Cloudflare secrets exist, the `manual-sources` release holds the KRDict and Kaikki exports, and `publish-packs.yml` deployed all eight packs (run 49141439593). Still owed by the owner: the secret `VITE_PACK_CATALOG_URL` (`https://flashcards-packs.pages.dev/packs/packs.json`), which the release check requires and the app needs to offer the downloads.
-- [x] **Web and desktop purchase flow:** a merchant-of-record checkout, one one-time price, and a licence key pair that an agent generates; the owner keeps the private key, which never goes in the repo. Keys are issued by hand at first. Still owed by the owner: Lemon Squeezy or Paddle, the price and the checkout URL.
+- [x] **Web and desktop purchase flow:** _(Superseded 13 Dec — desktop is now free and unlocked, hosted web is demo/free-tier only, and mobile uses native Play/App Store IAP only; no Lemon Squeezy / Paddle checkout or Ed25519 key issuance needed.)_ Originally approved 12 Dec: a merchant-of-record checkout, one one-time price, and a licence key pair.
 - [x] **Korean conjugation: go, on the smallest slice:** 해요체 and 합쇼체; present, past and future; the common irregulars; a lazy-loaded table view. It comes after the pack's forms show (FT-10).
 - [x] **Three features beyond the blueprint, all yes:** look a word up from the study card (the card's more-menu and a sheet); a daily goal that counts cards, off by default; a read-only card info panel.
 - [x] **A linked CSV refresh confirms whenever it would archive any notes,** as packages and Sheet tabs already do.
 - [x] **#300 and #301 wait for agy,** with no waiver.
 - [x] **Allow `pnpm build:e2e` in `.claude/settings.json`** once #300 merges, as its own small PR that quotes the owner's words.
-- [x] **Windows, all three yes:** the Microsoft Store build takes licence keys; sign with Azure Artifact Signing; an agent dispatches `release-desktop` once as a dry run, then deletes the draft release it creates.
+- [x] **Windows, all three yes:** _(Superseded 13 Dec on licence keys — Windows now ships free and unlocked on both Microsoft Store and direct installer.)_ Sign with Azure Artifact Signing; an agent dispatches `release-desktop` once as a dry run, then deletes the draft release it creates.
 - [x] **Device QA and testers, yes:** a 30-minute device session with the owner on Tue 15 Dec afternoon (Pixel 9 Pro and Galaxy Tab): sign-in, a licence-tester purchase, a restore from backup, notifications allowed then the reminder-after-reboot check, and Gboard's double Enter. The owner sends the tester recruiting note in `docs/onboarding-review.md`.
 
 ### Decided 2026-12-10 (owner in chat)
@@ -65,7 +77,7 @@ Owner, 12 Dec, approving every recommendation in the 12–15 Dec improvement pla
 - [x] **Free tier: one deck.** Owner, 9 Dec: "Let's ship with one free deck, then a one-time unlock." Built in `feat/release-foundation` (`FREE_TIER_MAX_DECKS = 1`; the licence badge, the limit message, the store listing, `docs/licensing.md` and the blueprint say so).
 - [x] **Starter decks do not count toward the free deck.** Built in `feat/release-foundation`: `freeTierDeckCount` in `@flash/core/license` leaves out every deck whose source still carries the starter marker (`package_id` `flash-starter:…`), however much the user edited it; relinking a starter deck to another source makes it the user's own deck. Archived and deleted decks still don't count.
 - [ ] **Still open, the owner is working on them:** the app name and package ID (`app.flashcards.localfirst` is not renamed anywhere until then) and the production domain (none is hard-coded; URLs stay in config/env).
-- [ ] **PC distribution:** direct download first, Microsoft Store second (pending owner confirmation). The release work builds for both (`pnpm release:check-env --target desktop` and `--target desktop-store`).
+- [x] **PC distribution:** Decided 13 Dec (above): ship both Microsoft Store and direct installer, free and unlocked (can drop one later if maintenance is not worth it). The release work builds for both (`pnpm release:check-env --target desktop` and `--target desktop-store`).
 
 ### Decided 2026-12-08 (owner in chat)
 
@@ -1398,7 +1410,7 @@ Only Chromium Playwright with faked endpoints has covered these (moved from "Not
 - [ ] **After launch: revisit Tatoeba for Korean example sentences** (owner, 2026-11-27: empty for launch).
 - [ ] Add `http://127.0.0.1` as a "Mobile and desktop" redirect URI on the Entra app, then switch `microsoft-loopback.ts` to `127.0.0.1` (review N8).
 - [ ] Owner chores: delete the empty untracked `packages\ui\src\utils` in the main checkout. (`Korean-w9-base` and `Korean-w9-main` were gone by 2026-11-26.)
-- [ ] **Generate the Ed25519 licence key and set `VITE_LICENSE_PUBLIC_KEY`.** Keep the private key safe. Until then, licence keys are refused, with a warning where they are offered. Tooling done (#87): the owner generates the key and sets `VITE_LICENSE_PUBLIC_KEY`, see `docs/licensing.md`.
+- [x] **Generate the Ed25519 licence key and set `VITE_LICENSE_PUBLIC_KEY`.** _(No longer needed — superseded 13 Dec: desktop ships free and unlocked, mobile uses native store IAP only, and hosted web runs in demo/free-tier mode; see `docs/licensing.md`.)_
 
 ### Unverified from batch 2026-11-26b
 

@@ -47,7 +47,7 @@ YOUR DATA STAYS YOURS
 Everything is stored on your device. If you want your decks on more than one device, you can sync through your own Google Drive, OneDrive or Dropbox, or a folder you choose; the app uses only its own hidden folder. You can also link Google Sheets or Docs as card sources. We run no servers that hold your data and we cannot read it. Export your decks any time.
 
 PRICING
-Free: one deck, every study mode, offline, with no time limit. The starter decks do not count toward that deck. One-time unlock: unlimited decks and cloud sync, paid once. No subscription, ever.
+Free to try on Android: one deck of your own plus the starter decks, every study mode, offline, with no time limit. One-time unlock on Google Play: unlimited decks and cloud sync, paid once. No subscription, ever. The Windows desktop companion app is free.
 
 IF WE EVER STOP
 Your installed copy keeps working offline. Sync keeps working through your own cloud account. We commit to publishing the source code and a final build without the unlock check, and the file formats are documented.
