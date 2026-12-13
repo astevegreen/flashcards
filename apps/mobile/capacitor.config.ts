@@ -12,7 +12,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'app.flashcards.localfirst',
-  appName: 'Flashcards',
+  appName: 'glōssa',
   webDir: '../web/dist',
   server: {
     androidScheme: 'https',

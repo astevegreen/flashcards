@@ -176,7 +176,7 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
       >
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-3.5 short:hidden">
           {!railCollapsed && (
-            <span className="truncate text-base font-bold tracking-tight">Flashcards</span>
+            <span className="truncate text-base font-bold tracking-tight">glōssa</span>
           )}
           <button
             type="button"

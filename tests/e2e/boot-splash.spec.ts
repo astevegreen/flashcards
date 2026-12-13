@@ -11,12 +11,14 @@ test.describe('boot splash', () => {
     await page.goto('/?device=splash-a');
     const splash = page.locator('#root > .boot-splash');
     await expect(splash).toBeVisible();
-    await expect(splash.locator('svg')).toBeVisible();
-    await expect(splash.getByText('Flashcards', { exact: true })).toBeVisible();
+    await expect(splash).toHaveAttribute('aria-label', 'glōssa');
+    const art = splash.locator('img.boot-splash-light');
+    await expect(art).toBeVisible();
+    await expect(splash.locator('img.boot-splash-dark')).toBeHidden();
     // The reload line waits 15 s: a boot that works never shows it.
     await expect(page.locator('#boot-late')).toBeHidden();
     // Centred on the page, on a background that is not the browser's default white or black.
-    const box = await splash.locator('svg').boundingBox();
+    const box = await art.boundingBox();
     const viewport = page.viewportSize();
     expect(box && viewport).toBeTruthy();
     if (box && viewport) {
@@ -24,21 +26,24 @@ test.describe('boot splash', () => {
       expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(2);
     }
     const background = await page.evaluate(
-      () => getComputedStyle(document.documentElement).background,
+      () => getComputedStyle(document.querySelector('.boot-splash') as Element).backgroundColor,
     );
-    expect(background).toMatch(/rgb\(248, 250, 252\)|rgb\(11, 17, 32\)/);
+    expect(background).toMatch(/rgb\(244, 242, 230\)|rgb\(10, 18, 31\)/);
   });
 
   test('follows the dark colour scheme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.route('**/*.{js,ts,tsx}', (route) => route.abort());
     await page.goto('/?device=splash-b');
-    await expect(page.locator('#root > .boot-splash')).toBeVisible();
+    const splash = page.locator('#root > .boot-splash');
+    await expect(splash).toBeVisible();
+    await expect(splash.locator('img.boot-splash-dark')).toBeVisible();
+    await expect(splash.locator('img.boot-splash-light')).toBeHidden();
     const colors = await page.evaluate(() => {
       const s = getComputedStyle(document.querySelector('.boot-splash') as Element);
       return [s.backgroundColor, s.color];
     });
-    expect(colors).toEqual(['rgb(11, 17, 32)', 'rgb(241, 245, 249)']);
+    expect(colors).toEqual(['rgb(10, 18, 31)', 'rgb(248, 244, 236)']);
   });
 
   test('is replaced by the app once it has booted', async ({ page }) => {

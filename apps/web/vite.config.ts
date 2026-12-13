@@ -33,27 +33,39 @@ export default defineConfig({
       // Registered conditionally in `src/main.tsx` so native Capacitor/Tauri shells never precache
       // stale WebView assets across app updates (follow-ups.md).
       injectRegister: null,
-      includeAssets: ['icon.svg'],
+      includeAssets: [
+        'favicon-light.png',
+        'favicon-dark.png',
+        'apple-touch-icon.png',
+        'splash-light.jpg',
+        'splash-dark.jpg',
+      ],
       manifest: {
-        name: 'Flashcards',
-        short_name: 'Flashcards',
+        name: 'glōssa',
+        short_name: 'glōssa',
         description: 'Local-first offline foreign language flashcard app',
         start_url: '/',
         display: 'standalone',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        theme_color: '#0a121f',
+        background_color: '#0a121f',
         icons: [
           {
-            src: 'icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
+            src: 'icon-dark-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
+            src: 'icon-dark-512.png',
+            sizes: '512x512',
+            type: 'image/png',
             purpose: 'any maskable',
           },
         ],
       },
       workbox: {
         // `wasm`: the lazy FSRS optimizer (Phase 11) must work offline like everything else.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,ico,wasm}'],
         globIgnores: ['packs/**', 'picker.html', 'picker.js'],
         navigateFallbackDenylist: NAVIGATE_FALLBACK_DENYLIST,
         ignoreURLParametersMatching: [
