@@ -180,7 +180,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
                 setShown(PAGE_SIZE);
               }}
             />
-            Separate by Hanja
+            <span>Separate by Hanja</span>
           </label>
           <button type="button" onClick={onClose} className={buttonClass}>
             Close

@@ -200,45 +200,28 @@ describe('duplicate finder bulk actions', () => {
 
   it('hides Korean homonyms with distinct Hanja by default and lets the user toggle them on', async () => {
     const f = createEventFactory('dev-h', 0, createHlcState('dev-h', T0));
+    const deck = (deck_id: string, name: string, created_at: number) =>
+      f.create('DeckCreated', {
+        deck_id,
+        name,
+        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+        language: 'ko',
+        created_at,
+      });
+    const note = (note_id: string, deck_id: string, word: string, hanja: string, meaning: string) =>
+      f.create('NoteUpserted', {
+        note_id,
+        deck_id,
+        source_key: note_id,
+        fields: { word, hanja, meaning },
+      });
     const events: FlashEvent[] = [
-      f.create('DeckCreated', {
-        deck_id: 'vocab',
-        name: 'Korean Vocabulary',
-        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
-        language: 'ko',
-        created_at: T0 - 86_400_000,
-      }),
-      f.create('DeckCreated', {
-        deck_id: 'idiom',
-        name: '한자성어',
-        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
-        language: 'ko',
-        created_at: T0,
-      }),
-      f.create('NoteUpserted', {
-        note_id: 'v-soc',
-        deck_id: 'vocab',
-        source_key: 'v-soc',
-        fields: { word: '사회', hanja: '社會', meaning: 'society' },
-      }),
-      f.create('NoteUpserted', {
-        note_id: 'i-soc',
-        deck_id: 'idiom',
-        source_key: 'i-soc',
-        fields: { word: '사회', hanja: '死灰', meaning: 'cold ashes' },
-      }),
-      f.create('NoteUpserted', {
-        note_id: 'v-con',
-        deck_id: 'vocab',
-        source_key: 'v-con',
-        fields: { word: '갈등', hanja: '葛藤', meaning: 'conflict' },
-      }),
-      f.create('NoteUpserted', {
-        note_id: 'i-con',
-        deck_id: 'idiom',
-        source_key: 'i-con',
-        fields: { word: '갈등', hanja: '葛藤', meaning: 'conflict' },
-      }),
+      deck('vocab', 'Korean Vocabulary', T0 - 86_400_000),
+      deck('idiom', '한자성어', T0),
+      note('v-soc', 'vocab', '사회', '社會', 'society'),
+      note('i-soc', 'idiom', '사회', '死灰', 'cold ashes'),
+      note('v-con', 'vocab', '갈등', '葛藤', 'conflict'),
+      note('i-con', 'idiom', '갈등', '葛藤', 'conflict'),
     ];
     const m = await mountPanel(events);
     expect(q(m, 'duplicate-group-count').textContent).toBe('(1)');
