@@ -211,9 +211,10 @@ export function PointerInkCanvas({
     setLiveStroke([...current]);
   };
 
-  const finishStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.stopPropagation();
-    if (activePointerIdRef.current !== e.pointerId) return;
+  // Ends the stroke of `pointerId`, keeping what was drawn; idempotent, so the canvas handlers,
+  // a lost capture and the window listener below may all report the same end.
+  const endStroke = (pointerId: number) => {
+    if (activePointerIdRef.current !== pointerId) return;
     activePointerIdRef.current = null;
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
@@ -221,6 +222,27 @@ export function PointerInkCanvas({
     if (finished && finished.length > 0) {
       onChangeStrokes([...strokesRef.current, finished]);
     }
+  };
+  const endStrokeRef = useRef(endStroke);
+  useLayoutEffect(() => {
+    endStrokeRef.current = endStroke;
+  });
+
+  // The palm lock must not outlive its pointer: if capture failed or was lost, the pointer's
+  // up/cancel can land outside the canvas, so listen for it on the window too.
+  useEffect(() => {
+    const onEnd = (e: PointerEvent) => endStrokeRef.current(e.pointerId);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    return () => {
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+    };
+  }, []);
+
+  const finishStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.stopPropagation();
+    endStroke(e.pointerId);
   };
 
   const handleUndoStroke = () => {
@@ -262,6 +284,7 @@ export function PointerInkCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
+          onLostPointerCapture={finishStroke}
           className="relative z-10 block cursor-crosshair text-[var(--fg)]"
         />
       </div>
