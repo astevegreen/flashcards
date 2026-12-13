@@ -30,6 +30,6 @@
     "@flash/capacitor-secure-storage": "workspace:*"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.2"
+    "@capacitor/cli": "^9.1.0"
   }
 }
