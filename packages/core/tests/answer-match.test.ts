@@ -268,3 +268,30 @@ describe('typed-answer leniency (LE-01, LE-02, LE-03, LE-14)', () => {
     expect(matchTypedAnswer('こーひー', 'コーヒー', off).correct).toBe(false);
   });
 });
+
+describe('closest miss with empty-normalizing alternates', () => {
+  it('diffs a wrong answer against the real alternate, not an empty first one', () => {
+    const r = matchTypedAnswer('scool', '!!; school', { lang: 'en' });
+    expect(r.correct).toBe(false);
+    expect(r.normalizedExpected).toBe('school');
+    expect(r.matchedCandidate).toBe('school');
+    expect(r.diff).toEqual([
+      { op: 'equal', text: 'sc' },
+      { op: 'delete', text: 'h' },
+      { op: 'equal', text: 'ool' },
+    ]);
+  });
+
+  it('keeps the first candidate when every alternate normalizes to empty', () => {
+    const r = matchTypedAnswer('scool', '!!; ?', { lang: 'en' });
+    expect(r.correct).toBe(false);
+    expect(r.normalizedExpected).toBe('');
+    expect(r.matchedCandidate).toBe('!!');
+    expect(r.diff).toEqual(computeCharDiff('', r.normalizedInput));
+  });
+
+  it('still picks the nearest of several real alternates', () => {
+    const r = matchTypedAnswer('journy', 'trip; journey', { lang: 'en' });
+    expect(r.matchedCandidate).toBe('journey');
+  });
+});

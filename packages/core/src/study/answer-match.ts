@@ -644,9 +644,9 @@ function closestMiss(
   candidates: string[],
 ): AnswerMatchResult {
   const first = prepared[0];
-  let best = first;
-  let bestDiff = first ? computeCharDiff(first.expected.normalized, first.input.normalized) : [];
-  let bestCost = diffEditCost(bestDiff);
+  let best: PreparedCandidate | undefined;
+  let bestDiff: ReturnType<typeof computeCharDiff> = [];
+  let bestCost = Number.POSITIVE_INFINITY;
 
   for (const p of prepared) {
     if (p.expected.normalized.length === 0) continue;
@@ -657,6 +657,12 @@ function closestMiss(
       best = p;
       bestDiff = diff;
     }
+  }
+
+  // Every candidate normalized to empty: keep the first one's result
+  if (!best && first) {
+    best = first;
+    bestDiff = computeCharDiff(first.expected.normalized, first.input.normalized);
   }
 
   return {
