@@ -240,7 +240,17 @@ const bashCandidates = () => {
     process.env['ProgramFiles(x86)'],
   ];
   if (process.env.LOCALAPPDATA) roots.push(join(process.env.LOCALAPPDATA, 'Programs'));
-  return roots.filter(Boolean).map((r) => join(r, 'Git', 'bin', 'bash.exe'));
+  const found = roots.filter(Boolean).map((r) => join(r, 'Git', 'bin', 'bash.exe'));
+  // A Git for Windows outside the usual folders (Scoop, a portable copy): `git --exec-path` is
+  // <root>/mingw64/libexec/git-core, so the root is three levels up.
+  // eslint-disable-next-line sonarjs/no-os-command-from-path
+  const exec = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
+  if (exec.status === 0 && exec.stdout.trim()) {
+    found.push(resolve(exec.stdout.trim(), '..', '..', '..', 'bin', 'bash.exe'));
+  }
+  // Last, bash from PATH (Git Bash's own shell puts its bash there); the probe rejects WSL's.
+  found.push('bash');
+  return found;
 };
 const PROBE = 'node -p 42 && printf eA== | base64 --decode && echo ok > "$PROBE_DIR/probe"';
 const findBash = () => {
@@ -250,7 +260,7 @@ const findBash = () => {
       encoding: 'utf8',
       env: { PATH: process.env.PATH, PROBE_DIR: fwd(probeDir) },
     });
-    const out = r.stdout.replaceAll('\r', '');
+    const out = (r.stdout ?? '').replaceAll('\r', ''); // a missing candidate has no stdout
     if (r.status === 0 && out === '42\nx' && existsSync(join(probeDir, 'probe'))) {
       return candidate;
     }
