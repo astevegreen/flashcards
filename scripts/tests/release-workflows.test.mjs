@@ -207,6 +207,7 @@ describe('release-desktop', () => {
       const holders = stepsOf(job)
         .filter((s) => secretsIn(s.env).some((n) => n.startsWith('AZURE_')))
         .map((s) => s.name);
+      expect(holders.length).toBeGreaterThan(0);
       expect(
         holders.every((n) => /^(Release config|Build)/.test(n)),
         holders.join(),
@@ -244,7 +245,7 @@ const bashCandidates = () => {
   // A Git for Windows outside the usual folders (Scoop, a portable copy): `git --exec-path` is
   // <root>/mingw64/libexec/git-core, so the root is three levels up.
   // eslint-disable-next-line sonarjs/no-os-command-from-path
-  const exec = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
+  const exec = spawnSync('git', ['--exec-path'], { encoding: 'utf8', timeout: 10_000 });
   if (exec.status === 0 && exec.stdout.trim()) {
     found.push(resolve(exec.stdout.trim(), '..', '..', '..', 'bin', 'bash.exe'));
   }
@@ -258,6 +259,7 @@ const findBash = () => {
   for (const candidate of bashCandidates()) {
     const r = spawnSync(candidate, ['-c', PROBE], {
       encoding: 'utf8',
+      timeout: 10_000, // a hanging candidate (WSL start-up) is skipped, not waited for
       env: { PATH: process.env.PATH, PROBE_DIR: fwd(probeDir) },
     });
     const out = (r.stdout ?? '').replaceAll('\r', ''); // a missing candidate has no stdout
