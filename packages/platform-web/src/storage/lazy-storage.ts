@@ -53,6 +53,52 @@ interface LazyState {
   pending: Set<Promise<unknown>>;
   /** Settles once every call that must come before the next Dexie call has gone to Dexie. */
   order: Promise<unknown>;
+  /** A boot read has settled, so IndexedDB answers: no read times out from then on. */
+  opened: boolean;
+  /** Dexie began upgrading the database's schema: no boot read times out from then on. */
+  upgrading: boolean;
+  openTimeoutMs: number;
+}
+
+/**
+ * How long a boot read waits for IndexedDB to answer at all. A healthy open takes milliseconds,
+ * well under a second on a slow phone, and a 20k-card collection's boot reads about 2 s at 4x CPU
+ * throttle (`docs/perf-boot-50k.md`); some WebViews never settle the open, and then the learner
+ * would wait on the splash for good. 10 s is far past a real open and short of the splash's 15 s
+ * reload line.
+ */
+export const BOOT_OPEN_TIMEOUT_MS = 10_000;
+
+/**
+ * The `name` of the error a boot read rejects with when IndexedDB did not answer in time: boot
+ * shows its retry screen for it (`apps/web/src/main.tsx`, `index.html`). A plain `Error`, not a
+ * class, to keep the initial chunk small (§8).
+ */
+export const STORAGE_OPEN_TIMEOUT = 'StorageOpenTimeoutError';
+
+/**
+ * `read`, or a `STORAGE_OPEN_TIMEOUT` error when no boot read has settled `openTimeoutMs` after it
+ * was issued. The read itself goes on: a retry waits on the same open (the reader and Dexie each
+ * open once), and a read that answers late marks the database open for every read after it. The
+ * timer is left to run out: once a read has settled it does nothing.
+ *
+ * Nor does it while Dexie upgrades the schema: an old, big collection can take longer than the
+ * deadline to upgrade, and the retry screen's reload would abort the upgrade, which then starts
+ * over on the next boot. An open that hangs before any upgrade starts still times out.
+ */
+function withOpenDeadline<T>(state: LazyState, read: Promise<T>): Promise<T> {
+  if (state.opened) return read;
+  const settled = () => {
+    state.opened = true;
+  };
+  read.then(settled, settled);
+  return new Promise<T>((resolve, reject) => {
+    read.then(resolve, reject);
+    setTimeout(() => {
+      if (!state.opened && !state.upgrading)
+        reject(Object.assign(new Error(), { name: STORAGE_OPEN_TIMEOUT }));
+    }, state.openTimeoutMs);
+  });
 }
 
 /** Dexie, for a call issued now: after the writes issued earlier (and, for a write, the reads). */
@@ -72,7 +118,7 @@ function bootRead<R, T>(
   viaDexie: (d: DexieStorage) => Promise<T>,
 ): Promise<T> {
   if (state.ready || state.wrote || state.closed) {
-    return dexie(state, false).then(viaDexie);
+    return withOpenDeadline(state, dexie(state, false).then(viaDexie));
   }
   const read = (async () => {
     const got = await viaReader(state.reader);
@@ -83,12 +129,12 @@ function bootRead<R, T>(
   state.pending.add(read);
   const done = () => state.pending.delete(read);
   read.then(done, done);
-  return read;
+  return withOpenDeadline(state, read);
 }
 
 /** What the Dexie chunk must provide. */
 interface DexieModule {
-  DexieStorage: new (deviceSlug?: string) => DexieStorage;
+  DexieStorage: new (deviceSlug?: string, onUpgrade?: () => void) => DexieStorage;
 }
 
 export interface LazyWebStorageOptions {
@@ -96,6 +142,8 @@ export interface LazyWebStorageOptions {
   idb?: IDBFactory;
   /** Loads the Dexie chunk (tests hold it back to exercise the boot reader). */
   loadDexie?: () => Promise<DexieModule>;
+  /** `BOOT_OPEN_TIMEOUT_MS` unless set (tests shorten it). */
+  openTimeoutMs?: number;
 }
 
 /** The state, with the Dexie chunk already loading (beside boot's reads). */
@@ -103,6 +151,7 @@ function startState(
   deviceSlug: string | undefined,
   reader: BootReader,
   loadDexie: () => Promise<DexieModule>,
+  openTimeoutMs: number,
 ): LazyState {
   const state: LazyState = {
     load: () => Promise.reject(new Error('unreachable')),
@@ -112,10 +161,15 @@ function startState(
     closed: false,
     pending: new Set(),
     order: Promise.resolve(),
+    opened: false,
+    upgrading: false,
+    openTimeoutMs,
   };
   state.load = loadOnceUntilFailure(() =>
     loadDexie().then((m) => {
-      const storage = new m.DexieStorage(deviceSlug);
+      const storage = new m.DexieStorage(deviceSlug, () => {
+        state.upgrading = true;
+      });
       if (state.closed) storage.close();
       state.ready = storage;
       state.reader.close();
@@ -141,10 +195,13 @@ export class LazyWebStorage implements Storage {
 
   constructor(deviceSlug?: string, options: LazyWebStorageOptions = {}) {
     this.dbName = collectionDbName(deviceSlug);
+    const openMs = options.openTimeoutMs ?? BOOT_OPEN_TIMEOUT_MS;
     this.state = startState(
       deviceSlug,
-      createBootReader(options.idb ?? globalThis.indexedDB, this.dbName),
+      // The database list gets a fifth of the open's time, so the open itself has the rest.
+      createBootReader(options.idb ?? globalThis.indexedDB, this.dbName, openMs / 5),
       options.loadDexie ?? (() => import('./dexie-storage.ts')),
+      openMs,
     );
   }
 

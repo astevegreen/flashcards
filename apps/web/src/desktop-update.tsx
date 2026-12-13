@@ -62,25 +62,62 @@ export async function runDesktopUpdateCheck(
   }
 }
 
-type BannerState = 'idle' | 'installing' | 'failed';
+/** How long the restart waits for queued writes before it goes ahead anyway. */
+export const SAVE_BEFORE_RESTART_MS = 10_000;
+
+/**
+ * Waits for the queued writes to be saved, at most `limitMs`, so a hung write cannot hold the
+ * update back forever. A write that failed stays failed (as on a writer handoff): the rest are saved.
+ */
+export async function saveBeforeRestart(
+  whenSaved: () => Promise<void>,
+  limitMs = SAVE_BEFORE_RESTART_MS,
+): Promise<'saved' | 'timed-out'> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<'timed-out'>((resolve) => {
+    timer = setTimeout(() => resolve('timed-out'), limitMs);
+  });
+  const saved = whenSaved().then(
+    () => 'saved' as const,
+    () => 'saved' as const,
+  );
+  try {
+    return await Promise.race([saved, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+type BannerState = 'idle' | 'downloading' | 'saving' | 'installing' | 'failed';
 
 function bannerText(state: BannerState, version: string): string {
   if (state === 'failed') return 'The update could not be installed. Try again later.';
+  if (state === 'downloading') return `Downloading version ${version}…`;
+  if (state === 'saving') return 'Saving your work before restarting…';
   if (state === 'installing') return `Installing version ${version}…`;
   return `Version ${version} is available.`;
 }
 
 export function UpdateBanner({
   update,
+  whenSaved,
   onDismiss,
 }: Readonly<{
   update: DesktopUpdate;
+  /** The persist queue drained (`exposeWhenSaved`); the restart waits for it, bounded. */
+  whenSaved: () => Promise<void>;
   onDismiss: () => void;
 }>) {
   const [state, setState] = useState<BannerState>('idle');
   const install = () => {
-    setState('installing');
-    update.install().catch(() => setState('failed'));
+    setState('downloading');
+    update
+      .install(async () => {
+        setState('saving');
+        await saveBeforeRestart(whenSaved);
+        setState('installing');
+      })
+      .catch(() => setState('failed'));
   };
   return (
     <div
@@ -101,7 +138,7 @@ export function UpdateBanner({
           Install and restart
         </button>
       )}
-      {state !== 'installing' && (
+      {(state === 'idle' || state === 'failed') && (
         <button
           type="button"
           data-testid="update-dismiss-btn"
@@ -116,7 +153,11 @@ export function UpdateBanner({
 }
 
 /** Mounts the banner in its own root beside the app; "Not now" removes it for this launch. */
-export function showUpdateBanner(update: DesktopUpdate, doc: Document = document): void {
+export function showUpdateBanner(
+  update: DesktopUpdate,
+  whenSaved: () => Promise<void>,
+  doc: Document = document,
+): void {
   const host = doc.createElement('div');
   host.dataset.flashUpdate = '';
   doc.body.appendChild(host);
@@ -125,11 +166,14 @@ export function showUpdateBanner(update: DesktopUpdate, doc: Document = document
     root.unmount();
     host.remove();
   };
-  root.render(<UpdateBanner update={update} onDismiss={dismiss} />);
+  root.render(<UpdateBanner update={update} whenSaved={whenSaved} onDismiss={dismiss} />);
 }
 
-/** `main.tsx` calls this after boot inside the Tauri shell. */
-export async function startDesktopUpdateCheck(dev: boolean): Promise<void> {
+/** `main.tsx` calls this after boot inside the Tauri shell, with the app's `whenSaved`. */
+export async function startDesktopUpdateCheck(
+  dev: boolean,
+  whenSaved: () => Promise<void>,
+): Promise<void> {
   const { checkForDesktopUpdate, desktopUpdaterEnabled } =
     await import('@flash/platform-tauri/updater');
   await runDesktopUpdateCheck(
@@ -137,7 +181,7 @@ export async function startDesktopUpdateCheck(dev: boolean): Promise<void> {
     {
       updaterEnabled: desktopUpdaterEnabled,
       check: checkForDesktopUpdate,
-      show: (update) => showUpdateBanner(update),
+      show: (update) => showUpdateBanner(update, whenSaved),
     },
   );
 }

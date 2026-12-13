@@ -8,6 +8,7 @@ import {
 } from '@flash/core';
 import { useMemo, useState } from 'react';
 import { useApp } from '../state/AppContext.tsx';
+import { safeFileStem } from '../export/safeFileStem.ts';
 
 export interface CategoryExportPanelProps {
   /** Local media blobs for `.flashpkg` (only those the exported notes reference are packed). */
@@ -23,14 +24,8 @@ const selectClass =
 const buttonClass =
   'rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--fg)] hover:opacity-90 disabled:opacity-40';
 
-/** ASCII file-name slug (`Korean Core` -> `korean-core`), or `fallback` when nothing is left. */
-function slugify(text: string, fallback: string): string {
-  const slug = text
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, '-')
-    .replaceAll(/^-|-$/g, '');
-  return slug || fallback;
-}
+/** File-name slug (`Korean Core` -> `korean-core`), or `fallback` when nothing is left. */
+const slugify = safeFileStem;
 
 /** Active notes in `tag` (and its `::` nested tags), optionally in one deck. */
 function categoryNoteIds(state: CollectionState, tag: string, deckId: string): string[] {

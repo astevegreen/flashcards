@@ -4,6 +4,7 @@ import {
   openSyncChunkStream,
   syncReadCap,
   SyncReadTooLargeError,
+  SyncTransportError,
 } from '@flash/core';
 import type {
   LocalFolderSourcesAdapter,
@@ -70,6 +71,17 @@ function toFolderReadError(path: string, err: unknown): unknown {
   const size = typeof e.size === 'number' ? e.size : undefined;
   return new SyncReadTooLargeError('Desktop folder', path, kind, maxBytes, size);
 }
+
+/**
+ * tauri-plugin-fs rejects with "forbidden path: …" (a string) when a path is outside the app's
+ * allowed scope: the linked folder's scope was lost, so every file in it fails the same way.
+ */
+function isScopeDenied(err: unknown): boolean {
+  const text = err instanceof Error ? err.message : String(err);
+  return /\bforbidden path\b/i.test(text);
+}
+
+type LinkedFolderEntry = { path: string; name: string };
 
 function classifyKind(name: string): ScannedLocalFileDescriptor['kind'] | null {
   const lower = name.toLowerCase();
@@ -158,7 +170,12 @@ export class TauriLocalFolderWatcher implements LocalFolderSourcesAdapter {
     const entry = map[folderId];
     if (!entry) return [];
 
-    const raw = await this.bridge.listDirectoryFiles(entry.path);
+    let raw: TauriFsDirEntry[];
+    try {
+      raw = await this.bridge.listDirectoryFiles(entry.path);
+    } catch (err) {
+      throw await this.folderAccessError(entry, err);
+    }
     const out: ScannedLocalFileDescriptor[] = [];
     for (const item of raw) {
       const rel = item.relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
@@ -187,7 +204,31 @@ export class TauriLocalFolderWatcher implements LocalFolderSourcesAdapter {
     const map = await this.getFolders();
     const entry = map[folderId];
     if (!entry) throw new Error(`Unknown folder "${folderId}".`);
-    return this.bridge.readFileBytes(joinSafeRelative(entry.path, relativePath), maxBytes);
+    const absPath = joinSafeRelative(entry.path, relativePath);
+    try {
+      return await this.bridge.readFileBytes(absPath, maxBytes);
+    } catch (err) {
+      throw await this.folderAccessError(entry, err);
+    }
+  }
+
+  /**
+   * A failure that means the whole linked folder can't be reached (its fs scope was lost, or the
+   * folder is gone or unreadable), as the web adapter's `PERMISSION_DENIED`: a scan then stops
+   * with one "Permission needed" row instead of failing each file. Any other failure (one locked
+   * or missing file, a file over the size cap) is returned unchanged.
+   */
+  private async folderAccessError(entry: LinkedFolderEntry, err: unknown): Promise<unknown> {
+    if (err instanceof SyncTransportError) return err;
+    let lost = isScopeDenied(err);
+    if (!lost && this.bridge?.pathExists) {
+      lost = !(await this.bridge.pathExists(entry.path).catch(() => false));
+    }
+    if (!lost) return err;
+    return new SyncTransportError(
+      'PERMISSION_DENIED',
+      `Permission needed to access "${entry.name}". Click Reconnect Folder.`,
+    );
   }
 
   /** The web reader, which the desktop webview runs as-is; loaded on first use (§8). */
@@ -227,10 +268,14 @@ export class TauriLocalFolderWatcher implements LocalFolderSourcesAdapter {
     const map = await this.getFolders();
     const entry = map[folderId];
     if (!entry) throw new Error(`Unknown folder "${folderId}".`);
-    await this.bridge.writeFileBytes(
-      joinSafeRelative(entry.path, relativePath),
-      new TextEncoder().encode(text),
-    );
+    try {
+      await this.bridge.writeFileBytes(
+        joinSafeRelative(entry.path, relativePath),
+        new TextEncoder().encode(text),
+      );
+    } catch (err) {
+      throw await this.folderAccessError(entry, err);
+    }
   }
 
   async moveInboxFileToImported(folderId: string, fileName: string): Promise<boolean> {

@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { compareHlc, createHlcState, tickHlc } from '../src/hlc.ts';
-import { parseHlc, receiveHlc } from '../src/hlc-merge.ts';
+import { compareHlc, createHlcState, formatHlc, tickHlc, type HlcState } from '../src/hlc.ts';
+import { clockLooksWrong, MAX_CLOCK_DRIFT_MS, parseHlc, receiveHlc } from '../src/hlc-merge.ts';
 import {
   deriveCardId,
   deriveNoteId,
@@ -76,6 +76,88 @@ describe('Hybrid Logical Clock (HLC)', () => {
     const parsed = parseHlc(t3.hlc);
     expect(parsed.wallMs).toBe(5000);
     expect(parsed.deviceId).toBe('dev-a');
+  });
+
+  it('caps the wall time adopted from a remote clock years ahead at now + 1 day (CS-06)', () => {
+    const now = Date.UTC(2026, 11, 12);
+    const fiveYears = 5 * 365 * 24 * 60 * 60 * 1000;
+    const far = tickHlc(createHlcState('dev-far'), now + fiveYears).hlc;
+    // A remote event inside the cap, which this device's later events must still follow.
+    const near = tickHlc(createHlcState('dev-near'), now + 1000).hlc;
+
+    let devA = tickHlc(createHlcState('dev-a', now), now).next;
+    const before = devA;
+    devA = receiveHlc(devA, near, now);
+    devA = receiveHlc(devA, far, now);
+    expect(devA.wallMs).toBe(now + MAX_CLOCK_DRIFT_MS);
+    expect(devA.counter).toBe(1);
+    expect(compareHlc(formatHlc(devA), formatHlc(before))).toBeGreaterThan(0);
+
+    // Local events keep counting on the capped wall: strictly increasing by the logical counter,
+    // after the remote event inside the cap, and never pulled out to the far-future wall.
+    const t1 = tickHlc(devA, now + 5000);
+    const t2 = tickHlc(t1.next, now + 6000);
+    expect(parseHlc(t1.hlc)).toEqual({
+      wallMs: now + MAX_CLOCK_DRIFT_MS,
+      counter: 2,
+      deviceId: 'dev-a',
+    });
+    expect(parseHlc(t2.hlc).counter).toBe(3);
+    expect(compareHlc(near, t1.hlc)).toBeLessThan(0);
+    expect(compareHlc(t1.hlc, t2.hlc)).toBeLessThan(0);
+    // Receiving the same far clock again later only moves the cap with this device's own time
+    // (the capped remote counts as counter 0 at the cap, so this device's next is counter 1).
+    const later = receiveHlc(t2.next, far, now + 2 * MAX_CLOCK_DRIFT_MS);
+    expect(later).toEqual({ wallMs: now + 3 * MAX_CLOCK_DRIFT_MS, counter: 1, deviceId: 'dev-a' });
+
+    expect(clockLooksWrong(now, now + fiveYears)).toBe(true);
+    expect(clockLooksWrong(now, now + MAX_CLOCK_DRIFT_MS)).toBe(false);
+  });
+
+  it("never caps this device's own HLC: the merge follows every HLC it already issued", () => {
+    // The device's wall is already five years ahead (its clock was wrong, or a remote dragged it
+    // there before the cap); a sync started from a stale copy while ratings kept ticking.
+    const now = Date.UTC(2026, 11, 12);
+    const farWall = now + 5 * 365 * 24 * 60 * 60 * 1000;
+    const stale = { wallMs: farWall, counter: 3, deviceId: 'dev-a' };
+    let live: HlcState = stale;
+    const issued: string[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const t = tickHlc(live, now);
+      issued.push(t.hlc);
+      live = t.next;
+    }
+    // The sync runner's merge of its stale meta with the device's own live clock.
+    const merged = formatHlc(receiveHlc(stale, formatHlc(live), now));
+    for (const hlc of issued) expect(compareHlc(merged, hlc)).toBeGreaterThan(0);
+    expect(parseHlc(merged)).toEqual({ wallMs: farWall, counter: 9, deviceId: 'dev-a' });
+    // Its own events pulled back are not capped either.
+    expect(receiveHlc(createHlcState('dev-a', now), issued[4] ?? '', now).wallMs).toBe(farWall);
+  });
+
+  it('never moves backwards and stays deterministic when capping (property)', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 2 ** 44 }),
+        fc.integer({ min: 0, max: 0xffff }),
+        fc.integer({ min: 0, max: 2 ** 44 }),
+        fc.integer({ min: 0, max: 0xffff }),
+        fc.integer({ min: 0, max: 2 ** 43 }),
+        (localWall, localCounter, remoteWall, remoteCounter, now) => {
+          const state = { wallMs: localWall, counter: localCounter, deviceId: 'a' };
+          const remote = formatHlc({ wallMs: remoteWall, counter: remoteCounter, deviceId: 'b' });
+          const next = receiveHlc(state, remote, now);
+          expect(compareHlc(formatHlc(next), formatHlc(state))).toBeGreaterThan(0);
+          expect(next.wallMs).toBeLessThanOrEqual(
+            Math.max(localWall, now + MAX_CLOCK_DRIFT_MS) + 1,
+          );
+          expect(receiveHlc(state, remote, now)).toEqual(next);
+          if (remoteWall <= now + MAX_CLOCK_DRIFT_MS) {
+            expect(compareHlc(formatHlc(next), remote)).toBeGreaterThan(0);
+          }
+        },
+      ),
+    );
   });
 });
 

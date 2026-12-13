@@ -7,9 +7,9 @@ import {
   type EntitlementState,
   type LicenseVerifyResult,
 } from '@flash/core/license';
-import type { Purchase, Storage } from '@flash/platform';
+import { LICENSE_KV_KEY, type Purchase, type Storage } from '@flash/platform';
 
-export const LICENSE_KV_KEY = 'license_entitlement_v1';
+export { LICENSE_KV_KEY };
 
 /**
  * The made-up key earlier builds shipped as their default (S12). It belongs to no signing key, so

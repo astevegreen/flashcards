@@ -5,6 +5,8 @@ import type { DesktopUpdate } from '@flash/platform-tauri/updater';
 import {
   resetUpdateCheckForTests,
   runDesktopUpdateCheck,
+  SAVE_BEFORE_RESTART_MS,
+  saveBeforeRestart,
   shouldCheckForUpdate,
   showUpdateBanner,
 } from '../src/desktop-update.tsx';
@@ -87,9 +89,12 @@ describe('the update banner', () => {
     });
   };
 
+  const saved = () => Promise.resolve();
+  const text = () => banner()?.querySelector('output')?.textContent;
+
   it('offers "Install and restart" and installs on click', async () => {
     const install = vi.fn(() => new Promise<void>(() => undefined));
-    await act(async () => showUpdateBanner({ version: '0.2.0', install }));
+    await act(async () => showUpdateBanner({ version: '0.2.0', install }, saved));
     // The message is the live region (<output>, implicit role="status"); the buttons are not.
     const live = banner()?.querySelector('output');
     expect(live?.textContent).toBe('Version 0.2.0 is available.');
@@ -99,12 +104,48 @@ describe('the update banner', () => {
     );
     await click('update-install-btn');
     expect(install).toHaveBeenCalledTimes(1);
-    expect(banner()?.querySelector('output')?.textContent).toContain('Installing version 0.2.0');
+    expect(text()).toContain('Downloading version 0.2.0');
+    expect(document.querySelector('[data-testid="update-install-btn"]')).toBeNull();
     expect(document.querySelector('[data-testid="update-dismiss-btn"]')).toBeNull();
   });
 
+  it('saves queued writes before the restart, and says so while it waits', async () => {
+    let finishSaving!: () => void;
+    const whenSaved = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSaving = resolve;
+        }),
+    );
+    const steps: string[] = [];
+    let restarted!: Promise<void>;
+    const install = vi.fn((beforeRestart?: () => Promise<void>) => {
+      restarted = (async () => {
+        steps.push('downloaded');
+        await beforeRestart?.();
+        steps.push('restart');
+      })();
+      return restarted;
+    });
+    await act(async () => showUpdateBanner({ version: '0.2.0', install }, whenSaved));
+    await click('update-install-btn');
+    expect(whenSaved).toHaveBeenCalledTimes(1);
+    expect(text()).toBe('Saving your work before restarting…');
+    // The restart has not happened while the writes are still being saved.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(steps).toEqual(['downloaded']);
+    await act(async () => {
+      finishSaving();
+      await restarted;
+    });
+    expect(steps).toEqual(['downloaded', 'restart']);
+    expect(text()).toContain('Installing version 0.2.0');
+  });
+
   it('"Not now" removes it', async () => {
-    await act(async () => showUpdateBanner({ version: '0.2.0', install: vi.fn() }));
+    await act(async () => showUpdateBanner({ version: '0.2.0', install: vi.fn() }, saved));
     await click('update-dismiss-btn');
     expect(banner()).toBeNull();
     expect(document.querySelector('[data-flash-update]')).toBeNull();
@@ -112,9 +153,36 @@ describe('the update banner', () => {
 
   it('says so when the install fails', async () => {
     const install = vi.fn(() => Promise.reject(new Error('signature mismatch')));
-    await act(async () => showUpdateBanner({ version: '0.2.0', install }));
+    await act(async () => showUpdateBanner({ version: '0.2.0', install }, saved));
     await click('update-install-btn');
     expect(banner()?.textContent).toContain('could not be installed');
     expect(document.querySelector('[data-testid="update-dismiss-btn"]')?.textContent).toBe('Close');
+  });
+});
+
+describe('saveBeforeRestart', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('resolves once the queued writes are saved', async () => {
+    expect(await saveBeforeRestart(() => Promise.resolve(), 1_000)).toBe('saved');
+  });
+
+  it('a failed write does not hold the restart back', async () => {
+    expect(await saveBeforeRestart(() => Promise.reject(new Error('quota')), 1_000)).toBe('saved');
+  });
+
+  it('a hung write holds it back only up to the bound', async () => {
+    vi.useFakeTimers();
+    let settled: string | undefined;
+    const waiting = saveBeforeRestart(() => new Promise<void>(() => undefined)).then((r) => {
+      settled = r;
+      return r;
+    });
+    await vi.advanceTimersByTimeAsync(SAVE_BEFORE_RESTART_MS - 1);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await waiting).toBe('timed-out');
   });
 });

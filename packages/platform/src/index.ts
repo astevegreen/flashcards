@@ -127,8 +127,16 @@ export interface Storage {
    * backups. `clearAll` keeps them, so a reset can be undone by restoring one.
    */
   openBackupStore?(): Promise<BackupStore>;
+  /** Empties the store, `UNLOCK_KV_KEYS` included: Reset Local Device Data writes those back. */
   clearAll(): Promise<void>;
 }
+
+/** KV key of the licence-key unlock (web, desktop and a store build that takes licence keys). */
+export const LICENSE_KV_KEY = 'license_entitlement_v1';
+/** KV key of the cached App Store / Play unlock (Capacitor). */
+export const STORE_ENTITLEMENT_KV_KEY = 'capacitor_store_entitlement_v1';
+/** The paid unlock's KV keys, which Reset Local Device Data keeps (RL-2). */
+export const UNLOCK_KV_KEYS: readonly string[] = [LICENSE_KV_KEY, STORE_ENTITLEMENT_KV_KEY];
 
 /** Rolling backups kept apart from the key-value store, so listing never loads an archive. */
 export interface BackupStore {
@@ -872,8 +880,31 @@ export interface DeviceSpeechPlayer {
   stop(): void;
 }
 
+/**
+ * What an in-app store purchase came to. `pending`: the store took the order but not the payment
+ * yet (Play's cash and bank payments, Ask to Buy); the app unlocks once the store confirms it. A
+ * purchase that failed throws instead.
+ */
+export interface StoreUnlockOutcome {
+  status: 'unlocked' | 'pending' | 'cancelled';
+  entitlement: EntitlementState;
+}
+
+/** The in-app checkout of an App Store / Google Play build (StoreKit 2, Play Billing). */
+export interface StoreCheckout {
+  /** The store's localized price of the unlock ("$4.99", "₩6,500"); undefined when it can't say. */
+  getProductPrice(): Promise<string | undefined>;
+  /** Opens the store's purchase sheet for the unlock; a completed purchase unlocks at once. */
+  buyUnlock(): Promise<StoreUnlockOutcome>;
+}
+
 export interface Purchase {
   readonly isPersonalBuild: boolean;
+  /**
+   * Set only in an App Store / Play build that can reach the store's billing: Settings then shows
+   * a buy button. Web and desktop builds leave it unset.
+   */
+  readonly storeCheckout?: StoreCheckout;
   /**
    * Set when this build refuses licence keys (a store build without `VITE_STORE_LICENSE_KEYS`):
    * says how it unlocks instead, and Settings shows it in place of the key field.

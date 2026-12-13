@@ -185,6 +185,42 @@ describe('Phase 13 search_notes core (Browse search rule)', () => {
     expect(noteMatchesSearchText(note, 'paris')).toBe(false);
   });
 
+  it('folds full-width IME input with NFKC (＃tag searches, ＡＢＣ matches ABC)', () => {
+    const note = {
+      id: 'n2',
+      deck_id: 'd',
+      created_order: 2,
+      fields: { word: 'ABC 食[た]べる', meaning: 'ｶﾀｶﾅ half-width' },
+      tags: ['動詞', 'ＪＬＰＴ'],
+      provenance: { source: 'manual' as const, reviewed: true },
+      archived: false,
+    } as unknown as Parameters<typeof noteMatchesSearchText>[0];
+    // `＃動詞` is a tag search for 動詞, not a text search for the literal `＃動詞`.
+    expect(noteMatchesSearchText(note, '＃動詞')).toBe(true);
+    expect(noteMatchesSearchText(note, '＃名詞')).toBe(false);
+    expect(noteMatchesSearchText(note, '＃')).toBe(false);
+    // Full-width letters match ASCII text and tags, both ways.
+    expect(noteMatchesSearchText(note, 'ＡＢＣ')).toBe(true);
+    expect(noteMatchesSearchText(note, 'ａｂｃ')).toBe(true);
+    expect(noteMatchesSearchText(note, '#jlpt')).toBe(true);
+    expect(noteMatchesSearchText(note, 'ｊｌｐｔ')).toBe(true);
+    // Half-width katakana folds to full-width, and ruby-stripped text is folded too.
+    expect(noteMatchesSearchText(note, 'カタカナ')).toBe(true);
+    expect(noteMatchesSearchText(note, 'ＡＢＣ　たべる')).toBe(true);
+  });
+
+  it('sample decks carry learner tips, not developer notes', () => {
+    const state = sampleState();
+    const developerPhrasing = /demonstrates|parsed|syntax|\btests?\b|`|->|c1\b|verify/i;
+    let checked = 0;
+    for (const note of state.notes.values()) {
+      const tip = note.fields.notes ?? '';
+      expect(tip, `note ${note.id}`).not.toMatch(developerPhrasing);
+      if (tip !== '') checked += 1;
+    }
+    expect(checked).toBeGreaterThanOrEqual(8);
+  });
+
   it('returns exactly the Browse notes for a filter, in creation order, with limit and total', () => {
     const state = sampleState();
     const filter = { deckIds: [KO_DECK] };

@@ -1,6 +1,91 @@
 import { FREE_TIER_DECKS_TEXT } from '@flash/core/license';
+import type { StoreCheckout, StoreUnlockOutcome } from '@flash/platform';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '../state/AppContext.tsx';
+
+const STORE_UNLOCKED_TEXT = 'Unlocked. Thank you!';
+const STORE_PENDING_TEXT =
+  'Payment pending. The app unlocks once the store confirms your payment; tap Restore Purchase to check.';
+const STORE_CANCELLED_TEXT = 'Purchase cancelled. Nothing was charged.';
+const STORE_FAILED_TEXT =
+  "The purchase didn't go through. Check your connection and store account, then try again.";
+
+interface StoreMessage {
+  ok: boolean;
+  text: string;
+}
+
+const STORE_OUTCOME_MESSAGES: Record<StoreUnlockOutcome['status'], StoreMessage> = {
+  unlocked: { ok: true, text: STORE_UNLOCKED_TEXT },
+  pending: { ok: true, text: STORE_PENDING_TEXT },
+  cancelled: { ok: false, text: STORE_CANCELLED_TEXT },
+};
+
+function storeButtonLabel(buying: boolean, price: string | undefined): string {
+  if (buying) return 'Waiting for the store…';
+  return price ? `Unlock · ${price}` : 'Unlock';
+}
+
+/**
+ * App Store / Play builds: buys the unlock in the store at the store's localized price. A
+ * completed purchase unlocks through the same entitlement refresh as a licence key.
+ */
+function StoreUnlockButton({
+  checkout,
+  disabled,
+  onStart,
+  onDone,
+}: Readonly<{
+  checkout: StoreCheckout;
+  disabled: boolean;
+  onStart: () => void;
+  onDone: (message: StoreMessage) => void;
+}>) {
+  const { refreshEntitlement } = useApp();
+  const [price, setPrice] = useState<string | undefined>(undefined);
+  const [buying, setBuying] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void checkout
+      .getProductPrice()
+      .then((p) => {
+        if (live) setPrice(p);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [checkout]);
+
+  const handleBuy = async () => {
+    onStart();
+    setBuying(true);
+    let message: StoreMessage;
+    try {
+      const outcome = await checkout.buyUnlock();
+      await refreshEntitlement();
+      message = STORE_OUTCOME_MESSAGES[outcome.status];
+    } catch {
+      message = { ok: false, text: STORE_FAILED_TEXT };
+    }
+    setBuying(false);
+    onDone(message);
+  };
+
+  return (
+    <button
+      type="button"
+      data-testid="store-buy-btn"
+      disabled={disabled}
+      aria-busy={buying}
+      onClick={() => void handleBuy()}
+      className="self-start rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+    >
+      {storeButtonLabel(buying, price)}
+    </button>
+  );
+}
 
 /**
  * Lazy-loaded License, Unlock & Sunset Promise card for Settings (§12.1, §12.2, §15 Phase 8).
@@ -15,6 +100,8 @@ export function UnlockAndSunsetCard() {
   const [error, setError] = useState<string | null>(null);
   /** A store build that refuses licence keys says how it unlocks instead of offering the field. */
   const [keysOffMessage, setKeysOffMessage] = useState<string | undefined>(undefined);
+  /** App Store / Play builds only: the in-app checkout. */
+  const [storeCheckout, setStoreCheckout] = useState<StoreCheckout | undefined>(undefined);
 
   useEffect(() => {
     void refreshEntitlement();
@@ -25,13 +112,27 @@ export function UnlockAndSunsetCard() {
     void platform
       .getPurchase?.()
       .then((purchase) => {
-        if (live) setKeysOffMessage(purchase.licenseKeysOffMessage);
+        if (!live) return;
+        setKeysOffMessage(purchase.licenseKeysOffMessage);
+        setStoreCheckout(purchase.storeCheckout);
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
   }, [platform]);
+
+  const startStorePurchase = () => {
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+  };
+
+  const endStorePurchase = (message: StoreMessage) => {
+    setBusy(false);
+    if (message.ok) setFeedback(message.text);
+    else setError(message.text);
+  };
 
   const handleActivateKey = async (e: FormEvent) => {
     e.preventDefault();
@@ -145,6 +246,14 @@ export function UnlockAndSunsetCard() {
             </div>
           ) : (
             <>
+              {storeCheckout && (
+                <StoreUnlockButton
+                  checkout={storeCheckout}
+                  disabled={busy}
+                  onStart={startStorePurchase}
+                  onDone={endStorePurchase}
+                />
+              )}
               {keysOffMessage && (
                 <p data-testid="license-keys-off" className="text-xs text-[var(--muted)]">
                   {keysOffMessage}

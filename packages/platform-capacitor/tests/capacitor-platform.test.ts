@@ -151,6 +151,7 @@ describe('Phase 8 Capacitor Platform Adapters (§4.3, §6.4, §11, §12.1)', () 
       isPersonalBuild: false,
       billingPlugin: {
         purchaseNonConsumable: async () => ({ purchased: true, transactionId: 'tx-99' }),
+        getProductPrice: async () => '$4.99',
         queryEntitlements: async () => ['unlock_full'],
       },
     });

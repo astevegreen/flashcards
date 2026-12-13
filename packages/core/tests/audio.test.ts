@@ -157,14 +157,108 @@ describe('Core audio & TTS pure logic (§7.1)', () => {
     expect(t2.sourceField).toBe('reading');
     expect(t2.normalizedText).toBe('にほん');
 
-    // Without reading: falls back to first tts: true field ('word') and strips ruby
+    // Without reading: falls back to first tts: true field ('word') and speaks the ruby reading
     const noteKanaOnly: Note = {
       ...noteWithAudioAndOverride,
       fields: { word: '食[た]べる', meaning: 'to eat' },
     };
     const t3 = resolveCardAudioTarget(noteKanaOnly, jaRec, jaType, deck);
     expect(t3.sourceField).toBe('word');
-    expect(t3.normalizedText).toBe('食べる');
+    expect(t3.normalizedText).toBe('たべる');
+  });
+
+  it('speaks ruby readings, not bases, for Japanese speech only', () => {
+    expect(normalizeTtsText('今日[きょう]は{明日|あした}', undefined, { lang: 'ja-JP' })).toBe(
+      'きょうはあした',
+    );
+    expect(normalizeTtsText('{日本|に|ほん}の 学生[がくせい]', 'bases', { lang: 'ja' })).toBe(
+      'にほんの がくせい',
+    );
+    // Pinyin and Hangul readings stay unspoken: those voices read the bases.
+    expect(normalizeTtsText('中国[zhōngguó]', undefined, { lang: 'zh-Hans' })).toBe('中国');
+    expect(normalizeTtsText('學[학]', undefined, { lang: 'ko' })).toBe('學');
+    expect(normalizeTtsText('今日[きょう]')).toBe('今日');
+  });
+
+  it('leaves the hidden cloze deletions out of front speech, answer and hint alike', () => {
+    const text = '{{c1::猫[ねこ]::animal}}が{{c2::魚[さかな]}}を食べた';
+    // Variant 1 hides c1 and speaks c2's answer, as the card shows it.
+    expect(normalizeTtsText(text, undefined, { lang: 'ja', hideClozeVariant: 1 })).toBe(
+      'がさかなを食べた',
+    );
+    expect(normalizeTtsText(text, undefined, { lang: 'ja', hideClozeVariant: 2 })).toBe(
+      'ねこが を食べた',
+    );
+    // Variant 0 hides every deletion.
+    expect(normalizeTtsText(text, undefined, { hideClozeVariant: 0 })).toBe('が を食べた');
+    expect(
+      normalizeTtsText('The {{c1::cat::animal}} sat', undefined, { hideClozeVariant: 1 }),
+    ).toBe('The sat');
+    // The back speaks the whole sentence.
+    expect(normalizeTtsText(text, undefined, { lang: 'ja' })).toBe('ねこがさかなを食べた');
+  });
+
+  it('resolves a cloze card front without its answer and the back with it', () => {
+    const clozeType = BUILTIN_NOTE_TYPES.find((nt) => nt.id === BUILTIN_NOTE_TYPE_IDS.CLOZE);
+    const clozeRec = BUILTIN_LAYOUTS.find((l) => l.id === 'layout:cloze:recognition');
+    expect(clozeType).toBeDefined();
+    expect(clozeRec).toBeDefined();
+    if (!clozeType || !clozeRec) return;
+    expect(resolveLayoutSpeakTiming(clozeRec)).toBe('front');
+
+    const deck: Deck = {
+      id: 'd-cloze',
+      name: 'Cloze',
+      note_type_id: clozeType.id,
+      language: 'ja',
+      settings: {
+        new_cards_per_day: 20,
+        max_reviews_per_day: 200,
+        target_retention: 0.9,
+        new_card_order: 'source',
+      },
+      initial_retention: 0.9,
+      archived: false,
+      created_at: 1000,
+    };
+    const audioHash = 'c'.repeat(64);
+    const note: Note = {
+      id: 'n-cloze',
+      deck_id: deck.id,
+      fields: {
+        text: '私は{{c1::学生[がくせい]::student}}です',
+        meaning: 'I am a student',
+        audio: `media:${audioHash}`,
+      },
+      tags: [],
+      source_key: 'kc',
+      provenance: { source: 'user', reviewed: true },
+      archived: false,
+      created_order: 0,
+    };
+
+    const front = resolveCardAudioTarget(note, clozeRec, clozeType, deck, {
+      side: 'front',
+      variant: 1,
+    });
+    expect(front.normalizedText).toBe('私は です');
+    expect(front.normalizedText).not.toContain('がくせい');
+    expect(front.normalizedText).not.toContain('学生');
+    expect(front.normalizedText).not.toContain('student');
+    // The whole-sentence recording would speak the answer.
+    expect(front.attachedMediaHash).toBeUndefined();
+
+    const back = resolveCardAudioTarget(note, clozeRec, clozeType, deck);
+    expect(back.normalizedText).toBe('私はがくせいです');
+    expect(back.attachedMediaHash).toBe(audioHash);
+    expect(resolveCardAudioTarget(note, clozeRec, clozeType, deck, { side: 'back' })).toEqual(back);
+
+    // A front that hides nothing (no deletion for this variant) keeps the recording.
+    const noBlank = resolveCardAudioTarget(note, clozeRec, clozeType, deck, {
+      side: 'front',
+      variant: 2,
+    });
+    expect(noBlank).toEqual(back);
   });
 
   it('resolves layout speak timing for listen, explicit speak_on, and inferred recognition/production', () => {

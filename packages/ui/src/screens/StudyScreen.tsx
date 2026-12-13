@@ -322,6 +322,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     startedInScrollableBody: boolean;
     startScrollTop: number;
     scrolled: boolean;
+    /** The showing the gesture began on: a different one by pointer-up drops it. */
+    showingKey: string;
   } | null>(null);
   // Set when each showing commits (the layout effect below), before any rating can read it.
   const cardShownAtRef = useRef(0);
@@ -330,6 +332,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const [showing, setShowing] = useState(0);
   // The showing whose hidden rating buttons "Show ratings" brought back.
   const [ratingsShownFor, setRatingsShownFor] = useState(-1);
+  // The rating that brought up the current showing, for the screen reader ("Rated Good.").
+  const [ratedAs, setRatedAs] = useState<{ rating: ReviewRating; showing: number } | null>(null);
 
   const decks = useMemo(
     () =>
@@ -433,6 +437,22 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     return resolveCardAudioTarget(currentNote, currentLayout, currentNoteType, currentDeck);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentDeck, currentLayout, currentNote, currentNoteType, stateVersion]);
+  // The front leaves out the cloze deletions it hides; other layouts speak the same on both sides.
+  const currentVariant = currentCard?.variant;
+  const frontAudioTarget = useMemo(() => {
+    if (!currentNote || !currentLayout || !currentDeck) return undefined;
+    return resolveCardAudioTarget(currentNote, currentLayout, currentNoteType, currentDeck, {
+      side: 'front',
+      ...(currentVariant !== undefined ? { variant: currentVariant } : {}),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentDeck, currentLayout, currentNote, currentNoteType, currentVariant, stateVersion]);
+  /** The front speaks less than the back (a cloze blank): the back speaks again on reveal. */
+  const frontSpeechDiffers =
+    frontAudioTarget !== undefined &&
+    currentAudioTarget !== undefined &&
+    (frontAudioTarget.normalizedText !== currentAudioTarget.normalizedText ||
+      frontAudioTarget.attachedMediaHash !== currentAudioTarget.attachedMediaHash);
 
   const currentSpeakTiming = currentLayout ? resolveLayoutSpeakTiming(currentLayout) : 'manual';
 
@@ -440,7 +460,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     preloadCards: preloadAudioCards,
     stop: stopAudio,
     unlock: unlockAudio,
-    speakCard: speakAudioCard,
+    speakTarget: speakAudioTarget,
     ttsConfig,
   } = audio;
 
@@ -548,15 +568,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     const autoPlayFront =
       currentLayout?.answer_mode === 'listen' ||
       (Boolean(state.preferences.auto_play_audio) && currentSpeakTiming === 'front');
-    if (autoPlayFront && currentCard && currentNote && currentLayout && currentDeck) {
-      void audio.speakCard(
-        currentCard,
-        currentNote,
-        currentLayout,
-        currentNoteType,
-        currentDeck,
-        1.0,
-      );
+    if (autoPlayFront && currentCard && frontAudioTarget) {
+      void audio.speakTarget(frontAudioTarget, 1.0);
     }
     // Only re-run when the active card changes or is shown again (not on unrelated state ticks)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -577,7 +590,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
   const ratingMode = state.preferences.rating_button_mode;
 
-  // Speaks on the first 0 -> 1 flip (not on later flips round) when the layout speaks on reveal.
+  // Speaks on the first 0 -> 1 flip (not on later flips round) when the layout speaks on reveal,
+  // or when the front spoke a cloze blank and the back now speaks the whole sentence.
   // Runs synchronously inside the gesture so iOS Safari allows playback (§7.2).
   const speakOnFirstReveal = useCallback(() => {
     unlockAudio();
@@ -585,27 +599,18 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       revealStep === 0 &&
       !answerSeen &&
       state.preferences.auto_play_audio &&
-      currentSpeakTiming === 'reveal';
-    if (speakNow && currentCard && currentNote && currentLayout && currentDeck) {
-      void speakAudioCard(
-        currentCard,
-        currentNote,
-        currentLayout,
-        currentNoteType,
-        currentDeck,
-        1.0,
-      );
+      (currentSpeakTiming === 'reveal' || (currentSpeakTiming === 'front' && frontSpeechDiffers));
+    if (speakNow && currentCard && currentAudioTarget) {
+      void speakAudioTarget(currentAudioTarget, 1.0);
     }
   }, [
     answerSeen,
+    currentAudioTarget,
     currentCard,
-    currentDeck,
-    currentLayout,
-    currentNote,
-    currentNoteType,
     currentSpeakTiming,
+    frontSpeechDiffers,
     revealStep,
-    speakAudioCard,
+    speakAudioTarget,
     state.preferences.auto_play_audio,
     unlockAudio,
   ]);
@@ -652,28 +657,15 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     [speakOnFirstReveal, totalRevealSteps],
   );
 
+  // The speaker button speaks the side on screen: a cloze front never speaks its answer.
   const handleSpeak = useCallback(
     (rate = 1.0) => {
-      if (!currentCard || !currentNote || !currentLayout || !currentDeck) return;
+      const target = isRevealed ? currentAudioTarget : frontAudioTarget;
+      if (!currentCard || !target) return;
       unlockAudio();
-      void speakAudioCard(
-        currentCard,
-        currentNote,
-        currentLayout,
-        currentNoteType,
-        currentDeck,
-        rate,
-      );
+      void speakAudioTarget(target, rate);
     },
-    [
-      currentCard,
-      currentDeck,
-      currentLayout,
-      currentNote,
-      currentNoteType,
-      speakAudioCard,
-      unlockAudio,
-    ],
+    [currentAudioTarget, currentCard, frontAudioTarget, isRevealed, speakAudioTarget, unlockAudio],
   );
 
   const handleRate = useCallback(
@@ -686,6 +678,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       const typedAnswer = evaluation?.typedAnswer;
       // The next showing resets the reveal state as it renders and is timed as it commits.
       setShowing((n) => n + 1);
+      setRatedAs({ rating, showing: showing + 1 });
       stampQueue();
       // Custom study practice records its own answers (never FSRS); everything else is a review.
       const sessionRate = studyFilter?.session?.rate;
@@ -703,6 +696,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       currentCard,
       evaluation?.typedAnswer,
       rateCard,
+      showing,
       stopAudio,
       stampQueue,
       studyFilter,
@@ -823,13 +817,20 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       startedInScrollableBody,
       startScrollTop: scrollEl?.scrollTop ?? 0,
       scrolled: false,
+      showingKey,
     };
     setSwipe({ ...NO_SWIPE, active: true });
+  };
+
+  const dropSwipe = () => {
+    pointerStartRef.current = null;
+    setSwipe(NO_SWIPE);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStartRef.current;
     if (!start || start.id !== e.pointerId) return;
+    if (start.showingKey !== showingKey) return dropSwipe();
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     const scrollEl = cardScrollRef.current;
@@ -859,9 +860,11 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     const start = pointerStartRef.current;
     if (!start || start.id !== e.pointerId) return;
     pointerStartRef.current = null;
+    setSwipe(NO_SWIPE);
+    // A card swapped in under the finger (a sync merge, a clock tick, an undo) is not rated.
+    if (start.showingKey !== showingKey) return;
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
-    setSwipe(NO_SWIPE);
 
     const scrollEl = cardScrollRef.current;
     const didScroll =
@@ -1121,6 +1124,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           totalRevealSteps={totalRevealSteps}
           answerSeen={answerSeen}
           turn={turnCard}
+          correct={evaluation?.correct}
+          ratedAs={ratedAs?.showing === showing ? ratedAs.rating : undefined}
         />
       </Suspense>
 

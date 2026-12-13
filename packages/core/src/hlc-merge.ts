@@ -24,14 +24,45 @@ export function parseHlc(hlc: string): ParsedHlc {
   return { wallMs, counter, deviceId };
 }
 
-/** Merge a remote HLC string into local HLC state. */
+/**
+ * How far ahead of this device's own clock a remote HLC may pull it (CS-06). A device whose clock
+ * runs years ahead (dead RTC battery, a hand-set date) would otherwise drag every device's clock
+ * forward for good. It also marks a clock as "looking wrong" for the learner-facing notice.
+ */
+export const MAX_CLOCK_DRIFT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * True when `seenWallMs` (a time this device has seen: an HLC wall or a review time) is more than
+ * `MAX_CLOCK_DRIFT_MS` ahead of `nowMs`, so this device's clock, or the one that wrote it, is off.
+ */
+export function clockLooksWrong(nowMs: number, seenWallMs: number): boolean {
+  return seenWallMs - nowMs > MAX_CLOCK_DRIFT_MS;
+}
+
+/**
+ * Merge a remote HLC string into local HLC state.
+ *
+ * The remote wall time is adopted only up to `nowMs + MAX_CLOCK_DRIFT_MS`. This only decides how
+ * this device stamps its next events; events already written keep their HLCs, so replay order is
+ * unchanged. A capped remote counts as being at the cap with counter 0, and the result is still
+ * strictly after `state`, so this device's HLCs stay strictly increasing.
+ *
+ * An HLC this device stamped itself (same device id: its live clock, or its own events pulled
+ * back) is never capped: this device may already have handed out HLCs up to it, even far ahead
+ * of today, and the result must come after every one of them.
+ */
 export function receiveHlc(
   state: HlcState,
   remoteHlc: string,
   nowMs: number = Date.now(),
 ): HlcState {
-  const remote = parseHlc(remoteHlc);
+  const parsed = parseHlc(remoteHlc);
   const physical = Math.max(0, Math.floor(nowMs));
+  const cap = parsed.deviceId === state.deviceId ? Infinity : physical + MAX_CLOCK_DRIFT_MS;
+  const remote =
+    parsed.wallMs > cap
+      ? { wallMs: cap, counter: 0 }
+      : { wallMs: parsed.wallMs, counter: parsed.counter };
   const maxWall = Math.max(state.wallMs, remote.wallMs, physical);
 
   let counter: number;
