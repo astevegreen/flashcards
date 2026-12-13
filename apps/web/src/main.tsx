@@ -116,6 +116,11 @@ async function boot(): Promise<void> {
     starterCatalogUrl,
     isPersonalBuild: !enableLicenseGate,
     licensePublicKeyHex,
+    // A reload restarts a schema upgrade, so the splash's late line (index.html) says to wait.
+    onStorageUpgrade: () => {
+      const late = document.getElementById('boot-late');
+      if (late) late.textContent = 'Updating your cards. Keep this page open.';
+    },
   });
 
   // Native shells (Capacitor / Tauri) run this identical bundle; swap in native services lazily (§10.1).

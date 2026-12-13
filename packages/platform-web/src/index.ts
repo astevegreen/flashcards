@@ -40,6 +40,8 @@ export interface CreateWebPlatformOptions {
   starterCatalogUrl?: string;
   isPersonalBuild?: boolean;
   licensePublicKeyHex?: string;
+  /** Dexie started upgrading an old collection's schema; boot changes its splash line. */
+  onStorageUpgrade?: () => void;
 }
 
 /**
@@ -75,7 +77,10 @@ export function createWebPlatform(options?: CreateWebPlatformOptions): PlatformS
   const resolved = resolveDeviceFromUrl();
   const isDevMode = options?.isDevMode ?? Boolean(resolved.slug);
   // Dexie loads beside boot's first reads, which a plain IndexedDB reader serves (§8).
-  const storage = new LazyWebStorage(resolved.slug);
+  const storage = new LazyWebStorage(
+    resolved.slug,
+    options?.onStorageUpgrade ? { onUpgrade: options.onStorageUpgrade } : {},
+  );
   const files = new WebFiles();
   const audioPlayer = new WebAudioPlayer();
   const deviceSpeech = new WebDeviceSpeechPlayer();

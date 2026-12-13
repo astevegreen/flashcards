@@ -143,6 +143,8 @@ export interface LazyWebStorageOptions {
   loadDexie?: () => Promise<DexieModule>;
   /** `BOOT_OPEN_TIMEOUT_MS` unless set (tests shorten it). */
   openTimeoutMs?: number;
+  /** Called once Dexie starts upgrading an existing collection's schema. */
+  onUpgrade?: () => void;
 }
 
 /** The state, with the Dexie chunk already loading (beside boot's reads). */
@@ -151,6 +153,7 @@ function startState(
   reader: BootReader,
   loadDexie: () => Promise<DexieModule>,
   openTimeoutMs: number,
+  onUpgrade?: () => void,
 ): LazyState {
   const state: LazyState = {
     load: () => Promise.reject(new Error('unreachable')),
@@ -168,6 +171,7 @@ function startState(
     loadDexie().then((m) => {
       const storage = new m.DexieStorage(deviceSlug, () => {
         state.upgrading = true;
+        onUpgrade?.();
       });
       if (state.closed) storage.close();
       state.ready = storage;
@@ -201,6 +205,7 @@ export class LazyWebStorage implements Storage {
       createBootReader(options.idb ?? globalThis.indexedDB, this.dbName, openMs / 5),
       options.loadDexie ?? (() => import('./dexie-storage.ts')),
       openMs,
+      options.onUpgrade,
     );
   }
 
