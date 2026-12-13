@@ -304,6 +304,14 @@ describe('Advanced features: other tabs and Reset', () => {
     const m = mounted;
     await whenLaunchCheckDone(10_000);
     await settle(() => expect(localStorage.getItem(ADVANCED_FEATURES_KEY)).toBe('1'));
+    await click(byTestId(m, 'about-legal-toggle'));
+    await settle(() =>
+      expect(
+        [...m.container.querySelectorAll('button')].find(
+          (b) => b.textContent === 'Reset Local Device Data',
+        ),
+      ).toBeDefined(),
+    );
     const reset = must(
       [...m.container.querySelectorAll('button')].find(
         (b) => b.textContent === 'Reset Local Device Data',

@@ -1,4 +1,5 @@
 import {
+  buildExampleCourseEvents,
   compareCodeUnits,
   evaluateCourseProgress,
   findCoursePrerequisiteCycle,
@@ -452,7 +453,7 @@ export function CoursesPanel({
   onStudyDeck,
   onExportCourse,
 }: Readonly<CoursesPanelProps>) {
-  const { state, stateVersion } = useApp();
+  const { state, stateVersion, getEventFactory, emitEvents } = useApp();
   const { upsertCourse } = useLibraryActions();
   const [editorMode, setEditorMode] = useState<CourseEditorMode>(null);
 
@@ -510,10 +511,11 @@ export function CoursesPanel({
       className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">Courses</h2>
           <p className="text-xs text-[var(--muted)]">
-            Ordered Lesson Pages and Decks with prerequisite unlock tracking.
+            Combine Lesson Pages and Decks into a guided study path. Items stay in order, and you
+            can set a lesson as a prerequisite that unlocks the next step once read.
           </p>
         </div>
         <button
@@ -540,7 +542,22 @@ export function CoursesPanel({
       )}
 
       {evaluatedCourses.length === 0 ? (
-        <p className="text-xs text-[var(--muted)]">No courses yet.</p>
+        <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-3">
+          <p className="text-xs text-[var(--muted)]">
+            No courses yet. Load a small example to see how Lesson Pages and prerequisite unlocks
+            work together, or tap <strong>+ New Course</strong> to build your own.
+          </p>
+          <button
+            type="button"
+            data-testid="load-example-course-btn"
+            onClick={() =>
+              emitEvents(buildExampleCourseEvents(getEventFactory(), Date.now(), decks[0]?.id))
+            }
+            className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-2)]"
+          >
+            Load example course &amp; lesson
+          </button>
+        </div>
       ) : (
         <div className="flex flex-col gap-3">
           {evaluatedCourses.map((course) => {

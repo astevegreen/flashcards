@@ -1266,40 +1266,42 @@ export function DictionaryPanel({
   return (
     <div data-testid="dictionary-panel" className="touch-scope @container flex flex-col gap-3">
       {/* Native dictation-safe & IME-safe search bar (§6.3, modern-web-guidance ime-safe-enter-submit) */}
-      <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
-        <label htmlFor={searchInputId} className="sr-only">
-          Search offline dictionaries in English, Hangul (any form, 초성, or romanization), Hanja,
-          Kanji, Kana, or Pinyin
-        </label>
-        <input
-          id={searchInputId}
-          type="search"
-          enterKeyHint="search"
-          autoComplete="off"
-          data-testid="dictionary-search-input"
-          placeholder={
-            direction === 'from-english'
-              ? 'Type an English word: eat, school, blue…'
-              : 'Search 한국어, ㅎㄱ, hanguk, Hanja, Kanji, Pinyin, or English…'
-          }
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="min-w-[14rem] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
-        />
-        <button
-          type="submit"
-          data-testid="dictionary-search-submit"
-          className="rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90"
-        >
-          Search
-        </button>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <label htmlFor={searchInputId} className="sr-only">
+            Search offline dictionaries in English, Hangul (any form, 초성, or romanization), Hanja,
+            Kanji, Kana, or Pinyin
+          </label>
+          <input
+            id={searchInputId}
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            data-testid="dictionary-search-input"
+            placeholder={
+              direction === 'from-english'
+                ? 'Type an English word: eat, school, blue…'
+                : 'Search 한국어, ㅎㄱ, hanguk, Hanja, Kanji, Pinyin, or English…'
+            }
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
+          />
+          <button
+            type="submit"
+            data-testid="dictionary-search-submit"
+            className="min-h-11 shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+          >
+            Search
+          </button>
+        </div>
         {showDrawTools && (
           <button
             type="button"
             data-testid="dictionary-toggle-draw"
             aria-pressed={showDraw}
             onClick={() => setShowDraw((v) => !v)}
-            className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+            className={`min-h-11 shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
               showDraw
                 ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                 : 'border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:bg-[var(--surface-2)]'
@@ -1314,7 +1316,7 @@ export function DictionaryPanel({
       <div
         role="radiogroup"
         aria-label="Lookup direction"
-        className="inline-flex w-fit rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs font-semibold"
+        className="grid w-full grid-cols-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs font-semibold sm:inline-flex sm:w-fit"
       >
         {(['to-english', 'from-english'] as const).map((d) => (
           <button
@@ -1324,7 +1326,7 @@ export function DictionaryPanel({
             aria-checked={direction === d}
             data-testid={`dict-direction-${d}`}
             onClick={() => chooseDirection(d)}
-            className={`min-h-9 rounded-lg px-3 py-1 ${
+            className={`min-h-10 rounded-lg px-3 py-1.5 ${
               direction === d
                 ? 'bg-[var(--accent)] text-white'
                 : 'text-[var(--muted)] hover:text-[var(--fg)]'
@@ -1336,12 +1338,12 @@ export function DictionaryPanel({
       </div>
 
       {/* Pack filter strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           <button
             type="button"
             onClick={() => setSelectedPack('all')}
-            className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+            className={`min-h-9 shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
               packFilter === 'all'
                 ? 'bg-[var(--accent)] text-white'
                 : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--fg)]'
@@ -1357,7 +1359,7 @@ export function DictionaryPanel({
                 type="button"
                 data-testid={`dict-filter-${pack.id}`}
                 onClick={() => setSelectedPack(packId)}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                className={`min-h-9 shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
                   packFilter === packId
                     ? 'bg-[var(--accent)] text-white'
                     : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--fg)]'
@@ -1367,6 +1369,9 @@ export function DictionaryPanel({
               </button>
             );
           })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {installedPacks.length > 0 && (
             <ShowAllLanguagesSwitch
               testId="dict-show-all-languages"
@@ -1375,25 +1380,25 @@ export function DictionaryPanel({
               hiddenCount={hiddenPackCount}
             />
           )}
-        </div>
 
-        {showDraw && showDrawTools && drawScripts.length > 0 && (
-          <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
-            <span>Draw script:</span>
-            <select
-              aria-label="Draw lookup language"
-              value={drawLang}
-              onChange={(e) => setDrawLang(e.target.value as DrawScriptLang)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--fg)]"
-            >
-              {drawScripts.map((s) => (
-                <option key={s.lang} value={s.lang}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+          {showDraw && showDrawTools && drawScripts.length > 0 && (
+            <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+              <span>Draw script:</span>
+              <select
+                aria-label="Draw lookup language"
+                value={drawLang}
+                onChange={(e) => setDrawLang(e.target.value as DrawScriptLang)}
+                className="min-h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--fg)]"
+              >
+                {drawScripts.map((s) => (
+                  <option key={s.lang} value={s.lang}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       </div>
 
       {addedBanner && (

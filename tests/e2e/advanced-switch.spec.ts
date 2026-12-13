@@ -90,6 +90,7 @@ test.describe('Advanced features switch', () => {
     await onboardKorean(page);
     await openSettings(page);
     await page.getByTestId(SWITCH).check();
+    await page.getByTestId('about-legal-toggle').click();
 
     page.on('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Reset Local Device Data' }).click();

@@ -12,14 +12,14 @@ afterEach(async () => {
 });
 
 describe('Browse toolbar labels', () => {
-  it('shows "Deck" and "State" beside the two filters, which keep their accessible names', async () => {
+  it('shows "Deck" and "Filter" beside the two filters, which keep their accessible names', async () => {
     mounted = await mountWithApp(<BrowseScreen />, { initialEvents: sampleEvents() });
     const m = mounted;
     await flush();
     const find = (id: string) => m.container.querySelector(`[data-testid="${id}"]`);
     expect(find('browse-deck-filter-label')?.textContent).toBe('Deck');
-    expect(find('browse-state-filter-label')?.textContent).toBe('State');
+    expect(find('browse-state-filter-label')?.textContent).toBe('Filter');
     expect(m.container.querySelector('select[aria-label="Filter by deck"]')).not.toBeNull();
-    expect(find('browse-state-filter')?.getAttribute('aria-label')).toBe('Filter by card state');
+    expect(find('browse-state-filter')?.getAttribute('aria-label')).toBe('Filter cards');
   });
 });

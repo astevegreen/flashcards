@@ -43,9 +43,6 @@ const LazyBackupsPanel = lazyWithRetry(() =>
 const LazyCheckPanel = lazyWithRetry(() =>
   import('../check/CheckPanel.tsx').then((m) => ({ default: m.CheckPanel })),
 );
-const LazyUnlockAndSunsetCard = lazyWithRetry(() =>
-  import('../packs/UnlockAndSunsetCard.tsx').then((m) => ({ default: m.UnlockAndSunsetCard })),
-);
 const LazySourcesPanel = lazyWithRetry(() =>
   import('../components/SourcesPanel.tsx').then((m) => ({ default: m.SourcesPanel })),
 );
@@ -431,6 +428,10 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         <div className="min-w-0">
           <h3 className="text-sm font-semibold">Cloud Sync</h3>
           <p className="text-xs text-[var(--muted)]">
+            Keeps your decks, cards, and study progress in sync across your own devices (phone,
+            tablet, computer).
+          </p>
+          <p className="mt-0.5 text-xs text-[var(--muted)]">
             Provider: <strong className="text-[var(--fg)]">{providerLabel}</strong>
           </p>
         </div>
@@ -489,6 +490,42 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           </span>
         )}
       </div>
+
+      {isSyncConnected && syncState.syncedDevices && syncState.syncedDevices.length > 0 && (
+        <div
+          data-testid="synced-devices-list"
+          className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+        >
+          <div className="text-xs font-semibold text-[var(--fg)]">
+            Synced devices ({syncState.syncedDevices.length})
+          </div>
+          <ul className="flex flex-col gap-1 text-xs text-[var(--muted)]">
+            {syncState.syncedDevices.map((d) => {
+              const isThisDevice = d.deviceId === (meta?.deviceId ?? platform.deviceId);
+              return (
+                <li
+                  key={d.deviceId}
+                  data-testid={`synced-device-${d.deviceId}`}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <strong className="font-medium text-[var(--fg)]">
+                      {d.deviceName ?? 'Device'}
+                    </strong>
+                    <code className="font-mono text-[10px]">{d.deviceId.slice(0, 8)}</code>
+                    {isThisDevice && (
+                      <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                        This device
+                      </span>
+                    )}
+                  </span>
+                  <span>{new Date(d.lastSyncedAt).toLocaleString()}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {/* Phase 14: one "Sync my devices" button, then every provider below it. */}
       <SettingsSyncMyDevices />
@@ -1156,6 +1193,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
 
       <SettingsSection id="sync" sections={sections}>
         {cloudSyncCard}
+        {advancedFeatures && sourcesPanel}
       </SettingsSection>
 
       <SettingsSection id="languages" sections={sections}>
@@ -1167,7 +1205,6 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
 
       <SettingsSection id="data" sections={sections}>
         {backupsCard}
-        {advancedFeatures && sourcesPanel}
       </SettingsSection>
 
       <SettingsSection id="advanced" sections={sections}>
@@ -1193,14 +1230,12 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </Suspense>
       </SettingsSection>
 
-      {/* The licence card and the device data actions stay in sight, outside the sections. */}
-      <Suspense fallback={null}>
-        <LazyUnlockAndSunsetCard />
-      </Suspense>
-      {deviceCard}
-
-      {/* The informational content, collapsed, last */}
-      <AboutLegalSection installedPacks={installedPacks} sections={sections} />
+      {/* Licence, Device & Data, Sunset Promise, and data licences — collapsed under About & legal */}
+      <AboutLegalSection
+        installedPacks={installedPacks}
+        sections={sections}
+        deviceCard={deviceCard}
+      />
     </section>
   );
 }

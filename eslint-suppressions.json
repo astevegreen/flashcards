@@ -257,9 +257,6 @@
     },
     "sonarjs/no-inverted-boolean-check": {
       "count": 1
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 1
     }
   },
   "packages/core/src/tags/bulk.ts": {
@@ -887,9 +884,6 @@
   "packages/ui/src/packs/PackManagerPanel.tsx": {
     "sonarjs/deprecation": {
       "count": 2
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 2
     }
   },
   "packages/ui/src/packs/UnlockAndSunsetCard.tsx": {
@@ -993,9 +987,6 @@
   "packages/ui/src/state/syncRunner.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
-    },
-    "sonarjs/deprecation": {
-      "count": 15
     }
   },
   "packages/ui/src/state/useAudioController.ts": {

@@ -6,11 +6,15 @@ export const SETTINGS_SECTIONS = [
     hint: 'Reminders, ratings, gestures, drawing, folders and presets',
   },
   { id: 'appearance', title: 'Appearance', hint: 'Card text size and theme' },
-  { id: 'sync', title: 'Sync & devices', hint: 'Cloud sync and adding a device' },
+  { id: 'sync', title: 'Sync & devices', hint: 'Cloud sync across devices and linked files' },
   { id: 'languages', title: 'Languages & audio', hint: 'Languages, audio, offline dictionaries' },
   { id: 'data', title: 'Your data', hint: 'Backups, import and export' },
   { id: 'advanced', title: 'Advanced', hint: 'Advanced features and collection check' },
-  { id: 'about', title: 'About & legal', hint: 'Sunset promise, data licences, device ID' },
+  {
+    id: 'about',
+    title: 'About & legal',
+    hint: 'Licence, device & data, sunset promise, data licences',
+  },
 ] as const;
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id'];

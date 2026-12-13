@@ -82,8 +82,11 @@ describe('Browse after a deck delete', () => {
     expect(list.textContent).not.toContain('word-late');
     expect(list.textContent).not.toContain('word-old');
     expect(m.container.textContent).not.toContain('orphan');
-    // Neither counter counts them: no AI card to check, and no Archived filter at all.
-    expect(m.container.textContent).toContain('AI cards to check (0)');
-    expect(m.container.querySelector('[data-testid="archived-notes-filter"]')).toBeNull();
+    // Neither counter counts them: no AI card to check, and no Archived option at all.
+    const filter = must(
+      m.container.querySelector<HTMLSelectElement>('[data-testid="browse-state-filter"]'),
+    );
+    expect(filter.textContent).toContain('AI cards to check (0)');
+    expect(filter.querySelector('option[value="archived"]')).toBeNull();
   });
 });

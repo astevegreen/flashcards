@@ -83,10 +83,18 @@ export interface SegmentRange {
 /** `sync/v1/devices/<device-id>/head.json` per blueprint §4.2 */
 export interface DeviceHead {
   device_id: string;
+  device_name?: string;
   last_segment: number;
   last_seq: number;
   updated_at: number;
   segments?: SegmentRange[];
+}
+
+export interface SyncedDeviceInfo {
+  deviceId: string;
+  deviceName?: string;
+  lastSyncedAt: number;
+  lastSeq: number;
 }
 
 /** `sync/v1/snapshots/<device-id>-<seq>.json.gz` per blueprint §4.2 */
@@ -128,6 +136,8 @@ export interface SyncCursorState {
   lastSyncedAt?: number;
   /** Content hashes confirmed uploaded to remote `media/<aa>/<sha256>.<ext>` store. */
   pushedMediaHashes?: string[];
+  /** Devices seen in remote `head.json` files during sync. */
+  knownDevices?: SyncedDeviceInfo[];
 }
 
 export function createInitialSyncCursor(collectionId?: string): SyncCursorState {

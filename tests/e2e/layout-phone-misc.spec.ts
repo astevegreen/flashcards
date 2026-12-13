@@ -43,7 +43,7 @@ for (const width of SIZES) {
       await expectNoSidewaysScroll(page);
       await expectInsideViewport(
         page,
-        '[aria-label="Filter by deck"], [data-testid="browse-state-filter"], [data-testid="needs-review-filter"]',
+        '[aria-label="Filter by deck"], [data-testid="browse-state-filter"]',
         width,
       );
       await page.screenshot({

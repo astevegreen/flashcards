@@ -629,8 +629,11 @@ export function decodeDeviceHead(bytes: Uint8Array): DeviceHead {
       }
     }
   }
+  const rawName =
+    typeof obj['device_name'] === 'string' ? obj['device_name'].trim().slice(0, 64) : '';
   return {
     device_id: obj['device_id'],
+    ...(rawName.length > 0 ? { device_name: rawName } : {}),
     last_segment: obj['last_segment'],
     last_seq: obj['last_seq'],
     updated_at: obj['updated_at'],
