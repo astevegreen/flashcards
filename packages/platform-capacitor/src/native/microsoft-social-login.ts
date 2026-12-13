@@ -2,7 +2,7 @@
  * OneDrive sign-in on Android / iOS (§4.3, §15 Phase 12, §16).
  *
  * No MSAL Capacitor plugin with verified Capacitor 8 support was found, so the sign-in itself uses
- * the generic OAuth2 provider of `@capgo/capacitor-social-login` (already a dependency; Capacitor 8):
+ * the generic OAuth2 provider of `@capgo/capacitor-social-login` (already a dependency; Capacitor 9):
  * the Microsoft identity platform public-client flow MSAL uses, authorization code + PKCE with no
  * client secret, in `ASWebAuthenticationSession` (iOS) or Chrome Custom Tabs (Android, redirect
  * `flashcards://oauth/microsoft` caught by the intent filter in `AndroidManifest.xml`).

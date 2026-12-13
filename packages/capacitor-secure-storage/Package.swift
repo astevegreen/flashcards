@@ -5,21 +5,23 @@ import PackageDescription
 // `@flash/capacitor-secure-storage` ("FlashCapacitorSecureStorage").
 let package = Package(
     name: "FlashCapacitorSecureStorage",
-    platforms: [.iOS(.v15)],
+    platforms: [.iOS(.v16)],
     products: [
         .library(
             name: "FlashCapacitorSecureStorage",
             targets: ["FlashSecureStoragePlugin"])
     ],
     dependencies: [
-        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.0.0")
+        // Written by `cap sync ios` (Capacitor 9): every plugin points at the app's Capacitor source
+        // package (node_modules/@capacitor/ios, through the CapApp-SPM symlink), so SPM sees one
+        // Capacitor. Committed in the synced form so a sync leaves this file unchanged.
+        .package(name: "capacitor-ios", path: "../../apps/mobile/ios/App/CapApp-SPM/symlinks/capacitor-ios")
     ],
     targets: [
         .target(
             name: "FlashSecureStoragePlugin",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor-swift-pm"),
-                .product(name: "Cordova", package: "capacitor-swift-pm")
+                .product(name: "Capacitor", package: "capacitor-ios")
             ],
             path: "ios/Sources/FlashSecureStoragePlugin")
     ]

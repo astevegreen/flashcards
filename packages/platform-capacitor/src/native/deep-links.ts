@@ -15,7 +15,7 @@
  *
  * All checks are plain string comparisons, never `new URL(...)`: Android System WebViews older than
  * Chromium 130 parse custom-scheme URLs non-standardly (`host` is empty and the authority ends up in
- * `pathname`), and Capacitor 8 still runs on those WebViews.
+ * `pathname`), and the app still runs on those WebViews.
  */
 export const APP_URL_SCHEME = 'flashcards';
 const PICKER_CALLBACK_HOST = 'picker-callback';
