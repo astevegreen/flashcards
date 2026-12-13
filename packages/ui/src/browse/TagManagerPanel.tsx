@@ -75,6 +75,17 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
     return summary.tags.filter((t) => t.label.toLowerCase().includes(q));
   }, [summary, filterText]);
 
+  // Picks the filter hides stay picked, and the merge bar names every one of them.
+  const hiddenPickCount = useMemo(() => {
+    const shown = new Set(visibleTags.map((t) => t.key));
+    let n = 0;
+    for (const k of mergeSelection) if (!shown.has(k)) n += 1;
+    return n;
+  }, [visibleTags, mergeSelection]);
+
+  const hiddenPickText = hiddenPickCount > 0 ? `, ${hiddenPickCount} picked for merge hidden` : '';
+  const filterCountText = `${visibleTags.length} of ${summary.tags.length} tags shown${hiddenPickText}`;
+
   const labelOf = (key: string) => summary.tags.find((t) => t.key === key)?.label ?? key;
 
   const run = (op: TagOperation, done: (notes: number) => string): boolean => {
@@ -216,6 +227,10 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
           className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2"
         >
           <span className="text-xs font-semibold">Merge {mergeSelection.size} into</span>
+          <span data-testid="tag-manager-merge-picks" className="basis-full text-xs">
+            {[...mergeSelection].map((k) => `#${labelOf(k)}`).join(', ')}
+            {hiddenPickCount > 0 && ` (${hiddenPickCount} hidden by the filter)`}
+          </span>
           <input
             aria-label="Merged tag name"
             data-testid="tag-manager-merge-input"
@@ -249,9 +264,7 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
             className={inputClass}
           />
           <p role="status" data-testid="tag-manager-filter-count" className="sr-only">
-            {filterText.trim() === ''
-              ? ''
-              : `${visibleTags.length} of ${summary.tags.length} tags shown`}
+            {filterText.trim() === '' ? '' : filterCountText}
           </p>
           {visibleTags.length === 0 && (
             <p data-testid="tag-manager-filter-empty" className="text-sm text-[var(--muted)]">
