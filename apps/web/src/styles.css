@@ -378,13 +378,43 @@ html[data-scheme='dark'] .pinyin-tone-4 {
   }
 }
 
-/* Touch targets >= 44 px on small screens and touch devices (study screen, navigation, dictionary). */
+/* Touch targets >= 44 px on small screens and touch devices: every screen's <main>, the navigation, dictionary. */
 @media (max-width: 359px), (pointer: coarse) {
   .touch-scope :is(button, select, input:not([type='checkbox'], [type='radio'])) {
     min-height: 44px;
   }
   .touch-scope button {
     min-width: 44px;
+  }
+  /* A checkbox or radio is tapped through its label (or a wrapper with the same class): the label
+     is the 44 px hit area, so the native box keeps its size. */
+  .touch-scope :is(label, .touch-hit):has(> input:is([type='checkbox'], [type='radio'])) {
+    min-height: 44px;
+  }
+  /* A disclosure row is a tap target too; its text stays vertically centred in the taller row. */
+  .touch-scope summary:not(.touch-expand) {
+    min-height: 44px;
+    align-content: center;
+  }
+  /* A small visible control (the 24 px "?") keeps its look; an invisible 44 px box grows the hit area. */
+  .touch-scope .touch-expand {
+    position: relative;
+  }
+  .touch-scope .touch-expand::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  .touch-scope .touch-hit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    align-self: stretch;
   }
 }
 

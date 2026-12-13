@@ -13,7 +13,7 @@ export function Explain({ term, children }: Readonly<{ term: string; children: R
       <summary
         aria-label={`What does "${term}" mean?`}
         title={`What does "${term}" mean?`}
-        className="inline-flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] font-semibold hover:text-[var(--fg)] [&::-webkit-details-marker]:hidden"
+        className="touch-expand inline-flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] font-semibold hover:text-[var(--fg)] [&::-webkit-details-marker]:hidden"
       >
         ?
       </summary>
