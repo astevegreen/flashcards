@@ -83,7 +83,8 @@ jobs:
         run: cargo test --locked
 
   # The shipped PC build is Windows, and the Rust that holds learner data (batch writes, SQLite
-  # hardening, keychain allow-list) was proven on macOS only.
+  # hardening, keychain allow-list) was proven on macOS only. Advisory, like the macOS job: this
+  # path-filtered workflow is not part of the required `verify` check.
   windows:
     name: Windows (Rust unit tests)
     runs-on: windows-latest
