@@ -8,9 +8,11 @@ import { BUILTIN_NOTE_TYPE_IDS, BUILTIN_NOTE_TYPES } from '../src/model/presets.
 import { createBulkEvents, planBulkNoteAction } from '../src/tags/bulk.ts';
 import {
   DUPLICATE_TAG,
+  duplicateHanjaField,
   duplicateKeyField,
   extraDuplicateCopies,
   findDuplicateGroups,
+  normalizeDuplicateHanja,
   normalizeDuplicateKey,
   oldestDuplicateNoteId,
   planDuplicateTagAdds,
@@ -21,17 +23,21 @@ const BASE = Date.UTC(2026, 10, 1, 1, 0, 0);
 function buildState() {
   const f = createEventFactory('dev-a', 0, createHlcState('dev-a', BASE));
   let t = BASE;
+  const tick = () => {
+    t += 1;
+    return t;
+  };
   const events: FlashEvent[] = [];
   const deck = (id: string, name: string, noteType: string, language: string) =>
     events.push(
-      f.create('DeckCreated', { deck_id: id, name, note_type_id: noteType, language }, (t += 1)),
+      f.create('DeckCreated', { deck_id: id, name, note_type_id: noteType, language }, tick()),
     );
   const note = (deckId: string, key: string, fields: Record<string, string>) =>
     events.push(
       f.create(
         'NoteUpserted',
         { note_id: deriveNoteId(deckId, key), deck_id: deckId, source_key: key, fields },
-        (t += 1),
+        tick(),
       ),
     );
   deck('mine-ja', 'My Japanese', BUILTIN_NOTE_TYPE_IDS.VOCAB_JA, 'ja');
@@ -55,7 +61,7 @@ function buildState() {
   // Archived note: left out.
   note('mine-ko', 'e', { word: '물' });
   note('topik', 'e', { word: '물' });
-  events.push(f.create('NoteArchived', { note_id: deriveNoteId('topik', 'e') }, (t += 1)));
+  events.push(f.create('NoteArchived', { note_id: deriveNoteId('topik', 'e') }, tick()));
   // Empty keys never match.
   note('mine-ko', 'f', { word: '  ', meaning: 'x' });
   note('topik', 'f', { word: '', meaning: 'x' });
@@ -331,5 +337,99 @@ describe('duplicate finder', () => {
         sameRow.find((n) => n !== lowerId),
       ]),
     );
+  });
+
+  it('normalizes Hanja signatures for Korean homonym comparison', () => {
+    expect(
+      duplicateHanjaField(BUILTIN_NOTE_TYPES.find((n) => n.id === BUILTIN_NOTE_TYPE_IDS.VOCAB_KO)),
+    ).toBe('hanja');
+    expect(
+      duplicateHanjaField(BUILTIN_NOTE_TYPES.find((n) => n.id === BUILTIN_NOTE_TYPE_IDS.VOCAB_JA)),
+    ).toBeUndefined();
+    expect(normalizeDuplicateHanja('葛藤')).toBe('葛藤');
+    expect(normalizeDuplicateHanja('{b:葛藤}')).toBe('葛藤');
+    // Parenthetical variant form is ignored when primary Hanja sits outside parentheses.
+    expect(normalizeDuplicateHanja('床上 (牀上)')).toBe('床上');
+    expect(normalizeDuplicateHanja('羈縻 (羇縻)')).toBe('羈縻');
+    // Parenthetical-only Hanja (from a key field like "학교 (學校)") is still extracted.
+    expect(normalizeDuplicateHanja('학교 (學校)')).toBe('學校');
+    // CJK compatibility ideograph folds via NFC.
+    expect(normalizeDuplicateHanja('豈')).toBe('豈');
+    // Pure Hangul reading or blank yields empty string.
+    expect(normalizeDuplicateHanja('항교')).toBe('');
+    expect(normalizeDuplicateHanja('  ')).toBe('');
+  });
+
+  it('separates Korean homonyms with distinct Hanja while matching blank-Hanja copies', () => {
+    const f = createEventFactory('dev-a', 0, createHlcState('dev-a', BASE));
+    let t = BASE;
+    const tick = () => {
+      t += 1;
+      return t;
+    };
+    const deck = (id: string, name: string) =>
+      f.create(
+        'DeckCreated',
+        {
+          deck_id: id,
+          name,
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+        },
+        tick(),
+      );
+    const note = (id: string, deckId: string, word: string, hanja: string) =>
+      f.create(
+        'NoteUpserted',
+        {
+          note_id: id,
+          deck_id: deckId,
+          source_key: id,
+          fields: { word, hanja, meaning: '' },
+        },
+        tick(),
+      );
+
+    const st = applyEvents(createEmptyState(), [
+      deck('vocab', 'Korean Vocabulary'),
+      deck('idiom', '한자성어'),
+      // Distinct homonyms across decks: should NOT be flagged by default.
+      note('n-soc-1', 'vocab', '사회', '社會'),
+      note('n-soc-2', 'idiom', '사회', '死灰'),
+      // Same Hanja across decks: flagged with shared Hanja.
+      note('n-con-1', 'vocab', '갈등', '葛藤'),
+      note('n-con-2', 'idiom', '갈등', '葛藤'),
+      // One has Hanja, one is blank: still flagged so real duplicates aren't missed.
+      note('n-idi-1', 'vocab', '고진감래', ''),
+      note('n-idi-2', 'idiom', '고진감래', '苦盡甘來'),
+      // Mixed 3-note bucket with 2 distinct Hanja and 0 blanks: only the duplicated Hanja matches.
+      note('n-min-1', 'vocab', '장관', '長官'),
+      note('n-spec-1', 'vocab', '장관', '壯觀'),
+      note('n-spec-2', 'idiom', '장관', '壯觀'),
+      // Two distinct Hanja sub-groups of the same Hangul, both duplicated across decks.
+      note('n-gar-1', 'vocab', '정원', '庭園'),
+      note('n-gar-2', 'idiom', '정원', '庭園'),
+      note('n-cap-1', 'vocab', '정원', '定員'),
+      note('n-cap-2', 'idiom', '정원', '定員'),
+      // Mixed bucket with 2 distinct Hanja + 1 blank: kept together so blank copy isn't hidden.
+      note('n-fam-1', 'vocab', '가정', '家庭'),
+      note('n-hyp-1', 'vocab', '가정', ''),
+      note('n-flu-1', 'idiom', '가정', '柯亭'),
+    ]);
+
+    const groups = findDuplicateGroups(st);
+    expect(groups.map((g) => [g.key, g.hanja ?? '', g.noteIds])).toEqual([
+      ['가정', '', ['n-fam-1', 'n-hyp-1', 'n-flu-1']],
+      ['갈등', '葛藤', ['n-con-1', 'n-con-2']],
+      ['고진감래', '', ['n-idi-1', 'n-idi-2']],
+      ['장관', '壯觀', ['n-spec-1', 'n-spec-2']],
+      ['정원', '定員', ['n-cap-1', 'n-cap-2']],
+      ['정원', '庭園', ['n-gar-1', 'n-gar-2']],
+    ]);
+
+    // Turning distinguishHanja off merges homonyms back together.
+    const allGroups = findDuplicateGroups(st, { distinguishHanja: false });
+    expect(allGroups.map((g) => g.key)).toContain('사회');
+    expect(allGroups.filter((g) => g.key === '정원')).toHaveLength(1);
   });
 });
