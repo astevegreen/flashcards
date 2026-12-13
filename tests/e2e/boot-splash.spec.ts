@@ -26,7 +26,7 @@ test.describe('boot splash', () => {
       expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(2);
     }
     const background = await page.evaluate(
-      () => getComputedStyle(document.documentElement).background,
+      () => getComputedStyle(document.querySelector('.boot-splash') as Element).backgroundColor,
     );
     expect(background).toMatch(/rgb\(244, 242, 230\)|rgb\(10, 18, 31\)/);
   });
