@@ -1191,16 +1191,16 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         <ThemeSetting />
       </SettingsSection>
 
-      <SettingsSection id="sync" sections={sections}>
-        {cloudSyncCard}
-        {advancedFeatures && sourcesPanel}
-      </SettingsSection>
-
       <SettingsSection id="languages" sections={sections}>
         {/* Languages (UX #2): which languages' options are shown */}
         <LanguagesCard active={active} />
         {audioCard}
         {packManager}
+      </SettingsSection>
+
+      <SettingsSection id="sync" sections={sections}>
+        {cloudSyncCard}
+        {advancedFeatures && sourcesPanel}
       </SettingsSection>
 
       <SettingsSection id="data" sections={sections}>

@@ -110,6 +110,10 @@ function isSnapshotMeta(meta: unknown): meta is SnapshotMeta {
   return typeof m.gen === 'string' && Number.isInteger(m.chunks) && (m.chunks ?? 0) > 0;
 }
 const SNAPSHOT_CHUNK_CHARS = 512 * 1024;
+/** Bounded parallel chunk reads so JS decoding overlaps native bridge latency without exceeding Android's bridge budget. */
+const SNAPSHOT_READ_CONCURRENCY = 4;
+/** SQLite `PRAGMA user_version` for `SCHEMA_STATEMENTS`; returning launches skip all 14 DDL statements. */
+const SCHEMA_VERSION = 1;
 const EVENT_QUERY_PAGE = 500;
 /**
  * Bounds for one `executeBatch` call. On Capacitor a batch is one bridge call, so it stays well
@@ -265,9 +269,12 @@ export class CapacitorSqliteStorage implements Storage {
   private async ensureReady(): Promise<void> {
     if (!this.initializedPromise) {
       this.initializedPromise = (async () => {
-        for (const stmt of SCHEMA_STATEMENTS) {
-          await this.driver.execute(stmt);
-        }
+        const versionRows = await this.driver
+          .query<{ user_version?: number }>('PRAGMA user_version')
+          .catch(() => []);
+        if (versionRows[0]?.user_version === SCHEMA_VERSION) return;
+        await this.driver.executeBatch(SCHEMA_STATEMENTS.map((sql) => ({ sql, params: [] })));
+        await this.driver.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`).catch(() => undefined);
       })();
     }
     await this.initializedPromise;
@@ -427,17 +434,26 @@ export class CapacitorSqliteStorage implements Storage {
   }
 
   private async readChunkedSnapshot(meta: SnapshotMeta): Promise<LocalSnapshotRecord> {
-    const parts: string[] = [];
-    for (let idx = 0; idx < meta.chunks; idx++) {
-      // One chunk per call, so no bridge response carries more than one chunk.
-      const rows = await this.readSnapshotChunk(meta.gen, idx); // NOSONAR
-      const part = rows[0]?.chunk;
-      if (part === undefined) {
-        throw new LocalSnapshotUnreadableError(
-          `Part ${idx + 1} of ${meta.chunks} of the saved snapshot is missing.`,
+    const parts = new Array<string>(meta.chunks);
+    // Pipeline up to SNAPSHOT_READ_CONCURRENCY chunk queries at a time: each response still
+    // carries a single <= 512 KB chunk, while hiding JS<->native bridge round-trip latency.
+    for (let base = 0; base < meta.chunks; base += SNAPSHOT_READ_CONCURRENCY) {
+      const end = Math.min(meta.chunks, base + SNAPSHOT_READ_CONCURRENCY);
+      const batch: Promise<void>[] = [];
+      for (let idx = base; idx < end; idx++) {
+        batch.push(
+          this.readSnapshotChunk(meta.gen, idx).then((rows) => {
+            const part = rows[0]?.chunk;
+            if (part === undefined) {
+              throw new LocalSnapshotUnreadableError(
+                `Part ${idx + 1} of ${meta.chunks} of the saved snapshot is missing.`,
+              );
+            }
+            parts[idx] = part;
+          }),
         );
       }
-      parts.push(part);
+      await Promise.all(batch);
     }
     let snapshot: LocalSnapshotRecord['snapshot'];
     try {

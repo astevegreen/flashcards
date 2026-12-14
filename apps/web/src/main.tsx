@@ -272,10 +272,12 @@ async function boot(): Promise<void> {
   }
 
   if (localSnapshot) {
+    // Overlap the storage delta read with snapshot deserialization on the main thread.
+    const deltaPromise = storage.getEventsAfterLocalSeq(localSnapshot.localSeq);
     const [, { deserializeCollectionState, serializeCollectionState }] = await coldStartChunks;
     // A fresh read from storage that nothing else holds: hydrate it without copying.
     initialState = deserializeCollectionState(localSnapshot.snapshot, { owned: true });
-    const delta = await storage.getEventsAfterLocalSeq(localSnapshot.localSeq);
+    const delta = await deltaPromise;
     if (delta.events.length > 0) {
       applyEventsWithDiff(initialState, delta.events);
     }

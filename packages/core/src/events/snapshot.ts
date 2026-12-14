@@ -20,6 +20,7 @@ import {
 import { forEachAppliedEvent, markEventApplied } from './applied-events.ts';
 import { RegisterMap } from './register-map.ts';
 import { ReviewLog } from './review-log.ts';
+import { parseTagAddKey, seedTagAddIndex } from './tag-adds.ts';
 import {
   applyDeckDeletesFromUnknown,
   canonicalizeAllStarterUpgradeNotes,
@@ -442,11 +443,14 @@ export function deserializeCollectionState(
 
   const decks = mapById(serialized.decks, cloneDeck);
   const noteOf = owned ? (n: Note) => n : cloneNote;
-  const notes = mapById(serialized.notes, noteOf);
+  const notes = new Map<string, Note>();
+  const noteIdsByDeck = new Map<string, Set<string>>();
+  for (const n of serialized.notes) {
+    notes.set(n.id, noteOf(n));
+    addToMapSet(noteIdsByDeck, n.deck_id, n.id);
+  }
   const deletedDecks = mapById(serialized.deletedDecks ?? [], cloneDeck);
   const deletedNotes = mapById(serialized.deletedNotes ?? [], noteOf);
-  const noteIdsByDeck = new Map<string, Set<string>>();
-  for (const n of serialized.notes) addToMapSet(noteIdsByDeck, n.deck_id, n.id);
 
   const cards = new Map<string, Card>();
   const cardIdsByNote = new Map<string, Set<string>>();
@@ -459,7 +463,11 @@ export function deserializeCollectionState(
 
   const reviewsByCard = new ReviewLog();
   const reviewIdToCardId = new Map<string, string>();
-  for (const [cardId, list] of Object.entries(serialized.reviewsByCard)) {
+  const rawReviews = serialized.reviewsByCard;
+  for (const cardId in rawReviews) {
+    if (!Object.hasOwn(rawReviews, cardId)) continue;
+    const list = rawReviews[cardId];
+    if (!list) continue;
     if (owned) reviewsByCard.set(cardId, list);
     for (const r of owned ? list : reviewsByCard.setCopy(cardId, list)) {
       reviewIdToCardId.set(r.review_id, cardId);
@@ -524,11 +532,32 @@ export function deserializeCollectionState(
     }
   }
 
-  const fieldHlcs = new RegisterMap(Object.entries(serialized.fieldHlcs));
+  // Populate `fieldHlcs` and the `tagAdd` index in one pass without allocating an `Object.entries`
+  // tuple array (100k+ entries on a 20k-card collection).
+  const fieldHlcs = new RegisterMap();
+  const prebuiltTagAdds = new Map<string, Set<string>>();
+  const rawFieldHlcs = serialized.fieldHlcs;
+  for (const k in rawFieldHlcs) {
+    if (!Object.hasOwn(rawFieldHlcs, k)) continue;
+    const v = rawFieldHlcs[k];
+    if (v === undefined) continue;
+    fieldHlcs.set(k, v);
+    const parsedTagAdd = parseTagAddKey(k);
+    if (parsedTagAdd) addToMapSet(prebuiltTagAdds, parsedTagAdd.noteId, parsedTagAdd.tag);
+  }
   // Snapshots from builds that predate card suspension carry those events as unknown. The folds
   // only read them; the ones still unknown afterwards are copied below (once, after every fold).
-  const unknownEvents = foldSuspensionEventsFromUnknown(fieldHlcs, serialized.unknownEvents);
-  const noteArchivedState = new Map<string, boolean>(Object.entries(serialized.noteArchivedState));
+  const unknownEvents =
+    serialized.unknownEvents.length > 0
+      ? foldSuspensionEventsFromUnknown(fieldHlcs, serialized.unknownEvents)
+      : [];
+  const noteArchivedState = new Map<string, boolean>();
+  const rawArchived = serialized.noteArchivedState;
+  for (const k in rawArchived) {
+    if (!Object.hasOwn(rawArchived, k)) continue;
+    const v = rawArchived[k];
+    if (v !== undefined) noteArchivedState.set(k, v);
+  }
 
   const pendingDeckPatches = new Map<string, PendingDeckPatch>();
   for (const [deckId, patch] of Object.entries(serialized.pendingDeckPatches)) {
@@ -606,6 +635,7 @@ export function deserializeCollectionState(
     snapshotEventCount: serialized.totalEvents,
     snapshotSeenEventCount: seenEvents.appliedEventIds.size,
   };
+  seedTagAddIndex(state, prebuiltTagAdds);
   // Before folding removals: a version 1 snapshot has no add registers for its media.
   if (serialized.formatVersion < 2) restoreMediaAddRecords(state);
   restoreMediaFieldRecords(state);
@@ -614,18 +644,24 @@ export function deserializeCollectionState(
   // Snapshots from builds that predate `NoteTagsAdded` carry those events as unknown.
   // The retained events are copies: the same serialized snapshot can hydrate twice (a backup read
   // returns both, a storage stub hands out one object), and no live state may alias it.
-  state.unknownEvents = foldMediaRemovedFromUnknown(
-    state,
-    foldSourceUnlinkedFromUnknown(state, foldTagAddEventsFromUnknown(state, unknownEvents)),
-  ).map((ev) => cloneJsonValue(ev));
+  if (unknownEvents.length > 0) {
+    state.unknownEvents = foldMediaRemovedFromUnknown(
+      state,
+      foldSourceUnlinkedFromUnknown(state, foldTagAddEventsFromUnknown(state, unknownEvents)),
+    ).map((ev) => cloneJsonValue(ev));
+  }
   // ...and those that hydrated a newer snapshot keep the add registers but may have rewritten
   // `note.tags` without the adds: re-derive every such note so hydration equals a full replay.
-  canonicalizeAllTagAddNotes(state);
+  if (prebuiltTagAdds.size > 0) canonicalizeAllTagAddNotes(state);
   // ...and those that predate `StarterNoteUpgraded` kept it but still show the old starter text.
-  canonicalizeAllStarterUpgradeNotes(state);
+  if (state.unknownEvents.length > 0) {
+    canonicalizeAllStarterUpgradeNotes(state);
+  }
   // Snapshots from builds that predate optional cards derived every card of a rule layout.
   canonicalizeOptionalCards(state);
   // ...and those that predate `DeckDeleted` kept it, with all it covers still shown.
-  applyDeckDeletesFromUnknown(state);
+  if (state.unknownEvents.length > 0) {
+    applyDeckDeletesFromUnknown(state);
+  }
   return state;
 }

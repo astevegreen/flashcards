@@ -316,7 +316,8 @@ describe('the unread card cache (P5)', () => {
       payload: { deck_id: 'd' },
     };
     await new CapacitorSqliteStorage(driver).appendEvents([ev] as never);
-    // The card cache a pre-P5 build created and filled next to the log.
+    // The card cache a pre-P5 build (user_version 0) created and filled next to the log.
+    await driver.execute(`PRAGMA user_version = 0`);
     await driver.execute(`CREATE TABLE cards_cache (
       id TEXT PRIMARY KEY, deck_id TEXT NOT NULL, note_id TEXT NOT NULL, layout_id TEXT NOT NULL,
       due INTEGER NOT NULL, schedule_json TEXT NOT NULL)`);

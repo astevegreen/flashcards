@@ -45,7 +45,7 @@ export function StudyMoreMenu({ onEdit }: Readonly<{ onEdit: () => void }>) {
   };
 
   return (
-    <div ref={wrapRef} className="relative ml-auto shrink-0 min-[400px]:hidden">
+    <div ref={wrapRef} className="relative shrink-0 min-[400px]:hidden">
       <button
         ref={triggerRef}
         type="button"
@@ -56,7 +56,7 @@ export function StudyMoreMenu({ onEdit }: Readonly<{ onEdit: () => void }>) {
         aria-expanded={supportsPopover ? undefined : open}
         aria-controls={supportsPopover ? undefined : menuId}
         onClick={supportsPopover ? undefined : () => setOpen((v) => !v)}
-        className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-bold leading-none text-[var(--fg)] hover:bg-[var(--surface-2)]"
+        className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-bold leading-none text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
       >
         ⋯
       </button>

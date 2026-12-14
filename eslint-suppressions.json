@@ -915,7 +915,7 @@
   },
   "packages/ui/src/screens/BrowseScreen.tsx": {
     "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-nested-conditional": {
       "count": 2

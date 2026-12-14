@@ -6,8 +6,8 @@ export const SETTINGS_SECTIONS = [
     hint: 'Reminders, ratings, gestures, drawing, folders and presets',
   },
   { id: 'appearance', title: 'Appearance', hint: 'Card text size and theme' },
-  { id: 'sync', title: 'Sync & devices', hint: 'Cloud sync across devices and linked files' },
   { id: 'languages', title: 'Languages & audio', hint: 'Languages, audio, offline dictionaries' },
+  { id: 'sync', title: 'Sync & devices', hint: 'Cloud sync across devices and linked files' },
   { id: 'data', title: 'Your data', hint: 'Backups, import and export' },
   { id: 'advanced', title: 'Advanced', hint: 'Advanced features and collection check' },
   {

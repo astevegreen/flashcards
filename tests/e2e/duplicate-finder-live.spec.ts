@@ -32,6 +32,7 @@ test.describe('Duplicate finder while open', () => {
 
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('browse-list')).toBeVisible();
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-duplicate-finder').click();
     const finder = page.getByTestId('duplicate-finder');
     const count = finder.getByTestId('duplicate-group-count');
