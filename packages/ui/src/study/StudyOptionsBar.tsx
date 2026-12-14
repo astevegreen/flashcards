@@ -111,7 +111,7 @@ export function StudyOptionsBar({ deckId, studyFilter }: Readonly<StudyOptionsBa
         popoverTarget={supportsPopover ? panelId : undefined}
         onClick={supportsPopover ? undefined : () => setOpen((v) => !v)}
         title={`This session: ${sessionSummary}`}
-        className="min-w-0 flex-1 truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
+        className="min-w-0 flex-auto truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
       >
         {method === 'practice' ? 'Practice' : 'SRS'}
         {orderLabel ? ` · ${orderLabel}` : ''}

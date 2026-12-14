@@ -453,7 +453,7 @@ export class CapacitorSqliteStorage implements Storage {
           }),
         );
       }
-      await Promise.all(batch);
+      await Promise.all(batch); // NOSONAR (S9382): bounded concurrency keeps bridge payloads <= 512 KB
     }
     let snapshot: LocalSnapshotRecord['snapshot'];
     try {

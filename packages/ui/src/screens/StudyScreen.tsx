@@ -972,7 +972,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         {/* Row 1: deck, Filter, study options, Edit — all scale to fill the row evenly. */}
         <div className="flex min-w-0 items-center gap-2">
           {/* A fixed "Study deck ▾" label over a themed native select (base-select where supported). */}
-          <label className="relative inline-flex min-w-0 flex-1 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] focus-within:border-[var(--accent)] pointer-coarse:min-h-11">
+          <label className="relative inline-flex min-w-0 flex-auto items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] focus-within:border-[var(--accent)] pointer-coarse:min-h-11">
             <span aria-hidden="true" className="pointer-events-none truncate">
               Study deck ▾
             </span>
@@ -999,7 +999,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           {studyFilter ? (
             <span
               data-testid="study-filter-chip"
-              className="inline-flex min-w-0 flex-1 items-center justify-between gap-1 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] py-1 pl-2.5 pr-1 text-xs font-semibold text-[var(--accent)] pointer-coarse:min-h-11"
+              className="inline-flex min-w-0 flex-auto items-center justify-between gap-1 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] py-1 pl-2.5 pr-1 text-xs font-semibold text-[var(--accent)] pointer-coarse:min-h-11"
             >
               <span className="truncate">{studyFilter.label}</span>
               <button
@@ -1019,7 +1019,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               aria-expanded={showFilterPanel}
               onClick={() => setShowFilterPanel((v) => !v)}
               title="Filter, study sets, custom study"
-              className="min-w-0 flex-1 truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
+              className="min-w-0 flex-auto truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
             >
               Filter
             </button>
@@ -1035,7 +1035,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
                 data-testid="study-edit"
                 onClick={() => setEditingNote(currentNote)}
                 title="Edit note (E)"
-                className="min-w-0 flex-1 truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11 max-[399px]:hidden"
+                className="min-w-0 flex-auto truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11 max-[399px]:hidden"
               >
                 Edit
               </button>
