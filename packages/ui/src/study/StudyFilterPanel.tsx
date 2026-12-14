@@ -184,7 +184,7 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
       {...BACK_DISMISS_PROPS}
       aria-label="Filter"
       data-testid="study-filter-panel"
-      className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
+      className="flex shrink-0 flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div className="flex items-start justify-between gap-2">
         <div>

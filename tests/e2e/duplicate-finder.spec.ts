@@ -23,6 +23,7 @@ test.describe('Duplicate finder', () => {
 
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('browse-list')).toBeVisible();
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-duplicate-finder').click();
     const finder = page.getByTestId('duplicate-finder');
     await expect(finder).toBeVisible();
@@ -76,6 +77,7 @@ test.describe('Duplicate finder', () => {
 
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('browse-list')).toBeVisible();
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-duplicate-finder').click();
     const finder = page.getByTestId('duplicate-finder');
     await expect(finder.getByTestId('duplicate-group-count')).toHaveText('(2)');

@@ -403,6 +403,7 @@ test.describe('Phase 9 Study Sets, custom study and leech auto-suspend', () => {
     await expect(page.getByTestId('browse-list')).toContainText(secondWord);
     await expect(page.getByTestId('browse-list')).toContainText(firstWord);
     // Both notes carry a real #leech category.
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tag-manager').click();
     await expect(page.getByTestId('tag-count-leech')).toHaveText('2');
     await page.getByTestId('tag-manager-close').click();
@@ -414,6 +415,7 @@ test.describe('Phase 9 Study Sets, custom study and leech auto-suspend', () => {
     await expect(page.getByTestId('study-card')).toContainText(secondWord);
     await expect(page.getByTestId('count-due')).toHaveText('1');
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tag-manager').click();
     await expect(page.getByTestId('tag-count-leech')).toHaveText('1');
   });

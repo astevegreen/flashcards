@@ -117,7 +117,7 @@ export async function bootCapacitorPlatform(
     keys: secureKv.secretKeys,
   });
 
-  const googleSignInPlugin = await loadGoogleSignInPlugin(
+  const googleSignInPlugin = loadGoogleSignInPlugin(
     config,
     googleSignInCleanup(mobilePlatform, secureStorage),
   );
@@ -181,22 +181,17 @@ export async function bootCapacitorPlatform(
   };
 }
 
-/** The native Google sign-in plugin, or `undefined` when Google isn't configured or won't load. */
-async function loadGoogleSignInPlugin(
+/** The native Google sign-in plugin, or `undefined` when Google isn't configured. */
+function loadGoogleSignInPlugin(
   config: CapacitorBootConfig,
   afterLogin: ReturnType<typeof googleSignInCleanup>,
-): Promise<Awaited<ReturnType<typeof createGoogleSignInPlugin>> | undefined> {
+): ReturnType<typeof createGoogleSignInPlugin> | undefined {
   if (!config.googleClientId) return undefined;
-  try {
-    return await createGoogleSignInPlugin({
-      webClientId: config.googleClientId,
-      ...(config.googleIosClientId ? { iOSClientId: config.googleIosClientId } : {}),
-      ...(afterLogin ? { afterLogin } : {}),
-    });
-  } catch (err: unknown) {
-    console.warn('Google Sign-In plugin unavailable:', err);
-    return undefined;
-  }
+  return createGoogleSignInPlugin({
+    webClientId: config.googleClientId,
+    ...(config.googleIosClientId ? { iOSClientId: config.googleIosClientId } : {}),
+    ...(afterLogin ? { afterLogin } : {}),
+  });
 }
 
 /** Lazily builds the OneDrive services (only when a Microsoft client id is configured). */

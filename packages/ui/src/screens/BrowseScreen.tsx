@@ -12,12 +12,12 @@ import {
   stripCloze,
   type CardStateKind,
   type CategoryCriterion,
-  type KnownEvent,
   type Note,
   deckNoteType,
   noteField,
 } from '@flash/core';
 import { Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { LibraryOptionsMenu } from '../browse/LibraryOptionsMenu.tsx';
 import { useFixedRowWindow } from '../browse/useFixedRowWindow.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { NoteEditDialog } from '../components/NoteEditDialog.tsx';
@@ -109,15 +109,7 @@ export function BrowseScreen({
   initialDeckId,
   initialDeckNonce,
 }: BrowseScreenProps = {}) {
-  const {
-    state,
-    stateVersion,
-    updateNote,
-    setNoteArchived,
-    markNoteReviewed,
-    emitEvents,
-    getEventFactory,
-  } = useApp();
+  const { state, stateVersion, updateNote, setNoteArchived, markNoteReviewed } = useApp();
   const active = useActiveLanguages();
   const [browseMode, setBrowseMode] = useState<'notes' | 'dictionary'>('notes');
   const [query, setQuery] = useState('');
@@ -264,20 +256,6 @@ export function BrowseScreen({
     showArchivedOnly,
   ]);
 
-  /** Suspends / unsuspends every card of a note (one `CardSuspended` event per changed card). */
-  const setNoteCardsSuspended = (noteId: string, suspended: boolean) => {
-    const cardIds = [...(state.cardIdsByNote.get(noteId) ?? [])].sort(compareCodeUnits);
-    const factory = getEventFactory();
-    const nowMs = Date.now();
-    const events: KnownEvent[] = [];
-    for (const cardId of cardIds) {
-      if (isCardSuspended(state, cardId) === suspended) continue;
-      const type = suspended ? 'CardSuspended' : 'CardUnsuspended';
-      events.push(factory.create(type, { card_id: cardId }, nowMs));
-    }
-    emitEvents(events);
-  };
-
   const selectedVisible = useMemo(
     () => filteredNotes.filter((n) => selected.has(n.id)).map((n) => n.id),
     [filteredNotes, selected],
@@ -388,36 +366,7 @@ export function BrowseScreen({
 
         {browseMode === 'notes' && (
           <div className="flex flex-col gap-2">
-            {/* Row 3: Search + Draw */}
-            <div className="flex items-center gap-2">
-              <input
-                type="search"
-                enterKeyHint="search"
-                aria-label="Search notes by text or tag"
-                placeholder="Search fields or #tags..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm sm:max-w-xs"
-              />
-              {active.hasFeature('handwriting') && (
-                <button
-                  type="button"
-                  data-testid="browse-notes-draw-btn"
-                  aria-pressed={showNotesDraw}
-                  onClick={() => setShowNotesDraw((v) => !v)}
-                  title="Draw a character to filter notes"
-                  className={`min-h-11 shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                    showNotesDraw
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
-                  }`}
-                >
-                  ✎ Draw
-                </button>
-              )}
-            </div>
-
-            {/* Row 4: Deck + Filter selects (2-column grid on phones, stacked label for full select width) */}
+            {/* Row 3: Deck + Filter selects (2-column grid on phones, stacked label for full select width) */}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
               <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-[var(--muted)] sm:flex-none sm:flex-row sm:items-center sm:gap-1.5">
                 <span data-testid="browse-deck-filter-label" className="shrink-0">
@@ -468,6 +417,35 @@ export function BrowseScreen({
               </label>
             </div>
 
+            {/* Row 4: Search + Draw */}
+            <div className="flex items-center gap-2">
+              <input
+                type="search"
+                enterKeyHint="search"
+                aria-label="Search notes by text or tag"
+                placeholder="Search fields or #tags..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm sm:max-w-xs"
+              />
+              {active.hasFeature('handwriting') && (
+                <button
+                  type="button"
+                  data-testid="browse-notes-draw-btn"
+                  aria-pressed={showNotesDraw}
+                  onClick={() => setShowNotesDraw((v) => !v)}
+                  title="Draw a character to filter notes"
+                  className={`min-h-11 shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                    showNotesDraw
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  ✎ Draw
+                </button>
+              )}
+            </div>
+
             {needsReviewOnly && (
               <p
                 data-testid="browse-ai-filter-hint"
@@ -505,56 +483,30 @@ export function BrowseScreen({
         </Suspense>
       ) : (
         <>
-          <div className="flex flex-col gap-2">
-            {/* Its own full-width row, so the open tag list uses the whole content width instead
-                of the space the buttons leave; the Tags toggle keeps its natural width. */}
-            <div
-              data-testid="browse-category-row"
-              className="w-full min-w-0 [&>div>button:first-child]:self-start"
-            >
-              <CategoryPicker
-                categories={categories}
-                virtualCategories={leechCategory}
-                value={categoryFilter}
-                onChange={setCategoryFilter}
-                testIdPrefix="browse-category"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
-              <button
-                type="button"
-                data-testid="open-tag-manager"
-                aria-expanded={showTagManager}
-                onClick={() => {
-                  setShowTagManager((v) => !v);
-                  setShowTagsGuide(false);
-                }}
-                className="min-h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)]"
-              >
-                Manage tags
-              </button>
-              <button
-                type="button"
-                data-testid="open-tags-guide"
-                aria-expanded={showTagsGuide}
-                onClick={() => {
-                  setShowTagsGuide((v) => !v);
-                  setShowTagManager(false);
-                }}
-                className="min-h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)]"
-              >
-                How tags work
-              </button>
-              <button
-                type="button"
-                data-testid="open-duplicate-finder"
-                aria-expanded={showDuplicates}
-                onClick={() => setShowDuplicates((v) => !v)}
-                className="min-h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)]"
-              >
-                Find duplicates
-              </button>
-            </div>
+          <div data-testid="browse-category-row" className="w-full min-w-0">
+            <CategoryPicker
+              categories={categories}
+              virtualCategories={leechCategory}
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              testIdPrefix="browse-category"
+              headerAction={
+                <LibraryOptionsMenu
+                  showTagManager={showTagManager}
+                  showTagsGuide={showTagsGuide}
+                  showDuplicates={showDuplicates}
+                  onToggleTagManager={() => {
+                    setShowTagManager((v) => !v);
+                    setShowTagsGuide(false);
+                  }}
+                  onToggleTagsGuide={() => {
+                    setShowTagsGuide((v) => !v);
+                    setShowTagManager(false);
+                  }}
+                  onToggleDuplicates={() => setShowDuplicates((v) => !v)}
+                />
+              }
+            />
           </div>
 
           {showDuplicates && (
@@ -800,24 +752,6 @@ export function BrowseScreen({
                           className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--fg)] hover:opacity-90"
                         >
                           Restore
-                        </button>
-                      )}
-
-                      {!note.archived && cardCount > 0 && (
-                        <button
-                          type="button"
-                          data-testid={`browse-suspend-note-${note.id}`}
-                          aria-pressed={allSuspended}
-                          title={
-                            allSuspended
-                              ? 'Put these cards back into Study'
-                              : 'Keep these cards out of Study until you show them again'
-                          }
-                          onClick={() => setNoteCardsSuspended(note.id, !allSuspended)}
-                          // Two lines on a phone, so the word keeps its width.
-                          className="w-20 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[11px] leading-tight font-semibold text-[var(--fg)] hover:opacity-90 sm:w-auto sm:px-2.5"
-                        >
-                          {allSuspended ? 'Show in study' : 'Hide from study'}
                         </button>
                       )}
 

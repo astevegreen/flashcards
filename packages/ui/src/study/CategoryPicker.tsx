@@ -4,7 +4,7 @@ import {
   type CategoryCriterion,
   type CategoryMatchMode,
 } from '@flash/core';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 export interface CategoryPickerProps {
   categories: readonly CategoryCount[];
@@ -19,6 +19,8 @@ export interface CategoryPickerProps {
    * chosen, search once there are more than {@link INLINE_SEARCH_MIN} tags.
    */
   inline?: boolean;
+  /** Optional control rendered in-line beside the Tags toggle (e.g. Library "Options" menu). */
+  headerAction?: ReactNode;
 }
 
 export const INLINE_SEARCH_MIN = 8;
@@ -61,6 +63,7 @@ export function CategoryPicker({
   testIdPrefix = 'category',
   defaultOpen = false,
   inline = false,
+  headerAction,
 }: Readonly<CategoryPickerProps>) {
   const [open, setOpen] = useState(defaultOpen);
   // Remember the chosen mode even while no tag is selected (an empty criterion is `undefined`).
@@ -88,23 +91,36 @@ export function CategoryPicker({
   const showModes = !inline || selected.size > 0;
   const showSearch = options.length > (inline ? INLINE_SEARCH_MIN : 0);
 
+  const activeTone = 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]';
+  const idleTone = headerAction
+    ? 'border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:bg-[var(--surface-2)]'
+    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]';
+  const toggleSize = headerAction
+    ? 'min-h-11 rounded-xl border px-4 py-2 text-center text-sm font-semibold transition-colors sm:w-auto'
+    : 'rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors';
+  const toggleButton = (
+    <button
+      type="button"
+      data-testid={`${testIdPrefix}-toggle`}
+      aria-expanded={open}
+      onClick={() => setOpen((v) => !v)}
+      className={`${toggleSize} ${selected.size > 0 ? activeTone : idleTone}`}
+    >
+      Tags{selected.size > 0 ? ` · ${mode} of ${selected.size}` : ''}
+    </button>
+  );
+
   return (
     <div className="flex flex-col gap-2">
-      {!inline && (
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-toggle`}
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-            selected.size > 0
-              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
-          }`}
-        >
-          Tags{selected.size > 0 ? ` · ${mode} of ${selected.size}` : ''}
-        </button>
-      )}
+      {!inline &&
+        (headerAction ? (
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            {toggleButton}
+            {headerAction}
+          </div>
+        ) : (
+          toggleButton
+        ))}
 
       {(inline || open) && (
         <div

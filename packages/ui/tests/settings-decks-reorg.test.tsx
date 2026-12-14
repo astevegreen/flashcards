@@ -88,10 +88,10 @@ describe('Settings order', () => {
     const ids = [
       'deck-organization-panel',
       'theme-card',
-      'cloud-sync-card',
-      'sources-panel',
       'languages-card',
       'audio-tts-card',
+      'cloud-sync-card',
+      'sources-panel',
       'backups-card',
       'advanced-features-switch',
       'check-panel',

@@ -26,6 +26,7 @@ test.describe('How tags work', () => {
   test('Browse button opens and dismisses the guide', async ({ page }) => {
     await openBrowse(page, 'ptagsguide1');
     await expect(page.getByTestId('tags-guide')).toHaveCount(0);
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tags-guide').click();
     const guide = page.getByTestId('tags-guide');
     await expect(guide).toBeVisible();
@@ -37,9 +38,11 @@ test.describe('How tags work', () => {
 
   test('the Browse guide does not come back when the tag manager closes', async ({ page }) => {
     await openBrowse(page, 'ptagsguide4');
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tags-guide').click();
     await expect(page.getByTestId('tags-guide')).toBeVisible();
     // Opening the manager swaps the Browse guide for the manager's own copy.
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tag-manager').click();
     const manager = page.getByTestId('tag-manager');
     await expect(manager).toBeVisible();
@@ -54,6 +57,7 @@ test.describe('How tags work', () => {
 
   test('tag manager shows it first, remembers dismissal, and can reopen it', async ({ page }) => {
     await openBrowse(page, 'ptagsguide2');
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tag-manager').click();
     const manager = page.getByTestId('tag-manager');
     await expect(manager.getByTestId('tags-guide')).toBeVisible();
@@ -64,6 +68,7 @@ test.describe('How tags work', () => {
     await page.reload();
     await expect(page.getByTestId('study-card')).toBeVisible();
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tag-manager').click();
     await expect(page.getByTestId('tag-manager')).toBeVisible();
     await expect(page.getByTestId('tags-guide')).toHaveCount(0);
@@ -76,6 +81,7 @@ test.describe('How tags work', () => {
   test('the guide fits a 320 px phone without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await openBrowse(page, 'ptagsguide5');
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tag-manager').click();
     const guide = page.getByTestId('tag-manager').getByTestId('tags-guide');
     await expect(guide).toBeVisible();
