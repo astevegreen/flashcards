@@ -353,6 +353,14 @@ Only Chromium Playwright with faked endpoints has covered these.
 
 ## Still open
 
+### A phone restored from a backup (W04, 15 Dec 2026)
+
+Built: a restored phone gets its own device ID (`docs/native-shells.md`, "A phone restored from a backup"). Left:
+
+- [ ] Not verified on a device: restore a backup on a second phone (the device session), and check that both phones keep studying and syncing. The backup must come from a build that has this check.
+- [ ] Page `CapacitorSqliteStorage.getDeviceEventsAfterSeq` (500 rows, as `getAllEvents` does). A first sync, a provider switch or a restore reads the phone's whole own log in one bridge call.
+- [ ] After a restore, every launch replays the copied log until an edit or a sync that pulls events saves a local snapshot. Time it on a 20k-event log, then decide on saving one right after the move.
+
 ### Performance plan (8 Dec 2026)
 
 A research pass measured snapshot size, boot, bundle and the study hot paths on generated 5k and 20k card collections. Evidence, designs and risks per item are in `docs/perf-plan-2026-12.md`, and the scripts that rerun the baseline are in `docs/perf-plan-2026-12-scripts.md`; read the item there before building it. None needs an owner decision. Order: 8 first (so later PRs show their gain), then 3 and 4 (independent, can run in parallel with 8), then 2, 1a, 1b, then 5's interim fix only if 1b slips, then 7 and 6. Items 1 and 7 both touch `snapshot.ts`; item 2 and 1b both touch `apps/web/src/main.tsx`, so land 2 first. Baseline on 4884000: initial JS 159.83 / 160 KB gz; a 5k-card snapshot with 10 reviews per card is 17.6 MB, 69% of it reviews.
