@@ -7,13 +7,9 @@ name: Native builds
 # bundles come from release-android.yml.
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'apps/mobile/**'
-      - 'packages/capacitor-secure-storage/**'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/native.yml'
+  # Pull requests: ci.yml calls this when one touches the paths below (`native` in
+  # .github/scripts/ci-changes.mjs), so the required `verify` check waits for both shells.
+  workflow_call:
   push:
     branches: [main]
     paths:
