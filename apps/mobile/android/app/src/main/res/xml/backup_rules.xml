@@ -4,7 +4,8 @@
        Custom Tabs sign-in, the PKCE verifier and state. The app deletes the tokens right after sign-in.
      - GOOGLE_LOGIN_F13oz0I_SHARED_PERF: the same plugin's plaintext Google ID and access tokens.
      - app.flashcards.securestorage: Keystore ciphertext, useless anywhere else because the key never
-       leaves this device's AndroidKeyStore.
+       leaves this device's AndroidKeyStore. It also holds the install ID that tells a restored
+       database from this phone's own, so it must never be backed up (docs/native-shells.md).
      Everything else (the flashcards database included) is still backed up. Keep in sync with
      data_extraction_rules.xml. -->
 <full-backup-content>
