@@ -26,6 +26,7 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Decided 12 Dec: licence keys; superseded 13 Dec (below): desktop (both Microsoft Store and direct installer) ships free and unlocked.
 - [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Partner Center publisher identity.
 - [x] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`. Decided 12 Dec: as recommended (below).
+- [ ] **Make the live website the limited demo (#335, `held`).** Owner, 15 Dec: wait until the desktop app can be downloaded. Its new wording for the demo and the free desktop app (in the PR description) is **not approved yet**: the owner chose to wait and did not comment on the text, so ask again before merging. Recommend the wording as written.
 - [ ] **A device whose saved history is partly unreadable still lets you study and sync (12–15 Dec push, W03).** It shows a banner, writes no local snapshot and offers no rebuild until the history is whole again. Recommend keep: blocking study would not bring the history back.
 - [ ] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep.
 - [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec). Scheduled for the device session on Tue 15 Dec (decided 12 Dec, below).
@@ -245,6 +246,8 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - [ ] The 320 px overflow e2e check covers few dialogs; add the rest and the sync and import panels.
 - [ ] `release-desktop.yml`: a signing `.pfx` that also holds its issuer's certificates gives several thumbprints, which `scripts/desktop-release-config.mjs` refuses. Pick the certificate with a private key, and delete the file even when the import fails (agy, batch of 13 Dec).
 - [ ] Settings licence card: a build that refuses licence keys can show the key field for a moment, until `getPurchase()` answers (agy, batch of 13 Dec).
+- [ ] Study: a cloze card whose whole speakable text is inside the deletion shows the speaker button on the front, but tapping it does nothing. `showSpeaker` in `StudyScreen.tsx` checks the back's audio before the reveal (agy on #316).
+- [ ] The wrong-clock notice (`ShellNotices.tsx`) rescans reviews only at launch and after a sync, so restoring a backup or resetting the collection leaves it out of date until then (agy on #316).
 - **Decided, not built: an ESLint cache in CI (W28b, 15 Dec).** Our rules use types, and ESLint's cache re-checks a file only when that file or the config changes. A type changed in one file would leave a stale pass in the files that use it.
 
 ## 6 Dec test-notes batch: what landed (#255)
