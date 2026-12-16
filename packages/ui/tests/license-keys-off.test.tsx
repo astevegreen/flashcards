@@ -54,6 +54,9 @@ describe('Settings licence card in a build that refuses licence keys', () => {
     expect(c.querySelector('[data-testid="license-status-badge"]')?.textContent).toBe(
       'Desktop edition — free',
     );
+    expect(c.textContent).toContain(
+      'Unlimited decks and cloud sync are included. Your data stays yours.',
+    );
     expect(c.textContent).not.toContain('One-time unlock:');
     expect(c.querySelector('[data-testid="license-key-input"]')).toBeNull();
   });
