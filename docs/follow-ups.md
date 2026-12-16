@@ -6,10 +6,7 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Pull requests that merged on the reviewer, CI and Sonar while agy could not answer (`gemini-audit.mjs pr` printed `retry` with `"owed":true`; owner, 4 Dec 2026). The next `node tools/gemini-audit.mjs batch --owed <n,n>` that agy answers reads them whole; strike off each number it lists under `owed` (CLAUDE.md "Finishing a pull request").
 
-- [ ] #289 (merged 9 Dec 2026, non-rail): agy could not answer.
-- [ ] #290, #291, #292 (merged 9 Dec 2026, rail; the owner approved them by hand while agy could not run): agy's rail audit, including whether they loosen a check.
-- [ ] #298, #299 (merged 10 Dec 2026, non-rail): agy could not answer.
-- [ ] #305, #306 (merged 11 Dec 2026, rail; the owner waived waiting for agy in chat): agy's rail audit, including whether they loosen a check.
+Nothing owed. agy read #289–#292, #298, #299, #305, #306 and #314–#316 in the batches of 13 and 16 Dec 2026 (comments on #174); its one blocker, #323, was fixed in #332.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
@@ -29,6 +26,8 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Decided 12 Dec: licence keys; superseded 13 Dec (below): desktop (both Microsoft Store and direct installer) ships free and unlocked.
 - [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Partner Center publisher identity.
 - [x] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`. Decided 12 Dec: as recommended (below).
+- [ ] **Make the live website the limited demo (#335, `held`).** Owner, 15 Dec: wait until the desktop app can be downloaded. Its new wording for the demo and the free desktop app (in the PR description) is **not approved yet**: the owner chose to wait and did not comment on the text, so ask again before merging. Recommend the wording as written.
+- [ ] **A device whose saved history is partly unreadable still lets you study and sync (12–15 Dec push, W03).** It shows a banner, writes no local snapshot and offers no rebuild until the history is whole again. Recommend keep: blocking study would not bring the history back.
 - [ ] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep.
 - [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec). Scheduled for the device session on Tue 15 Dec (decided 12 Dec, below).
 - [ ] **A phone's "first session" is the first app session with no reviews in the collection (#277).** A device that has studied, synced or imported review history never counts as first; opening Study and rating nothing shows the swipe guide again next launch, until dismissed. Recommend keep.
@@ -208,14 +207,14 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - #290, #291 and #292 touch rails; agy could not run, so the owner approved them by hand in chat (9 Dec 2026) and they are on "agy audit owed".
 - #298 (10 Dec): iOS follows the root version, a half-filled `keystore.properties` fails the release build, no Facebook SDK; applied-event ids packed per device, the suspended-card cache sees deletes, a one-deck-queue property test; "Hidden from study" wording and its tests, a #277 test; Library polish and a starter-restore test; banners clear the bottom inset.
 - #299 (10 Dec, from the 9 Dec security and optimization reviews): `.xlsx` files checked under zip caps (and a hang on sheets of 512 KB or more fixed: fflate's blob Worker was blocked by the CSP); synced media MIME from the checked extension; desktop SQLite refuses ATTACH; small sync pulls apply on the main thread, the pull snapshot scales with the collection, Library counts notes in one pass, the cloud snapshot serializes once.
-- Open, waiting for agy's rail audit (agy out of usage until Sat 12 Dec 22:16): #300, the test-only search override only in e2e builds, plus a verify check that release bundles drop it, and deploy-web's release env check; #301, tests for the release workflows.
+- #300 and #301 (13 Dec, after agy's rail audit): #300, the test-only search override only in e2e builds, plus a verify check that release bundles drop it, and deploy-web's release env check; #301, tests for the release workflows.
 
 ## Release week, 9 Dec 2026: backlog
 
 - [x] `LibraryScreen` `handleRestoreDeck`: the starter-restore branch is untested (#287). Done in #298.
 - [x] iOS version drift: Android and Tauri read the root `package.json` version, iOS doesn't yet (#287). Done in #298 (generated `apps/mobile/ios/version.xcconfig`).
 - [x] A partly filled `keystore.properties` quietly gives an unsigned release build; warn or fail (#291). Done in #298 (fails `preReleaseBuild`).
-- [ ] The `release-android` and `release-desktop` workflows have no tests (#291, #292). Built in #301, waiting for agy's rail audit.
+- [x] The `release-android` and `release-desktop` workflows have no tests (#291, #292). Done in #301.
 - [x] `appliedEventIds` allocates a Map per replay (#289). Done in #298.
 - [x] Sync-pull snapshots at 20k cards (perf follow-up to item 5) (#289). Done in #299.
 - [x] Two fixed banners (`BackgroundRuntime.tsx` `bottom-0`, `AutoBackupRuntime.tsx` `md:bottom-4`) ignore the bottom safe-area inset; short-landscape phones' main padding ignores it too (#294). Done in #298.
@@ -240,6 +239,16 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
   - [ ] Perf: `appliedEventIds` is kept after a boot without a snapshot (`packages/core/src/events/replay.ts`); drop it once the log is replayed (optimization review P7).
   - [ ] A workbook whose zip entry names start with "/" is refused by the zip safety check as unsafe (#299). Right under §13; revisit if a real exporter writes names that way.
 - [ ] Device QA owed: the typed-answer keyboard check (needs a typed layout without touching shared note types); starter photo cards in Study (the starter deck is archived on the test tablet); real-device checks of #293 (Back on Filter and Import/Export panels) and #294 (tablet bottom inset, no document scroll).
+
+## Left over from the 12–15 Dec improvement push
+
+- [ ] Local snapshots: when the newest one is unreadable and the app falls back to one in an older format, it skips the check of the sync cursor against the log. It can't happen until a snapshot format 7 exists, so fix it with that change: throw `LocalSnapshotUnreadableError` once a newer key was unreadable, or have `planColdStart` check the cursor.
+- [ ] The 320 px overflow e2e checks (`layout-phone-misc.spec.ts` and others) do not open every dialog or sync panel; add the missing ones.
+- [ ] `release-desktop.yml`: a signing `.pfx` that also holds its issuer's certificates gives several thumbprints, which `scripts/desktop-release-config.mjs` refuses. Pick the certificate with a private key, and delete the file even when the import fails (agy, batch of 13 Dec).
+- [ ] Settings licence card: a build that refuses licence keys can show the key field for a moment, until `getPurchase()` answers (agy, batch of 13 Dec).
+- [ ] Study: a cloze card whose whole speakable text is inside the deletion shows the speaker button on the front, but tapping it does nothing. `showSpeaker` in `StudyScreen.tsx` checks the back's audio before the reveal (agy on #316).
+- [ ] The wrong-clock notice (`ShellNotices.tsx`) rescans reviews only at launch and after a sync, so restoring a backup or resetting the collection leaves it out of date until then (agy on #316).
+- **Decided, not built: an ESLint cache in CI (W28b, 15 Dec).** Our rules use types, and ESLint's cache re-checks a file only when that file or the config changes. A type changed in one file would leave a stale pass in the files that use it.
 
 ## 6 Dec test-notes batch: what landed (#255)
 
