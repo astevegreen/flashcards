@@ -26,14 +26,14 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Decided 12 Dec: licence keys; superseded 13 Dec (below): desktop (both Microsoft Store and direct installer) ships free and unlocked.
 - [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Partner Center publisher identity.
 - [x] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`. Decided 12 Dec: as recommended (below).
-- [ ] **Make the live website the limited demo (#335, `held`).** Owner, 15 Dec: wait until the desktop app can be downloaded. Its new wording for the demo and the free desktop app (in the PR description) is **not approved yet**: the owner chose to wait and did not comment on the text, so ask again before merging. Recommend the wording as written.
+- [ ] **Make the live website the limited demo (#335, `held`).** Owner, 15 Dec: wait until the desktop app can be downloaded. Its wording for the demo (in the PR description) is **not approved yet**: the owner chose to wait and did not comment on the text, so ask again before merging. The desktop wording was approved on 16 Dec and shipped on its own. Recommend the wording as written.
 - [ ] **A device whose saved history is partly unreadable still lets you study and sync (12–15 Dec push, W03).** It shows a banner, writes no local snapshot and offers no rebuild until the history is whole again. Recommend keep: blocking study would not bring the history back.
-- [ ] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep.
+- [x] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep. Decided 2026-12-16: keep (Option 1, ticked on the Notion decision card); no change needed.
 - [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec). Scheduled for the device session on Tue 15 Dec (decided 12 Dec, below).
-- [ ] **A phone's "first session" is the first app session with no reviews in the collection (#277).** A device that has studied, synced or imported review history never counts as first; opening Study and rating nothing shows the swipe guide again next launch, until dismissed. Recommend keep.
-- [ ] **Files linked before #278 split into one deck per sheet on their next refresh (#278).** Recommend keep; the alternative is a setting.
-- [ ] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep.
-- [ ] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep.
+- [x] **A phone's "first session" is the first app session with no reviews in the collection (#277).** A device that has studied, synced or imported review history never counts as first; opening Study and rating nothing shows the swipe guide again next launch, until dismissed. Recommend keep. Decided 2026-12-16: keep (Option 1, ticked on the Notion decision card); no change needed.
+- [x] **Files linked before #278 split into one deck per sheet on their next refresh (#278).** Recommend keep; the alternative is a setting. Decided 2026-12-16: keep (Option 1, ticked on the Notion decision card); no change needed.
+- [x] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep. Decided 2026-12-16: keep (Option 1, ticked on the Notion decision card); no change needed.
+- [x] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep. Decided 2026-12-16: keep (Option 1, ticked on the Notion decision card); no change needed.
 - [ ] **The CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to cells starting with `-`, `=`, `+` or `@`, which breaks round-tripping cards like "-ing" or "= equals". Recommend keep it off; it stays available under "For other apps".
 - [x] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Superseded 13 Dec (below): the hosted web app ships in demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true`, starter decks + 1 deck, no cloud sync). The site does deploy on every push to main (seen 14 Dec), unlocked until the demo PR below lands.
 - [x] **Allow `pnpm build:e2e` in `.claude/settings.json` (#300).** The e2e build is now its own script; the settings file is the owner's. Recommend allowing it. Decided 12 Dec: yes, after #300 (below).
@@ -48,7 +48,7 @@ Owner, 13 Dec: desktop ships free and unlocked; mobile stores keep the one-time 
 - [x] **Hosted web app (PWA) stays demo / free tier:** `VITE_ENABLE_LICENSE_GATE=true` with no purchase or key-entry path (starter decks + 1 local deck, no cloud sync), so visitors can try the app in a browser without undercutting mobile sales.
 - [x] **To build (follow-up code/workflow alignment):**
   - [x] `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` (done 15 Dec): desktop builds ship unlocked with no licence settings, and the check refuses a gated one. `--target web` now expects the gate on and no licence key.
-  - [x] Desktop Settings says "Desktop edition — free" instead of "Personal / Family Build".
+  - [x] Desktop Settings says "Desktop edition — free" instead of "Personal / Family Build (Unlocked)" (owner, 16 Dec: split from #335 and merged first, so the first desktop download has it).
   - [x] `deploy-web.yml` always deploys the gated demo. Settings there names it "Web demo", offers no key field or restore, and points to the free desktop app and the phone app; the deck-limit and cloud-sync messages do the same.
 - [ ] **Cloud sync that a visitor connected before the web app became the demo keeps running on its own.** `useSyncController` never checks the entitlement; only Sync now and connecting do. Recommend keep: turning it off could strand reviews that had not been uploaded.
 
@@ -56,7 +56,7 @@ Owner, 13 Dec: desktop ships free and unlocked; mobile stores keep the one-time 
 
 Owner, 12 Dec, approving every recommendation in the 12–15 Dec improvement plan: "Re-write the prompt with my approval of all your recommendations". The plan's work items are built in batch PRs from 12 Dec; each one is ticked here when it merges.
 
-- [x] **Capacitor 9 this week,** with Android 8.0 (API 26) and iOS 16 as the minimums. One hand-built PR replaces #309–#312 and #236, which close when it merges.
+- [x] **Capacitor 9 this week,** with Android 8.0 (API 26) and iOS 16 as the minimums. One hand-built PR (#322) replaced #309–#312. #236 (Gradle 9.9) was separate and landed on its own: `main` stayed on Gradle 9.8.2 until then.
 - [x] **Fix the package ID now,** before the first Play upload. Play Data safety as recommended: no data collected or shared, target audience 13+, profanity "No". Still owed by the owner: the app name and the package ID.
 - [x] **Publish the dictionary packs this weekend.** Done 13 Dec: the Pages project `flashcards-packs`, the variable and the two Cloudflare secrets exist, the `manual-sources` release holds the KRDict and Kaikki exports, and `publish-packs.yml` deployed all eight packs (run 49141439593). Still owed by the owner: the secret `VITE_PACK_CATALOG_URL` (`https://flashcards-packs.pages.dev/packs/packs.json`), which the release check requires and the app needs to offer the downloads.
 - [x] **Web and desktop purchase flow:** _(Superseded 13 Dec — desktop is now free and unlocked, hosted web is demo/free-tier only, and mobile uses native Play/App Store IAP only; no Lemon Squeezy / Paddle checkout or Ed25519 key issuance needed.)_ Originally approved 12 Dec: a merchant-of-record checkout, one one-time price, and a licence key pair.
@@ -1154,9 +1154,10 @@ Open items, grouped by PR. Dependabot and CI come last.
 ### Dependabot and CI
 
 - [x] Dependabot #66, #67 and #76 merged. #68 closed: @types/node 26, and Dependabot ignores that major because the runtime is Node 24.
-- [ ] **Waiting on upstream:** #77 (sqlx 0.9) is closed; reopen when upstream ships (tauri-plugin-sql on sqlx 0.9).
-- [ ] **Waiting on upstream:** #78 (Gradle 9.9) is closed; reopen when upstream ships (an AGP supporting Gradle 9.6+).
-- [ ] **Waiting on upstream:** `apps/desktop/src-tauri` pulls `rsa` 0.9.10 (vulnerable; fixed in 0.10.0) through `sqlx-mysql`. It waits until sqlx adopts `rsa` 0.10.
+- [x] #77 (sqlx 0.9) waited for tauri-plugin-sql on sqlx 0.9. Done 16 Dec: plugin 2.7.0 came in with #338, which broke the desktop build until our own sqlx moved to 0.9 too.
+- [x] #78 (Gradle 9.9) waited for an AGP that supports Gradle 9.6+. AGP 9.4 does; done in #236 (Gradle 9.9.3).
+- [x] `apps/desktop/src-tauri` no longer pulls the vulnerable `rsa` 0.9.10: sqlx 0.9 dropped it from the lockfile (16 Dec).
+- [ ] **A pull request can merge with a failing desktop build.** `desktop.yml` is not part of the required `verify` check, so #338 auto-merged red and left `main` unable to compile the desktop app. Recommend requiring it when a desktop path changes, as #336 does for Android and iOS.
 - [ ] When the Capacitor bump from the closed group #239 comes back, run `cap sync` on it and commit the generated `android/` and `ios/` files.
 - [x] CI: watch the next `publish-packs` run on main. wrangler-action 4 (#66) and actions/cache 6 (#67) haven't run there yet. It ran green on main on 2026-11-27.
 - [x] Dependabot 2026-11-27: #126 (codeql-action pins) and #127 (mdast-util-directive) merged; #125 (Gradle 9.9) closed, like #78, until AGP supports Gradle 9.6+; #128 (@types/node 25) closed with "ignore this major version", because the runtime is Node 24.

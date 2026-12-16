@@ -48,7 +48,7 @@
     "dexie": "^4.4.7",
     "fsrs-browser": "6.6.0",
     "fzstd": "^0.1.1",
-    "read-excel-file": "^9.3.20",
+    "read-excel-file": "^9.3.25",
     "sql.js": "^1.17.0"
   },
   "devDependencies": {

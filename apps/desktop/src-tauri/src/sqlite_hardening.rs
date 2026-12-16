@@ -33,7 +33,7 @@ mod tests {
     use super::*;
 
     use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
-    use sqlx::Row;
+    use sqlx::{AssertSqlSafe, Row};
     use tauri::async_runtime::block_on;
 
     #[test]
@@ -95,7 +95,7 @@ mod tests {
                 .await
                 .unwrap();
             let attach = format!("ATTACH DATABASE '{}' AS other", other.display());
-            let err = sqlx::query(&attach).execute(&pool).await.unwrap_err();
+            let err = sqlx::query(AssertSqlSafe(attach)).execute(&pool).await.unwrap_err();
             assert!(err.to_string().contains("too many attached databases"), "{err}");
             pool.close().await;
         });
