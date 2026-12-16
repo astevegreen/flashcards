@@ -18,6 +18,7 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		F1C10D0E2FF1000100000001 /* ICloudDocumentsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C10D0E2FF1000100000011 /* ICloudDocumentsPlugin.swift */; };
 		F1C10D0E2FF1000100000002 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C10D0E2FF1000100000012 /* MainViewController.swift */; };
+		F1C10D0E2FF1000100000003 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F1C10D0E2FF1000100000014 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -34,6 +35,7 @@
 		F1C10D0E2FF1000100000011 /* ICloudDocumentsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ICloudDocumentsPlugin.swift; sourceTree = "<group>"; };
 		F1C10D0E2FF1000100000012 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		F1C10D0E2FF1000100000013 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		F1C10D0E2FF1000100000014 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		F1C10D0E2FF1000100000021 /* version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = version.xcconfig; path = ../version.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -75,6 +77,7 @@
 				F1C10D0E2FF1000100000012 /* MainViewController.swift */,
 				F1C10D0E2FF1000100000011 /* ICloudDocumentsPlugin.swift */,
 				F1C10D0E2FF1000100000013 /* App.entitlements */,
+				F1C10D0E2FF1000100000014 /* PrivacyInfo.xcprivacy */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -158,6 +161,7 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				F1C10D0E2FF1000100000003 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

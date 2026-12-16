@@ -361,6 +361,13 @@ Built: a restored phone gets its own device ID (`docs/native-shells.md`, "A phon
 - [ ] Page `CapacitorSqliteStorage.getDeviceEventsAfterSeq` (500 rows, as `getAllEvents` does). A first sync, a provider switch or a restore reads the phone's whole own log in one bridge call.
 - [ ] After a restore, every launch replays the copied log until an edit or a sync that pulls events saves a local snapshot. Time it on a 20k-event log, then decide on saving one right after the move.
 
+### Store permissions and iOS privacy manifests (W22, 15 Dec 2026)
+
+Built: the Android release drops `USE_BIOMETRIC`, `USE_FINGERPRINT` and `USE_CREDENTIALS`; the rest are listed in `docs/store/play-data-safety.md`. The iOS app and the secure-storage plugin carry a `PrivacyInfo.xcprivacy`, and `native.yml` checks both are in the built app. Left:
+
+- [ ] Not verified on a device: Google sign-in and the cloud sign-ins on an Android build without those permissions (the device session).
+- [ ] App Store Connect's own privacy check runs only on an upload, which waits on the Apple developer account.
+
 ### Performance plan (8 Dec 2026)
 
 A research pass measured snapshot size, boot, bundle and the study hot paths on generated 5k and 20k card collections. Evidence, designs and risks per item are in `docs/perf-plan-2026-12.md`, and the scripts that rerun the baseline are in `docs/perf-plan-2026-12-scripts.md`; read the item there before building it. None needs an owner decision. Order: 8 first (so later PRs show their gain), then 3 and 4 (independent, can run in parallel with 8), then 2, 1a, 1b, then 5's interim fix only if 1b slips, then 7 and 6. Items 1 and 7 both touch `snapshot.ts`; item 2 and 1b both touch `apps/web/src/main.tsx`, so land 2 first. Baseline on 4884000: initial JS 159.83 / 160 KB gz; a 5k-card snapshot with 10 reviews per card is 17.6 MB, 69% of it reviews.
@@ -1434,4 +1441,4 @@ Only Chromium Playwright with faked endpoints has covered these (moved from "Not
 
 ### Dependency exemptions to remove
 
-- [ ] Run `cap add` once by hand on tar 8 (CI only runs `cap sync`). The `tar` and `ws` overrides and the release-age exemptions are gone (15 Dec 2026): `@capacitor/cli` and `miniflare` now ask for patched versions themselves.
+- [ ] Run `cap add` once by hand on tar 8 (CI only runs `cap sync`). The `tar` and `ws` overrides and the release-age exemptions are gone (15 Dec 2026): `@capacitor/cli` now asks for tar 8 and `miniflare` for ws 8.23.1, and the lockfile still holds tar 8.0.5.

@@ -23,8 +23,8 @@ jobs:
   # Docs-only fast path (owner, 4 Dec 2026, item H): a pull request that changes only Markdown or text docs
   # (.github/scripts/ci-changes.mjs says which) skips the heavy jobs below, and `verify` still passes. Rail
   # files (AGENTS.md, CLAUDE.md, GEMINI.md, .claude/, .agents/, .github/, hooks, tooling config) and every
-  # scheduled or hand-started run keep the full run. Every gate fails closed: only an exact
-  # `heavy=false` skips anything.
+  # scheduled or hand-started run keep `checks` and `e2e`. Every gate fails closed: only an exact
+  # `heavy=false` skips those two, and only an exact `native=false` skips the native builds.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
