@@ -178,5 +178,5 @@ date. Material changes will also be announced in the app's release notes.
   blueprint §12.3.
 - TTS: `packages/platform-web/src/audio/device-speech.ts`, `tts-providers.ts` (Google Cloud TTS and
   Azure endpoints, user-supplied keys).
-- Android manifest requests only `INTERNET` itself (the billing library may merge more at build time:
-  check the merged manifest).
+- Android manifest requests only `INTERNET` itself; the permissions the plugins add are listed in
+  `docs/store/play-data-safety.md`.
