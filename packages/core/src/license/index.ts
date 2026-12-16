@@ -20,7 +20,11 @@ export interface EntitlementState {
   keyId?: string;
   holder?: string;
   verifiedAt?: number;
+  /** Whose wording to show: set by the free desktop app. */
+  edition?: AppEdition;
 }
+
+export type AppEdition = 'desktop';
 
 export interface SignedLicensePayload {
   v: 1;

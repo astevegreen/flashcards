@@ -1,4 +1,4 @@
-import { FREE_TIER_DECKS_TEXT } from '@flash/core/license';
+import { FREE_TIER_DECKS_TEXT, type EntitlementState } from '@flash/core/license';
 import type { StoreCheckout, StoreUnlockOutcome } from '@flash/platform';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '../state/AppContext.tsx';
@@ -20,6 +20,29 @@ const STORE_OUTCOME_MESSAGES: Record<StoreUnlockOutcome['status'], StoreMessage>
   pending: { ok: true, text: STORE_PENDING_TEXT },
   cancelled: { ok: false, text: STORE_CANCELLED_TEXT },
 };
+
+const ONE_TIME_UNLOCK_TEXT =
+  'One-time unlock: no subscriptions, offline verification, your data stays yours.';
+
+/** The badge, and the line under the title, for the edition and what unlocked it. */
+function licenseText(entitlement: EntitlementState | undefined): { badge: string; about: string } {
+  const about = ONE_TIME_UNLOCK_TEXT;
+  if (!entitlement) return { badge: 'Loading…', about };
+  if (entitlement.personalBuild) {
+    if (entitlement.edition !== 'desktop') {
+      return { badge: 'Personal / Family Build (Unlocked)', about };
+    }
+    return {
+      badge: 'Desktop edition — free',
+      about: 'Unlimited decks and cloud sync are included. Your data stays yours.',
+    };
+  }
+  if (entitlement.unlocked) {
+    const source = entitlement.source === 'store_iap' ? 'Store IAP' : 'Ed25519 Key';
+    return { badge: `Unlocked (${source})`, about };
+  }
+  return { badge: `Free Starter Tier (${FREE_TIER_DECKS_TEXT} + starter decks)`, about };
+}
 
 function storeButtonLabel(buying: boolean, price: string | undefined): string {
   if (buying) return 'Waiting for the store…';
@@ -194,6 +217,8 @@ export function UnlockAndSunsetCard() {
     }
   };
 
+  const { badge, about } = licenseText(entitlement);
+
   return (
     <div
       data-testid="unlock-sunset-card"
@@ -202,9 +227,7 @@ export function UnlockAndSunsetCard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold">License</h2>
-          <p className="text-xs text-[var(--muted)]">
-            One-time unlock: no subscriptions, offline verification, your data stays yours.
-          </p>
+          <p className="text-xs text-[var(--muted)]">{about}</p>
         </div>
         <span
           data-testid="license-status-badge"
@@ -214,13 +237,7 @@ export function UnlockAndSunsetCard() {
               : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
           }`}
         >
-          {!entitlement
-            ? 'Loading…'
-            : entitlement.personalBuild
-              ? 'Personal / Family Build (Unlocked)'
-              : entitlement.unlocked
-                ? `Unlocked (${entitlement.source === 'store_iap' ? 'Store IAP' : 'Ed25519 Key'})`
-                : `Free Starter Tier (${FREE_TIER_DECKS_TEXT} + starter decks)`}
+          {badge}
         </span>
       </div>
 

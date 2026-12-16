@@ -26,7 +26,7 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Decided 12 Dec: licence keys; superseded 13 Dec (below): desktop (both Microsoft Store and direct installer) ships free and unlocked.
 - [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Partner Center publisher identity.
 - [x] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`. Decided 12 Dec: as recommended (below).
-- [ ] **Make the live website the limited demo (#335, `held`).** Owner, 15 Dec: wait until the desktop app can be downloaded. Its new wording for the demo and the free desktop app (in the PR description) is **not approved yet**: the owner chose to wait and did not comment on the text, so ask again before merging. Recommend the wording as written.
+- [ ] **Make the live website the limited demo (#335, `held`).** Owner, 15 Dec: wait until the desktop app can be downloaded. Its wording for the demo (in the PR description) is **not approved yet**: the owner chose to wait and did not comment on the text, so ask again before merging. The desktop wording was approved on 16 Dec and shipped on its own. Recommend the wording as written.
 - [ ] **A device whose saved history is partly unreadable still lets you study and sync (12–15 Dec push, W03).** It shows a banner, writes no local snapshot and offers no rebuild until the history is whole again. Recommend keep: blocking study would not bring the history back.
 - [x] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep. Decided 2026-12-16: keep (Option 1, ticked on the Notion decision card); no change needed.
 - [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec). Scheduled for the device session on Tue 15 Dec (decided 12 Dec, below).
@@ -48,7 +48,7 @@ Owner, 13 Dec: desktop ships free and unlocked; mobile stores keep the one-time 
 - [x] **Hosted web app (PWA) stays demo / free tier:** `VITE_ENABLE_LICENSE_GATE=true` with no purchase or key-entry path (starter decks + 1 local deck, no cloud sync), so visitors can try the app in a browser without undercutting mobile sales.
 - [ ] **To build (follow-up code/workflow alignment):**
   - [x] `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` (done 15 Dec): desktop builds ship unlocked with no licence settings, and the check refuses a gated one. `--target web` now expects the gate on and no licence key.
-  - Update desktop Settings UI copy so an unlocked desktop build does not label itself "Personal build" (e.g., hide the upgrade/licence banner or label it "Desktop edition — free").
+  - [x] Desktop Settings says "Desktop edition — free" instead of "Personal / Family Build (Unlocked)" (owner, 16 Dec: split from #335 and merged first, so the first desktop download has it).
   - Update `.github/workflows/deploy-web.yml` and `scripts/check-release-env.mjs --target web` (plus web Settings UI copy) for demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true` with no key-entry or checkout prompt, pointing visitors to the free desktop app or mobile stores).
 
 ### Decided 2026-12-12 (owner in chat)
