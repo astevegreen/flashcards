@@ -1,9 +1,10 @@
 // CI's docs-only fast path (.github/scripts/ci-changes.mjs): which pull requests skip the heavy jobs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { heavy, isDoc, reason } from '../.github/scripts/ci-changes.mjs';
+import { heavy, isDoc, native, reason } from '../.github/scripts/ci-changes.mjs';
 
 const SCRIPT = path.join(import.meta.dirname, '..', '.github', 'scripts', 'ci-changes.mjs');
 
@@ -45,13 +46,26 @@ test('only a list of docs alone skips the heavy jobs; an empty list gets the ful
   assert.match(reason(['docs/a.md', 'x.ts']), /1 file\(s\) are not docs, such as x\.ts/);
 });
 
-test('the script reads NUL-separated names on stdin and writes the GitHub output line', () => {
+test("a change on any of native.yml's push paths builds the shells; nothing else does", () => {
+  const yml = readFileSync(path.join(SCRIPT, '..', '..', 'workflows', 'native.yml'), 'utf8');
+  const paths = [...yml.matchAll(/^ {6}- '([^']+)'\r?$/gm)].map((m) => m[1]);
+  assert.equal(paths.length, 4);
+  for (const p of paths)
+    assert.equal(native(['docs/a.md', p.replace('**', 'android/a.gradle')]), true, p);
+  assert.equal(native([]), true);
+  assert.equal(
+    native(['apps/mobile-notes.md', 'apps/web/src/main.tsx', 'x/pnpm-lock.yaml']),
+    false,
+  );
+});
+
+test('the script reads NUL-separated names on stdin and writes the GitHub output lines', () => {
   const run = (input) =>
     spawnSync(process.execPath, [SCRIPT], { input, encoding: 'utf8', windowsHide: true });
   const docs = run('docs/follow-ups.md\0README.md\0');
   assert.equal(docs.status, 0, docs.stderr);
-  assert.equal(docs.stdout, 'heavy=false\n');
+  assert.equal(docs.stdout, 'heavy=false\nnative=false\n');
   assert.match(docs.stderr, /Docs only \(2 file\(s\)\)/);
-  assert.equal(run('docs/a.md\0.github/workflows/ci.yml\0').stdout, 'heavy=true\n');
-  assert.equal(run('').stdout, 'heavy=true\n');
+  assert.equal(run('docs/a.md\0.github/workflows/ci.yml\0').stdout, 'heavy=true\nnative=false\n');
+  assert.equal(run('').stdout, 'heavy=true\nnative=true\n');
 });

@@ -4,7 +4,8 @@
 // Docs: Markdown or text under docs/, and root-level notes (README.md, THIRD-PARTY-NOTICES.txt). Never a doc: the agent
 // instruction files (AGENTS.md, CLAUDE.md, GEMINI.md), anything under a dot folder (.claude/, .agents/, .github/,
 // .githooks/), and every other path (code, config, content, packs). An empty list is the full run too.
-// Usage: git diff --name-only -z <base> <head> | node .github/scripts/ci-changes.mjs >> "$GITHUB_OUTPUT"
+// It also writes `native=true` when a file can change what the Android and iOS shells build, so CI builds them too.
+// Usage: git diff --name-only --no-renames -z <base> <head> | node .github/scripts/ci-changes.mjs >> "$GITHUB_OUTPUT"
 import process from 'node:process';
 
 const RAIL_NOTES = new Set(['AGENTS.md', 'CLAUDE.md', 'GEMINI.md']);
@@ -21,6 +22,11 @@ export function isDoc(file) {
 
 export const heavy = (files) => files.length === 0 || !files.every(isDoc);
 
+// The same paths as native.yml's push trigger (a test compares them). An empty list builds the shells too.
+const NATIVE =
+  /^(apps\/mobile\/|packages\/capacitor-secure-storage\/|pnpm-lock\.yaml$|\.github\/workflows\/native\.yml$)/;
+export const native = (files) => files.length === 0 || files.some((f) => NATIVE.test(f));
+
 // The line the job's log shows: why this pull request gets the full run, or that it is docs-only.
 export function reason(files) {
   if (!files.length) return 'Full run: no changed files listed.';
@@ -35,5 +41,5 @@ if (import.meta.main) {
   for await (const chunk of process.stdin) text += chunk;
   const files = text.split('\0').filter(Boolean);
   process.stderr.write(`${reason(files)}\n`);
-  process.stdout.write(`heavy=${heavy(files)}\n`);
+  process.stdout.write(`heavy=${heavy(files)}\nnative=${native(files)}\n`);
 }
