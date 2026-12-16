@@ -398,14 +398,18 @@ compares them at launch, before anything reads the device ID (`src/secure/instal
 
 When the database has one and the secure store has another or none, the database is a copy. It gets a
 new device ID in one transaction: the old ID becomes a remote device, read on from the last event it
-had pushed, and the events it had not pushed are written again under the new ID
-(`moveToNewDevice` in `@flash/core/sync`). Replay folds the two copies of an event once.
+had pushed, and all its events are written again under the new ID (`moveToNewDevice` in
+`@flash/core/sync`). Replay folds the two copies of an event once.
 
+- It is the whole log, not only the events still to push, because a device pushes only its own
+  events: after a later switch to another sync store, nobody else might push that history. The price
+  is one more copy of the phone's own events, stored and uploaded once per restore.
 - A lost Android Keystore key looks the same and also gives the phone a new device ID. Nothing is
-  lost; Settings lists one more device.
-- A phone that never synced writes its whole log again once, at the first launch after the restore.
+  lost; Settings lists one more device. The install ID is the first secret read at launch, so the
+  "sign in again" notice can now also show to someone who had never signed in.
 - If the secure store or the database can't be written, the app opens under the old ID, logs a
-  warning and tries again at the next launch.
+  warning and tries again at the next launch. What is written or synced in that one session can still
+  collide with the other phone, as it always did before this check.
 - Not detected: a backup taken before the first launch of a build with this check, and an encrypted
   iOS backup restored onto the same iPhone, which brings its Keychain items back.
 

@@ -77,7 +77,6 @@ async function moveDatabase(database: CapacitorSqliteStorage, installId: string)
     newDeviceId,
   );
   await database.replaceDeviceId(meta.deviceId, {
-    pushedSeq: move.pushedSeq,
     meta: { ...meta, ...move.clock, deviceId: newDeviceId },
     ...(move.cursor ? { cursor: move.cursor } : {}),
     kv: { [INSTALL_ID_KEY]: installId },

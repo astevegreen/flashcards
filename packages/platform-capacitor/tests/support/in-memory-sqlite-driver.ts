@@ -73,17 +73,14 @@ export class InMemorySqliteDriver implements SqliteDriver {
       norm.startsWith('INSERT INTO events') &&
       norm.includes('SELECT lower(hex(randomblob(16)))')
     ) {
-      const [device, shift, from, after] = params;
-      const copied = this.events
-        .filter((e) => e.device === from && e.seq > Number(after))
-        .sort((a, b) => a.seq - b.seq);
+      const [device, from] = params;
+      const copied = this.events.filter((e) => e.device === from).sort((a, b) => a.seq - b.seq);
       for (const row of copied) {
         this.events.push({
           ...row,
           local_seq: this.nextLocalSeq++,
           id: globalThis.crypto.randomUUID(),
           device: paramText(device, ''),
-          seq: row.seq - Number(shift),
         });
       }
       return;

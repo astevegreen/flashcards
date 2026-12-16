@@ -8,12 +8,25 @@ import {
   type FlashEvent,
 } from '@flash/core';
 import { runSync } from '@flash/core/sync';
+import type { PlatformServices } from '@flash/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemorySyncTransport } from '../../core/tests/helpers/memory-sync-transport.ts';
 import { checkInstallAtLaunch, INSTALL_ID_KEY } from '../src/secure/install-identity.ts';
 import { CapacitorSqliteStorage } from '../src/storage/sqlite-storage.ts';
 import { InMemorySqliteDriver } from './support/in-memory-sqlite-driver.ts';
 import { sqlJsDriver, type SqlJsDriver } from './support/sql-js-driver.ts';
+
+/** What the shell's plugins hand `bootCapacitorPlatform`; the other plugins stay as they are. */
+const native = vi.hoisted(() => ({
+  driver: undefined as unknown,
+  secureStore: undefined as unknown,
+}));
+vi.mock('../src/native/plugins.ts', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  openCapacitorSqliteDriver: () => Promise.resolve(native.driver),
+  createNativeSecureStorage: () => native.secureStore,
+}));
+const { bootCapacitorPlatform } = await import('../src/native/boot.ts');
 
 const OLD = 'web-old';
 const T0 = 1_765_000_000_000;
@@ -140,7 +153,7 @@ describe('checkInstallAtLaunch', () => {
     const meta = await restored.database.getDeviceMeta();
     expect(meta?.deviceId).toMatch(/^web-[0-9a-f]{8}-[0-9a-f]{4}$/);
     expect(meta?.hlc.deviceId).toBe(meta?.deviceId);
-    expect(meta?.seq).toBe(1);
+    expect(meta?.seq).toBe(2);
     expect(await checkInstallAtLaunch(restored)).toBe('same');
 
     await study(original, ['on-original']);
@@ -202,6 +215,35 @@ describe('checkInstallAtLaunch', () => {
     expect(await checkInstallAtLaunch(restored)).toBe('failed');
     expect((await restored.database.getDeviceMeta())?.deviceId).toBe(OLD);
     expect(await restored.database.getAllEvents()).toHaveLength(1);
+  });
+
+  it('a copy without any event of its own moves with no insert to run', async () => {
+    const phone = await phoneWith();
+    await checkInstallAtLaunch(phone);
+    await phone.database.setDeviceMeta({ deviceId: OLD, seq: 0, hlc: createHlcState(OLD, T0) });
+    const restored = await restoreBackup(phone);
+    const batch = vi.spyOn(restored.driver, 'executeBatch');
+    expect(await checkInstallAtLaunch(restored)).toBe('moved');
+    const sql = batch.mock.calls.flatMap(([statements]) => statements.map((s) => s.sql));
+    expect(sql.filter((s) => s.includes('INTO events'))).toEqual([]);
+    expect((await restored.database.getDeviceMeta())?.deviceId).not.toBe(OLD);
+  });
+
+  it('the app boots a restored copy under its new device ID', async () => {
+    const phone = await phoneWith();
+    await checkInstallAtLaunch(phone);
+    await study(phone, ['a']);
+    const restored = await restoreBackup(phone);
+    native.driver = restored.driver;
+    native.secureStore = restored.secureStore;
+
+    const services = await bootCapacitorPlatform({
+      base: {} as PlatformServices,
+      isPersonalBuild: true,
+    });
+    const meta = await services.storage.getDeviceMeta();
+    expect(meta?.deviceId).toMatch(/^web-/);
+    expect(meta?.deviceId).not.toBe(OLD);
   });
 
   it('a backup with an install ID but no collection is only recorded', async () => {

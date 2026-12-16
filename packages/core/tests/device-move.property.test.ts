@@ -107,9 +107,7 @@ function restoreAs(backup: Phone, newId: string): Phone {
     phone.cursor,
     newId,
   );
-  const copies = own
-    .filter((e) => e.seq > move.pushedSeq)
-    .map((e) => ({ ...e, id: uuidv7(), device: newId, seq: e.seq - move.pushedSeq }));
+  const copies = own.map((e) => ({ ...e, id: uuidv7(), device: newId }));
   phone.deviceId = newId;
   phone.seq = move.clock.seq;
   phone.hlc = move.clock.hlc;
@@ -341,6 +339,25 @@ describe('moveToNewDevice (W04)', () => {
     );
   });
 
+  it('a restored phone that moves to another sync store brings its whole history', async () => {
+    const lost = newPhone('phone-old');
+    seedDeck(lost);
+    review(lost, 'before', 0, 3, BASE + 1000);
+    await sync(lost, new MemorySyncTransport(), BASE + 2000);
+
+    const restored = restoreAs(lost, 'phone-new');
+    review(restored, 'after', 1, 3, BASE + 3000);
+    // What `activateCloudProvider` does: a fresh cursor on an empty store.
+    restored.cursor = createInitialSyncCursor();
+    const newStore = new MemorySyncTransport();
+    await sync(restored, newStore, BASE + 4000);
+    const tablet = newPhone('tablet');
+    await sync(tablet, newStore, BASE + 5000);
+
+    expect(visible(tablet.state)).toEqual(visible(restored.state));
+    expect(reviewIds(tablet.state)).toEqual(new Set(['before', 'after']));
+  });
+
   it('without a new ID, two phones lose a review (the bug this prevents)', async () => {
     const remote = new MemorySyncTransport();
     const original = newPhone('phone-old');
@@ -380,8 +397,7 @@ describe('moveToNewDevice (W04)', () => {
       remoteSegments: { tablet: 1 },
     };
     const move = moveToNewDevice('phone-old', clock, cursor, 'phone-new');
-    expect(move.pushedSeq).toBe(5);
-    expect(move.clock).toEqual({ seq: 4, hlc: { ...clock.hlc, deviceId: 'phone-new' } });
+    expect(move.clock).toEqual({ seq: 9, hlc: { ...clock.hlc, deviceId: 'phone-new' } });
     expect(move.cursor).toEqual({
       ...createInitialSyncCursor('col-1'),
       remoteWatermarks: { 'phone-old': 5, tablet: 3 },
@@ -390,11 +406,10 @@ describe('moveToNewDevice (W04)', () => {
     expect(cursor.remoteWatermarks['phone-old']).toBe(9);
   });
 
-  it('a copy that never synced has nothing pushed and gets no cursor', () => {
+  it('a copy that never synced gets no cursor', () => {
     const clock = { seq: 3, hlc: createHlcState('phone-old', BASE) };
     const move = moveToNewDevice('phone-old', clock, undefined, 'phone-new');
     expect(move).toEqual({
-      pushedSeq: 0,
       clock: { seq: 3, hlc: { ...clock.hlc, deviceId: 'phone-new' } },
     });
   });

@@ -4,11 +4,6 @@ import type { SyncCursorState } from './types.ts';
 
 /** What a collection copied onto another device stores before it writes anything there. */
 export interface DeviceMove {
-  /**
-   * The old ID's events up to this `seq` are in the sync store (or the copy never synced: 0). The
-   * ones after it are written again under the new ID, each with `seq - pushedSeq`.
-   */
-  pushedSeq: number;
   clock: DeviceClock;
   /** Absent when the copy has no cursor. */
   cursor?: SyncCursorState;
@@ -20,10 +15,11 @@ export interface DeviceMove {
  * whose `(device, seq)` they have already pulled, so two writers under one ID lose each other's
  * events.
  *
- * The old ID becomes one more remote device, pulled from `pushedSeq` on. The copy may be older than
- * what that device has pushed since, or hold events it never pushed and never will (a lost phone),
- * so those are written again under the new ID. Both copies reach other devices when the old device
- * does push them; that is harmless, because replay folds equal payloads with equal HLCs once.
+ * The old ID becomes one more remote device, pulled from what it had pushed on. The caller writes
+ * every event of the old ID again under the new one, with the same `seq`, HLC and payload: a device
+ * pushes only its own events, so without its whole history a later switch to another sync store
+ * would leave that history behind. Other devices then get both copies of an event; that is
+ * harmless, because replay folds equal payloads with equal HLCs once.
  *
  * `clock` must already be past every stored event of the old ID (`advanceClockPastOwnEvents`).
  */
@@ -33,24 +29,20 @@ export function moveToNewDevice(
   cursor: SyncCursorState | undefined,
   newDeviceId: string,
 ): DeviceMove {
-  const pushedSeq = cursor?.lastPushedSeq ?? 0;
   const hlc: HlcState = { ...clock.hlc, deviceId: newDeviceId };
-  const moved = { seq: Math.max(0, clock.seq - pushedSeq), hlc };
-  if (!cursor) return { pushedSeq, clock: moved };
+  const moved = { seq: clock.seq, hlc };
+  if (!cursor) return { clock: moved };
 
   // Exactly what was pushed: the engine also marks the device's own unpushed events as seen there.
-  const remoteWatermarks = withMark(cursor.remoteWatermarks, oldDeviceId, pushedSeq);
-  const remoteSegments = withMark(cursor.remoteSegments, oldDeviceId, cursor.lastPushedSegment);
   return {
-    pushedSeq,
     clock: moved,
     cursor: {
       ...cursor,
       lastPushedSeq: 0,
       lastPushedSegment: 0,
       pushedSegments: [],
-      remoteWatermarks,
-      remoteSegments,
+      remoteWatermarks: withMark(cursor.remoteWatermarks, oldDeviceId, cursor.lastPushedSeq),
+      remoteSegments: withMark(cursor.remoteSegments, oldDeviceId, cursor.lastPushedSegment),
     },
   };
 }

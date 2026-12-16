@@ -113,7 +113,8 @@ export async function bootCapacitorPlatform(
     scrubFreePages: () => database.scrubFreePages(),
   });
   // Before anything reads the device ID or the sync cursor. Straight to the native store: the
-  // install ID is no sign-in secret, so losing it must not ask the user to sign in again.
+  // install ID is no sign-in secret, so it is not tracked as one. The native store still reports a
+  // lost Keystore key, which it does once, at whichever read comes first.
   await checkInstallAtLaunch({ database, secureStore: nativeSecureStorage });
   // In the background, so it never delays the first study screen.
   void markStoredSecretsAtLaunch({
