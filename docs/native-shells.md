@@ -578,9 +578,11 @@ is needed for the unsigned CI build, and none of it has been tried):
    Drive is the default.
 
 `.github/workflows/desktop.yml` compiles the macOS app on every pull request that touches
-`apps/desktop/` or `packages/platform-tauri/`: an unsigned `tauri build --debug --no-bundle` on
-`macos-latest` with warnings as errors, then `cargo test` (the iCloud file-layout tests also run
-on Windows and Linux against a temp folder). It does not sign, notarize or talk to iCloud.
+`apps/desktop/`, `packages/platform-tauri/` or `pnpm-lock.yaml`: an unsigned
+`tauri build --debug --no-bundle` on `macos-latest` with warnings as errors, then `cargo test` (the
+iCloud file-layout tests also run on Windows and Linux against a temp folder). A second job runs
+`cargo test` on Windows. Both are part of CI's required `verify` check, so a Rust or Tauri update
+can't merge until they pass. It does not sign, notarize or talk to iCloud.
 
 ## Desktop release
 

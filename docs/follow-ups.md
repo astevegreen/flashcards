@@ -1156,7 +1156,7 @@ Open items, grouped by PR. Dependabot and CI come last.
 - [x] #77 (sqlx 0.9) waited for tauri-plugin-sql on sqlx 0.9. Done 16 Dec: plugin 2.7.0 came in with #338, which broke the desktop build until our own sqlx moved to 0.9 too.
 - [x] #78 (Gradle 9.9) waited for an AGP that supports Gradle 9.6+. AGP 9.4 does; done in #236 (Gradle 9.9.3).
 - [x] `apps/desktop/src-tauri` no longer pulls the vulnerable `rsa` 0.9.10: sqlx 0.9 dropped it from the lockfile (16 Dec).
-- [ ] **A pull request can merge with a failing desktop build.** `desktop.yml` is not part of the required `verify` check, so #338 auto-merged red and left `main` unable to compile the desktop app. Recommend requiring it when a desktop path changes, as #336 does for Android and iOS.
+- [x] **A pull request could merge with a failing desktop build.** #338 auto-merged red and left `main` unable to compile the desktop app. Owner, 16 Dec: `verify` now requires the `desktop.yml` builds when a desktop path changes, as #336 does for Android and iOS.
 - [ ] When the Capacitor bump from the closed group #239 comes back, run `cap sync` on it and commit the generated `android/` and `ios/` files.
 - [x] CI: watch the next `publish-packs` run on main. wrangler-action 4 (#66) and actions/cache 6 (#67) haven't run there yet. It ran green on main on 2026-11-27.
 - [x] Dependabot 2026-11-27: #126 (codeql-action pins) and #127 (mdast-util-directive) merged; #125 (Gradle 9.9) closed, like #78, until AGP supports Gradle 9.6+; #128 (@types/node 25) closed with "ignore this major version", because the runtime is Node 24.
