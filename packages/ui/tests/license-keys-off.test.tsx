@@ -43,6 +43,21 @@ describe('Settings licence card in a build that refuses licence keys', () => {
     expect(c.querySelector('[data-testid="license-restore-btn"]')).not.toBeNull();
   });
 
+  it('the desktop app calls itself free, not a personal build', async () => {
+    const desktop: EntitlementState = {
+      ...freeTier,
+      unlocked: true,
+      personalBuild: true,
+      edition: 'desktop',
+    };
+    const c = await mount({ ...purchase(), getEntitlement: async () => desktop });
+    expect(c.querySelector('[data-testid="license-status-badge"]')?.textContent).toBe(
+      'Desktop edition — free',
+    );
+    expect(c.textContent).not.toContain('One-time unlock:');
+    expect(c.querySelector('[data-testid="license-key-input"]')).toBeNull();
+  });
+
   it('offers the key field when the build accepts licence keys', async () => {
     const c = await mount(purchase());
     expect(c.querySelector('[data-testid="license-keys-off"]')).toBeNull();

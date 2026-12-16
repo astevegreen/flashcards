@@ -3,6 +3,7 @@ import {
   createPersonalEntitlement,
   UNLOCK_PRODUCT_ID,
   verifyEd25519LicenseKey,
+  type AppEdition,
   type Ed25519CryptoProvider,
   type EntitlementState,
   type LicenseVerifyResult,
@@ -73,6 +74,8 @@ export interface WebLicensePurchaseOptions {
   onStartCheckout?: () => void;
   /** Warn when a non-personal build has no usable public key (default true). */
   warnOnMissingKey?: boolean;
+  /** Put on the entitlement unless a licence key unlocked the build, for the edition's wording. */
+  edition?: AppEdition;
 }
 
 /**
@@ -80,6 +83,7 @@ export interface WebLicensePurchaseOptions {
  */
 export class WebLicensePurchase implements Purchase {
   readonly isPersonalBuild: boolean;
+  private readonly edition: Pick<EntitlementState, 'edition'>;
   private readonly storage: Storage;
   private readonly publicKeyHex: string | undefined;
   private readonly cryptoProvider: Ed25519CryptoProvider;
@@ -89,6 +93,7 @@ export class WebLicensePurchase implements Purchase {
     this.storage = options.storage;
     this.isPersonalBuild = options.isPersonalBuild ?? true;
     this.publicKeyHex = usableLicensePublicKey(options.publicKeyHex);
+    this.edition = options.edition ? { edition: options.edition } : {};
     if (!this.publicKeyHex && !this.isPersonalBuild && options.warnOnMissingKey !== false) {
       warnLicensePublicKeyMissing();
     }
@@ -100,11 +105,11 @@ export class WebLicensePurchase implements Purchase {
 
   async getEntitlement(): Promise<EntitlementState> {
     if (this.isPersonalBuild) {
-      return createPersonalEntitlement();
+      return { ...createPersonalEntitlement(), ...this.edition };
     }
     const stored = await this.storage.getKv<StoredLicenseRecord>(LICENSE_KV_KEY);
     if (!stored?.rawKey || !this.publicKeyHex) {
-      return createFreeTierEntitlement();
+      return { ...createFreeTierEntitlement(), ...this.edition };
     }
     const verified = await verifyEd25519LicenseKey(
       stored.rawKey,
@@ -112,7 +117,7 @@ export class WebLicensePurchase implements Purchase {
       this.cryptoProvider,
     );
     if (!verified.valid || !verified.payload) {
-      return createFreeTierEntitlement();
+      return { ...createFreeTierEntitlement(), ...this.edition };
     }
     return {
       unlocked: true,
