@@ -375,6 +375,35 @@ export class CapacitorSqliteStorage implements Storage {
     await this.setKv(META_KV_KEY, meta);
   }
 
+  /**
+   * Stores `move.meta`'s new device ID in place of `oldDeviceId` (W04), all in one transaction:
+   * the old ID's events after `pushedSeq` are written again under the new ID (same HLC and
+   * payload, new event IDs), beside the originals, so neither device's `seq` run gets a gap. `kv`
+   * rows land with them. SQLite makes the copies, so a whole unsynced log never crosses the bridge.
+   */
+  async replaceDeviceId(
+    oldDeviceId: string,
+    move: {
+      pushedSeq: number;
+      meta: DeviceMeta;
+      cursor?: SyncCursorState;
+      kv?: Readonly<Record<string, unknown>>;
+    },
+  ): Promise<void> {
+    await this.ensureReady();
+    await this.driver.executeBatch([
+      {
+        sql: `INSERT INTO events (id, device, seq, hlc, type, v, card_id, payload_json, extra_fields_json)
+         SELECT lower(hex(randomblob(16))), ?, seq - ?, hlc, type, v, card_id, payload_json, extra_fields_json
+         FROM events WHERE device = ? AND seq > ? ORDER BY seq ASC`,
+        params: [move.meta.deviceId, move.pushedSeq, oldDeviceId, move.pushedSeq],
+      },
+      kvUpsert(META_KV_KEY, move.meta),
+      ...(move.cursor ? [kvUpsert(SYNC_CURSOR_KV_KEY, move.cursor)] : []),
+      ...Object.entries(move.kv ?? {}).map(([key, value]) => kvUpsert(key, value)),
+    ]);
+  }
+
   async getSyncCursor(): Promise<SyncCursorState | undefined> {
     return this.getKv<SyncCursorState>(SYNC_CURSOR_KV_KEY);
   }

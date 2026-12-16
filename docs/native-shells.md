@@ -124,7 +124,9 @@ Android-specific wiring that is checked in:
   `GOOGLE_LOGIN_F13oz0I_SHARED_PERF` (the sign-in plugin's plaintext tokens, which exist briefly
   before the app deletes them, plus the PKCE verifier during a sign-in) and
   `app.flashcards.securestorage` (Keystore ciphertext, useless without this phone's key). Everything
-  else, the flashcards database included, is still backed up. Keep the two files in sync.
+  else, the flashcards database included, is still backed up. The last exclusion is also how the app
+  knows a restored database from its own (["A phone restored from a backup"](#a-phone-restored-from-a-backup)).
+  Keep the two files in sync.
 - `capacitor.config.ts` sets `SocialLogin.providers.facebook: false`. The plugin's `cap sync` hook
   then leaves the Facebook SDK out of the Android and iOS builds (it writes the plugin's own
   `gradle.properties`, `Package.swift` and podspec under `node_modules`, so build only after
@@ -386,6 +388,26 @@ The key names of the plugin's plaintext entries are internal to the plugin; 8.7.
 when upgrading `@capgo/capacitor-social-login` (`SOCIAL_LOGIN_GOOGLE_ANDROID_COPY` and
 `socialLoginOAuth2Copy` in `src/secure/secure-store.ts`). The Microsoft migration itself uses only
 the plugin's public API.
+
+### A phone restored from a backup
+
+The app database is in the phone's backup; the secure store is not. Two phones that write under one
+device ID lose each other's reviews, because a device skips an event whose `(device, seq)` it has
+already pulled. So the app keeps a random install ID (`install_id_v1`, no secret) in both places and
+compares them at launch, before anything reads the device ID (`src/secure/install-identity.ts`).
+
+When the database has one and the secure store has another or none, the database is a copy. It gets a
+new device ID in one transaction: the old ID becomes a remote device, read on from the last event it
+had pushed, and the events it had not pushed are written again under the new ID
+(`moveToNewDevice` in `@flash/core/sync`). Replay folds the two copies of an event once.
+
+- A lost Android Keystore key looks the same and also gives the phone a new device ID. Nothing is
+  lost; Settings lists one more device.
+- A phone that never synced writes its whole log again once, at the first launch after the restore.
+- If the secure store or the database can't be written, the app opens under the old ID, logs a
+  warning and tries again at the next launch.
+- Not detected: a backup taken before the first launch of a build with this check, and an encrypted
+  iOS backup restored onto the same iPhone, which brings its Keychain items back.
 
 ## Native build CI
 
