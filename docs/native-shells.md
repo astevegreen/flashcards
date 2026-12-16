@@ -58,7 +58,7 @@ The root `package.json` `version` is the app's only version; a release bumps it 
 ## Android (Capacitor 9): Windows, macOS or Linux
 
 The app supports Android 8.0 (API 26) and newer; it compiles and targets API 37 (AGP 9.4, Gradle
-9.8). Prerequisites: Android Studio 2026.1.4 or newer, which bundles JDK 21 and the Android SDK
+9.9). Prerequisites: Android Studio 2026.1.4 or newer, which bundles JDK 21 and the Android SDK
 (Gradle installs SDK Platform 37 on the first build if it is missing).
 Set `ANDROID_HOME` (for example `%LOCALAPPDATA%\Android\Sdk`) and put the bundled JBR on
 `JAVA_HOME` if you build from the command line. Export `ANDROID_HOME` in the same shell that runs
