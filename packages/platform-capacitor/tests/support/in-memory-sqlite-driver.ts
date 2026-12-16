@@ -69,6 +69,22 @@ export class InMemorySqliteDriver implements SqliteDriver {
       });
       return;
     }
+    if (
+      norm.startsWith('INSERT INTO events') &&
+      norm.includes('SELECT lower(hex(randomblob(16)))')
+    ) {
+      const [device, from] = params;
+      const copied = this.events.filter((e) => e.device === from).sort((a, b) => a.seq - b.seq);
+      for (const row of copied) {
+        this.events.push({
+          ...row,
+          local_seq: this.nextLocalSeq++,
+          id: globalThis.crypto.randomUUID(),
+          device: paramText(device, ''),
+        });
+      }
+      return;
+    }
     if (norm.startsWith('INSERT OR REPLACE INTO media')) {
       const hash = String(params[0] ?? '');
       this.media.set(hash, {
