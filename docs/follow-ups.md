@@ -243,7 +243,7 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 ## Left over from the 12–15 Dec improvement push
 
 - [ ] Local snapshots: when the newest one is unreadable and the app falls back to one in an older format, it skips the check of the sync cursor against the log. It can't happen until a snapshot format 7 exists, so fix it with that change: throw `LocalSnapshotUnreadableError` once a newer key was unreadable, or have `planColdStart` check the cursor.
-- [ ] The 320 px overflow e2e check covers few dialogs; add the rest and the sync and import panels.
+- [ ] The 320 px overflow e2e checks (`layout-phone-misc.spec.ts` and others) do not open every dialog or sync panel; add the missing ones.
 - [ ] `release-desktop.yml`: a signing `.pfx` that also holds its issuer's certificates gives several thumbprints, which `scripts/desktop-release-config.mjs` refuses. Pick the certificate with a private key, and delete the file even when the import fails (agy, batch of 13 Dec).
 - [ ] Settings licence card: a build that refuses licence keys can show the key field for a moment, until `getPurchase()` answers (agy, batch of 13 Dec).
 - [ ] Study: a cloze card whose whole speakable text is inside the deletion shows the speaker button on the front, but tapping it does nothing. `showSpeaker` in `StudyScreen.tsx` checks the back's audio before the reveal (agy on #316).
