@@ -9,7 +9,14 @@ import {
   saveBeforeRestart,
   shouldCheckForUpdate,
   showUpdateBanner,
+  startDesktopUpdateCheck,
 } from '../src/desktop-update.tsx';
+
+const updater = vi.hoisted(() => ({
+  desktopUpdaterEnabled: vi.fn<() => Promise<boolean>>(),
+  checkForDesktopUpdate: vi.fn<() => Promise<DesktopUpdate | null>>(),
+}));
+vi.mock('@flash/platform-tauri/updater', () => updater);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -157,6 +164,51 @@ describe('the update banner', () => {
     await click('update-install-btn');
     expect(banner()?.textContent).toContain('could not be installed');
     expect(document.querySelector('[data-testid="update-dismiss-btn"]')?.textContent).toBe('Close');
+  });
+});
+
+describe('startDesktopUpdateCheck', () => {
+  beforeEach(() => {
+    resetUpdateCheckForTests();
+    updater.desktopUpdaterEnabled.mockReset().mockResolvedValue(true);
+    updater.checkForDesktopUpdate.mockReset().mockResolvedValue(null);
+  });
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  const banner = () => document.querySelector('[data-testid="update-banner"]');
+  const start = (dev: boolean, whenSaved = () => Promise.resolve()) =>
+    act(() => startDesktopUpdateCheck(dev, whenSaved));
+
+  it('shows the update the shell found, and saves with the given whenSaved', async () => {
+    const whenSaved = vi.fn(() => Promise.resolve());
+    const install = vi.fn(async (beforeRestart?: () => Promise<void>) => beforeRestart?.());
+    updater.checkForDesktopUpdate.mockResolvedValue({ version: '0.3.0', install });
+    await start(false, whenSaved);
+    expect(banner()?.textContent).toContain('Version 0.3.0 is available.');
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="update-install-btn"]')?.click();
+      await Promise.resolve();
+    });
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(whenSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows nothing when there is no update', async () => {
+    await start(false);
+    expect(updater.checkForDesktopUpdate).toHaveBeenCalledTimes(1);
+    expect(banner()).toBeNull();
+  });
+
+  it('does not check without an updater key, nor in a dev build', async () => {
+    updater.desktopUpdaterEnabled.mockResolvedValue(false);
+    await start(false);
+    expect(updater.desktopUpdaterEnabled).toHaveBeenCalledTimes(1);
+    resetUpdateCheckForTests();
+    await start(true);
+    expect(updater.desktopUpdaterEnabled).toHaveBeenCalledTimes(1);
+    expect(updater.checkForDesktopUpdate).not.toHaveBeenCalled();
   });
 });
 

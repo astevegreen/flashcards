@@ -13,20 +13,24 @@ vi.mock('@tauri-apps/api/core', () => ({
   },
 }));
 
-const plugin = vi.hoisted(() => ({ steps: [] as string[] }));
+const plugin = vi.hoisted(() => ({ steps: [] as string[], upToDate: false }));
 vi.mock('@tauri-apps/plugin-updater', () => ({
   check: () =>
-    Promise.resolve({
-      version: '0.2.0',
-      download: () => {
-        plugin.steps.push('download');
-        return Promise.resolve();
-      },
-      install: () => {
-        plugin.steps.push('install');
-        return Promise.resolve();
-      },
-    }),
+    Promise.resolve(
+      plugin.upToDate
+        ? null
+        : {
+            version: '0.2.0',
+            download: () => {
+              plugin.steps.push('download');
+              return Promise.resolve();
+            },
+            install: () => {
+              plugin.steps.push('install');
+              return Promise.resolve();
+            },
+          },
+    ),
 }));
 vi.mock('@tauri-apps/plugin-process', () => ({
   relaunch: () => {
@@ -40,6 +44,12 @@ const { checkForDesktopUpdate, desktopUpdaterEnabled } = await import('../src/na
 describe('installing a desktop update', () => {
   beforeEach(() => {
     plugin.steps = [];
+    plugin.upToDate = false;
+  });
+
+  it('finds nothing when the release endpoint has no newer version', async () => {
+    plugin.upToDate = true;
+    expect(await checkForDesktopUpdate()).toBeNull();
   });
 
   const found = async () => {
