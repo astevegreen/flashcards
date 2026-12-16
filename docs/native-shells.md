@@ -431,7 +431,7 @@ too (see Android above); no machine here has Xcode, so iOS builds only in CI:
 It runs on pull requests and pushes to `main` that touch `apps/mobile/`,
 `packages/capacitor-secure-storage/` or `pnpm-lock.yaml`, weekly on Monday (to catch runner image
 changes), and on demand from the Actions tab (**Run workflow**). It proves that the native code
-compiles and links. It does not run it: the Keychain/Keystore round trip, the OneDrive redirect and
+compiles and links, and that the iOS app carries its privacy manifests. It does not run it: the Keychain/Keystore round trip, the OneDrive redirect and
 the rest of `docs/follow-ups.md` "Not verified on real devices" still need a device.
 
 ## Desktop (Tauri 2): Windows, macOS or Linux
