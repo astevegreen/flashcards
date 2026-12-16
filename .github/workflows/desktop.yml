@@ -7,13 +7,9 @@ name: Desktop builds
 # "macOS iCloud Drive sync").
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'apps/desktop/**'
-      - 'packages/platform-tauri/**'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/desktop.yml'
+  # Pull requests: ci.yml calls this when one touches the paths below (`desktop` in
+  # .github/scripts/ci-changes.mjs), so the required `verify` check waits for both jobs.
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -83,8 +79,7 @@ jobs:
         run: cargo test --locked
 
   # The shipped PC build is Windows, and the Rust that holds learner data (batch writes, SQLite
-  # hardening, keychain allow-list) was proven on macOS only. Advisory, like the macOS job: this
-  # path-filtered workflow is not part of the required `verify` check.
+  # hardening, keychain allow-list) was proven on macOS only before.
   windows:
     name: Windows (Rust unit tests)
     runs-on: windows-latest
