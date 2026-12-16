@@ -1,4 +1,4 @@
-import { FREE_TIER_DECKS_TEXT } from '@flash/core/license';
+import { FREE_TIER_DECKS_TEXT, type EntitlementState } from '@flash/core/license';
 import type { StoreCheckout, StoreUnlockOutcome } from '@flash/platform';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '../state/AppContext.tsx';
@@ -20,6 +20,35 @@ const STORE_OUTCOME_MESSAGES: Record<StoreUnlockOutcome['status'], StoreMessage>
   pending: { ok: true, text: STORE_PENDING_TEXT },
   cancelled: { ok: false, text: STORE_CANCELLED_TEXT },
 };
+
+const ONE_TIME_UNLOCK_TEXT =
+  'One-time unlock: no subscriptions, offline verification, your data stays yours.';
+
+/** The badge, and the line under the title, for the edition and what unlocked it. */
+function licenseText(entitlement: EntitlementState | undefined): { badge: string; about: string } {
+  const about = ONE_TIME_UNLOCK_TEXT;
+  if (!entitlement) return { badge: 'Loading…', about };
+  if (entitlement.personalBuild) {
+    if (entitlement.edition !== 'desktop') {
+      return { badge: 'Personal / Family Build (Unlocked)', about };
+    }
+    return {
+      badge: 'Desktop edition — free',
+      about: 'Unlimited decks and cloud sync are included. Your data stays yours.',
+    };
+  }
+  if (entitlement.unlocked) {
+    const source = entitlement.source === 'store_iap' ? 'Store IAP' : 'Ed25519 Key';
+    return { badge: `Unlocked (${source})`, about };
+  }
+  if (entitlement.edition === 'web_demo') {
+    return {
+      badge: `Web demo (${FREE_TIER_DECKS_TEXT} + starter decks)`,
+      about: 'Try the app in your browser. Your decks stay on this device.',
+    };
+  }
+  return { badge: `Free Starter Tier (${FREE_TIER_DECKS_TEXT} + starter decks)`, about };
+}
 
 function storeButtonLabel(buying: boolean, price: string | undefined): string {
   if (buying) return 'Waiting for the store…';
@@ -100,8 +129,6 @@ export function UnlockAndSunsetCard() {
   const [error, setError] = useState<string | null>(null);
   /** A store build that refuses licence keys says how it unlocks instead of offering the field. */
   const [keysOffMessage, setKeysOffMessage] = useState<string | undefined>(undefined);
-  /** The web demo: nothing can unlock it, so it offers no key field and no restore. */
-  const [noUnlock, setNoUnlock] = useState(false);
   /** App Store / Play builds only: the in-app checkout. */
   const [storeCheckout, setStoreCheckout] = useState<StoreCheckout | undefined>(undefined);
 
@@ -116,7 +143,6 @@ export function UnlockAndSunsetCard() {
       .then((purchase) => {
         if (!live) return;
         setKeysOffMessage(purchase.licenseKeysOffMessage);
-        setNoUnlock(purchase.noUnlock === true);
         setStoreCheckout(purchase.storeCheckout);
       })
       .catch(() => undefined);
@@ -197,6 +223,10 @@ export function UnlockAndSunsetCard() {
     }
   };
 
+  const { badge, about } = licenseText(entitlement);
+  /** Nothing can unlock the web demo, so it offers no key field and no restore. */
+  const isDemo = entitlement?.edition === 'web_demo' && !entitlement.unlocked;
+
   return (
     <div
       data-testid="unlock-sunset-card"
@@ -205,9 +235,7 @@ export function UnlockAndSunsetCard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold">License</h2>
-          <p className="text-xs text-[var(--muted)]">
-            One-time unlock: no subscriptions, offline verification, your data stays yours.
-          </p>
+          <p className="text-xs text-[var(--muted)]">{about}</p>
         </div>
         <span
           data-testid="license-status-badge"
@@ -217,17 +245,19 @@ export function UnlockAndSunsetCard() {
               : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
           }`}
         >
-          {!entitlement
-            ? 'Loading…'
-            : entitlement.personalBuild
-              ? 'Personal / Family Build (Unlocked)'
-              : entitlement.unlocked
-                ? `Unlocked (${entitlement.source === 'store_iap' ? 'Store IAP' : 'Ed25519 Key'})`
-                : `Free Starter Tier (${FREE_TIER_DECKS_TEXT} + starter decks)`}
+          {badge}
         </span>
       </div>
 
-      {entitlement && !entitlement.personalBuild && !noUnlock && (
+      {isDemo && (
+        <p data-testid="web-demo-note" className="text-sm">
+          For unlimited decks and cloud sync, get the free desktop app, or the phone app with its
+          one-time unlock. To take your decks with you, export a <code>.flashpkg</code> backup here
+          and import it there.
+        </p>
+      )}
+
+      {entitlement && !entitlement.personalBuild && !isDemo && (
         <div className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
           {entitlement.unlocked ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

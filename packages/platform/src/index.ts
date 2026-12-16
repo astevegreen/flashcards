@@ -928,11 +928,6 @@ export interface Purchase {
    * says how it unlocks instead, and Settings shows it in place of the key field.
    */
   readonly licenseKeysOffMessage?: string;
-  /**
-   * Set when nothing can unlock this build (the hosted web demo: no store, and no public key to
-   * check a licence key against), so Settings offers neither the key field nor Restore Purchase.
-   */
-  readonly noUnlock?: boolean;
   isUnlocked(): Promise<boolean>;
   restore(): Promise<boolean>;
   getEntitlement(): Promise<EntitlementState>;

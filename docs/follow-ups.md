@@ -49,8 +49,9 @@ Owner, 13 Dec: desktop ships free and unlocked; mobile stores keep the one-time 
 - [x] **Hosted web app (PWA) stays demo / free tier:** `VITE_ENABLE_LICENSE_GATE=true` with no purchase or key-entry path (starter decks + 1 local deck, no cloud sync), so visitors can try the app in a browser without undercutting mobile sales.
 - [ ] **To build (follow-up code/workflow alignment):**
   - Update `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` (`--target desktop`, `--target desktop-store`) so desktop release builds ship unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false) and no longer require `VITE_LICENSE_PUBLIC_KEY` or `VITE_STORE_LICENSE_KEYS`.
-  - Update desktop Settings UI copy so an unlocked desktop build does not label itself "Personal build" (e.g., hide the upgrade/licence banner or label it "Desktop edition — free").
-  - Update `.github/workflows/deploy-web.yml` and `scripts/check-release-env.mjs --target web` (plus web Settings UI copy) for demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true` with no key-entry or checkout prompt, pointing visitors to the free desktop app or mobile stores).
+  - Done: desktop Settings says "Desktop edition — free" instead of "Personal / Family Build".
+  - Done: `deploy-web.yml` always deploys the gated demo. Settings there names it "Web demo", offers no key field or restore, and points to the free desktop app and the phone app; the deck-limit and cloud-sync messages do the same.
+- [ ] **Cloud sync that a visitor connected before the web app became the demo keeps running on its own.** `useSyncController` never checks the entitlement; only Sync now and connecting do. Recommend keep: turning it off could strand reviews that had not been uploaded.
 
 ### Decided 2026-12-12 (owner in chat)
 

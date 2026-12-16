@@ -62,6 +62,12 @@ describe('Tauri licence-key gate (VITE_STORE_LICENSE_KEYS)', () => {
     expect((await gated.getEntitlement()).source).toBe('license_key');
   });
 
+  it('an ungated desktop build is unlocked, as the desktop edition', async () => {
+    const platform = createTauriPlatform({ deviceId: 'pc', sqlDb: memoryTauriDb() });
+    const entitlement = await (await platform.getPurchase?.())?.getEntitlement();
+    expect(entitlement).toMatchObject({ unlocked: true, personalBuild: true, edition: 'desktop' });
+  });
+
   it('warns about a missing public key only when licence keys are on', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const base = { storage: new TauriSqliteStorage(memoryTauriDb()), isPersonalBuild: false };

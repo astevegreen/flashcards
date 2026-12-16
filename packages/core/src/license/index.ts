@@ -20,7 +20,11 @@ export interface EntitlementState {
   keyId?: string;
   holder?: string;
   verifiedAt?: number;
+  /** Whose wording to show: the free desktop app's, or the web demo's, which nothing unlocks. */
+  edition?: AppEdition;
 }
+
+export type AppEdition = 'desktop' | 'web_demo';
 
 export interface SignedLicensePayload {
   v: 1;
@@ -320,7 +324,7 @@ export function canCreateOrImportDeck(
   return {
     allowed: false,
     maxFreeDecks: FREE_TIER_MAX_DECKS,
-    reason: freeTierLimitReason(),
+    reason: freeTierLimitReason(entitlement),
   };
 }
 
@@ -328,7 +332,10 @@ export function canCreateOrImportDeck(
 export const FREE_TIER_DECKS_TEXT =
   FREE_TIER_MAX_DECKS === 1 ? 'one deck of your own' : `${FREE_TIER_MAX_DECKS} decks of your own`;
 
-function freeTierLimitReason(): string {
+function freeTierLimitReason(entitlement: EntitlementState): string {
+  if (entitlement.edition === 'web_demo') {
+    return `The web demo includes ${FREE_TIER_DECKS_TEXT} (starter decks are free). The desktop app is free and has no deck limit.`;
+  }
   return `The free tier includes ${FREE_TIER_DECKS_TEXT} (starter decks are free). Unlock once for unlimited decks & cloud sync.`;
 }
 
@@ -343,6 +350,8 @@ export function canUseCloudSync(entitlement: EntitlementState): FeatureGateDecis
     allowed: false,
     maxFreeDecks: FREE_TIER_MAX_DECKS,
     reason:
-      'Cloud sync requires the one-time Unlock upgrade (free tier supports local study & .flashpkg backup).',
+      entitlement.edition === 'web_demo'
+        ? 'The web demo has no cloud sync; the free desktop app does. To move your decks, export a .flashpkg backup.'
+        : 'Cloud sync requires the one-time Unlock upgrade (free tier supports local study & .flashpkg backup).',
   };
 }
