@@ -27,7 +27,6 @@ const WEB = {
   VITE_GOOGLE_CLIENT_ID: 'web-client.apps.googleusercontent.com',
   VITE_TOKEN_HELPER_URL: 'https://token-helper.example.test',
   VITE_GOOGLE_API_KEY: 'api-key',
-  VITE_LICENSE_PUBLIC_KEY: KEY,
 };
 const ANDROID = {
   ...COMMERCIAL,
@@ -35,14 +34,12 @@ const ANDROID = {
   VITE_GOOGLE_API_KEY: 'api-key',
   VITE_PICKER_PAGE_URL: 'https://app.example.test/picker.html',
 };
-const DESKTOP_STORE = {
-  ...COMMERCIAL,
+const DESKTOP = {
   VITE_GOOGLE_DESKTOP_CLIENT_ID: 'desktop-client.apps.googleusercontent.com',
   VITE_GOOGLE_DESKTOP_CLIENT_SECRET: 'desktop-secret',
   VITE_GOOGLE_API_KEY: 'api-key',
   VITE_PICKER_PAGE_URL: 'https://app.example.test/picker.html',
 };
-const DESKTOP = { ...DESKTOP_STORE, VITE_STORE_LICENSE_KEYS: 'true', VITE_LICENSE_PUBLIC_KEY: KEY };
 
 describe('checkReleaseEnv', () => {
   it('passes a complete env for each target', () => {
@@ -50,7 +47,7 @@ describe('checkReleaseEnv', () => {
       ['web', WEB],
       ['android', ANDROID],
       ['desktop', DESKTOP],
-      ['desktop-store', DESKTOP_STORE],
+      ['desktop-store', DESKTOP],
     ]) {
       const result = checkReleaseEnv({ target, env });
       expect(result.missing, target).toEqual([]);
@@ -58,14 +55,13 @@ describe('checkReleaseEnv', () => {
     }
   });
 
-  it('lists every missing web setting, the licence key included while the gate is on', () => {
+  it('lists every missing web setting, the demo gate included and no licence key', () => {
     const { missing } = checkReleaseEnv({ target: 'web', env: {} });
     expect(names(missing)).toEqual([
       'VITE_GOOGLE_CLIENT_ID',
       'VITE_TOKEN_HELPER_URL',
       'VITE_GOOGLE_API_KEY',
       'VITE_ENABLE_LICENSE_GATE',
-      'VITE_LICENSE_PUBLIC_KEY',
     ]);
   });
 
@@ -87,27 +83,35 @@ describe('checkReleaseEnv', () => {
     expect(desktop).not.toContain('VITE_GOOGLE_CLIENT_ID');
   });
 
-  it('asks a store build for the licence key only when it accepts licence keys', () => {
-    for (const [target, env] of [
-      ['android', ANDROID],
-      ['desktop-store', DESKTOP_STORE],
-    ]) {
-      expect(checkReleaseEnv({ target, env }).missing, target).toEqual([]);
-      const keysOn = checkReleaseEnv({ target, env: { ...env, VITE_STORE_LICENSE_KEYS: 'true' } });
-      expect(names(keysOn.missing), target).toEqual(['VITE_LICENSE_PUBLIC_KEY']);
-    }
+  it('asks an Android build for the licence key only when it accepts licence keys', () => {
+    expect(checkReleaseEnv({ target: 'android', env: ANDROID }).missing).toEqual([]);
+    const keysOn = checkReleaseEnv({
+      target: 'android',
+      env: { ...ANDROID, VITE_STORE_LICENSE_KEYS: 'true' },
+    });
+    expect(names(keysOn.missing)).toEqual(['VITE_LICENSE_PUBLIC_KEY']);
   });
 
-  it('requires licence keys on the direct-download desktop build', () => {
-    const off = checkReleaseEnv({
-      target: 'desktop',
-      env: { ...DESKTOP, VITE_STORE_LICENSE_KEYS: 'false' },
+  it.each(['desktop', 'desktop-store'])(
+    'refuses the licence gate on %s: it ships free',
+    (target) => {
+      const gated = checkReleaseEnv({ target, env: { ...DESKTOP, ...COMMERCIAL } });
+      expect(names(gated.invalid)).toEqual(['VITE_ENABLE_LICENSE_GATE']);
+      expect(formatReport(target, gated).ok).toBe(false);
+      const off = checkReleaseEnv({
+        target,
+        env: { ...DESKTOP, VITE_ENABLE_LICENSE_GATE: 'false' },
+      });
+      expect(off.invalid).toEqual([]);
+    },
+  );
+
+  it('refuses a licence key on the web demo, which takes none', () => {
+    const { invalid } = checkReleaseEnv({
+      target: 'web',
+      env: { ...WEB, VITE_LICENSE_PUBLIC_KEY: KEY },
     });
-    expect(names(off.invalid)).toEqual(['VITE_STORE_LICENSE_KEYS']);
-    const withoutKeys = without(DESKTOP, 'VITE_STORE_LICENSE_KEYS');
-    expect(names(checkReleaseEnv({ target: 'desktop', env: withoutKeys }).missing)).toEqual([
-      'VITE_STORE_LICENSE_KEYS',
-    ]);
+    expect(names(invalid)).toEqual(['VITE_LICENSE_PUBLIC_KEY']);
   });
 
   it('refuses a gate that is not "true", a placeholder or malformed key, and non-https URLs', () => {
@@ -116,25 +120,22 @@ describe('checkReleaseEnv', () => {
       env: {
         ...WEB,
         VITE_ENABLE_LICENSE_GATE: 'yes',
-        VITE_LICENSE_PUBLIC_KEY: PLACEHOLDER_LICENSE_PUBLIC_KEY_HEX,
         VITE_TOKEN_HELPER_URL: 'http://token-helper.example.test',
       },
     });
-    expect(names(invalid).sort()).toEqual([
-      'VITE_ENABLE_LICENSE_GATE',
-      'VITE_LICENSE_PUBLIC_KEY',
-      'VITE_TOKEN_HELPER_URL',
-    ]);
-    const short = checkReleaseEnv({
-      target: 'web',
-      env: { ...WEB, VITE_LICENSE_PUBLIC_KEY: 'ab' },
-    });
-    expect(names(short.invalid)).toEqual(['VITE_LICENSE_PUBLIC_KEY']);
+    expect(names(invalid).sort()).toEqual(['VITE_ENABLE_LICENSE_GATE', 'VITE_TOKEN_HELPER_URL']);
+    for (const key of [PLACEHOLDER_LICENSE_PUBLIC_KEY_HEX, 'ab']) {
+      const android = checkReleaseEnv({
+        target: 'android',
+        env: { ...ANDROID, VITE_STORE_LICENSE_KEYS: 'true', VITE_LICENSE_PUBLIC_KEY: key },
+      });
+      expect(names(android.invalid), key).toEqual(['VITE_LICENSE_PUBLIC_KEY']);
+    }
     expect(PLACEHOLDER_LICENSE_PUBLIC_KEY_HEX).toBe(APP_PLACEHOLDER);
   });
 
-  it('skips the gate and the licence key for a personal build', () => {
-    const personal = without(WEB, 'VITE_ENABLE_LICENSE_GATE', 'VITE_LICENSE_PUBLIC_KEY');
+  it('skips the gate for a personal build', () => {
+    const personal = without(WEB, 'VITE_ENABLE_LICENSE_GATE');
     const result = checkReleaseEnv({ target: 'web', env: personal, personal: true });
     expect(result.missing).toEqual([]);
     expect(result.invalid).toEqual([]);
