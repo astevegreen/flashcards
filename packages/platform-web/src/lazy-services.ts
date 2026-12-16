@@ -283,8 +283,6 @@ export function createLazyWebServices(ctx: LazyWebServicesContext) {
         storage,
         isPersonalBuild: ctx.isPersonalBuild,
         ...(ctx.licensePublicKeyHex ? { publicKeyHex: ctx.licensePublicKeyHex } : {}),
-        // The hosted demo is gated without a key on purpose.
-        warnOnMissingKey: false,
       });
     }
     return cachedPurchase;

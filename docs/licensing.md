@@ -70,8 +70,8 @@ same environment.
 **CI:** each release workflow sets what its target ships with, and `scripts/check-release-env.mjs`
 refuses the rest:
 
-- `deploy-web.yml` writes `VITE_ENABLE_LICENSE_GATE: 'true'` itself and passes no licence-key setting.
-  With the gate on and no public key, Settings offers no key field and no Restore Purchase.
+- `deploy-web.yml` still reads the settings from repository secrets and deploys an unlocked app while
+  the gate secret is empty. The gated demo lands with its Settings wording (`docs/follow-ups.md`).
 - `release-desktop.yml` passes none of the three. The check fails a desktop build whose gate is on.
 - `release-android.yml` reads all three from repository secrets: the gate must be `true`, the other
   two stay unset.

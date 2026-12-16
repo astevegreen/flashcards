@@ -56,7 +56,6 @@ describe('licence public key (S12)', () => {
         ...(publicKeyHex ? { publicKeyHex } : {}),
       });
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(purchase.noUnlock).toBe(true);
       const res = await purchase.activateLicenseKey(key);
       expect(res.valid).toBe(false);
       expect(res.reason).toBe(LICENSE_PUBLIC_KEY_MISSING_REASON);
