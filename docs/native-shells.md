@@ -430,7 +430,8 @@ too (see Android above); no machine here has Xcode, so iOS builds only in CI:
 
 It runs on pull requests and pushes to `main` that touch `apps/mobile/`,
 `packages/capacitor-secure-storage/` or `pnpm-lock.yaml`, weekly on Monday (to catch runner image
-changes), and on demand from the Actions tab (**Run workflow**). It proves that the native code
+changes), and on demand from the Actions tab (**Run workflow**). On a pull request it is part of CI's
+required `verify` check, so a Capacitor or Gradle update can't merge until both shells build. It proves that the native code
 compiles and links. It does not run it: the Keychain/Keystore round trip, the OneDrive redirect and
 the rest of `docs/follow-ups.md` "Not verified on real devices" still need a device.
 

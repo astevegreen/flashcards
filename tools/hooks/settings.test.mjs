@@ -302,11 +302,11 @@ test('no Stop hook blocks on a test run; each edited file is still checked as it
   assert.ok(post, 'PostToolUse does not wire tools/hooks/quick-check.mjs');
 });
 
-test("CI's required verify check aggregates checks and e2e, never skips, and checks runs the whole verify script", () => {
+test("CI's required verify check aggregates checks, e2e and native, never skips, and checks runs the whole verify script", () => {
   const ci = read('.github/workflows/ci.yml');
   const job = (name, next) => ci.slice(ci.indexOf(`\n  ${name}:`), ci.indexOf(`\n  ${next}:`));
   const verify = job('verify', 'starter-decks');
-  assert.match(verify, /needs: \[changes, checks, e2e\]/);
+  assert.match(verify, /needs: \[changes, checks, e2e, native\]/);
   // A skipped required check counts as passed, so verify runs (and fails) even when checks was cancelled.
   assert.match(verify, /if: \$\{\{ always\(\) \}\}/);
   // The heavy jobs may be skipped only when `changes` succeeded and said exactly "false" (item H, 4 Dec 2026):
@@ -321,13 +321,25 @@ test("CI's required verify check aggregates checks and e2e, never skips, and che
   );
   // checks and e2e run side by side (item A), each skipped only on the docs-only answer.
   assert.match(job('checks', 'e2e'), /run: pnpm verify\n/);
-  const e2e = job('e2e', 'verify');
+  const e2e = job('e2e', 'native');
   for (const step of ['build:e2e', 'test:e2e'])
     assert.match(e2e, new RegExp(`run: pnpm ${step}\n`), step);
   for (const heavyJob of [job('checks', 'e2e'), e2e]) {
     assert.match(heavyJob, /needs: \[changes\]/);
     assert.match(heavyJob, /if: needs\.changes\.outputs\.heavy != 'false'\n/);
   }
+  // The Android and iOS builds (15 Dec 2026) are skipped only when `changes` said exactly "false" to native.
+  const native = job('native', 'verify');
+  assert.match(native, /if: needs\.changes\.outputs\.native != 'false'\n/);
+  assert.match(native, /uses: \.\/\.github\/workflows\/native\.yml\n/);
+  assert.match(
+    verify,
+    /if \.changes\.result == "success" and \.changes\.outputs\.native == "false" then "yes" else "no" end/,
+  );
+  assert.match(
+    verify,
+    /select\(\$no_native != "yes" or \.key != "native" or \.value\.result != "skipped"\)/,
+  );
   // Only a pull request can be docs-only: the weekly and hand-started runs are always full.
   const changes = job('changes', 'checks');
   assert.match(changes, /if \[ "\$EVENT" != "pull_request" \]; then\n\s+echo "heavy=true"/);
