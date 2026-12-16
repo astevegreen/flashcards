@@ -35,7 +35,7 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [ ] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep.
 - [ ] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep.
 - [ ] **The CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to cells starting with `-`, `=`, `+` or `@`, which breaks round-tripping cards like "-ing" or "= equals". Recommend keep it off; it stays available under "For other apps".
-- [x] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Superseded 13 Dec (below): the hosted web app ships in demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true`, starter decks + 1 deck, no cloud sync). Web deploys skip today anyway: the VITE_* and Cloudflare secrets are empty.
+- [x] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Superseded 13 Dec (below): the hosted web app ships in demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true`, starter decks + 1 deck, no cloud sync). The site does deploy on every push to main (seen 14 Dec), unlocked until the demo PR below lands.
 - [x] **Allow `pnpm build:e2e` in `.claude/settings.json` (#300).** The e2e build is now its own script; the settings file is the owner's. Recommend allowing it. Decided 12 Dec: yes, after #300 (below).
 - [ ] **A Words row whose notes are all hidden now shows the longer "Hidden from study" badge (#298).** Recommend keep; one line in `BrowseScreen.tsx` brings back the short form.
 
@@ -47,7 +47,7 @@ Owner, 13 Dec: desktop ships free and unlocked; mobile stores keep the one-time 
 - [x] **Paid mobile stores only (Google Play and Apple App Store):** Free tier (1 local deck of your own + starter decks, no cloud sync) + one-time native IAP unlock (`unlock_full`, Play Billing / StoreKit 2), per store.
 - [x] **Hosted web app (PWA) stays demo / free tier:** `VITE_ENABLE_LICENSE_GATE=true` with no purchase or key-entry path (starter decks + 1 local deck, no cloud sync), so visitors can try the app in a browser without undercutting mobile sales.
 - [ ] **To build (follow-up code/workflow alignment):**
-  - Update `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` (`--target desktop`, `--target desktop-store`) so desktop release builds ship unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false) and no longer require `VITE_LICENSE_PUBLIC_KEY` or `VITE_STORE_LICENSE_KEYS`.
+  - [x] `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` (done 15 Dec): desktop builds ship unlocked with no licence settings, and the check refuses a gated one. `--target web` now expects the gate on and no licence key.
   - Update desktop Settings UI copy so an unlocked desktop build does not label itself "Personal build" (e.g., hide the upgrade/licence banner or label it "Desktop edition — free").
   - Update `.github/workflows/deploy-web.yml` and `scripts/check-release-env.mjs --target web` (plus web Settings UI copy) for demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true` with no key-entry or checkout prompt, pointing visitors to the free desktop app or mobile stores).
 

@@ -1,11 +1,13 @@
 name: Desktop release (Windows)
 
 # Builds the Windows desktop app (apps/desktop, Tauri) on a `v*` tag or by hand:
-# - `direct`: the direct-download build (NSIS setup.exe + MSI), licence keys on, the in-app updater
-#   on when its key pair exists, uploaded with `latest.json` to a DRAFT GitHub Release. Nothing is
+# - `direct`: the direct-download build (NSIS setup.exe + MSI), the in-app updater on when its key
+#   pair exists, uploaded with `latest.json` to a DRAFT GitHub Release. Nothing is
 #   published: the owner reviews the draft and publishes it (docs/native-shells.md "Desktop release").
 # - `store`: the Microsoft Store build (MSI with the offline WebView2 installer, no updater),
 #   uploaded as a workflow artifact only.
+# Both ship free and unlocked (owner, 13 Dec 2026): no licence gate and no licence keys, so neither
+# reads those settings, whatever the repository secrets say.
 # Each build is code-signed only when signing secrets exist (Azure Artifact Signing or a PFX), and
 # unsigned otherwise. The settings each needs: docs/native-shells.md "Desktop release".
 
@@ -15,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       skip_env_check:
-        description: 'Test build: skip the release env check (the app may lack sign-in and licence settings)'
+        description: 'Test build: skip the release env check (the app may lack sign-in settings)'
         type: boolean
         default: false
 
@@ -41,8 +43,6 @@ env:
   VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
   VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
   VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
-  VITE_ENABLE_LICENSE_GATE: ${{ secrets.VITE_ENABLE_LICENSE_GATE }}
-  VITE_LICENSE_PUBLIC_KEY: ${{ secrets.VITE_LICENSE_PUBLIC_KEY }}
   # Code signing settings (variables, not secrets). The AZURE_* secrets go only to the two steps
   # that need them: the release config (which checks they are all set) and the build
   # (artifact-signing-cli reads them when Tauri calls it). The HAS_* flags are booleans, not secrets.
@@ -60,9 +60,6 @@ jobs:
     # The only job that writes: it drafts the GitHub Release and uploads to it.
     permissions:
       contents: write
-    env:
-      # Licence keys are the direct-download build's only unlock.
-      VITE_STORE_LICENSE_KEYS: 'true'
     steps:
       - uses: actions/checkout@v7
 
@@ -169,7 +166,6 @@ jobs:
     name: Microsoft Store (MSI, offline WebView2, artifact only)
     runs-on: windows-latest
     timeout-minutes: 75
-    # VITE_STORE_LICENSE_KEYS stays unset: the Store build refuses licence keys (owner's call).
     steps:
       - uses: actions/checkout@v7
 
