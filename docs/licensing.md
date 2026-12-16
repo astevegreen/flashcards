@@ -68,21 +68,22 @@ The desktop build (`pnpm --filter @flash/desktop build`) runs that web build its
 same environment.
 
 **CI:** each release workflow sets what its target ships with, and `scripts/check-release-env.mjs`
-refuses the rest:
+checks the gate:
 
 - `deploy-web.yml` writes `VITE_ENABLE_LICENSE_GATE: 'true'` itself and passes no licence-key setting.
-  With the gate on and no public key, Settings offers no key field and no Restore Purchase.
+  With the gate on and no public key, the app is the web demo: Settings offers no key field and no
+  Restore Purchase. The check fails a web build that has a public key.
 - `release-desktop.yml` passes none of the three. The check fails a desktop build whose gate is on.
-- `release-android.yml` reads all three from repository secrets: the gate must be `true`, the other
-  two stay unset.
+- `release-android.yml` reads all three from repository secrets. The check needs the gate to be `true`;
+  leave the other two unset.
 
 ### Store builds: licence keys stay off
 
 Leave `VITE_STORE_LICENSE_KEYS` unset in every Android, iOS, Mac App Store and Microsoft Store build.
 Store builds unlock through in-app purchase only, because App Store guideline 3.1.1 restricts key
-unlocks. The setting covers the Capacitor and Tauri shells (a sideloaded APK included). **A Tauri
-desktop build now refuses licence keys unless `VITE_STORE_LICENSE_KEYS=true`**, so set it for a
-direct-download desktop build (Tauri has no in-app purchase of its own). The flag only blocks
+unlocks. The setting covers the Capacitor and Tauri shells (a sideloaded APK included). Desktop ships
+free and ungated, so it needs no key; only a **gated** Tauri build, which no workflow makes, would need
+`VITE_STORE_LICENSE_KEYS=true` to accept one. The flag only blocks
 entering a new key: a key that was already activated keeps working on Tauri only while the build
 still embeds `VITE_LICENSE_PUBLIC_KEY`, because `TauriDesktopLicensePurchase` inherits
 `WebLicensePurchase.getEntitlement()`, which re-verifies the stored key against that public key and

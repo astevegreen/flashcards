@@ -44,7 +44,7 @@ function licenseText(entitlement: EntitlementState | undefined): { badge: string
   if (entitlement.edition === 'web_demo') {
     return {
       badge: `Web demo (${FREE_TIER_DECKS_TEXT} + starter decks)`,
-      about: 'Try the app in your browser. Your decks stay on this device.',
+      about: 'Try the app in your browser, with no account.',
     };
   }
   return { badge: `Free Starter Tier (${FREE_TIER_DECKS_TEXT} + starter decks)`, about };
