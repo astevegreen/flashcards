@@ -164,8 +164,6 @@ settings:
 
 overrides:
   workbox-build>glob: ^14.0.2
-  '@capacitor/cli>tar': ^8.0.5
-  miniflare>ws: ^8.23.1
 
 packageExtensionsChecksum: sha256-zqLbWQL+EFS3lMrrtoTj2yqSbPLXG6ihl3kNjRywcJo=
 

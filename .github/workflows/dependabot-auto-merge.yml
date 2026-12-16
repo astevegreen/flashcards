@@ -10,6 +10,10 @@
 # the login check. It checks nothing out. To keep one open: label it `held`
 # (later Dependabot pushes then skip it) and `gh pr merge <n> --disable-auto`.
 # The same file is in every repo of the workspace (28 Nov 2026; trigger changed 8 Dec); change it in all of them at once.
+# This repo's copy alone also waits for the native builds (15 Dec 2026), so keep that when you copy a change here: an npm
+# or Gradle update can break the Android or iOS shell, and native.yml runs only on some pull requests, so it can't be a
+# required check. Those updates get auto-merge once native.yml has passed on the same commit. If it fails, this job fails
+# and the pull request stays open; after a re-run of native.yml passes, re-run this job.
 name: Dependabot auto-merge
 
 on:
@@ -18,18 +22,34 @@ on:
     branches: [main]
 
 permissions:
+  actions: read
   contents: write
   pull-requests: write
+
+env:
+  # The updates native.yml has to pass on: the ones that can change what the Android and iOS shells build.
+  NEEDS_NATIVE: ${{ startsWith(github.event.pull_request.head.ref, 'dependabot/npm_and_yarn/') || startsWith(github.event.pull_request.head.ref, 'dependabot/gradle/') }}
 
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     if: >-
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.actor == 'dependabot[bot]' &&
       !startsWith(github.event.pull_request.head.ref, 'dependabot/github_actions/') &&
       !contains(github.event.pull_request.labels.*.name, 'held')
     steps:
+      # Auto-merge stays on across Dependabot's own pushes, so one turned on for the commit before this one would merge
+      # this one before its native builds finish.
+      - name: Turn off auto-merge from an earlier push
+        if: env.NEEDS_NATIVE == 'true'
+        run: |
+          on=$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [[ $on == true ]]; then gh pr merge "$PR" --disable-auto; fi
+        env:
+          PR: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       # fetch-metadata misreads a range in "Update X requirement from <7,>=6.0.3 to >=6.0.4,<7": it takes "7,>=6.0.3"
@@ -82,8 +102,35 @@ jobs:
             fi
           fi
           echo "update-type=$type" >> "$GITHUB_OUTPUT"
+      - name: Wait for the native builds of this commit
+        if: env.NEEDS_NATIVE == 'true' && (steps.type.outputs.update-type == 'version-update:semver-patch' || steps.type.outputs.update-type == 'version-update:semver-minor')
+        run: |
+          url="repos/$GITHUB_REPOSITORY/actions/workflows/native.yml/runs?event=pull_request&head_sha=$HEAD"
+          # 160 tries, 30 s apart: 80 minutes. A run that has not shown up after 10 minutes is not coming.
+          for (( try = 1; try <= 160; try++ )); do
+            # The newest run counts. A failed request leaves this empty and is tried again.
+            run=$(gh api "$url" --jq '.workflow_runs[0] | select(.) | "\(.status) \(.conclusion) \(.html_url)"') || run=
+            read -r status conclusion link <<< "$run"
+            if [[ $status == completed ]]; then
+              if [[ $conclusion == success ]]; then echo "Native builds passed: $link"; exit 0; fi
+              echo "::error::Native builds ended as $conclusion, so auto-merge stays off: $link"; exit 1
+            fi
+            if [[ -z $run && $try -ge 20 ]]; then
+              echo "::error::native.yml did not run on $HEAD, so auto-merge stays off."; exit 1
+            fi
+            sleep 30
+          done
+          echo "::error::The native builds did not finish in time, so auto-merge stays off."; exit 1
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The label is read again because the wait is long, and --match-head-commit refuses a commit that is no longer the head.
       - if: steps.type.outputs.update-type == 'version-update:semver-patch' || steps.type.outputs.update-type == 'version-update:semver-minor'
-        run: gh pr merge "$PR" --auto --squash
+        run: |
+          held=$(gh pr view "$PR" --json labels --jq 'any(.labels[]; .name == "held")')
+          if [[ $held == true ]]; then echo "Labelled held: auto-merge stays off."; exit 0; fi
+          gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD"
         env:
           PR: ${{ github.event.pull_request.html_url }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
