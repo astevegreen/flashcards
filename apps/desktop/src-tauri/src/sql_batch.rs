@@ -8,7 +8,7 @@
 
 use serde::Deserialize;
 use serde_json::Value as JsonValue;
-use sqlx::{Pool, Sqlite};
+use sqlx::{AssertSqlSafe, Pool, Sqlite};
 use tauri::State;
 use tauri_plugin_sql::{DbInstances, DbPool};
 
@@ -27,7 +27,7 @@ pub async fn sql_execute_batch(
     statements: Vec<Statement>,
 ) -> Result<(), String> {
     let instances = db_instances.0.read().await;
-    // The plugin's `DbPool::sqlite()` accessor is commented out in 2.6, so match the variant.
+    // The plugin's `DbPool::sqlite()` accessor is commented out in 2.7, so match the variant.
     let Some(DbPool::Sqlite(pool)) = instances.get(&db) else {
         return Err(format!("database {db} is not loaded"));
     };
@@ -43,16 +43,17 @@ pub async fn execute_batch(
     statements: Vec<Statement>,
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    for statement in &statements {
-        let mut query = sqlx::query(&statement.sql);
-        // Bound exactly as tauri-plugin-sql 2.6's `execute` binds them (wrapper.rs), so a row reads
+    for statement in statements {
+        // sqlx 0.9 wants a runtime string marked as reviewed: this is the SQL the WebView may already send.
+        let mut query = sqlx::query(AssertSqlSafe(statement.sql));
+        // Bound exactly as tauri-plugin-sql 2.7's `execute` binds them (wrapper.rs), so a row reads
         // back the same either way: booleans, arrays and objects go in as the JSON value itself.
-        for value in &statement.params {
+        for value in statement.params {
             query = match value {
                 JsonValue::Null => query.bind(None::<JsonValue>),
-                JsonValue::String(s) => query.bind(s.clone()),
+                JsonValue::String(s) => query.bind(s),
                 JsonValue::Number(n) => query.bind(n.as_f64().unwrap_or_default()),
-                other => query.bind(other.clone()),
+                other => query.bind(other),
             };
         }
         query.execute(&mut *tx).await?;
@@ -77,7 +78,7 @@ mod tests {
     }
 
     async fn count(pool: &Pool<Sqlite>, table: &str) -> i64 {
-        sqlx::query(&format!("SELECT COUNT(*) FROM {table}"))
+        sqlx::query(AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
             .fetch_one(pool)
             .await
             .unwrap()
@@ -206,7 +207,7 @@ mod tests {
         table: &str,
         value: JsonValue,
     ) -> (String, Option<String>) {
-        sqlx::query(&format!("CREATE TABLE {table} (v)"))
+        sqlx::query(AssertSqlSafe(format!("CREATE TABLE {table} (v)")))
             .execute(pool)
             .await
             .unwrap();
@@ -219,10 +220,12 @@ mod tests {
         )
         .await
         .unwrap();
-        let row = sqlx::query(&format!("SELECT typeof(v), CAST(v AS TEXT) FROM {table}"))
-            .fetch_one(pool)
-            .await
-            .unwrap();
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT typeof(v), CAST(v AS TEXT) FROM {table}"
+        )))
+        .fetch_one(pool)
+        .await
+        .unwrap();
         (row.get(0), row.get(1))
     }
 
