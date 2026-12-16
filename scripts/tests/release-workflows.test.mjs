@@ -150,10 +150,8 @@ describe('release-desktop', () => {
     expect(store.permissions).toBeUndefined();
   });
 
-  it('turns licence keys on in the direct build and leaves them unset in the Store build', () => {
-    expect(direct.env.VITE_STORE_LICENSE_KEYS).toBe('true');
-    expect(store.env?.VITE_STORE_LICENSE_KEYS).toBeUndefined();
-    expect(JSON.stringify(desktop.env)).not.toContain('VITE_STORE_LICENSE_KEYS');
+  it('builds both channels free and unlocked: no licence gate, no licence keys', () => {
+    expect(JSON.stringify(desktop)).not.toMatch(/VITE_\w*LICENSE/);
   });
 
   it('checks the env of its own target, unless a hand-started run skips it', () => {

@@ -1,4 +1,4 @@
-import type { FlashEvent, SyncCursorState } from '@flash/core';
+import { localSnapshotKeys, type FlashEvent, type SyncCursorState } from '@flash/core';
 import type {
   BackupStore,
   DeviceMeta,
@@ -13,7 +13,6 @@ import type { DexieStorage } from './dexie-storage.ts';
 import {
   collectionDbName,
   DEVICE_META_KEY,
-  LATEST_SNAPSHOT_KEY,
   LOCAL_SEQ_COUNTER_KEY,
   rowToFlashEvent,
   SYNC_CONFIG_KEY,
@@ -144,6 +143,8 @@ export interface LazyWebStorageOptions {
   loadDexie?: () => Promise<DexieModule>;
   /** `BOOT_OPEN_TIMEOUT_MS` unless set (tests shorten it). */
   openTimeoutMs?: number;
+  /** Called once Dexie starts upgrading an existing collection's schema. */
+  onUpgrade?: () => void;
 }
 
 /** The state, with the Dexie chunk already loading (beside boot's reads). */
@@ -152,6 +153,7 @@ function startState(
   reader: BootReader,
   loadDexie: () => Promise<DexieModule>,
   openTimeoutMs: number,
+  onUpgrade?: () => void,
 ): LazyState {
   const state: LazyState = {
     load: () => Promise.reject(new Error('unreachable')),
@@ -169,6 +171,7 @@ function startState(
     loadDexie().then((m) => {
       const storage = new m.DexieStorage(deviceSlug, () => {
         state.upgrading = true;
+        onUpgrade?.();
       });
       if (state.closed) storage.close();
       state.ready = storage;
@@ -202,6 +205,7 @@ export class LazyWebStorage implements Storage {
       createBootReader(options.idb ?? globalThis.indexedDB, this.dbName, openMs / 5),
       options.loadDexie ?? (() => import('./dexie-storage.ts')),
       openMs,
+      options.onUpgrade,
     );
   }
 
@@ -235,7 +239,15 @@ export class LazyWebStorage implements Storage {
   getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined> {
     return bootRead(
       this.state,
-      (r) => r.get('snapshots', LATEST_SNAPSHOT_KEY),
+      async (r) => {
+        // The first key with a row, as `DexieStorage` reads it; stops where the reader can't answer.
+        let got: BootRead<unknown> = { value: undefined };
+        for (const key of localSnapshotKeys()) {
+          got = await r.get('snapshots', key); // NOSONAR
+          if (got === undefined || got.value !== undefined) break;
+        }
+        return got;
+      },
       (row) => valueOf<LocalSnapshotRecord>(row),
       (d) => d.getLocalSnapshot(),
     );

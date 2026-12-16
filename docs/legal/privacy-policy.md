@@ -101,17 +101,15 @@ including the Limited Use requirements. In particular:
 
 ## 5. Purchases
 
-The app is free with one free deck; a one-time unlock removes that limit and enables cloud sync.
+The Windows desktop app (Microsoft Store and direct download) is completely free with no in-app
+purchases. The hosted web app runs in free/demo mode with no purchases. On mobile (Android and iOS),
+the app is free to try with one free deck of your own (starter decks do not count); a one-time
+in-app unlock removes that limit and enables cloud sync.
 
 - **Google Play (Android):** the purchase is made through Google Play. Google handles payment and
   gives the app a record that the unlock is owned; we receive no payment details. Google's privacy
   policy applies to the purchase.
-- **Microsoft Store (Windows):** the same, handled by Microsoft. [OWNER: confirm once the Store build
-  is decided.]
-- **Licence key (direct download):** you buy a key from [OWNER: payment provider]; the app checks it
-  on the device against a built-in public key, with no network call. The provider processes payment
-  and your contact details under its own policy and may give us your email address and order record
-  to support you. [OWNER: confirm the provider and what it shares.]
+- **Apple App Store (iOS):** the same, handled by Apple under Apple's privacy policy.
 
 ## 6. Advertising, analytics, tracking
 
@@ -180,5 +178,5 @@ date. Material changes will also be announced in the app's release notes.
   blueprint §12.3.
 - TTS: `packages/platform-web/src/audio/device-speech.ts`, `tts-providers.ts` (Google Cloud TTS and
   Azure endpoints, user-supplied keys).
-- Android manifest requests only `INTERNET` itself (the billing library may merge more at build time:
-  check the merged manifest).
+- Android manifest requests only `INTERNET` itself; the permissions the plugins add are listed in
+  `docs/store/play-data-safety.md`.

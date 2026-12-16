@@ -257,9 +257,6 @@
     },
     "sonarjs/no-inverted-boolean-check": {
       "count": 1
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 1
     }
   },
   "packages/core/src/tags/bulk.ts": {
@@ -342,11 +339,6 @@
   "packages/core/tests/drawing.test.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 2
-    }
-  },
-  "packages/core/tests/duplicates.test.ts": {
-    "sonarjs/no-nested-assignment": {
-      "count": 3
     }
   },
   "packages/core/tests/event-validation.test.ts": {
@@ -887,9 +879,6 @@
   "packages/ui/src/packs/PackManagerPanel.tsx": {
     "sonarjs/deprecation": {
       "count": 2
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 2
     }
   },
   "packages/ui/src/packs/UnlockAndSunsetCard.tsx": {
@@ -926,7 +915,7 @@
   },
   "packages/ui/src/screens/BrowseScreen.tsx": {
     "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-nested-conditional": {
       "count": 2
@@ -993,9 +982,6 @@
   "packages/ui/src/state/syncRunner.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
-    },
-    "sonarjs/deprecation": {
-      "count": 15
     }
   },
   "packages/ui/src/state/useAudioController.ts": {

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -68,4 +69,17 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Study reminders are scheduled inexact (isExactNotification: false); drop the plugin's exact-alarm permission. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+
+    <!-- The app has no biometric lock; these come with androidx.biometric, through the SQLite plugin
+         (its biometric option is off) and androidx.credentials (only credential providers use it). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
+
+    <!-- The sign-in plugin asks for it, but it did nothing after Android 5.1 and minSdk is 26. -->
+    <uses-permission android:name="android.permission.USE_CREDENTIALS" tools:node="remove" />
+
+    <!-- The permissions left are listed, with the reason for each, in docs/store/play-data-safety.md. -->
 </manifest>

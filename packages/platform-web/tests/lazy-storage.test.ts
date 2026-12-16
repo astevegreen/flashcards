@@ -11,7 +11,7 @@ import {
 } from '@flash/core';
 import type { Storage } from '@flash/platform';
 import Dexie from 'dexie';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DexieStorage } from '../src/storage/dexie-storage.ts';
 import { LazyWebStorage, STORAGE_OPEN_TIMEOUT } from '../src/storage/lazy-storage.ts';
 import { COLLECTION_IDB_VERSION } from '../src/storage/rows.ts';
@@ -558,7 +558,8 @@ describe('LazyWebStorage while Dexie upgrades an old collection', () => {
     Dexie.dependencies.indexedDB = slow.idb;
     // Generous: the upgrade must start inside this window even on a loaded machine under coverage.
     const openTimeoutMs = 1000;
-    const lazy = new LazyWebStorage(slug, { openTimeoutMs });
+    let upgrades = 0;
+    const lazy = new LazyWebStorage(slug, { openTimeoutMs, onUpgrade: () => upgrades++ });
     let settled = false;
     const meta = lazy.getDeviceMeta().finally(() => {
       settled = true;
@@ -570,6 +571,7 @@ describe('LazyWebStorage while Dexie upgrades an old collection', () => {
     }
     expect(slow.upgradeStarted, 'Dexie’s upgrade never started').toBeGreaterThan(0);
     expect(settled, 'the open settled before the upgrade started').toBe(false);
+    expect(upgrades, 'the upgrade callback ran').toBeGreaterThan(0);
     await new Promise((r) => setTimeout(r, openTimeoutMs * 3));
     expect(settled).toBe(false);
     slow.release();
@@ -593,6 +595,14 @@ describe('LazyWebStorage while Dexie upgrades an old collection', () => {
     Dexie.dependencies.indexedDB = dexieOpenFor(`flashcards-db-${slug}`, 'hung').idb;
     const lazy = new LazyWebStorage(slug, { openTimeoutMs: 50 });
     await expect(lazy.getDeviceMeta()).rejects.toMatchObject({ name: STORAGE_OPEN_TIMEOUT });
+    lazy.close();
+  });
+
+  it('does not call onUpgrade for a fresh install', async () => {
+    const onUpgrade = vi.fn();
+    const lazy = new LazyWebStorage(freshSlug('noupgrade'), { onUpgrade });
+    await lazy.setDeviceMeta({ deviceId: 'd', seq: 0, hlc: createHlcState('d', 1) });
+    expect(onUpgrade).not.toHaveBeenCalled();
     lazy.close();
   });
 });

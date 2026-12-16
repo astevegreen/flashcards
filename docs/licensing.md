@@ -1,6 +1,14 @@
-# Licence keys: generating, issuing, rotating
+# Licensing & licence keys
 
-For web and desktop direct sales (design blueprint §12.1). A licence key is a payload signed with an
+> **Shipping policy (owner, 13 Dec 2026):**
+>
+> - **Desktop (Windows — Microsoft Store and direct installer):** Free and unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false). No purchase or licence key is required.
+> - **Mobile (Google Play and Apple App Store):** Free tier (one local deck of your own + starter decks, no cloud sync) with a one-time native in-app purchase (`unlock_full`, Play Billing / StoreKit 2). Licence keys stay off (`VITE_STORE_LICENSE_KEYS` unset).
+> - **Hosted Web / PWA:** Demo / free tier only (`VITE_ENABLE_LICENSE_GATE=true`, starter decks + one local deck, no cloud sync, no purchase or key-entry path).
+>
+> Because desktop is free and mobile uses store IAP only, **Ed25519 licence keys are not issued or used in shipping builds**. The offline Ed25519 signing/verification tooling below remains in the repository as dormant infrastructure in case direct-sale keys are ever needed in the future.
+
+A licence key is a payload signed with an
 Ed25519 **private key** that only the owner holds. The app checks it offline against the matching
 **public key**, which is built into the bundle. The scripts need Node (the version in
 `package.json`) and nothing else.
@@ -35,11 +43,11 @@ a key on one as readable by anyone who has the drive.
 
 The public key is not secret. These build-time settings matter:
 
-| Setting                    | Value for a commercial web or desktop build                                                                                                                                |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_ENABLE_LICENSE_GATE` | `true`. Otherwise it is a personal build: everything is already unlocked.                                                                                                  |
-| `VITE_LICENSE_PUBLIC_KEY`  | The 64 hex characters. Unset or malformed: every licence key is refused.                                                                                                   |
-| `VITE_STORE_LICENSE_KEYS`  | Not used by the web build. Capacitor store builds leave it unset; a direct-download desktop build sets `true`, or it refuses every licence key (see "Store builds" below). |
+| Setting                    | Shipping value by target                                                                                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_ENABLE_LICENSE_GATE` | **Mobile (Play / App Store):** `true` (free tier + Store IAP). **Hosted Web / PWA:** `true` (demo / free tier only). **Desktop (Microsoft Store & direct installer) and personal builds:** unset/`false` (unlocked). |
+| `VITE_LICENSE_PUBLIC_KEY`  | Optional (unused in shipping builds). Only needed if you ever enable Ed25519 direct-sale keys; 64 hex characters. Unset or malformed: every licence key is refused.                                                  |
+| `VITE_STORE_LICENSE_KEYS`  | Leave unset in every shipping build (Capacitor mobile stores, Microsoft Store, and free desktop). Only set `true` if you ever build a gated direct-download desktop build that accepts Ed25519 keys.                 |
 
 Set them in the build's environment, or locally in `apps/web/.env.production.local` (gitignored;
 Vite reads env files from `apps/web/`, not from the repository root):
@@ -59,20 +67,14 @@ pnpm --filter @flash/web build
 The desktop build (`pnpm --filter @flash/desktop build`) runs that web build itself and inherits the
 same environment.
 
-**CI:** no workflow in this repository builds a release today, so there is nothing to set yet. When
-one does (or in a hosting provider's build settings), store the public key as a repository variable
-(Settings → Secrets and variables → Actions) and pass it to the build step. A secret works too: use
-`secrets.` in place of `vars.`.
+**CI:** each release workflow sets what its target ships with, and `scripts/check-release-env.mjs`
+refuses the rest:
 
-```yaml
-- name: Build the web app
-  run: pnpm --filter @flash/web build
-  env:
-    VITE_ENABLE_LICENSE_GATE: 'true'
-    VITE_LICENSE_PUBLIC_KEY: ${{ vars.VITE_LICENSE_PUBLIC_KEY }}
-```
-
-A direct-download desktop build also sets `VITE_STORE_LICENSE_KEYS: 'true'` here.
+- `deploy-web.yml` still reads the settings from repository secrets and deploys an unlocked app while
+  the gate secret is empty. The gated demo lands with its Settings wording (`docs/follow-ups.md`).
+- `release-desktop.yml` passes none of the three. The check fails a desktop build whose gate is on.
+- `release-android.yml` reads all three from repository secrets: the gate must be `true`, the other
+  two stay unset.
 
 ### Store builds: licence keys stay off
 

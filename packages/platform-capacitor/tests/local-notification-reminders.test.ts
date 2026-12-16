@@ -11,6 +11,7 @@ function fakePlugin(display: LocalNotificationPermission = 'prompt') {
   let permission = display;
   const pending = new Map<number, { id: number; title: string; at: Date }>();
   const calls: string[] = [];
+  const scheduled: Array<{ id: number; isExactNotification: boolean }> = [];
   // An unrelated notification the app may own.
   pending.set(5, { id: 5, title: 'other', at: new Date(0) });
   const plugin: LocalNotificationsBridge = {
@@ -21,6 +22,7 @@ function fakePlugin(display: LocalNotificationPermission = 'prompt') {
       return { display: permission };
     },
     schedule: async ({ notifications }) => {
+      for (const n of notifications) scheduled.push(n);
       for (const n of notifications)
         pending.set(n.id, { id: n.id, title: n.title, at: n.schedule.at });
       return {};
@@ -30,7 +32,7 @@ function fakePlugin(display: LocalNotificationPermission = 'prompt') {
       for (const n of notifications) pending.delete(n.id);
     },
   };
-  return { plugin, pending, calls };
+  return { plugin, pending, calls, scheduled };
 }
 
 describe('Capacitor study reminders (local notifications)', () => {
@@ -65,6 +67,17 @@ describe('Capacitor study reminders (local notifications)', () => {
 
     await scheduler.cancelAll();
     expect([...pending.keys()]).toEqual([5]);
+  });
+
+  it('schedules every reminder as inexact so Android never opens the exact-alarm settings', async () => {
+    const { plugin, scheduled } = fakePlugin('granted');
+    const scheduler = createLocalNotificationReminderScheduler(plugin);
+    await scheduler.replaceAll([
+      { atMs: 1_000, title: 't', body: 'b' },
+      { atMs: 2_000, title: 't', body: 'b' },
+    ]);
+    expect(scheduled).toHaveLength(2);
+    expect(scheduled.every((n) => n.isExactNotification === false)).toBe(true);
   });
 
   it('caps the number of scheduled reminders to its reserved id range', async () => {

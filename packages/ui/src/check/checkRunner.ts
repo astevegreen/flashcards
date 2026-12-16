@@ -27,7 +27,17 @@ import { recentlyStoredMedia } from '../state/recentMedia.ts';
 export interface CheckContext {
   platform: PlatformServices;
   getState: () => CollectionState;
+  /**
+   * The app booted on a log that lacks part of this device's history (`historyIncomplete` in
+   * AppContext). A rebuild from that log is compared but never saved: its snapshot would claim
+   * the history it lacks, and the next boot would trust it.
+   */
+  historyIncomplete?: boolean;
 }
+
+/** Why a check run with {@link CheckContext.historyIncomplete} offers no rebuild. */
+export const REBUILD_BLOCKED_HISTORY_INCOMPLETE =
+  "Part of this device's saved history couldn't be read, so a rebuild would leave it out. Update the app before you rebuild.";
 
 export interface MediaCheckResult {
   report: MediaCheckReport;
@@ -169,7 +179,11 @@ async function rebuildOnce(
       mode: 'full',
       logEvents: events.length,
       comparison: await compareCollectionStatesAsync(state, ctx.getState(), pauseForHost),
-      rebuilt: { state, localSeq, watermarks: coverage.maxSeqByDevice },
+      // A state replayed from a partial log has no snapshot watermarks, so the log always looks
+      // complete here: only the boot's own check knows it isn't.
+      ...(ctx.historyIncomplete
+        ? {}
+        : { rebuilt: { state, localSeq, watermarks: coverage.maxSeqByDevice } }),
     };
   }
   const saved = await storage.getLocalSnapshot();
@@ -210,6 +224,7 @@ export async function saveRebuiltCollection(
   ctx: CheckContext & { deviceId: string },
   rebuilt: RebuiltCollection,
 ): Promise<void> {
+  if (ctx.historyIncomplete) throw new Error(REBUILD_BLOCKED_HISTORY_INCOMPLETE);
   const storage = ctx.platform.storage;
   const savedAt = Date.now();
   await storage.setKv(COLLECTION_REBUILT_KV_KEY, savedAt);

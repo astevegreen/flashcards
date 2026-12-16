@@ -10,6 +10,7 @@ import type { Auth } from '@flash/platform';
 
 const DEFAULT_MAX_ATTEMPTS = 4;
 const BASE_RETRY_DELAY_MS = 500;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 /**
  * A Retry-After longer than this fails the call (sync retries later) instead of hanging. Fine for
  * background sync; clients a user is waiting on pass a lower `maxRetryAfterMs`.
@@ -35,6 +36,8 @@ export interface AuthorizedHttpClientOptions {
   isRetryable?: (res: Response) => boolean | Promise<boolean>;
   /** Longest `Retry-After` to wait out; a longer one returns the 429 at once (default 30 s). */
   maxRetryAfterMs?: number;
+  /** Per-request timeout in ms (default 30 s; 0 disables). */
+  requestTimeoutMs?: number;
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -52,6 +55,31 @@ export function parseRetryAfterMs(header: string | null, nowMs: number): number 
   return Number.isNaN(at) ? null : Math.max(0, at - nowMs);
 }
 
+function createRequestAbort(timeoutMs: number, callerSignal?: AbortSignal | null) {
+  if (timeoutMs <= 0)
+    return { signal: callerSignal ?? undefined, didTimeout: () => false, cleanup: () => {} };
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal?.aborted) {
+    controller.abort(callerSignal.reason);
+  } else if (callerSignal) {
+    callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', onCallerAbort);
+    },
+  };
+}
+
 export class AuthorizedHttpClient {
   private readonly auth: Pick<Auth, 'getValidAccessToken'>;
   private readonly fetchImpl: typeof fetch;
@@ -60,6 +88,7 @@ export class AuthorizedHttpClient {
   private readonly maxAttempts: number;
   private readonly baseDelayMs: number;
   private readonly maxRetryAfterMs: number;
+  private readonly requestTimeoutMs: number;
   private readonly isRetryable: ((res: Response) => boolean | Promise<boolean>) | undefined;
 
   /** `label` names the service in network-error messages ("OneDrive", "Dropbox"). */
@@ -74,6 +103,7 @@ export class AuthorizedHttpClient {
     this.maxAttempts = Math.max(1, options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS);
     this.baseDelayMs = options.baseDelayMs ?? BASE_RETRY_DELAY_MS;
     this.maxRetryAfterMs = options.maxRetryAfterMs ?? BACKGROUND_MAX_RETRY_AFTER_MS;
+    this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.isRetryable = options.isRetryable;
   }
 
@@ -87,13 +117,26 @@ export class AuthorizedHttpClient {
   private async fetchOnce(url: string, init: RequestInit, token: string): Promise<Response> {
     const headers = new Headers(init.headers);
     if (token) headers.set('Authorization', `Bearer ${token}`);
+    const abort = createRequestAbort(this.requestTimeoutMs, init.signal);
     try {
-      return await this.fetchImpl(url, { ...init, headers });
+      return await this.fetchImpl(url, {
+        ...init,
+        headers,
+        ...(abort.signal ? { signal: abort.signal } : {}),
+      });
     } catch (err) {
+      if (abort.didTimeout()) {
+        throw new SyncTransportError(
+          'NETWORK',
+          `${this.label} request timed out. Check your connection and try again.`,
+        );
+      }
       throw new SyncTransportError(
         'NETWORK',
         `${this.label} network error: ${err instanceof Error ? err.message : String(err)}`,
       );
+    } finally {
+      abort.cleanup();
     }
   }
 

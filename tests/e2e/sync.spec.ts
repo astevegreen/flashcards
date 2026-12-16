@@ -556,6 +556,9 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     await expect(pageB.getByTestId('count-new')).toHaveText('3');
 
     // Reset Local Device Data on Device A (same ?device=reca slug), then Sync Now to recover own events
+    if ((await pageA.getByTestId('about-legal-toggle').getAttribute('aria-expanded')) !== 'true') {
+      await pageA.getByTestId('about-legal-toggle').click();
+    }
     // Reset asks for confirmation first (C6).
     pageA.once('dialog', (dialog) => void dialog.accept());
     await pageA.getByRole('button', { name: 'Reset Local Device Data' }).click();

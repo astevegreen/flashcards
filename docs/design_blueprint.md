@@ -464,9 +464,10 @@ All shells wrap the identical static web build; platform differences live strict
 ## 12. One-Time Purchase, Token Helper, and Sunset
 
 ### 12.1 Purchase Model
-- **Mobile Stores:** Recommended **free download + single non-consumable "Unlock" IAP** (e.g., unlimited decks + cloud sync), using **StoreKit 2** and **Play Billing** directly (verified & cached on-device offline; no RevenueCat dependency).
-- **Web/Desktop direct sales:** Offline-verified **Ed25519-signed license key** sold via Gumroad / Lemon Squeezy / Paddle.
-- **Personal/family builds:** Compile-time flag disables the license gate.
+- **Desktop (Windows — Microsoft Store & direct installer; macOS/Linux):** **Free and unlocked** (`VITE_ENABLE_LICENSE_GATE` unset/false) — unlimited decks, every study mode, and full cloud sync. Acts as a zero-friction authoring companion and funnel into mobile.
+- **Mobile Stores (Google Play & Apple App Store):** **Free download + single non-consumable "Unlock" IAP** (`unlock_full`: unlimited decks + cloud sync), using **Play Billing** and **StoreKit 2** directly (verified & cached on-device offline; no RevenueCat dependency). Unlocks are per store.
+- **Hosted Web / PWA:** **Demo / free tier only** (`VITE_ENABLE_LICENSE_GATE=true` with no purchase or key-entry path): starter decks + 1 local deck of the user's own, no cloud sync. Lets visitors try the app in a browser without undercutting mobile store purchases.
+- **Personal/family builds:** Compile-time flag (`VITE_ENABLE_LICENSE_GATE=false`) disables the license gate. Offline Ed25519 licence-key verification remains in `@flash/core/license` as dormant infrastructure if direct sales are ever revisited.
 
 ### 12.2 Sunset Promise (Store Listing & EULA)
 If development ever stops:
@@ -642,7 +643,7 @@ Goal: an aggressive end-to-end review that removes every unnecessary step betwee
     - if a voice is missing, the app links straight to the right OS settings screen
     - your own cloud TTS key lives under Advanced
   - **Guided import:** a single "Bring my cards" flow detects Flashcards Deluxe CSV, Anki `.apkg`, `.flashpkg` and Google Sheets automatically.
-  - **Purchase:** in-app purchase with a visible **Restore Purchases** button. On web/desktop, the license activates from a link in the purchase email rather than a pasted key.
+  - **Purchase:** on mobile stores, in-app purchase with a visible **Restore Purchases** button. Desktop is free; the hosted web app runs in free/demo mode.
   - **Power-user tools stay out of the main path:** the CLI and MCP server are for content authors only and never appear in user onboarding.
 - **Compliance checklist (re-verified against current policy at submission):**
   - **Apple:**
@@ -685,7 +686,7 @@ Ideas worth building if time and demand allow. Each needs its own go/no-go decis
 ## 16. Pre-Launch Configuration Checklist
 
 1. **App domain & GCP OAuth clients:** Choose production domain before finalizing GCP Android/iOS/Desktop OAuth Client IDs and Cloudflare Pages site.
-2. **Free-tier policy (`packages/core/src/license`):** Commercial builds (`VITE_ENABLE_LICENSE_GATE=true`) allow one local-only deck of the user's own free (owner, 9 Dec 2026; the onboarding starter decks don't count toward it, `freeTierDeckCount`) and one-time `unlock_full` (IAP or Ed25519 key) for unlimited decks + cloud sync; personal/family builds keep `VITE_ENABLE_LICENSE_GATE=false`.
+2. **Free-tier policy (`packages/core/src/license`):** Commercial mobile builds (`VITE_ENABLE_LICENSE_GATE=true`, `VITE_STORE_LICENSE_KEYS` unset) allow one local-only deck of the user's own free (owner, 9 Dec 2026; the onboarding starter decks don't count toward it, `freeTierDeckCount`) and one-time `unlock_full` IAP (Play Billing / StoreKit 2) for unlimited decks + cloud sync. Desktop builds (Microsoft Store and direct installer) and personal/family builds ship unlocked (`VITE_ENABLE_LICENSE_GATE=false`, owner, 13 Dec 2026). The hosted Web/PWA runs in demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true`, starter decks + 1 local deck, no cloud sync).
 3. **Production CSP headers for WASM Workers (Phases 11–12):** the PWA meta-tag CSP does not reach dedicated Workers, which take the CSP header of their own script response. Before launch, configure the host per `docs/setup-gcp-cloudflare.md` §6: send no CSP header on `/assets/*.js`, or send the exact `PRODUCTION_CSP` from `apps/web/csp.ts` (it includes `script-src 'wasm-unsafe-eval'`, `worker-src 'self'`, `connect-src 'self' https:`) on every file, and serve `.wasm` as `application/wasm`. For Cloudflare Pages this is done: `apps/web/public/_headers` is committed (CSP on `/*`, `nosniff`, `.wasm` as `application/wasm`, no COOP/COEP) and `apps/web/tests/headers.test.ts` keeps it identical to `PRODUCTION_CSP` and the §6 block; another host needs the same headers configured by hand. OneDrive needs no `frame-src`/`form-action` entry (Graph-based in-app picker, top-level sign-in); adopting the hosted OneDrive File Picker v8 would first need its redirect hosts verified under the policy and pinned (no wildcards).
 4. **Microsoft OneDrive storage connector (Phase 12, optional):** Follow [`setup-microsoft.md`](./setup-microsoft.md).
    - Register one Entra app for **personal Microsoft accounts** (tenant `consumers`).

@@ -65,6 +65,30 @@ describe('AuthorizedHttpClient (R1)', () => {
     expect((await client.send('https://example.test/x')).status).toBe(200);
     expect(sleeps).toEqual([100]);
   });
+
+  it('aborts a hung fetch after requestTimeoutMs and throws NETWORK', async () => {
+    const fetchImpl = vi.fn(
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        }),
+    );
+    const client = new AuthorizedHttpClient(
+      {
+        auth,
+        fetchImpl,
+        requestTimeoutMs: 25,
+      },
+      'Test',
+    );
+    await expect(client.send('https://example.test/hang')).rejects.toMatchObject({
+      name: 'SyncTransportError',
+      code: 'NETWORK',
+      message: 'Test request timed out. Check your connection and try again.',
+    });
+  });
 });
 
 describe('createGoogleFetch (C22)', () => {

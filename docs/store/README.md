@@ -23,12 +23,12 @@ promise these drafts quote), [`../licensing.md`](../licensing.md), [`../design_b
 - App name, legal name or entity, postal address (if a store requires it), contact email, website and
   the production domain (all undecided; the drafts use placeholders; package ID
   `app.flashcards.localfirst` stays).
-- Governing law and venue, liability cap, refund terms, the licence-key device count, the source
-  licence of the final unlocked release, the payment provider for direct sales.
-- Prices.
+- Governing law and venue, liability cap, the source licence of the final unlocked release.
+- Mobile one-time unlock price (Google Play and Apple App Store; desktop is free).
 - Decisions listed at the end of `play-data-safety.md` and `play-content-rating.md`, and the target
   age group.
-- The free tier is **one** free deck, and starter decks don't count (owner, 9 Dec 2026, #287);
+- On mobile (and the hosted web demo), the free tier is **one** free deck, and starter decks don't
+  count (owner, 9 Dec 2026, #287; desktop is completely free and unlocked, owner, 13 Dec 2026);
   `FREE_TIER_MAX_DECKS` in `packages/core/src/license/index.ts` says the same. Check
   `docs/store-listing-and-sunset.md` §1 and any listing text against it before they go live.
 - Have a lawyer review the privacy policy and terms; publish them at public URLs before submitting.

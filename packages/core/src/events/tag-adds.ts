@@ -48,7 +48,7 @@ function tagsRegisterKey(noteId: string): string {
 }
 
 /** Splits a `note:<id>:tagadd:<tag>` key, or `undefined` for any other key. */
-function parseTagAddKey(key: string): { noteId: string; tag: string } | undefined {
+export function parseTagAddKey(key: string): { noteId: string; tag: string } | undefined {
   if (!key.startsWith('note:')) return undefined;
   const at = key.indexOf(TAG_ADD_MARKER);
   if (at <= 'note:'.length) return undefined;
@@ -93,6 +93,14 @@ export function tagAddIndex(state: CollectionState): Map<string, Set<string>> {
     tagAddIndexes.set(state, index);
   }
   return index;
+}
+
+/**
+ * Seeds the tag-add index from a pre-scanned map (used by snapshot hydration so it never rescans
+ * 100k+ `fieldHlcs` keys in a second pass).
+ */
+export function seedTagAddIndex(state: CollectionState, index: Map<string, Set<string>>): void {
+  tagAddIndexes.set(state, index);
 }
 
 /** Keeps the index in step with `fieldHlcs` keys merged from elsewhere (Worker state patches). */

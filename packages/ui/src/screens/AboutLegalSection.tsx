@@ -1,6 +1,6 @@
 import { getTotalAppliedEventCount } from '@flash/core';
 import type { InstalledPackInfo } from '@flash/platform';
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { SettingsSection } from '../settings/SettingsSection.tsx';
 import type { SettingsSections } from '../settings/useSettingsSections.ts';
@@ -9,18 +9,26 @@ import { useApp } from '../state/AppContext.tsx';
 const LazyAboutLicensesCard = lazyWithRetry(() =>
   import('../packs/AboutLicensesCard.tsx').then((m) => ({ default: m.AboutLicensesCard })),
 );
+const LazyUnlockAndSunsetCard = lazyWithRetry(() =>
+  import('../packs/UnlockAndSunsetCard.tsx').then((m) => ({ default: m.UnlockAndSunsetCard })),
+);
 const LazySunsetPromise = lazyWithRetry(() =>
   import('../packs/UnlockAndSunsetCard.tsx').then((m) => ({ default: m.SunsetPromise })),
 );
 
 /**
- * Settings' last section: the informational, not-really-a-setting content (sunset promise, data
- * licences and attributions, device ID), not loaded until asked for.
+ * Settings' last section: licence, device & data actions, sunset promise, data licences and
+ * attributions, and device ID, not loaded until asked for.
  */
 export function AboutLegalSection({
   installedPacks,
   sections,
-}: Readonly<{ installedPacks: InstalledPackInfo[]; sections: SettingsSections }>) {
+  deviceCard,
+}: Readonly<{
+  installedPacks: InstalledPackInfo[];
+  sections: SettingsSections;
+  deviceCard?: ReactNode;
+}>) {
   const { platform, state, meta } = useApp();
   return (
     <SettingsSection
@@ -30,6 +38,10 @@ export function AboutLegalSection({
       toggleTestId="about-legal-toggle"
       unmountClosed
     >
+      <Suspense fallback={null}>
+        <LazyUnlockAndSunsetCard />
+      </Suspense>
+      {deviceCard}
       <Suspense fallback={null}>
         <LazySunsetPromise />
       </Suspense>

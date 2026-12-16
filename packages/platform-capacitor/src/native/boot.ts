@@ -8,6 +8,7 @@ import {
 import { webCryptoEd25519Provider } from '@flash/platform-web/purchase-license';
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSqliteStorage, createCapacitorPlatform } from '../index.ts';
+import { checkInstallAtLaunch } from '../secure/install-identity.ts';
 import { createSecureKvRouting } from '../secure/secure-kv-storage.ts';
 import { withSecretLossDetection } from '../secure/secure-loss-tracking.ts';
 import {
@@ -94,8 +95,9 @@ export async function bootCapacitorPlatform(
   // vanished, e.g. after a restore onto another device): leave a plain flag so the app can explain
   // once why the user has to sign in again (no secret in it).
   const onSecretsLost = () => database.setKv(SECURE_KEYS_LOST_KV_KEY, { at: Date.now() });
+  const nativeSecureStorage = createNativeSecureStorage(onSecretsLost);
   const secureStorage = withSecretLossDetection(mobilePlatform, {
-    store: createNativeSecureStorage(onSecretsLost),
+    store: nativeSecureStorage,
     markers: database,
     onSecretsLost,
   });
@@ -110,6 +112,10 @@ export async function bootCapacitorPlatform(
     routing: secureKv,
     scrubFreePages: () => database.scrubFreePages(),
   });
+  // Before anything reads the device ID or the sync cursor. Straight to the native store: the
+  // install ID is no sign-in secret, so it is not tracked as one. The native store still reports a
+  // lost Keystore key, which it does once, at whichever read comes first.
+  await checkInstallAtLaunch({ database, secureStore: nativeSecureStorage });
   // In the background, so it never delays the first study screen.
   void markStoredSecretsAtLaunch({
     platform: mobilePlatform,
@@ -117,7 +123,7 @@ export async function bootCapacitorPlatform(
     keys: secureKv.secretKeys,
   });
 
-  const googleSignInPlugin = await loadGoogleSignInPlugin(
+  const googleSignInPlugin = loadGoogleSignInPlugin(
     config,
     googleSignInCleanup(mobilePlatform, secureStorage),
   );
@@ -181,22 +187,17 @@ export async function bootCapacitorPlatform(
   };
 }
 
-/** The native Google sign-in plugin, or `undefined` when Google isn't configured or won't load. */
-async function loadGoogleSignInPlugin(
+/** The native Google sign-in plugin, or `undefined` when Google isn't configured. */
+function loadGoogleSignInPlugin(
   config: CapacitorBootConfig,
   afterLogin: ReturnType<typeof googleSignInCleanup>,
-): Promise<Awaited<ReturnType<typeof createGoogleSignInPlugin>> | undefined> {
+): ReturnType<typeof createGoogleSignInPlugin> | undefined {
   if (!config.googleClientId) return undefined;
-  try {
-    return await createGoogleSignInPlugin({
-      webClientId: config.googleClientId,
-      ...(config.googleIosClientId ? { iOSClientId: config.googleIosClientId } : {}),
-      ...(afterLogin ? { afterLogin } : {}),
-    });
-  } catch (err: unknown) {
-    console.warn('Google Sign-In plugin unavailable:', err);
-    return undefined;
-  }
+  return createGoogleSignInPlugin({
+    webClientId: config.googleClientId,
+    ...(config.googleIosClientId ? { iOSClientId: config.googleIosClientId } : {}),
+    ...(afterLogin ? { afterLogin } : {}),
+  });
 }
 
 /** Lazily builds the OneDrive services (only when a Microsoft client id is configured). */

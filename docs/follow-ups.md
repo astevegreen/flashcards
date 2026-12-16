@@ -6,10 +6,7 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Pull requests that merged on the reviewer, CI and Sonar while agy could not answer (`gemini-audit.mjs pr` printed `retry` with `"owed":true`; owner, 4 Dec 2026). The next `node tools/gemini-audit.mjs batch --owed <n,n>` that agy answers reads them whole; strike off each number it lists under `owed` (CLAUDE.md "Finishing a pull request").
 
-- [ ] #289 (merged 9 Dec 2026, non-rail): agy could not answer.
-- [ ] #290, #291, #292 (merged 9 Dec 2026, rail; the owner approved them by hand while agy could not run): agy's rail audit, including whether they loosen a check.
-- [ ] #298, #299 (merged 10 Dec 2026, non-rail): agy could not answer.
-- [ ] #305, #306 (merged 11 Dec 2026, rail; the owner waived waiting for agy in chat): agy's rail audit, including whether they loosen a check.
+Nothing owed. agy read #289–#292, #298, #299, #305, #306 and #314–#316 in the batches of 13 and 16 Dec 2026 (comments on #174); its one blocker, #323, was fixed in #332.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
@@ -23,12 +20,14 @@ Pull requests that merged on the reviewer, CI and Sonar while agy could not answ
 
 Questions waiting for the owner, each with a recommendation and its PR.
 
-- Open, the owner is working on them: the app name and package ID, the production domain, and confirming the PC distribution order (all under 9 Dec below). The 8 Dec answers are below that.
+- Open, the owner is working on them: the app name and package ID, and the production domain (under 9 Dec below). The 8 Dec answers are below that.
 
-- [ ] **Release builds require the licence gate by default (`VITE_ENABLE_LICENSE_GATE`) (#287).** Recommend keep.
-- [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Recommend accepting licence keys in the Store build until a Store purchase exists. Decided 12 Dec: yes (below).
+- [x] **Release builds require the licence gate by default (`VITE_ENABLE_LICENSE_GATE`) (#287).** Superseded 13 Dec (below): mobile (Play / App Store) and hosted web demo run with `VITE_ENABLE_LICENSE_GATE=true`; desktop builds (Microsoft Store and direct installer) ship free and unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false).
+- [x] **The Microsoft Store build has no unlock path yet (#287, #292).** Decided 12 Dec: licence keys; superseded 13 Dec (below): desktop (both Microsoft Store and direct installer) ships free and unlocked.
 - [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Partner Center publisher identity.
 - [x] **Play Data safety, target audience and content rating (#288).** Recommend Data safety no/no (no data collected or shared), target audience 13+, profanity "No"; then fill the `[OWNER: ...]` placeholders in `docs/legal` and `docs/store`. Decided 12 Dec: as recommended (below).
+- [ ] **Make the live website the limited demo (#335, `held`).** Owner, 15 Dec: wait until the desktop app can be downloaded. Its new wording for the demo and the free desktop app (in the PR description) is **not approved yet**: the owner chose to wait and did not comment on the text, so ask again before merging. Recommend the wording as written.
+- [ ] **A device whose saved history is partly unreadable still lets you study and sync (12–15 Dec push, W03).** It shows a banner, writes no local snapshot and offers no rebuild until the history is whole again. Recommend keep: blocking study would not bring the history back.
 - [ ] **A package refresh leaves a deck you deleted deleted (#289).** Matches #278. Recommend keep.
 - [ ] **Reminder-after-reboot check on the device needs the owner to allow notifications once** (Settings → Study → Daily study reminder); then rerun the adb reboot check (device QA, 9 Dec). Scheduled for the device session on Tue 15 Dec (decided 12 Dec, below).
 - [ ] **A phone's "first session" is the first app session with no reviews in the collection (#277).** A device that has studied, synced or imported review history never counts as first; opening Study and rating nothing shows the swipe guide again next launch, until dismissed. Recommend keep.
@@ -36,9 +35,21 @@ Questions waiting for the owner, each with a recommendation and its PR.
 - [ ] **Relinking a cloud file doesn't restore a sheet deck that was archived (#278);** you restore it in Decks first, as before. Recommend keep.
 - [ ] **Leaving Study before "All caught up" skips that session's sync prompt (#275);** it waits for a later app run, and the swipe guide or language offer may take that session. Recommend keep.
 - [ ] **The CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to cells starting with `-`, `=`, `+` or `@`, which breaks round-tripping cards like "-ing" or "= equals". Recommend keep it off; it stays available under "For other apps".
-- [ ] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Recommend keep. Web deploys skip today anyway: the VITE_* and Cloudflare secrets are empty.
+- [x] **The hosted PWA deploy check runs with `--personal` unless the licence gate is on (#300).** Superseded 13 Dec (below): the hosted web app ships in demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true`, starter decks + 1 deck, no cloud sync). The site does deploy on every push to main (seen 14 Dec), unlocked until the demo PR below lands.
 - [x] **Allow `pnpm build:e2e` in `.claude/settings.json` (#300).** The e2e build is now its own script; the settings file is the owner's. Recommend allowing it. Decided 12 Dec: yes, after #300 (below).
 - [ ] **A Words row whose notes are all hidden now shows the longer "Hidden from study" badge (#298).** Recommend keep; one line in `BrowseScreen.tsx` brings back the short form.
+
+### Decided 2026-12-13 (owner in chat)
+
+Owner, 13 Dec: desktop ships free and unlocked; mobile stores keep the one-time IAP unlock; hosted web stays limited to a demo / free tier. Supersedes the 12 Dec web/desktop merchant-of-record & licence-key plan and the 9 Dec PC distribution order note.
+
+- [x] **Free desktop (Windows — Microsoft Store and direct installer):** Both Windows channels ship completely free and unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false; unlimited decks and cloud sync, no licence keys, no merchant-of-record checkout, no Lemon Squeezy / Paddle). Shoot for both Microsoft Store and direct installer; either channel can be dropped later if maintenance is too annoying.
+- [x] **Paid mobile stores only (Google Play and Apple App Store):** Free tier (1 local deck of your own + starter decks, no cloud sync) + one-time native IAP unlock (`unlock_full`, Play Billing / StoreKit 2), per store.
+- [x] **Hosted web app (PWA) stays demo / free tier:** `VITE_ENABLE_LICENSE_GATE=true` with no purchase or key-entry path (starter decks + 1 local deck, no cloud sync), so visitors can try the app in a browser without undercutting mobile sales.
+- [ ] **To build (follow-up code/workflow alignment):**
+  - [x] `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` (done 15 Dec): desktop builds ship unlocked with no licence settings, and the check refuses a gated one. `--target web` now expects the gate on and no licence key.
+  - Update desktop Settings UI copy so an unlocked desktop build does not label itself "Personal build" (e.g., hide the upgrade/licence banner or label it "Desktop edition — free").
+  - Update `.github/workflows/deploy-web.yml` and `scripts/check-release-env.mjs --target web` (plus web Settings UI copy) for demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true` with no key-entry or checkout prompt, pointing visitors to the free desktop app or mobile stores).
 
 ### Decided 2026-12-12 (owner in chat)
 
@@ -46,14 +57,14 @@ Owner, 12 Dec, approving every recommendation in the 12–15 Dec improvement pla
 
 - [x] **Capacitor 9 this week,** with Android 8.0 (API 26) and iOS 16 as the minimums. One hand-built PR replaces #309–#312 and #236, which close when it merges.
 - [x] **Fix the package ID now,** before the first Play upload. Play Data safety as recommended: no data collected or shared, target audience 13+, profanity "No". Still owed by the owner: the app name and the package ID.
-- [x] **Publish the dictionary packs this weekend.** Still owed by the owner: the Cloudflare Pages project, the repo variable `CLOUDFLARE_PAGES_PROJECT`, the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the `manual-sources` uploads (`docs/publishing-packs.md`). Then an agent dispatches `publish-packs.yml`, and the release check requires `VITE_PACK_CATALOG_URL`.
-- [x] **Web and desktop purchase flow:** a merchant-of-record checkout, one one-time price, and a licence key pair that an agent generates; the owner keeps the private key, which never goes in the repo. Keys are issued by hand at first. Still owed by the owner: Lemon Squeezy or Paddle, the price and the checkout URL.
+- [x] **Publish the dictionary packs this weekend.** Done 13 Dec: the Pages project `flashcards-packs`, the variable and the two Cloudflare secrets exist, the `manual-sources` release holds the KRDict and Kaikki exports, and `publish-packs.yml` deployed all eight packs (run 49141439593). Still owed by the owner: the secret `VITE_PACK_CATALOG_URL` (`https://flashcards-packs.pages.dev/packs/packs.json`), which the release check requires and the app needs to offer the downloads.
+- [x] **Web and desktop purchase flow:** _(Superseded 13 Dec — desktop is now free and unlocked, hosted web is demo/free-tier only, and mobile uses native Play/App Store IAP only; no Lemon Squeezy / Paddle checkout or Ed25519 key issuance needed.)_ Originally approved 12 Dec: a merchant-of-record checkout, one one-time price, and a licence key pair.
 - [x] **Korean conjugation: go, on the smallest slice:** 해요체 and 합쇼체; present, past and future; the common irregulars; a lazy-loaded table view. It comes after the pack's forms show (FT-10).
 - [x] **Three features beyond the blueprint, all yes:** look a word up from the study card (the card's more-menu and a sheet); a daily goal that counts cards, off by default; a read-only card info panel.
 - [x] **A linked CSV refresh confirms whenever it would archive any notes,** as packages and Sheet tabs already do.
 - [x] **#300 and #301 wait for agy,** with no waiver.
 - [x] **Allow `pnpm build:e2e` in `.claude/settings.json`** once #300 merges, as its own small PR that quotes the owner's words.
-- [x] **Windows, all three yes:** the Microsoft Store build takes licence keys; sign with Azure Artifact Signing; an agent dispatches `release-desktop` once as a dry run, then deletes the draft release it creates.
+- [x] **Windows, all three yes:** _(Superseded 13 Dec on licence keys — Windows now ships free and unlocked on both Microsoft Store and direct installer.)_ Sign with Azure Artifact Signing; an agent dispatches `release-desktop` once as a dry run, then deletes the draft release it creates.
 - [x] **Device QA and testers, yes:** a 30-minute device session with the owner on Tue 15 Dec afternoon (Pixel 9 Pro and Galaxy Tab): sign-in, a licence-tester purchase, a restore from backup, notifications allowed then the reminder-after-reboot check, and Gboard's double Enter. The owner sends the tester recruiting note in `docs/onboarding-review.md`.
 
 ### Decided 2026-12-10 (owner in chat)
@@ -65,7 +76,7 @@ Owner, 12 Dec, approving every recommendation in the 12–15 Dec improvement pla
 - [x] **Free tier: one deck.** Owner, 9 Dec: "Let's ship with one free deck, then a one-time unlock." Built in `feat/release-foundation` (`FREE_TIER_MAX_DECKS = 1`; the licence badge, the limit message, the store listing, `docs/licensing.md` and the blueprint say so).
 - [x] **Starter decks do not count toward the free deck.** Built in `feat/release-foundation`: `freeTierDeckCount` in `@flash/core/license` leaves out every deck whose source still carries the starter marker (`package_id` `flash-starter:…`), however much the user edited it; relinking a starter deck to another source makes it the user's own deck. Archived and deleted decks still don't count.
 - [ ] **Still open, the owner is working on them:** the app name and package ID (`app.flashcards.localfirst` is not renamed anywhere until then) and the production domain (none is hard-coded; URLs stay in config/env).
-- [ ] **PC distribution:** direct download first, Microsoft Store second (pending owner confirmation). The release work builds for both (`pnpm release:check-env --target desktop` and `--target desktop-store`).
+- [x] **PC distribution:** Decided 13 Dec (above): ship both Microsoft Store and direct installer, free and unlocked (can drop one later if maintenance is not worth it). The release work builds for both (`pnpm release:check-env --target desktop` and `--target desktop-store`).
 
 ### Decided 2026-12-08 (owner in chat)
 
@@ -196,14 +207,14 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - #290, #291 and #292 touch rails; agy could not run, so the owner approved them by hand in chat (9 Dec 2026) and they are on "agy audit owed".
 - #298 (10 Dec): iOS follows the root version, a half-filled `keystore.properties` fails the release build, no Facebook SDK; applied-event ids packed per device, the suspended-card cache sees deletes, a one-deck-queue property test; "Hidden from study" wording and its tests, a #277 test; Library polish and a starter-restore test; banners clear the bottom inset.
 - #299 (10 Dec, from the 9 Dec security and optimization reviews): `.xlsx` files checked under zip caps (and a hang on sheets of 512 KB or more fixed: fflate's blob Worker was blocked by the CSP); synced media MIME from the checked extension; desktop SQLite refuses ATTACH; small sync pulls apply on the main thread, the pull snapshot scales with the collection, Library counts notes in one pass, the cloud snapshot serializes once.
-- Open, waiting for agy's rail audit (agy out of usage until Sat 12 Dec 22:16): #300, the test-only search override only in e2e builds, plus a verify check that release bundles drop it, and deploy-web's release env check; #301, tests for the release workflows.
+- #300 and #301 (13 Dec, after agy's rail audit): #300, the test-only search override only in e2e builds, plus a verify check that release bundles drop it, and deploy-web's release env check; #301, tests for the release workflows.
 
 ## Release week, 9 Dec 2026: backlog
 
 - [x] `LibraryScreen` `handleRestoreDeck`: the starter-restore branch is untested (#287). Done in #298.
 - [x] iOS version drift: Android and Tauri read the root `package.json` version, iOS doesn't yet (#287). Done in #298 (generated `apps/mobile/ios/version.xcconfig`).
 - [x] A partly filled `keystore.properties` quietly gives an unsigned release build; warn or fail (#291). Done in #298 (fails `preReleaseBuild`).
-- [ ] The `release-android` and `release-desktop` workflows have no tests (#291, #292). Built in #301, waiting for agy's rail audit.
+- [x] The `release-android` and `release-desktop` workflows have no tests (#291, #292). Done in #301.
 - [x] `appliedEventIds` allocates a Map per replay (#289). Done in #298.
 - [x] Sync-pull snapshots at 20k cards (perf follow-up to item 5) (#289). Done in #299.
 - [x] Two fixed banners (`BackgroundRuntime.tsx` `bottom-0`, `AutoBackupRuntime.tsx` `md:bottom-4`) ignore the bottom safe-area inset; short-landscape phones' main padding ignores it too (#294). Done in #298.
@@ -228,6 +239,16 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
   - [ ] Perf: `appliedEventIds` is kept after a boot without a snapshot (`packages/core/src/events/replay.ts`); drop it once the log is replayed (optimization review P7).
   - [ ] A workbook whose zip entry names start with "/" is refused by the zip safety check as unsafe (#299). Right under §13; revisit if a real exporter writes names that way.
 - [ ] Device QA owed: the typed-answer keyboard check (needs a typed layout without touching shared note types); starter photo cards in Study (the starter deck is archived on the test tablet); real-device checks of #293 (Back on Filter and Import/Export panels) and #294 (tablet bottom inset, no document scroll).
+
+## Left over from the 12–15 Dec improvement push
+
+- [ ] Local snapshots: when the newest one is unreadable and the app falls back to one in an older format, it skips the check of the sync cursor against the log. It can't happen until a snapshot format 7 exists, so fix it with that change: throw `LocalSnapshotUnreadableError` once a newer key was unreadable, or have `planColdStart` check the cursor.
+- [ ] The 320 px overflow e2e checks (`layout-phone-misc.spec.ts` and others) do not open every dialog or sync panel; add the missing ones.
+- [ ] `release-desktop.yml`: a signing `.pfx` that also holds its issuer's certificates gives several thumbprints, which `scripts/desktop-release-config.mjs` refuses. Pick the certificate with a private key, and delete the file even when the import fails (agy, batch of 13 Dec).
+- [ ] Settings licence card: a build that refuses licence keys can show the key field for a moment, until `getPurchase()` answers (agy, batch of 13 Dec).
+- [ ] Study: a cloze card whose whole speakable text is inside the deletion shows the speaker button on the front, but tapping it does nothing. `showSpeaker` in `StudyScreen.tsx` checks the back's audio before the reveal (agy on #316).
+- [ ] The wrong-clock notice (`ShellNotices.tsx`) rescans reviews only at launch and after a sync, so restoring a backup or resetting the collection leaves it out of date until then (agy on #316).
+- **Decided, not built: an ESLint cache in CI (W28b, 15 Dec).** Our rules use types, and ESLint's cache re-checks a file only when that file or the config changes. A type changed in one file would leave a stale pass in the files that use it.
 
 ## 6 Dec test-notes batch: what landed (#255)
 
@@ -341,6 +362,21 @@ Only Chromium Playwright with faked endpoints has covered these.
 
 ## Still open
 
+### A phone restored from a backup (W04, 15 Dec 2026)
+
+Built: a restored phone gets its own device ID (`docs/native-shells.md`, "A phone restored from a backup"). Left:
+
+- [ ] Not verified on a device: restore a backup on a second phone (the device session), and check that both phones keep studying and syncing. The backup must come from a build that has this check.
+- [ ] Page `CapacitorSqliteStorage.getDeviceEventsAfterSeq` (500 rows, as `getAllEvents` does). A first sync, a provider switch or a restore reads the phone's whole own log in one bridge call.
+- [ ] After a restore, every launch replays the copied log until an edit or a sync that pulls events saves a local snapshot. Time it on a 20k-event log, then decide on saving one right after the move.
+
+### Store permissions and iOS privacy manifests (W22, 15 Dec 2026)
+
+Built: the Android release drops `USE_BIOMETRIC`, `USE_FINGERPRINT` and `USE_CREDENTIALS`; the rest are listed in `docs/store/play-data-safety.md`. The iOS app and the secure-storage plugin carry a `PrivacyInfo.xcprivacy`, and `native.yml` checks both are in the built app. Left:
+
+- [ ] Not verified on a device: Google sign-in and the cloud sign-ins on an Android build without those permissions (the device session).
+- [ ] App Store Connect's own privacy check runs only on an upload, which waits on the Apple developer account.
+
 ### Performance plan (8 Dec 2026)
 
 A research pass measured snapshot size, boot, bundle and the study hot paths on generated 5k and 20k card collections. Evidence, designs and risks per item are in `docs/perf-plan-2026-12.md`, and the scripts that rerun the baseline are in `docs/perf-plan-2026-12-scripts.md`; read the item there before building it. None needs an owner decision. Order: 8 first (so later PRs show their gain), then 3 and 4 (independent, can run in parallel with 8), then 2, 1a, 1b, then 5's interim fix only if 1b slips, then 7 and 6. Items 1 and 7 both touch `snapshot.ts`; item 2 and 1b both touch `apps/web/src/main.tsx`, so land 2 first. Baseline on 4884000: initial JS 159.83 / 160 KB gz; a 5k-card snapshot with 10 reviews per card is 17.6 MB, 69% of it reviews.
@@ -400,6 +436,7 @@ Owner, 6 Dec 2026: Delete reaches every device, and a deck that comes back (a re
 
 ### Small code follow-ups
 
+- [ ] `scripts/packs/check-pack-continuity.mjs` fails the first deploy to a Pages project that has never had one. Such a project answers `522`, not `404`, and `fetchLiveCatalog` treats only `ENOTFOUND` and `404` as "nothing live yet", so the "Refuse to drop a live pack" step exits 1 and the deploy is skipped; `allow_drop` does not help, because the fetch fails before the comparison. Seen on 13 Dec (runs 49140965614 and 49141188662). Worked around by deploying a placeholder with a `404.html` once from a laptop. A fix has to tell an empty project from an outage, or a real outage could let a dropping build through: for example treat `522` as "nothing live" only when the project's own deployments list (Cloudflare API) is empty, or let the workflow seed a placeholder deploy. Add a test for the chosen case.
 - [x] `tools/hooks/hookspath-ask.mjs` carries 8 baselined sonarjs findings (#170): four over-complex regexes, two with super-linear backtracking (`GIT_PLACE`, `GLOB_TARGET`, quadratic on repeated `.g` or `>` segments), one over-complex function, and a publicly writable temp dir in its test. Simplify the regexes without loosening what the hook asks about, port the change to the other repos' copies (root owns the canonical one), and drop the entries from `eslint-suppressions.json`. Done in #191: it matches in one pass and the lint baseline entries are gone. Porting the fix to the other repos is decided (see "Decisions needed (wave 1, #184)"); the heredoc `<<` loop is still quadratic (see "Left over from wave 2").
 - [x] The OneDrive session KV key is defined once (`ONEDRIVE_NATIVE_SESSION_KV_KEY` in `packages/platform-web/src/auth/microsoft-native-session-key.ts`, exported from `@flash/platform-web/native-support`), and `secure-store.ts` imports it.
 - [x] SQLite free pages are scrubbed: the phone database opens with `PRAGMA secure_delete = ON`, and the launch that first runs the secure-store migration sweep also runs `VACUUM` once (`prepareSecureStorageAtLaunch`). Not run on a device yet.
@@ -1397,7 +1434,7 @@ Only Chromium Playwright with faked endpoints has covered these (moved from "Not
 - [ ] **After launch: revisit Tatoeba for Korean example sentences** (owner, 2026-11-27: empty for launch).
 - [ ] Add `http://127.0.0.1` as a "Mobile and desktop" redirect URI on the Entra app, then switch `microsoft-loopback.ts` to `127.0.0.1` (review N8).
 - [ ] Owner chores: delete the empty untracked `packages\ui\src\utils` in the main checkout. (`Korean-w9-base` and `Korean-w9-main` were gone by 2026-11-26.)
-- [ ] **Generate the Ed25519 licence key and set `VITE_LICENSE_PUBLIC_KEY`.** Keep the private key safe. Until then, licence keys are refused, with a warning where they are offered. Tooling done (#87): the owner generates the key and sets `VITE_LICENSE_PUBLIC_KEY`, see `docs/licensing.md`.
+- [x] **Generate the Ed25519 licence key and set `VITE_LICENSE_PUBLIC_KEY`.** _(No longer needed — superseded 13 Dec: desktop ships free and unlocked, mobile uses native store IAP only, and hosted web runs in demo/free-tier mode; see `docs/licensing.md`.)_
 
 ### Unverified from batch 2026-11-26b
 
@@ -1413,4 +1450,4 @@ Only Chromium Playwright with faked endpoints has covered these (moved from "Not
 
 ### Dependency exemptions to remove
 
-- [ ] (First half done in #290, 9 Dec 2026: the exemption is dropped; the overrides and the hand `cap add` remain.) Remove `tar@8.0.5` from `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` once it is past the release-age wait (published 2026-12-02 00:05 UTC; the owner accepted the exemption on #218 to clear GHSA-25mm-r35j-6hgm). Also drop the `@capacitor/cli>tar` and `miniflare>ws` overrides when those packages move to patched versions of their own, and run `cap add` once by hand on tar 8 (CI only runs `cap sync`).
+- [ ] Run `cap add` once by hand on tar 8 (CI only runs `cap sync`). The `tar` and `ws` overrides and the release-age exemptions are gone (15 Dec 2026): `@capacitor/cli` now asks for tar 8 and `miniflare` for ws 8.23.1, and the lockfile still holds tar 8.0.5.

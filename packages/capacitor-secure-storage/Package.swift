@@ -23,6 +23,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Capacitor", package: "capacitor-ios")
             ],
-            path: "ios/Sources/FlashSecureStoragePlugin")
+            path: "ios/Sources/FlashSecureStoragePlugin",
+            resources: [.process("PrivacyInfo.xcprivacy")])
     ]
 )

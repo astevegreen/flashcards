@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DexieStorage } from '../../platform-web/src/storage/dexie-storage.ts';
 import {
   reAddUnlistedMedia,
+  REBUILD_BLOCKED_HISTORY_INCOMPLETE,
   removeUnusedMedia,
   runDatabaseCheck,
   runMediaCheck,
@@ -178,6 +179,28 @@ describe('check database on a device', () => {
     expect(await snapshotWriteAllowed(storage, undefined)).toBe(true);
     const saved = await storage.getLocalSnapshot();
     expect(saved?.snapshot.cards.some((c) => c.id === card.id)).toBe(true);
+  });
+
+  it('never saves a rebuild while the history is incomplete (cold-start-replay.ts)', async () => {
+    const { storage, state, ctx } = await setup();
+    const card = [...state.current.cards.values()][0];
+    if (!card) throw new Error('no cards');
+    state.current.cards.delete(card.id);
+    const full = await runDatabaseCheck(ctx);
+    if (!full.rebuilt) throw new Error('expected a full rebuild');
+
+    // The log looks complete to the check (a log-replayed state has no snapshot watermarks),
+    // but the boot found it lacks history: the differences are listed, no rebuild is offered.
+    const held = { ...ctx, historyIncomplete: true };
+    const drifted = await runDatabaseCheck(held);
+    expect(drifted.mode).toBe('full');
+    expect(drifted.comparison.total).toBeGreaterThan(0);
+    expect(drifted.rebuilt).toBeUndefined();
+    await expect(
+      saveRebuiltCollection({ ...held, deviceId: 'dev-a' }, full.rebuilt),
+    ).rejects.toThrow(REBUILD_BLOCKED_HISTORY_INCOMPLETE);
+    expect(await storage.getLocalSnapshot()).toBeUndefined();
+    expect(await storage.getKv(COLLECTION_REBUILT_KV_KEY)).toBeUndefined();
   });
 
   it('reports a rebuild another tab saved over', async () => {

@@ -65,7 +65,7 @@
             var picked = (data.docs || []).map(function (d) {
               return { id: d.id, name: d.name, mimeType: d.mimeType, url: d.url };
             });
-            statusEl.textContent = 'Returning selected files to Flashcards…';
+            statusEl.textContent = 'Returning selected files to glōssa…';
             redirectWith({ files: JSON.stringify(picked) });
           } else if (data.action === google.picker.Action.CANCEL) {
             redirectWith({ files: '[]' });

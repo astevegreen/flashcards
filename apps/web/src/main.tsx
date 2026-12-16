@@ -116,6 +116,11 @@ async function boot(): Promise<void> {
     starterCatalogUrl,
     isPersonalBuild: !enableLicenseGate,
     licensePublicKeyHex,
+    // A reload restarts a schema upgrade, so the splash's late line (index.html) says to wait.
+    onStorageUpgrade: () => {
+      const late = document.getElementById('boot-late');
+      if (late) late.textContent = 'Updating your cards. Keep this page open.';
+    },
   });
 
   // Native shells (Capacitor / Tauri) run this identical bundle; swap in native services lazily (§10.1).
@@ -198,7 +203,13 @@ async function boot(): Promise<void> {
     storage.getSyncConfig(),
     storage.getSyncCursor(),
     storage.getDeviceMeta(),
-    storage.getLocalSnapshot(),
+    // One that is there but unreadable (`LocalSnapshotUnreadableError`, told by name so its class
+    // stays out of this chunk) boots as none, and the plan below checks the log for the history it
+    // held (CS-02).
+    storage.getLocalSnapshot().catch((err: unknown) => {
+      if ((err as Error | null)?.name !== 'LocalSnapshotUnreadableError') throw err;
+      return undefined;
+    }),
   ]);
   mark?.('reads');
   if (!meta) {
@@ -239,24 +250,34 @@ async function boot(): Promise<void> {
 
   // Fast cold-start hydration: the local snapshot + only incremental delta events when available.
   // An old-format snapshot is replaced by a log replay when the log covers it, or kept and saved
-  // again in the current format below (`cold-start-replay.ts`).
+  // again in the current format below; a newer build's is never hydrated. A log that lacks
+  // history the snapshot or the sync cursor claims opens with `historyIncomplete`, and no snapshot
+  // is saved over it (`cold-start-replay.ts`).
   let initialState: CollectionState;
   let replayedLog: Awaited<ReturnType<typeof storage.getAllEvents>> | undefined;
   let resaveSnapshot = false;
-  if (localSnapshot) {
+  let historyIncomplete = false;
+  if (localSnapshot || syncCursor) {
     const [{ planColdStart }] = await coldStartChunks;
     ({
       snapshot: localSnapshot,
       replayedLog,
       resave: resaveSnapshot,
-    } = await planColdStart(localSnapshot, () => storage.getAllEvents()));
+      historyIncomplete,
+    } = await planColdStart(
+      localSnapshot,
+      () => storage.getAllEvents(),
+      syncCursor?.remoteWatermarks,
+    ));
   }
 
   if (localSnapshot) {
+    // Overlap the storage delta read with snapshot deserialization on the main thread.
+    const deltaPromise = storage.getEventsAfterLocalSeq(localSnapshot.localSeq);
     const [, { deserializeCollectionState, serializeCollectionState }] = await coldStartChunks;
     // A fresh read from storage that nothing else holds: hydrate it without copying.
     initialState = deserializeCollectionState(localSnapshot.snapshot, { owned: true });
-    const delta = await storage.getEventsAfterLocalSeq(localSnapshot.localSeq);
+    const delta = await deltaPromise;
     if (delta.events.length > 0) {
       applyEventsWithDiff(initialState, delta.events);
     }
@@ -297,8 +318,8 @@ async function boot(): Promise<void> {
     initialState = applyEvents(createEmptyState(), events);
 
     // Save a local snapshot so later cold starts replay only the events after it
-    if (events.length > 0) {
-      if (events.length >= 200 || replayedLog !== undefined) {
+    if (events.length > 0 && !historyIncomplete) {
+      if (events.length >= 200 || resaveSnapshot) {
         // Capture maxLocalSeq synchronously before rendering so post-render mutations cannot race ahead
         const [maxLocalSeq, [, { serializeCollectionState }]] = await Promise.all([
           storage.getMaxLocalSeq(),
@@ -337,6 +358,7 @@ async function boot(): Promise<void> {
         {...(syncConfig !== undefined ? { initialSyncConfig: syncConfig } : {})}
         {...(syncCursor !== undefined ? { initialSyncCursor: syncCursor } : {})}
         {...(initialOAuthError !== undefined ? { initialOAuthError } : {})}
+        {...(historyIncomplete ? { historyIncomplete } : {})}
         exposeWhenSaved={(whenSaved) => {
           // The app's first effects ran, so its first render was committed (and usually painted).
           mark?.('ready');

@@ -1,12 +1,13 @@
-import type { FlashEvent, SyncCursorState } from '@flash/core';
-import type {
-  DeviceMeta,
-  LocalSnapshotRecord,
-  BackupStore,
-  MediaBlob,
-  StoredBackupInfo,
-  Storage,
-  SyncConfig,
+import { localSnapshotKeys, type FlashEvent, type SyncCursorState } from '@flash/core';
+import {
+  LocalSnapshotUnreadableError,
+  type DeviceMeta,
+  type LocalSnapshotRecord,
+  type BackupStore,
+  type MediaBlob,
+  type StoredBackupInfo,
+  type Storage,
+  type SyncConfig,
 } from '@flash/platform';
 import { base64ToBytes, bytesToBase64 } from '@flash/platform-web/base64';
 
@@ -69,7 +70,7 @@ const SCHEMA_STATEMENTS = [
   )`,
   // Serialized local snapshots for large collections (25k+ notes) also exceed Android's bridge
   // JSON string budget as a single row, so store them in bounded text chunks too. Each write uses
-  // a new `gen`; the `__local_snapshot_meta` kv row names the generation that is current.
+  // a new `gen`; each format's `__local_snapshot_meta` kv row names its current generation.
   `CREATE TABLE IF NOT EXISTS local_snapshot_chunks (
     gen TEXT NOT NULL,
     idx INTEGER NOT NULL,
@@ -97,7 +98,22 @@ const SYNC_CURSOR_KV_KEY = 'sync_cursor';
 const SYNC_CONFIG_KV_KEY = 'sync_config';
 const SNAPSHOT_KV_KEY = '__local_snapshot';
 const SNAPSHOT_META_KV_KEY = '__local_snapshot_meta';
+
+/** The kv row naming a snapshot key's current chunk generation; `latest` keeps the row it had. */
+function snapshotMetaKey(key: string): string {
+  return key === 'latest' ? SNAPSHOT_META_KV_KEY : `${SNAPSHOT_META_KV_KEY}:${key}`;
+}
+
+function isSnapshotMeta(meta: unknown): meta is SnapshotMeta {
+  if (typeof meta !== 'object' || meta === null) return false;
+  const m = meta as Partial<SnapshotMeta>;
+  return typeof m.gen === 'string' && Number.isInteger(m.chunks) && (m.chunks ?? 0) > 0;
+}
 const SNAPSHOT_CHUNK_CHARS = 512 * 1024;
+/** Bounded parallel chunk reads so JS decoding overlaps native bridge latency without exceeding Android's bridge budget. */
+const SNAPSHOT_READ_CONCURRENCY = 4;
+/** SQLite `PRAGMA user_version` for `SCHEMA_STATEMENTS`; returning launches skip all 14 DDL statements. */
+const SCHEMA_VERSION = 1;
 const EVENT_QUERY_PAGE = 500;
 /**
  * Bounds for one `executeBatch` call. On Capacitor a batch is one bridge call, so it stays well
@@ -253,9 +269,12 @@ export class CapacitorSqliteStorage implements Storage {
   private async ensureReady(): Promise<void> {
     if (!this.initializedPromise) {
       this.initializedPromise = (async () => {
-        for (const stmt of SCHEMA_STATEMENTS) {
-          await this.driver.execute(stmt);
-        }
+        const versionRows = await this.driver
+          .query<{ user_version?: number }>('PRAGMA user_version')
+          .catch(() => []);
+        if (versionRows[0]?.user_version === SCHEMA_VERSION) return;
+        await this.driver.executeBatch(SCHEMA_STATEMENTS.map((sql) => ({ sql, params: [] })));
+        await this.driver.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`).catch(() => undefined);
       })();
     }
     await this.initializedPromise;
@@ -356,6 +375,37 @@ export class CapacitorSqliteStorage implements Storage {
     await this.setKv(META_KV_KEY, meta);
   }
 
+  /**
+   * Stores `move.meta`'s new device ID in place of `oldDeviceId` (W04), all in one transaction:
+   * the old ID's events are written again under the new ID (same seq, HLC and payload, new event
+   * IDs), beside the originals. `kv` rows land with them. SQLite makes the copies, so the log never
+   * crosses the bridge.
+   */
+  async replaceDeviceId(
+    oldDeviceId: string,
+    move: {
+      meta: DeviceMeta;
+      cursor?: SyncCursorState;
+      kv?: Readonly<Record<string, unknown>>;
+    },
+  ): Promise<void> {
+    await this.ensureReady();
+    const copyEvents = {
+      sql: `INSERT INTO events (id, device, seq, hlc, type, v, card_id, payload_json, extra_fields_json)
+         SELECT lower(hex(randomblob(16))), ?, seq, hlc, type, v, card_id, payload_json, extra_fields_json
+         FROM events WHERE device = ? ORDER BY seq ASC`,
+      params: [move.meta.deviceId, oldDeviceId],
+    };
+    await this.driver.executeBatch([
+      // Not with nothing to copy: the batch call of the SQLite plugin is made for inserts that add
+      // a row, and no device has tested one that adds none.
+      ...(move.meta.seq > 0 ? [copyEvents] : []),
+      kvUpsert(META_KV_KEY, move.meta),
+      ...(move.cursor ? [kvUpsert(SYNC_CURSOR_KV_KEY, move.cursor)] : []),
+      ...Object.entries(move.kv ?? {}).map(([key, value]) => kvUpsert(key, value)),
+    ]);
+  }
+
   async getSyncCursor(): Promise<SyncCursorState | undefined> {
     return this.getKv<SyncCursorState>(SYNC_CURSOR_KV_KEY);
   }
@@ -379,32 +429,72 @@ export class CapacitorSqliteStorage implements Storage {
     );
   }
 
+  /**
+   * The first readable snapshot under `localSnapshotKeys()`, newest format first, never a newer
+   * format's. One that is there but can't be read whole is passed over for an older format's (boot
+   * replays the log over an older snapshot); when none can be read, this rejects with the first
+   * `LocalSnapshotUnreadableError`, not `undefined`: boot then checks the event log before it
+   * trusts it (CS-02), and the next save replaces it.
+   */
   async getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined> {
     await this.snapshotWrites;
-    const meta = await this.getKv<SnapshotMeta>(SNAPSHOT_META_KV_KEY);
-    if (meta && typeof meta.gen === 'string' && Number.isInteger(meta.chunks) && meta.chunks > 0) {
-      const parts: string[] = [];
-      for (let idx = 0; idx < meta.chunks; idx++) {
-        // One chunk per call, so no bridge response carries more than one chunk.
-        const rows = await this.readSnapshotChunk(meta.gen, idx); // NOSONAR
-        const part = rows[0]?.chunk;
-        if (part === undefined) return undefined;
-        parts.push(part);
-      }
+    let unreadable: LocalSnapshotUnreadableError | undefined;
+    for (const key of localSnapshotKeys()) {
+      const meta = await this.getKv<SnapshotMeta>(snapshotMetaKey(key)); // NOSONAR
+      if (!isSnapshotMeta(meta)) continue;
       try {
-        const snapshot = JSON.parse(parts.join('')) as LocalSnapshotRecord['snapshot'];
-        return { snapshot, localSeq: meta.localSeq, savedAt: meta.savedAt };
-      } catch {
-        return undefined;
+        return await this.readChunkedSnapshot(meta); // NOSONAR (S9382): newest first, then older
+      } catch (err) {
+        if (!(err instanceof LocalSnapshotUnreadableError)) throw err;
+        unreadable ??= err;
       }
     }
+    let legacy: LocalSnapshotRecord | undefined;
     try {
-      return await this.getKv<LocalSnapshotRecord>(SNAPSHOT_KV_KEY);
-    } catch {
+      legacy = await this.getKv<LocalSnapshotRecord>(SNAPSHOT_KV_KEY);
+    } catch (err) {
       // A legacy single-row snapshot can be too big to read back across the bridge (the reason
-      // for chunking). Boot then replays the log instead, and the next save replaces the row.
-      return undefined;
+      // for chunking).
+      throw (
+        unreadable ??
+        new LocalSnapshotUnreadableError(`The saved snapshot could not be read: ${String(err)}`)
+      );
     }
+    if (legacy === undefined && unreadable) throw unreadable;
+    return legacy;
+  }
+
+  private async readChunkedSnapshot(meta: SnapshotMeta): Promise<LocalSnapshotRecord> {
+    const parts = new Array<string>(meta.chunks);
+    // Pipeline up to SNAPSHOT_READ_CONCURRENCY chunk queries at a time: each response still
+    // carries a single <= 512 KB chunk, while hiding JS<->native bridge round-trip latency.
+    for (let base = 0; base < meta.chunks; base += SNAPSHOT_READ_CONCURRENCY) {
+      const end = Math.min(meta.chunks, base + SNAPSHOT_READ_CONCURRENCY);
+      const batch: Promise<void>[] = [];
+      for (let idx = base; idx < end; idx++) {
+        batch.push(
+          this.readSnapshotChunk(meta.gen, idx).then((rows) => {
+            const part = rows[0]?.chunk;
+            if (part === undefined) {
+              throw new LocalSnapshotUnreadableError(
+                `Part ${idx + 1} of ${meta.chunks} of the saved snapshot is missing.`,
+              );
+            }
+            parts[idx] = part;
+          }),
+        );
+      }
+      await Promise.all(batch); // NOSONAR (S9382): bounded concurrency keeps bridge payloads <= 512 KB
+    }
+    let snapshot: LocalSnapshotRecord['snapshot'];
+    try {
+      snapshot = JSON.parse(parts.join('')) as LocalSnapshotRecord['snapshot'];
+    } catch (err) {
+      throw new LocalSnapshotUnreadableError(
+        `The saved snapshot could not be read: ${String(err)}`,
+      );
+    }
+    return { snapshot, localSeq: meta.localSeq, savedAt: meta.savedAt };
   }
 
   /**
@@ -419,6 +509,8 @@ export class CapacitorSqliteStorage implements Storage {
 
   private async writeLocalSnapshot(record: LocalSnapshotRecord): Promise<void> {
     await this.ensureReady();
+    const metaKey = snapshotMetaKey(localSnapshotKeys()[0] ?? 'latest');
+    const previous = await this.getKv<SnapshotMeta>(metaKey).catch(() => undefined);
     const raw = JSON.stringify(record.snapshot);
     const gen = globalThis.crypto.randomUUID();
     let chunks = 0;
@@ -448,9 +540,40 @@ export class CapacitorSqliteStorage implements Storage {
       localSeq: record.localSeq,
       savedAt: record.savedAt,
     };
-    await this.setKv(SNAPSHOT_META_KV_KEY, meta);
-    await this.driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen <> ?`, [gen]);
+    await this.setKv(metaKey, meta);
+    // Only this key's own earlier generation goes, and chunks no meta row names (a write cut off
+    // before its meta row): another format's snapshot stays whole, so a build rolled back to it, or
+    // forward again, still finds its own (`localSnapshotKeys`).
+    if (isSnapshotMeta(previous) && previous.gen !== gen) {
+      await this.driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen = ?`, [previous.gen]);
+    }
+    await this.deleteOrphanSnapshotChunks();
     await this.deleteKv(SNAPSHOT_KV_KEY);
+  }
+
+  /** Deletes the chunks of generations that no format's meta row names. */
+  private async deleteOrphanSnapshotChunks(): Promise<void> {
+    const prefix = `${SNAPSHOT_META_KV_KEY}:`;
+    const metaRows = await this.driver.query<{ value_json: string }>(
+      `SELECT value_json FROM kv WHERE key = ? OR substr(key, 1, ?) = ?`,
+      [SNAPSHOT_META_KV_KEY, prefix.length, prefix],
+    );
+    const named = new Set<string>();
+    for (const row of metaRows) {
+      try {
+        const meta = JSON.parse(row.value_json) as unknown;
+        if (isSnapshotMeta(meta)) named.add(meta.gen);
+      } catch {
+        // A meta row that isn't JSON names no generation.
+      }
+    }
+    const gens = await this.driver.query<{ gen: string }>(
+      `SELECT DISTINCT gen FROM local_snapshot_chunks`,
+    );
+    for (const { gen } of gens) {
+      if (named.has(gen)) continue;
+      await this.driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen = ?`, [gen]); // NOSONAR
+    }
   }
 
   async getKv<T = unknown>(key: string): Promise<T | undefined> {

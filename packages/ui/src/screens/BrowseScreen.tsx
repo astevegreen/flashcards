@@ -12,12 +12,12 @@ import {
   stripCloze,
   type CardStateKind,
   type CategoryCriterion,
-  type KnownEvent,
   type Note,
   deckNoteType,
   noteField,
 } from '@flash/core';
 import { Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { LibraryOptionsMenu } from '../browse/LibraryOptionsMenu.tsx';
 import { useFixedRowWindow } from '../browse/useFixedRowWindow.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { NoteEditDialog } from '../components/NoteEditDialog.tsx';
@@ -28,6 +28,8 @@ import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { useNow } from '../state/useNow.ts';
 import { CategoryPicker } from '../study/CategoryPicker.tsx';
 import { setBrowseFilter } from '../study/filterStore.ts';
+
+type BrowseFilterValue = '' | CardStateKind | 'ai_unreviewed' | 'archived';
 
 const STATE_FILTER_OPTIONS: ReadonlyArray<{ value: CardStateKind; label: string }> = [
   { value: 'new', label: 'New' },
@@ -107,15 +109,7 @@ export function BrowseScreen({
   initialDeckId,
   initialDeckNonce,
 }: BrowseScreenProps = {}) {
-  const {
-    state,
-    stateVersion,
-    updateNote,
-    setNoteArchived,
-    markNoteReviewed,
-    emitEvents,
-    getEventFactory,
-  } = useApp();
+  const { state, stateVersion, updateNote, setNoteArchived, markNoteReviewed } = useApp();
   const active = useActiveLanguages();
   const [browseMode, setBrowseMode] = useState<'notes' | 'dictionary'>('notes');
   const [query, setQuery] = useState('');
@@ -135,9 +129,13 @@ export function BrowseScreen({
     }
   }
   const [categoryFilter, setCategoryFilter] = useState<CategoryCriterion | undefined>(undefined);
-  const [stateFilter, setStateFilter] = useState<CardStateKind | ''>('');
-  const [needsReviewOnly, setNeedsReviewOnly] = useState(false);
-  const [showArchivedOnly, setShowArchivedOnly] = useState(false);
+  const [browseFilterValue, setBrowseFilterValue] = useState<BrowseFilterValue>('');
+  const stateFilter: CardStateKind | '' =
+    browseFilterValue !== 'ai_unreviewed' && browseFilterValue !== 'archived'
+      ? browseFilterValue
+      : '';
+  const needsReviewOnly = browseFilterValue === 'ai_unreviewed';
+  const showArchivedOnly = browseFilterValue === 'archived';
   const [showNotesDraw, setShowNotesDraw] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [addingCard, setAddingCard] = useState(false);
@@ -258,20 +256,6 @@ export function BrowseScreen({
     showArchivedOnly,
   ]);
 
-  /** Suspends / unsuspends every card of a note (one `CardSuspended` event per changed card). */
-  const setNoteCardsSuspended = (noteId: string, suspended: boolean) => {
-    const cardIds = [...(state.cardIdsByNote.get(noteId) ?? [])].sort(compareCodeUnits);
-    const factory = getEventFactory();
-    const nowMs = Date.now();
-    const events: KnownEvent[] = [];
-    for (const cardId of cardIds) {
-      if (isCardSuspended(state, cardId) === suspended) continue;
-      const type = suspended ? 'CardSuspended' : 'CardUnsuspended';
-      events.push(factory.create(type, { card_id: cardId }, nowMs));
-    }
-    emitEvents(events);
-  };
-
   const selectedVisible = useMemo(
     () => filteredNotes.filter((n) => selected.has(n.id)).map((n) => n.id),
     [filteredNotes, selected],
@@ -307,9 +291,10 @@ export function BrowseScreen({
 
   return (
     <section className="@container flex flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="flex flex-col gap-2.5">
+        {/* Row 1: Title + Add card */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <h1 className="text-xl font-bold tracking-tight">
               {browseMode === 'notes' ? (
                 <>
@@ -322,157 +307,162 @@ export function BrowseScreen({
                 'Dictionary & Draw'
               )}
             </h1>
-
-            {/* Mode switcher: My cards | Dictionary & Draw (§6.3, §6.4) */}
-            <div
-              role="tablist"
-              aria-label="Library mode"
-              className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs font-semibold"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={browseMode === 'notes'}
-                data-testid="browse-tab-notes"
-                onClick={() => setBrowseMode('notes')}
-                className={`rounded-lg px-2.5 py-1 transition-colors ${
-                  browseMode === 'notes'
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'text-[var(--muted)] hover:text-[var(--fg)]'
-                }`}
-              >
-                My cards
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={browseMode === 'dictionary'}
-                data-testid="browse-tab-dictionary"
-                onClick={() => setBrowseMode('dictionary')}
-                className={`rounded-lg px-2.5 py-1 transition-colors ${
-                  browseMode === 'dictionary'
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'text-[var(--muted)] hover:text-[var(--fg)]'
-                }`}
-              >
-                Dictionary &amp; Draw
-              </button>
-            </div>
-
             {browseMode === 'notes' && (
-              <button
-                type="button"
-                data-testid="browse-add-card"
-                disabled={decks.length === 0}
-                title={decks.length === 0 ? 'Create a deck first' : undefined}
-                onClick={() => setAddingCard(true)}
-                className="rounded-xl border border-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
-              >
-                + Add card
-              </button>
+              <p className="text-xs text-[var(--muted)]">
+                Every word in your decks: search, edit, tag and clean up.
+              </p>
             )}
           </div>
+
           {browseMode === 'notes' && (
-            <p className="text-xs text-[var(--muted)]">
-              Every word in your decks: search, edit, tag and clean up.
-            </p>
+            <button
+              type="button"
+              data-testid="browse-add-card"
+              disabled={decks.length === 0}
+              title={decks.length === 0 ? 'Create a deck first' : undefined}
+              onClick={() => setAddingCard(true)}
+              className="min-h-10 shrink-0 rounded-xl border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
+            >
+              + Add card
+            </button>
           )}
         </div>
 
+        {/* Row 2: Mode switcher: My cards | Dictionary & Draw (§6.3, §6.4) */}
+        <div
+          role="tablist"
+          aria-label="Library mode"
+          className="grid w-full grid-cols-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs font-semibold sm:inline-flex sm:w-auto sm:self-start"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={browseMode === 'notes'}
+            data-testid="browse-tab-notes"
+            onClick={() => setBrowseMode('notes')}
+            className={`min-h-10 rounded-lg px-3 py-1.5 transition-colors ${
+              browseMode === 'notes'
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--muted)] hover:text-[var(--fg)]'
+            }`}
+          >
+            My cards
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={browseMode === 'dictionary'}
+            data-testid="browse-tab-dictionary"
+            onClick={() => setBrowseMode('dictionary')}
+            className={`min-h-10 rounded-lg px-3 py-1.5 transition-colors ${
+              browseMode === 'dictionary'
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--muted)] hover:text-[var(--fg)]'
+            }`}
+          >
+            Dictionary &amp; Draw
+          </button>
+        </div>
+
         {browseMode === 'notes' && (
-          // flex-initial, not flex-none: from 640 px the toolbar may still shrink to the row and
-          // wrap its controls, or it overflows the page sideways (768 px tablet, 844 px landscape).
-          <div className="flex max-w-full flex-1 flex-wrap items-center justify-start gap-2 sm:flex-initial">
-            <input
-              type="search"
-              enterKeyHint="search"
-              aria-label="Search notes by text or tag"
-              placeholder="Search fields or #tags..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="min-w-[12rem] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm sm:w-56 sm:flex-none"
-            />
-            {active.hasFeature('handwriting') && (
-              <button
-                type="button"
-                data-testid="browse-notes-draw-btn"
-                aria-pressed={showNotesDraw}
-                onClick={() => setShowNotesDraw((v) => !v)}
-                title="Draw a character to filter notes"
-                className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                  showNotesDraw
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
-                }`}
+          <div className="flex flex-col gap-2">
+            {/* Row 3: Deck + Filter selects (2-column grid on phones, stacked label for full select width) */}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-[var(--muted)] sm:flex-none sm:flex-row sm:items-center sm:gap-1.5">
+                <span data-testid="browse-deck-filter-label" className="shrink-0">
+                  Deck
+                </span>
+                <select
+                  aria-label="Filter by deck"
+                  value={deckFilter}
+                  onChange={(e) => setDeckFilter(e.target.value)}
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-sm font-normal text-[var(--fg)] sm:w-auto sm:flex-1"
+                >
+                  <option value="">All Decks</option>
+                  {decks.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-[var(--muted)] sm:flex-none sm:flex-row sm:items-center sm:gap-1.5">
+                <span data-testid="browse-state-filter-label" className="shrink-0">
+                  Filter
+                </span>
+                <select
+                  aria-label="Filter cards"
+                  data-testid="browse-state-filter"
+                  value={browseFilterValue}
+                  onChange={(e) => {
+                    const next = e.target.value as BrowseFilterValue;
+                    if ((next === 'archived') !== (browseFilterValue === 'archived')) {
+                      setSelected(new Set());
+                    }
+                    setBrowseFilterValue(next);
+                  }}
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-sm font-normal text-[var(--fg)] sm:w-auto sm:flex-1"
+                >
+                  <option value="">All cards</option>
+                  {STATE_FILTER_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                  <option value="ai_unreviewed">AI cards to check ({needsReviewCount})</option>
+                  {(archivedNotesCount > 0 || showArchivedOnly) && (
+                    <option value="archived">Archived ({archivedNotesCount})</option>
+                  )}
+                </select>
+              </label>
+            </div>
+
+            {/* Row 4: Search + Draw */}
+            <div className="flex items-center gap-2">
+              <input
+                type="search"
+                enterKeyHint="search"
+                aria-label="Search notes by text or tag"
+                placeholder="Search fields or #tags..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm sm:max-w-xs"
+              />
+              {active.hasFeature('handwriting') && (
+                <button
+                  type="button"
+                  data-testid="browse-notes-draw-btn"
+                  aria-pressed={showNotesDraw}
+                  onClick={() => setShowNotesDraw((v) => !v)}
+                  title="Draw a character to filter notes"
+                  className={`min-h-11 shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                    showNotesDraw
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  ✎ Draw
+                </button>
+              )}
+            </div>
+
+            {needsReviewOnly && (
+              <p
+                data-testid="browse-ai-filter-hint"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
               >
-                ✎ Draw
-              </button>
+                AI-generated cards waiting for your review. Open a card to verify it, or tap Mark
+                checked.
+              </p>
             )}
-            {/* Visible words beside the two filters ("Deck", "State"); the select keeps its longer
-                accessible name. */}
-            <label className="flex min-w-[10rem] max-w-full flex-1 items-center gap-1.5 text-xs font-semibold text-[var(--muted)] sm:flex-none">
-              <span data-testid="browse-deck-filter-label">Deck</span>
-              <select
-                aria-label="Filter by deck"
-                value={deckFilter}
-                onChange={(e) => setDeckFilter(e.target.value)}
-                className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-normal text-[var(--fg)]"
+            {showArchivedOnly && (
+              <p
+                data-testid="browse-archived-filter-hint"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--muted)]"
               >
-                <option value="">All Decks</option>
-                {decks.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex min-w-[10rem] max-w-full flex-1 items-center gap-1.5 text-xs font-semibold text-[var(--muted)] sm:flex-none">
-              <span data-testid="browse-state-filter-label">State</span>
-              <select
-                aria-label="Filter by card state"
-                data-testid="browse-state-filter"
-                value={stateFilter}
-                onChange={(e) => setStateFilter(e.target.value as CardStateKind | '')}
-                className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-normal text-[var(--fg)]"
-              >
-                <option value="">Any state</option>
-                {STATE_FILTER_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              data-testid="needs-review-filter"
-              aria-pressed={needsReviewOnly}
-              onClick={() => setNeedsReviewOnly((prev) => !prev)}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                needsReviewOnly
-                  ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
-              }`}
-            >
-              AI cards to check ({needsReviewCount})
-            </button>
-            {(archivedNotesCount > 0 || showArchivedOnly) && (
-              <button
-                type="button"
-                data-testid="archived-notes-filter"
-                aria-pressed={showArchivedOnly}
-                onClick={() => {
-                  setShowArchivedOnly((prev) => !prev);
-                  setSelected(new Set());
-                }}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  showArchivedOnly
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
-                }`}
-              >
-                Archived ({archivedNotesCount})
-              </button>
+                Archived cards come from notes you archived or rows removed during a linked file
+                refresh. Restore any card to study it again.
+              </p>
             )}
           </div>
         )}
@@ -493,54 +483,30 @@ export function BrowseScreen({
         </Suspense>
       ) : (
         <>
-          <div className="flex flex-wrap items-start gap-2">
-            {/* Its own full-width row, so the open tag list uses the whole content width instead
-                of the space the buttons leave; the Tags toggle keeps its natural width. */}
-            <div
-              data-testid="browse-category-row"
-              className="w-full min-w-0 basis-full [&>div>button:first-child]:self-start"
-            >
-              <CategoryPicker
-                categories={categories}
-                virtualCategories={leechCategory}
-                value={categoryFilter}
-                onChange={setCategoryFilter}
-                testIdPrefix="browse-category"
-              />
-            </div>
-            <button
-              type="button"
-              data-testid="open-tag-manager"
-              aria-expanded={showTagManager}
-              onClick={() => {
-                setShowTagManager((v) => !v);
-                setShowTagsGuide(false);
-              }}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)]"
-            >
-              Manage tags
-            </button>
-            <button
-              type="button"
-              data-testid="open-tags-guide"
-              aria-expanded={showTagsGuide}
-              onClick={() => {
-                setShowTagsGuide((v) => !v);
-                setShowTagManager(false);
-              }}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)]"
-            >
-              How tags work
-            </button>
-            <button
-              type="button"
-              data-testid="open-duplicate-finder"
-              aria-expanded={showDuplicates}
-              onClick={() => setShowDuplicates((v) => !v)}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)]"
-            >
-              Find duplicates
-            </button>
+          <div data-testid="browse-category-row" className="w-full min-w-0">
+            <CategoryPicker
+              categories={categories}
+              virtualCategories={leechCategory}
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              testIdPrefix="browse-category"
+              headerAction={
+                <LibraryOptionsMenu
+                  showTagManager={showTagManager}
+                  showTagsGuide={showTagsGuide}
+                  showDuplicates={showDuplicates}
+                  onToggleTagManager={() => {
+                    setShowTagManager((v) => !v);
+                    setShowTagsGuide(false);
+                  }}
+                  onToggleTagsGuide={() => {
+                    setShowTagsGuide((v) => !v);
+                    setShowTagManager(false);
+                  }}
+                  onToggleDuplicates={() => setShowDuplicates((v) => !v)}
+                />
+              }
+            />
           </div>
 
           {showDuplicates && (
@@ -786,24 +752,6 @@ export function BrowseScreen({
                           className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--fg)] hover:opacity-90"
                         >
                           Restore
-                        </button>
-                      )}
-
-                      {!note.archived && cardCount > 0 && (
-                        <button
-                          type="button"
-                          data-testid={`browse-suspend-note-${note.id}`}
-                          aria-pressed={allSuspended}
-                          title={
-                            allSuspended
-                              ? 'Put these cards back into Study'
-                              : 'Keep these cards out of Study until you show them again'
-                          }
-                          onClick={() => setNoteCardsSuspended(note.id, !allSuspended)}
-                          // Two lines on a phone, so the word keeps its width.
-                          className="w-20 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[11px] leading-tight font-semibold text-[var(--fg)] hover:opacity-90 sm:w-auto sm:px-2.5"
-                        >
-                          {allSuspended ? 'Show in study' : 'Hide from study'}
                         </button>
                       )}
 

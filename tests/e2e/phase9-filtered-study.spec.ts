@@ -90,9 +90,11 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await expect(list).toContainText('도서관');
     await page.getByLabel('Search notes by text or tag').fill('');
 
-    // Suspend 경험 (CardSuspended event) and find it with the Suspended state filter.
+    // Suspend 경험 via the selected-card options (CardSuspended event) and find it with the Suspended filter.
     const row = page.locator('[data-testid^="browse-row-"]', { hasText: '경험' });
-    await row.locator('[data-testid^="browse-suspend-note-"]').click();
+    await row.locator('[data-testid^="browse-select-"]').check();
+    await page.getByTestId('bulk-suspend').click();
+    await page.getByTestId('bulk-clear').click();
     await expect(row.getByTestId('browse-suspended-badge')).toHaveText('Hidden from study');
     await page.getByTestId('browse-state-filter').selectOption('suspended');
     await expect(browseHeading(page)).toContainText('(1)');
@@ -106,8 +108,9 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await openBrowse(page);
     await page.getByLabel('Filter by deck').selectOption({ label: 'Korean Core + Hanja' });
     const row2 = page.locator('[data-testid^="browse-row-"]', { hasText: '경험' });
-    await expect(row2.locator('[data-testid^="browse-suspend-note-"]')).toHaveText('Show in study');
-    await row2.locator('[data-testid^="browse-suspend-note-"]').click();
+    await row2.locator('[data-testid^="browse-select-"]').check();
+    await page.getByTestId('bulk-unsuspend').click();
+    await page.getByTestId('bulk-clear').click();
     await expect(row2.getByTestId('browse-suspended-badge')).toHaveCount(0);
     await openStudy(page);
     await expect(page.getByTestId('count-new')).toHaveText('4');
@@ -116,7 +119,9 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await openBrowse(page);
     await page.getByLabel('Filter by deck').selectOption({ label: 'Korean Core + Hanja' });
     const row3 = page.locator('[data-testid^="browse-row-"]', { hasText: '약속' });
-    await row3.locator('[data-testid^="browse-suspend-note-"]').click();
+    await row3.locator('[data-testid^="browse-select-"]').check();
+    await page.getByTestId('bulk-suspend').click();
+    await page.getByTestId('bulk-clear').click();
     await expect(row3.getByTestId('browse-suspended-badge')).toHaveText('Hidden from study');
     // Wait until the async persistence queue has written the events to IndexedDB.
     await expect

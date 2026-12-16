@@ -41,19 +41,28 @@ describe('Settings › About & legal', () => {
     expect(section.lastElementChild?.getAttribute('data-testid')).toBe('about-legal');
     const toggle = must(byTestId(m, 'about-legal-toggle'));
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    for (const id of ['sunset-promise', 'device-id-value', 'about-licenses-card'])
+    for (const id of [
+      'unlock-sunset-card',
+      'sunset-promise',
+      'device-id-value',
+      'about-licenses-card',
+    ])
       expect(byTestId(m, id), id).toBeNull();
-    // Real actions and the licence status stay visible.
-    expect(m.container.textContent).toContain('Reset Local Device Data');
-    await settle(() => expect(byTestId(m, 'unlock-sunset-card')).not.toBeNull());
-    expect(byTestId(m, 'unlock-sunset-card')?.textContent).not.toContain('Sunset Promise');
+    expect(m.container.textContent).not.toContain('Reset Local Device Data');
 
     await click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     await settle(() => {
-      for (const id of ['sunset-promise', 'device-id-value', 'about-licenses-card'])
+      for (const id of [
+        'unlock-sunset-card',
+        'sunset-promise',
+        'device-id-value',
+        'about-licenses-card',
+      ])
         expect(byTestId(m, id), id).not.toBeNull();
     });
+    expect(m.container.textContent).toContain('Reset Local Device Data');
+    expect(byTestId(m, 'unlock-sunset-card')?.textContent).not.toContain('Sunset Promise');
     await click(toggle);
     expect(byTestId(m, 'device-id-value')).toBeNull();
   });

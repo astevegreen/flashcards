@@ -48,15 +48,16 @@ function confirmArchive(count: number): boolean {
 export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFinderPanelProps>) {
   const { state, stateVersion, emitEvents, getEventFactory } = useApp();
   const [acrossDecksOnly, setAcrossDecksOnly] = useState(true);
+  const [distinguishHanja, setDistinguishHanja] = useState(true);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [message, setMessage] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [tagText, setTagText] = useState(DUPLICATE_TAG);
 
   const groups = useMemo(
-    () => findDuplicateGroups(state, { acrossDecksOnly }),
+    () => findDuplicateGroups(state, { acrossDecksOnly, distinguishHanja }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, stateVersion, acrossDecksOnly],
+    [state, stateVersion, acrossDecksOnly, distinguishHanja],
   );
 
   // Only the groups on screen: a bulk action never reaches a note the user cannot see. Archived
@@ -169,6 +170,18 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
             />
             Only across decks
           </label>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--muted)]">
+            <input
+              type="checkbox"
+              data-testid="duplicate-distinguish-hanja"
+              checked={distinguishHanja}
+              onChange={(e) => {
+                setDistinguishHanja(e.target.checked);
+                setShown(PAGE_SIZE);
+              }}
+            />
+            <span>Separate by Hanja</span>
+          </label>
           <button type="button" onClick={onClose} className={buttonClass}>
             Close
           </button>
@@ -176,9 +189,10 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
       </div>
       <p className="text-xs text-[var(--muted)]">
         Notes with the same key field (such as Word or Hanja), ignoring ruby readings and extra
-        spaces, in decks of the same language. Useful when an imported list (HSK, JLPT) overlaps
-        your own decks. Archiving keeps a note&apos;s review history; you can restore it from
-        Archived in Library. Nothing here deletes a note.
+        spaces, in decks of the same language. In Korean decks, notes with different Hanja are
+        treated as distinct homonyms unless &ldquo;Separate by Hanja&rdquo; is unchecked. Useful
+        when an imported list (HSK, JLPT) overlaps your own decks. Archiving keeps a note&apos;s
+        review history; you can restore it from Archived in Library. Nothing here deletes a note.
       </p>
       {groups.length > 0 && (
         <div
@@ -259,13 +273,18 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
               .filter((n): n is Note => n !== undefined);
             return (
               <li
-                key={`${group.language}:${group.key}`}
+                key={`${group.language}:${group.key}:${group.hanja ?? ''}`}
                 data-testid="duplicate-group"
                 className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0 truncate text-sm font-semibold" lang={group.language}>
                     {group.key}
+                    {group.hanja !== undefined && !group.key.includes(group.hanja) && (
+                      <span className="ml-1.5 font-normal text-[var(--muted)]">
+                        ({group.hanja})
+                      </span>
+                    )}
                     <span className="ml-2 text-xs font-normal text-[var(--muted)]">
                       {notesText(notes.length)} in {group.deckIds.length} deck
                       {group.deckIds.length === 1 ? '' : 's'}

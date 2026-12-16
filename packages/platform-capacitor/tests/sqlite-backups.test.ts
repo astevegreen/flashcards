@@ -1,4 +1,4 @@
-import type { StoredBackupInfo } from '@flash/platform';
+import { LocalSnapshotUnreadableError, type StoredBackupInfo } from '@flash/platform';
 import { describe, expect, it } from 'vitest';
 import { CapacitorSqliteStorage, type SqliteDriver } from '../src/storage/sqlite-storage.ts';
 import { InMemorySqliteDriver } from './support/in-memory-sqlite-driver.ts';
@@ -211,7 +211,52 @@ describe.each([
     expect(await storage.getLocalSnapshot()).toEqual(big);
   });
 
-  it('boots without a snapshot when a legacy row is too big to read back', async () => {
+  /** `driver`, with each local snapshot chunk read answered by `chunk(idx, stored)` instead. */
+  function withChunkReads(
+    driver: SqliteDriver,
+    chunk: (idx: number, stored: { chunk: string }[]) => { chunk: string }[],
+  ): SqliteDriver {
+    return {
+      execute: (sql, params) => driver.execute(sql, params),
+      query: async <T>(sql: string, params?: readonly unknown[]) => {
+        const rows = await driver.query<T>(sql, params);
+        if (!sql.includes('SELECT chunk FROM local_snapshot_chunks')) return rows;
+        return chunk(Number(params?.[1]), rows as { chunk: string }[]) as T[];
+      },
+      executeBatch: (statements) => driver.executeBatch(statements),
+    };
+  }
+
+  it('reports a snapshot with a missing chunk as unreadable, not as none (CS-02)', async () => {
+    const driver = await makeDriver();
+    const snapshot = { version: 2, t: 'x'.repeat(SNAPSHOT_CHUNK_CHARS * 2) } as never;
+    await new CapacitorSqliteStorage(driver).setLocalSnapshot({
+      snapshot,
+      localSeq: 1,
+      savedAt: 1,
+    });
+    const storage = new CapacitorSqliteStorage(
+      withChunkReads(driver, (idx, stored) => (idx === 1 ? [] : stored)),
+    );
+    const read = storage.getLocalSnapshot();
+    await expect(read).rejects.toBeInstanceOf(LocalSnapshotUnreadableError);
+    await expect(read).rejects.toThrow('Part 2 of 3 of the saved snapshot is missing.');
+    // The next save replaces it whole.
+    await storage.setLocalSnapshot({ snapshot: { version: 2 } as never, localSeq: 2, savedAt: 2 });
+    expect((await new CapacitorSqliteStorage(driver).getLocalSnapshot())?.localSeq).toBe(2);
+  });
+
+  it('reports a snapshot whose chunks are not JSON as unreadable', async () => {
+    const driver = await makeDriver();
+    const kept = { snapshot: { version: 2 } as never, localSeq: 1, savedAt: 1 };
+    await new CapacitorSqliteStorage(driver).setLocalSnapshot(kept);
+    const storage = new CapacitorSqliteStorage(
+      withChunkReads(driver, () => [{ chunk: '{"version":' }]),
+    );
+    await expect(storage.getLocalSnapshot()).rejects.toBeInstanceOf(LocalSnapshotUnreadableError);
+  });
+
+  it('reports a legacy row too big to read back as unreadable', async () => {
     const driver = await makeDriver();
     await new CapacitorSqliteStorage(driver).setKv('__local_snapshot', {
       snapshot: {},
@@ -227,7 +272,7 @@ describe.each([
       },
       executeBatch: (statements) => driver.executeBatch(statements),
     });
-    expect(await storage.getLocalSnapshot()).toBeUndefined();
+    await expect(storage.getLocalSnapshot()).rejects.toBeInstanceOf(LocalSnapshotUnreadableError);
   });
 
   it('leaves no chunks or row behind when a write fails halfway', async () => {
@@ -271,7 +316,8 @@ describe('the unread card cache (P5)', () => {
       payload: { deck_id: 'd' },
     };
     await new CapacitorSqliteStorage(driver).appendEvents([ev] as never);
-    // The card cache a pre-P5 build created and filled next to the log.
+    // The card cache a pre-P5 build (user_version 0) created and filled next to the log.
+    await driver.execute(`PRAGMA user_version = 0`);
     await driver.execute(`CREATE TABLE cards_cache (
       id TEXT PRIMARY KEY, deck_id TEXT NOT NULL, note_id TEXT NOT NULL, layout_id TEXT NOT NULL,
       due INTEGER NOT NULL, schedule_json TEXT NOT NULL)`);

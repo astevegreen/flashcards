@@ -1,4 +1,5 @@
 import {
+  buildExampleCourseEvents,
   buildStudyQueue,
   buildStudyQueuesByDeck,
   compareCodeUnits,
@@ -1632,10 +1633,11 @@ export function LibraryScreen({
           className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold">Lesson Pages ({pages.length})</h2>
               <p className="text-xs text-[var(--muted)]">
-                Markdown grammar guides with ruby, audio prompts, examples, and inline study cards.
+                Markdown study guides and grammar notes with ruby readings, audio playback, and
+                inline card previews. Use them standalone or as steps inside a Course.
               </p>
             </div>
             <button
@@ -1649,7 +1651,22 @@ export function LibraryScreen({
           </div>
 
           {pages.length === 0 ? (
-            <p className="text-xs text-[var(--muted)]">No lesson pages yet.</p>
+            <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg)] p-3">
+              <p className="text-xs text-[var(--muted)]">
+                No lesson pages yet. Load an example lesson to see formatting and how reading a page
+                unlocks the next course step, or tap <strong>+ New Page</strong> to write one.
+              </p>
+              <button
+                type="button"
+                data-testid="load-example-page-btn"
+                onClick={() =>
+                  emitEvents(buildExampleCourseEvents(getEventFactory(), Date.now(), decks[0]?.id))
+                }
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-2)]"
+              >
+                Load example lesson
+              </button>
+            </div>
           ) : (
             <div className="flex flex-col gap-2">
               {pages.map((page) => (

@@ -69,6 +69,22 @@ export class InMemorySqliteDriver implements SqliteDriver {
       });
       return;
     }
+    if (
+      norm.startsWith('INSERT INTO events') &&
+      norm.includes('SELECT lower(hex(randomblob(16)))')
+    ) {
+      const [device, from] = params;
+      const copied = this.events.filter((e) => e.device === from).sort((a, b) => a.seq - b.seq);
+      for (const row of copied) {
+        this.events.push({
+          ...row,
+          local_seq: this.nextLocalSeq++,
+          id: globalThis.crypto.randomUUID(),
+          device: paramText(device, ''),
+        });
+      }
+      return;
+    }
     if (norm.startsWith('INSERT OR REPLACE INTO media')) {
       const hash = String(params[0] ?? '');
       this.media.set(hash, {
@@ -219,6 +235,19 @@ export class InMemorySqliteDriver implements SqliteDriver {
     if (norm.startsWith('SELECT bytes_b64 FROM backups WHERE backup_id = ?')) {
       const row = this.backups.get(paramText(params[0], ''));
       return row ? ([{ bytes_b64: row.bytes_b64 }] as T[]) : [];
+    }
+    if (norm.startsWith('SELECT DISTINCT gen FROM local_snapshot_chunks')) {
+      const gens = new Set(
+        [...this.snapshotChunks.keys()].map((k) => k.slice(0, k.indexOf('\u0000'))),
+      );
+      return [...gens].map((gen) => ({ gen }) as T);
+    }
+    if (norm.startsWith('SELECT value_json FROM kv WHERE key = ? OR substr(key, 1, ?) = ?')) {
+      const exact = typeof params[0] === 'string' ? params[0] : '';
+      const prefix = typeof params[2] === 'string' ? params[2] : '';
+      return [...this.kv.entries()]
+        .filter(([k]) => k === exact || k.startsWith(prefix))
+        .map(([, raw]) => ({ value_json: raw }) as T);
     }
     if (norm.startsWith('SELECT value_json FROM kv WHERE key = ?')) {
       const raw = this.kv.get(String(params[0] ?? ''));

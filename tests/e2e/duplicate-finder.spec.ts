@@ -23,6 +23,7 @@ test.describe('Duplicate finder', () => {
 
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('browse-list')).toBeVisible();
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-duplicate-finder').click();
     const finder = page.getByTestId('duplicate-finder');
     await expect(finder).toBeVisible();
@@ -76,6 +77,7 @@ test.describe('Duplicate finder', () => {
 
     await page.getByRole('button', { name: 'Library', exact: true }).first().click();
     await expect(page.getByTestId('browse-list')).toBeVisible();
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-duplicate-finder').click();
     const finder = page.getByTestId('duplicate-finder');
     await expect(finder.getByTestId('duplicate-group-count')).toHaveText('(2)');
@@ -130,7 +132,7 @@ test.describe('Duplicate finder', () => {
     await expect(browseHeading(page)).toContainText('(0)');
 
     // Archived, not deleted: both notes wait under Archived, restorable.
-    await page.getByTestId('archived-notes-filter').click();
+    await page.getByTestId('browse-state-filter').selectOption('archived');
     await expect(browseHeading(page)).toContainText('(2)');
   });
 });

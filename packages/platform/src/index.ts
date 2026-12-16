@@ -87,6 +87,19 @@ export interface LocalSnapshotRecord {
   savedAt: number;
 }
 
+/**
+ * `getLocalSnapshot` found a snapshot but could not read it back whole (a missing chunk, bad
+ * JSON). Not the same as no snapshot: on a device that bootstrapped from a cloud snapshot it held
+ * history the event log lacks, so boot checks the log before it trusts it (`main.tsx`, which
+ * tells it by name).
+ */
+export class LocalSnapshotUnreadableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LocalSnapshotUnreadableError';
+  }
+}
+
 export interface Storage {
   /** The IndexedDB database name (web only); the single-writer tab lock is named after it. */
   readonly dbName?: string;
@@ -110,8 +123,13 @@ export interface Storage {
   setSyncCursor(cursor: SyncCursorState): Promise<void>;
   getSyncConfig(): Promise<SyncConfig | undefined>;
   setSyncConfig(config: SyncConfig): Promise<void>;
-  /** A fresh copy on every call, which the caller owns: boot hydrates it without copying. */
+  /**
+   * A fresh copy on every call, which the caller owns: boot hydrates it without copying. Read
+   * under the first of `localSnapshotKeys()` (`@flash/core`) that holds one, never a newer
+   * format's key. Rejects with `LocalSnapshotUnreadableError` when one is there but unreadable.
+   */
   getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined>;
+  /** Saved under the first of `localSnapshotKeys()`, this build's format. */
   setLocalSnapshot(record: LocalSnapshotRecord): Promise<void>;
   getKv<T = unknown>(key: string): Promise<T | undefined>;
   setKv(key: string, value: unknown): Promise<void>;

@@ -910,7 +910,8 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             </Explain>
           </div>
           <p data-testid="sources-description" className="text-xs text-[var(--muted)]">
-            {linkedSourcesDescription(platform)}
+            {linkedSourcesDescription(platform)} Separate from Cloud Sync, which syncs your decks
+            and study progress between your own devices.
           </p>
         </div>
 

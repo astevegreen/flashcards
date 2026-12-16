@@ -59,7 +59,9 @@ test.describe('Deleting a card and a deck', () => {
 
     await expect(noteRow(page, '학교')).toHaveCount(0);
     await expect(browseHeading(page)).toContainText(`(${KOREAN_CARDS - 1})`);
-    await expect(page.getByTestId('archived-notes-filter')).toContainText('Archived (1)');
+    await expect(
+      page.getByTestId('browse-state-filter').locator('option[value="archived"]'),
+    ).toContainText('Archived (1)');
 
     // Study no longer counts its card.
     expect(await newCount(page)).toBe(newBefore - 1);
@@ -73,11 +75,11 @@ test.describe('Deleting a card and a deck', () => {
     await expect(noteRow(page, '학교')).toHaveCount(0);
 
     // The undo: Restore from the archived list.
-    await page.getByTestId('archived-notes-filter').click();
+    await page.getByTestId('browse-state-filter').selectOption('archived');
     await expect(noteRow(page, '학교')).toHaveCount(1);
     await noteRow(page, '학교').locator('[data-testid^="browse-restore-note-"]').click();
     await expect(noteRow(page, '학교')).toHaveCount(0);
-    await page.getByTestId('archived-notes-filter').click();
+    await page.getByTestId('browse-state-filter').selectOption('');
     await expect(browseHeading(page)).toContainText(`(${KOREAN_CARDS})`);
     await expect(noteRow(page, '학교')).toHaveCount(1);
     expect(await newCount(page)).toBe(newBefore);

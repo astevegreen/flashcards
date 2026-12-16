@@ -568,6 +568,9 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
     // 3. Save settings, then Reset Local Device Data -> in-memory TTS config clears immediately without reload
     await page.getByTestId('tts-save-btn').click();
     await expect(page.getByTestId('tts-provider-select')).toHaveValue('google');
+    if ((await page.getByTestId('about-legal-toggle').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('about-legal-toggle').click();
+    }
     // Reset asks for confirmation first (C6).
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Reset Local Device Data' }).click();

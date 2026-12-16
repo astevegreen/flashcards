@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Flashcards",
+  "productName": "Glossa",
   "version": "../../../package.json",
   "identifier": "app.flashcards.localfirst",
   "build": {
@@ -20,7 +20,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Flashcards — Local-First Study",
+        "title": "glōssa — Local-First Study",
         "width": 1160,
         "height": 800,
         "minWidth": 390,

@@ -108,20 +108,30 @@ export interface CapacitorGoogleSignInConfig extends GoogleSignInOptions {
   iOSClientId?: string;
 }
 
-/** Native Google Sign-In via Android Credential Manager / iOS GoogleSignIn (`createGoogleSignIn`). */
-export async function createGoogleSignInPlugin(
+/**
+ * Native Google Sign-In via Android Credential Manager / iOS GoogleSignIn (`createGoogleSignIn`).
+ * Initializes `@capgo/capacitor-social-login` lazily on first login/logout so app boot never
+ * blocks on Play Services / Credential Manager before the first study card paints.
+ */
+export function createGoogleSignInPlugin(
   config: CapacitorGoogleSignInConfig,
-): Promise<NativeGoogleSignInPlugin> {
-  await SocialLogin.initialize({
-    google: {
-      webClientId: config.webClientId,
-      ...(config.iOSClientId ? { iOSClientId: config.iOSClientId } : {}),
-      mode: 'online',
-    },
-  });
+): NativeGoogleSignInPlugin {
+  let initPromise: Promise<void> | null = null;
+  const ensureInitialized = () =>
+    (initPromise ??= SocialLogin.initialize({
+      google: {
+        webClientId: config.webClientId,
+        ...(config.iOSClientId ? { iOSClientId: config.iOSClientId } : {}),
+        mode: 'online',
+      },
+    }).catch((err: unknown) => {
+      initPromise = null;
+      throw err;
+    }));
   return createGoogleSignIn(
     {
       login: async ({ scopes, silent }) => {
+        await ensureInitialized();
         const res = await SocialLogin.login({
           provider: 'google',
           options: googleLoginOptions(scopes, silent),
@@ -129,6 +139,7 @@ export async function createGoogleSignInPlugin(
         return res.result;
       },
       logout: async () => {
+        await ensureInitialized();
         await SocialLogin.logout({ provider: 'google' });
       },
     },

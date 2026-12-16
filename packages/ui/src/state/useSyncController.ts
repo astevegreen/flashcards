@@ -4,6 +4,7 @@ import {
   type FlashEvent,
   type SyncCursorState,
 } from '@flash/core';
+import type { SyncedDeviceInfo } from '@flash/core/sync';
 import type {
   DeviceMeta,
   PlatformServices,
@@ -50,6 +51,7 @@ export interface SyncUiState {
    * Nothing is bound, pulled or pushed until the user chooses.
    */
   collectionChoice?: { expectedCollectionId: string; remoteCollectionId: string };
+  syncedDevices?: SyncedDeviceInfo[];
 }
 
 /**
@@ -60,10 +62,12 @@ export interface SyncUiState {
 export async function runGuardedSyncCycle(
   run: () => Promise<void>,
   setSyncState: Dispatch<SetStateAction<SyncUiState>>,
+  isCurrentEpoch?: () => boolean,
 ): Promise<void> {
   try {
     await run();
   } catch {
+    if (isCurrentEpoch && !isCurrentEpoch()) return;
     setSyncState((prev) =>
       prev.status === 'syncing'
         ? {
@@ -113,6 +117,8 @@ export interface UseSyncControllerOptions {
   lastLocalSnapshotCountRef: MutableRefObject<number>;
   /** When this tab started; sync snapshot writes check the rebuild stamp against it. */
   startedAtMs?: number;
+  /** Boot found the log without part of this device's history: sync writes no snapshot. */
+  historyIncomplete?: boolean;
   onStateMutated: (nextMeta?: DeviceMeta) => void;
   onReplaceState: (nextState: CollectionState, nextMeta: DeviceMeta) => void;
   /** Held by AppProvider (seeded by `initialSyncUiState`) so first paint needs no controller. */
@@ -175,6 +181,7 @@ export function useSyncController({
   enqueuePersist,
   lastLocalSnapshotCountRef,
   startedAtMs,
+  historyIncomplete,
   onStateMutated,
   onReplaceState,
   syncState,
@@ -207,6 +214,7 @@ export function useSyncController({
   const idlePushTimerRef = useRef<number | null>(null);
   const lastSyncCompletedAtRef = useRef<number>(initialSyncCursor?.lastSyncedAt ?? 0);
   const collectionChoiceEpochRef = useRef<number>(0);
+  const syncEpochRef = useRef<number>(0);
 
   const clearIdlePushTimer = useCallback(() => {
     if (idlePushTimerRef.current !== null) {
@@ -243,14 +251,17 @@ export function useSyncController({
       lastLocalSnapshotCountRef,
       lastSyncCompletedAtRef,
       collectionChoiceEpochRef,
+      syncEpochRef,
       enqueuePersist,
       ...(startedAtMs !== undefined ? { startedAtMs } : {}),
+      ...(historyIncomplete ? { historyIncomplete } : {}),
       onStateMutated,
       onReplaceState,
       setSyncState,
     }),
     [
       enqueuePersist,
+      historyIncomplete,
       lastLocalSnapshotCountRef,
       factoryRef,
       metaRef,
@@ -284,6 +295,7 @@ export function useSyncController({
       return;
     }
 
+    const epoch = syncEpochRef.current;
     inFlightRef.current = true;
     setSyncState((prev) => ({
       ...prev,
@@ -293,15 +305,21 @@ export function useSyncController({
     }));
 
     try {
-      await runGuardedSyncCycle(async () => {
-        const { runSyncCycle } = await import('./syncRunner.ts');
-        await runSyncCycle(makeRunnerCtx(), provider);
-      }, setSyncState);
+      await runGuardedSyncCycle(
+        async () => {
+          const { runSyncCycle } = await import('./syncRunner.ts');
+          await runSyncCycle(makeRunnerCtx(), provider, { syncEpoch: epoch });
+        },
+        setSyncState,
+        () => syncEpochRef.current === epoch,
+      );
     } finally {
-      inFlightRef.current = false;
-      if (queuedRef.current) {
-        queuedRef.current = false;
-        void executeSync();
+      if (syncEpochRef.current === epoch) {
+        inFlightRef.current = false;
+        if (queuedRef.current) {
+          queuedRef.current = false;
+          void executeSync();
+        }
       }
     }
   }, [clearIdlePushTimer, makeRunnerCtx, metaRef, setSyncState]);
@@ -545,6 +563,9 @@ export function useSyncController({
   }, [clearCollectionBinding, executeSync, makeRunnerCtx, platform]);
 
   const disconnectSync = useCallback(async (): Promise<void> => {
+    syncEpochRef.current += 1;
+    inFlightRef.current = false;
+    queuedRef.current = false;
     clearIdlePushTimer();
     lastSyncCompletedAtRef.current = 0;
     const { disconnectActiveSync } = await import('./syncRunner.ts');
@@ -572,6 +593,9 @@ export function useSyncController({
   );
 
   const resetSyncState = useCallback(() => {
+    syncEpochRef.current += 1;
+    inFlightRef.current = false;
+    queuedRef.current = false;
     clearIdlePushTimer();
     lastSyncCompletedAtRef.current = 0;
     workerRef.current?.terminate();

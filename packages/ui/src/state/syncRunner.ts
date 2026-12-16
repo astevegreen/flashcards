@@ -8,6 +8,7 @@ import {
   mergeStatePatch,
   receiveHlc,
   serializeCollectionState,
+  SyncTransportError,
   type CollectionState,
   type CollectionStatePatch,
   type EventFactory,
@@ -24,7 +25,7 @@ import type {
   SyncProviderKind,
   SyncTransport,
 } from '@flash/platform';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import type { SyncUiState, SyncUiStatus } from './useSyncController.ts';
 import {
   claimLocalSnapshot,
@@ -34,6 +35,8 @@ import {
 import { snapshotWriteAllowed } from './rebuildSignal.ts';
 import { MAIN_THREAD_PULL_MAX_EVENTS } from './syncPullThreshold.ts';
 import { isNavigatorOnline } from './syncShell.ts';
+
+type SyncSnapshotBuilder = NonNullable<Parameters<typeof runSync>[0]['buildSnapshotState']>;
 
 function buildWatermarks(
   deviceId: string,
@@ -120,27 +123,31 @@ export async function applyEventsViaWorkerWithConcurrentCatchup(options: {
 
 export interface SyncRunnerContext {
   platform: PlatformServices;
-  stateRef: MutableRefObject<CollectionState>;
-  metaRef: MutableRefObject<DeviceMeta>;
-  factoryRef: MutableRefObject<EventFactory>;
-  configRef: MutableRefObject<SyncConfig>;
-  cursorRef: MutableRefObject<SyncCursorState | undefined>;
-  localFolderTransportRef: MutableRefObject<SyncTransport | null>;
-  workerRef: MutableRefObject<ReplayWorkerClient | null>;
-  workerHydratedRef: MutableRefObject<boolean>;
-  workerTrackingLocalRef: MutableRefObject<boolean>;
-  pendingWorkerLocalEventsRef: MutableRefObject<FlashEvent[]>;
-  reviewsSinceSyncRef: MutableRefObject<number>;
-  lastLocalSnapshotCountRef: MutableRefObject<number>;
-  lastSyncCompletedAtRef: MutableRefObject<number>;
+  stateRef: RefObject<CollectionState>;
+  metaRef: RefObject<DeviceMeta>;
+  factoryRef: RefObject<EventFactory>;
+  configRef: RefObject<SyncConfig>;
+  cursorRef: RefObject<SyncCursorState | undefined>;
+  localFolderTransportRef: RefObject<SyncTransport | null>;
+  workerRef: RefObject<ReplayWorkerClient | null>;
+  workerHydratedRef: RefObject<boolean>;
+  workerTrackingLocalRef: RefObject<boolean>;
+  pendingWorkerLocalEventsRef: RefObject<FlashEvent[]>;
+  reviewsSinceSyncRef: RefObject<number>;
+  lastLocalSnapshotCountRef: RefObject<number>;
+  lastSyncCompletedAtRef: RefObject<number>;
   /**
    * Bumped each time the user answers the "different collection" question. A sync that started
    * before the answer never raises the question again (see runSyncCycle).
    */
-  collectionChoiceEpochRef: MutableRefObject<number>;
+  collectionChoiceEpochRef: RefObject<number>;
+  /** Bumped on disconnect/reset so an in-flight pre-disconnect sync cannot overwrite post-disconnect state. */
+  syncEpochRef?: RefObject<number>;
   enqueuePersist: (task: () => Promise<void>) => Promise<void>;
   /** When this tab started: a collection rebuilt since then keeps its snapshot (rebuildSignal.ts). */
   startedAtMs?: number;
+  /** Boot found the log without part of this device's history: no snapshot is written. */
+  historyIncomplete?: boolean;
   onStateMutated: (nextMeta?: DeviceMeta) => void;
   onReplaceState: (nextState: CollectionState, nextMeta: DeviceMeta) => void;
   setSyncState: React.Dispatch<React.SetStateAction<SyncUiState>>;
@@ -290,21 +297,41 @@ async function resolveActiveTransport(
   }
 }
 
+export const SYNC_CYCLE_TIMEOUT_MS = 90_000;
+
+function detectDeviceLabel(): string {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  if (/Android/i.test(ua)) return 'Android';
+  if (/iPad/i.test(ua)) return 'iPad';
+  if (/iPhone/i.test(ua)) return 'iPhone';
+  if (/Windows/i.test(ua)) return 'Windows';
+  if (/Macintosh|Mac OS X/i.test(ua)) return 'macOS';
+  if (/Linux/i.test(ua)) return 'Linux';
+  return 'Web';
+}
+
 export async function runSyncCycle(
   ctx: SyncRunnerContext,
   provider: SyncProviderKind,
+  opts?: { syncEpoch?: number; cycleTimeoutMs?: number },
 ): Promise<void> {
+  const isStale = () =>
+    opts?.syncEpoch !== undefined &&
+    ctx.syncEpochRef !== undefined &&
+    ctx.syncEpochRef.current !== opts.syncEpoch;
   const choiceEpoch = ctx.collectionChoiceEpochRef.current;
   try {
     await ctx.enqueuePersist(async () => {});
+    if (isStale()) return;
     // A Check database rebuild replaced the collection on disk since this tab started: the tab is
     // stale until it reloads (its reload prompt shows), so it stops syncing.
     if (!(await snapshotWriteAllowed(ctx.platform.storage, ctx.startedAtMs))) {
-      ctx.setSyncState((prev) => ({ ...prev, status: 'idle' }));
+      if (!isStale()) ctx.setSyncState((prev) => ({ ...prev, status: 'idle' }));
       return;
     }
 
     const transport = await resolveActiveTransport(ctx, provider);
+    if (isStale()) return;
     if (!transport) {
       ctx.setSyncState((prev) => ({
         ...prev,
@@ -321,6 +348,7 @@ export async function runSyncCycle(
       ctx.cursorRef.current ??
       (await ctx.platform.storage.getSyncCursor()) ??
       createInitialSyncCursor(ctx.metaRef.current.collectionId);
+    if (isStale()) return;
     ctx.cursorRef.current = currentCursor;
 
     const deviceId = ctx.metaRef.current.deviceId;
@@ -338,10 +366,21 @@ export async function runSyncCycle(
       if (expected?.provider === provider) expectedCollectionId = expected.collectionId;
     }
 
-    const result = await runSync({
+    const buildSnapshotState: SyncSnapshotBuilder = (pulledEvents, hydratedSnap) =>
+      Promise.resolve(
+        buildCloudSnapshotState(
+          ctx.stateRef.current,
+          buildWatermarks(deviceId, localOwnSeq, currentCursor),
+          pulledEvents,
+          hydratedSnap?.state,
+        ),
+      );
+    const cycleTimeoutMs = opts?.cycleTimeoutMs ?? SYNC_CYCLE_TIMEOUT_MS;
+    const syncPromise = runSync({
       transport,
       ...(expectedCollectionId !== undefined ? { expectedCollectionId } : {}),
       deviceId,
+      deviceName: detectDeviceLabel(),
       cursor: currentCursor,
       localOwnSeq,
       currentTotalEvents: getTotalAppliedEventCount(ctx.stateRef.current),
@@ -357,14 +396,32 @@ export async function runSyncCycle(
         putLocalMedia: (media) => ctx.platform.storage.putMedia(media),
       },
       knownMediaEntries: [...ctx.stateRef.current.media.values()],
-      buildSnapshotState: async (pulledEvents, hydratedSnap) =>
-        buildCloudSnapshotState(
-          ctx.stateRef.current,
-          buildWatermarks(deviceId, localOwnSeq, currentCursor),
-          pulledEvents,
-          hydratedSnap?.state,
-        ),
+      // Events still sync both ways, but a device that booted without part of its history writes
+      // no cloud snapshot: its watermarks would tell new devices they hold that history.
+      ...(ctx.historyIncomplete ? {} : { buildSnapshotState }),
     });
+
+    let cycleTimer: ReturnType<typeof setTimeout> | undefined;
+    const result =
+      cycleTimeoutMs > 0
+        ? await Promise.race([
+            syncPromise,
+            new Promise<never>((_resolve, reject) => {
+              cycleTimer = setTimeout(() => {
+                reject(
+                  new SyncTransportError(
+                    'NETWORK',
+                    'Sync timed out. Check your connection and try again.',
+                  ),
+                );
+              }, cycleTimeoutMs);
+            }),
+          ]).finally(() => {
+            if (cycleTimer !== undefined) clearTimeout(cycleTimer);
+          })
+        : await syncPromise;
+
+    if (isStale()) return;
 
     if (result.status === 'collection_choice_required') {
       // Nothing was bound, pulled or pushed: wait for the user's choice (see resolveCollectionChoice).
@@ -499,6 +556,7 @@ export async function runSyncCycle(
       });
     } else if (result.pulledEvents.length > 0) {
       await applyRemoteEventsOffMainThread(ctx, result.pulledEvents, currentCursor);
+      if (isStale()) return;
       ctx.onStateMutated(metaChanged ? nextMeta : undefined);
 
       const totalNow = getTotalAppliedEventCount(ctx.stateRef.current);
@@ -508,9 +566,11 @@ export async function runSyncCycle(
       // with it, so the next edit doesn't snapshot them again. "Large" grows with the collection,
       // as the local cadence does (syncPullSnapshotEvents).
       const cardCount = ctx.stateRef.current.cards.size;
+      // A device that booted without part of its history saves none (`historyIncomplete`).
       const shouldSaveLocalSnapshot =
-        localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow, cardCount) ||
-        result.pulledEvents.length >= syncPullSnapshotEvents(cardCount);
+        !ctx.historyIncomplete &&
+        (localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow, cardCount) ||
+          result.pulledEvents.length >= syncPullSnapshotEvents(cardCount));
       const localSnapPayload = shouldSaveLocalSnapshot
         ? serializeCollectionState(
             ctx.stateRef.current,
@@ -576,10 +636,14 @@ export async function runSyncCycle(
       // A segment another device wrote that could not be read is retried, and an own event too big
       // to upload holds back this device's push; say so in Settings.
       ...(notice !== undefined ? { errorMessage: notice } : {}),
+      ...(result.cursor.knownDevices !== undefined
+        ? { syncedDevices: result.cursor.knownDevices }
+        : {}),
       lastPulledCount: result.pulledEvents.length,
       lastPushedCount: result.pushedEventCount,
     });
   } catch (err) {
+    if (isStale()) return;
     const msg = err instanceof Error ? err.message : String(err);
     let nextStatus: SyncUiStatus = 'error';
     if (isSyncTransportError(err)) {

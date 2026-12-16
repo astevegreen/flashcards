@@ -4,26 +4,46 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#0a121f" />
     <script src="/theme-boot.js"></script>
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <title>Flashcards</title>
+    <link
+      rel="icon"
+      type="image/png"
+      href="/favicon-light.png"
+      media="(prefers-color-scheme: light)"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      href="/favicon-dark.png"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>glōssa</title>
     <!--
       Boot splash, painted before any JS or CSS file arrives; React's first render (the app, the
       other-tab screen) replaces it. It reads the theme's --bg/--fg when a pre-paint theme script
       sets them, else the defaults of styles.css. Its background matches the Android launch theme
-      (apps/mobile/android/.../values{,-night}/colors.xml) and its icon sits where that one does.
+      (apps/mobile/android/.../values{,-night}/colors.xml).
     -->
     <style>
       :root {
-        --boot-bg: #f8fafc;
-        --boot-fg: #0f172a;
+        --boot-bg: #f4f2e6;
+        --boot-fg: #18181b;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --boot-bg: #0b1120;
-          --boot-fg: #f1f5f9;
+          --boot-bg: #0a121f;
+          --boot-fg: #f8f4ec;
         }
+      }
+      html[data-scheme='light'] {
+        --boot-bg: #f4f2e6;
+        --boot-fg: #18181b;
+      }
+      html[data-scheme='dark'] {
+        --boot-bg: #0a121f;
+        --boot-fg: #f8f4ec;
       }
       html {
         background: var(--bg, var(--boot-bg));
@@ -34,8 +54,8 @@
         inset: 0;
         display: grid;
         place-items: center;
-        background: var(--bg, var(--boot-bg));
-        color: var(--fg, var(--boot-fg));
+        background: var(--boot-bg);
+        color: var(--boot-fg);
         font:
           600 1.25rem/1.2 system-ui,
           -apple-system,
@@ -43,32 +63,48 @@
           Roboto,
           sans-serif;
       }
-      .boot-splash svg {
-        width: 128px;
-        height: 128px;
+      .boot-splash-art {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        user-select: none;
+        pointer-events: none;
+      }
+      .boot-splash-dark {
+        display: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-scheme='light']) .boot-splash-light {
+          display: none;
+        }
+        html:not([data-scheme='light']) .boot-splash-dark {
+          display: block;
+        }
+      }
+      html[data-scheme='dark'] .boot-splash-light {
+        display: none;
+      }
+      html[data-scheme='dark'] .boot-splash-dark {
+        display: block;
       }
       .boot-splash p {
         position: absolute;
-        top: calc(50% + 84px);
+        bottom: 2.5rem;
         margin: 0 1rem;
         text-align: center;
       }
       /* No script turns it on (§8 budget): a boot that succeeds replaces the splash long before. */
       #boot-late {
-        top: calc(50% + 120px);
         font-weight: 400;
-        font-size: 1rem;
+        font-size: 0.95rem;
         visibility: hidden;
         animation: boot-late 0s 15s forwards;
       }
       @keyframes boot-late {
         to {
           visibility: visible;
-        }
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        .boot-splash svg {
-          animation: boot-pulse 1.6s ease-in-out 1.2s infinite;
         }
       }
       /* Shown by main.tsx when the collection did not open in time; its link reloads the page. */
@@ -97,23 +133,23 @@
         font-weight: 600;
         text-decoration: none;
       }
-      @keyframes boot-pulse {
-        50% {
-          opacity: 0.6;
-        }
-      }
     </style>
   </head>
   <body>
     <div id="root">
-      <div class="boot-splash" aria-busy="true">
-        <svg viewBox="0 0 128 128" aria-hidden="true">
-          <rect width="128" height="128" rx="28" fill="#0f172a" />
-          <rect x="24" y="34" width="80" height="58" rx="12" fill="#2563eb" />
-          <rect x="34" y="48" width="44" height="8" rx="4" fill="#fff" />
-          <rect x="34" y="64" width="60" height="6" rx="3" fill="#bfdbfe" />
-        </svg>
-        <p>Flashcards</p>
+      <div class="boot-splash" aria-busy="true" aria-label="glōssa">
+        <img
+          class="boot-splash-art boot-splash-light"
+          src="/splash-light.jpg"
+          alt=""
+          aria-hidden="true"
+        />
+        <img
+          class="boot-splash-art boot-splash-dark"
+          src="/splash-dark.jpg"
+          alt=""
+          aria-hidden="true"
+        />
         <p id="boot-late">Still starting. If nothing happens, reload the page.</p>
       </div>
     </div>

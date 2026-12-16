@@ -143,6 +143,8 @@ export interface MountOptions {
   initialEvents?: readonly FlashEvent[];
   /** Receives the app's `whenSaved` (the writer-lock handoff in `apps/web` uses it). */
   exposeWhenSaved?: (whenSaved: () => Promise<void>) => void;
+  /** Boots as `main.tsx` does when the log lacks part of the device's history. */
+  historyIncomplete?: boolean;
 }
 
 /** Mounts `ui` inside AppProvider; `app()` reads the current context value. */
@@ -158,6 +160,7 @@ export async function mountWithApp(ui: ReactNode, options: MountOptions = {}): P
       platform={platform}
       initialMeta={testMeta()}
       {...(options.initialEvents ? { initialEvents: options.initialEvents } : {})}
+      {...(options.historyIncomplete ? { historyIncomplete: true } : {})}
       exposeWhenSaved={options.exposeWhenSaved}
     >
       <Probe />

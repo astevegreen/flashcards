@@ -52,6 +52,7 @@ test.describe('Phase 9 organizing: tag manager, bulk edit, Due today, CSV export
     await expect(page.getByTestId('study-card')).toBeVisible();
     await openBrowse(page);
 
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tag-manager').click();
     const manager = page.getByTestId('tag-manager');
     await expect(manager).toBeVisible();
@@ -100,6 +101,7 @@ test.describe('Phase 9 organizing: tag manager, bulk edit, Due today, CSV export
     await page.reload();
     await expect(page.getByTestId('study-card')).toBeVisible();
     await openBrowse(page);
+    await page.getByTestId('browse-options-btn').click();
     await page.getByTestId('open-tag-manager').click();
     await expect(page.getByTestId('tag-count-일상')).toHaveText('2');
     await expect(page.getByTestId('tag-count-topik::all')).toHaveText('4');
@@ -220,7 +222,8 @@ test.describe('Phase 9 organizing: tag manager, bulk edit, Due today, CSV export
     await expect(browseHeading(page)).toContainText('(1)');
 
     const dueRow = page.locator('[data-testid^="browse-row-"]').first();
-    await dueRow.locator('[data-testid^="browse-suspend-note-"]').click();
+    await dueRow.locator('[data-testid^="browse-select-"]').check();
+    await page.getByTestId('bulk-suspend').click();
     await expect(browseHeading(page)).toContainText('(0)');
 
     await page.getByTestId('browse-state-filter').selectOption('suspended');

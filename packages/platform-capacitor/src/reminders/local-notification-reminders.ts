@@ -17,6 +17,7 @@ export interface LocalNotificationsBridge {
       title: string;
       body: string;
       schedule: { at: Date; allowWhileIdle: boolean };
+      isExactNotification: false;
     }>;
   }): Promise<unknown>;
   getPending(): Promise<{ notifications: Array<{ id: number }> }>;
@@ -62,7 +63,10 @@ export function createLocalNotificationReminderScheduler(
         title: r.title,
         body: r.body,
         // Inexact (no SCHEDULE_EXACT_ALARM permission); allowWhileIdle still fires in Doze.
+        // The plugin defaults `isExactNotification` to true, and then opens the system
+        // "Alarms & reminders" settings screen on Android 12+ whenever the app lacks the permission.
         schedule: { at: new Date(r.atMs), allowWhileIdle: true },
+        isExactNotification: false as const,
       }));
       if (notifications.length > 0) await plugin.schedule({ notifications });
     },

@@ -124,7 +124,9 @@ Android-specific wiring that is checked in:
   `GOOGLE_LOGIN_F13oz0I_SHARED_PERF` (the sign-in plugin's plaintext tokens, which exist briefly
   before the app deletes them, plus the PKCE verifier during a sign-in) and
   `app.flashcards.securestorage` (Keystore ciphertext, useless without this phone's key). Everything
-  else, the flashcards database included, is still backed up. Keep the two files in sync.
+  else, the flashcards database included, is still backed up. The last exclusion is also how the app
+  knows a restored database from its own (["A phone restored from a backup"](#a-phone-restored-from-a-backup)).
+  Keep the two files in sync.
 - `capacitor.config.ts` sets `SocialLogin.providers.facebook: false`. The plugin's `cap sync` hook
   then leaves the Facebook SDK out of the Android and iOS builds (it writes the plugin's own
   `gradle.properties`, `Package.swift` and podspec under `node_modules`, so build only after
@@ -387,6 +389,31 @@ when upgrading `@capgo/capacitor-social-login` (`SOCIAL_LOGIN_GOOGLE_ANDROID_COP
 `socialLoginOAuth2Copy` in `src/secure/secure-store.ts`). The Microsoft migration itself uses only
 the plugin's public API.
 
+### A phone restored from a backup
+
+The app database is in the phone's backup; the secure store is not. Two phones that write under one
+device ID lose each other's reviews, because a device skips an event whose `(device, seq)` it has
+already pulled. So the app keeps a random install ID (`install_id_v1`, no secret) in both places and
+compares them at launch, before anything reads the device ID (`src/secure/install-identity.ts`).
+
+When the database has one and the secure store has another or none, the database is a copy. It gets a
+new device ID in one transaction: the old ID becomes a remote device, read on from the last event it
+had pushed, and all its events are written again under the new ID (`moveToNewDevice` in
+`@flash/core/sync`). Replay folds the two copies of an event once.
+
+- It is the whole log, not only the events still to push, because a device pushes only its own
+  events: after a later switch to another sync store, nobody else might push that history. The price
+  is one more copy of the phone's own events per restore: uploaded once, then downloaded and kept by
+  every other device too.
+- A lost Android Keystore key looks the same and also gives the phone a new device ID. Nothing is
+  lost; Settings lists one more device. The install ID is the first secret read at launch, so the
+  "sign in again" notice can now also show to someone who had never signed in.
+- If the secure store or the database can't be written, the app opens under the old ID, logs a
+  warning and tries again at the next launch. What is written or synced in that one session can still
+  collide with the other phone, as it always did before this check.
+- Not detected: a backup taken before the first launch of a build with this check, and an encrypted
+  iOS backup restored onto the same iPhone, which brings its Keychain items back.
+
 ## Native build CI
 
 `.github/workflows/native.yml` compiles both phone shells on GitHub's runners. Since December 2026
@@ -403,9 +430,10 @@ too (see Android above); no machine here has Xcode, so iOS builds only in CI:
 
 It runs on pull requests and pushes to `main` that touch `apps/mobile/`,
 `packages/capacitor-secure-storage/` or `pnpm-lock.yaml`, weekly on Monday (to catch runner image
-changes), and on demand from the Actions tab (**Run workflow**). It proves that the native code
-compiles and links. It does not run it: the Keychain/Keystore round trip, the OneDrive redirect and
-the rest of `docs/follow-ups.md` "Not verified on real devices" still need a device.
+changes), and on demand from the Actions tab (**Run workflow**). On a pull request it is part of CI's
+required `verify` check, so a Capacitor or Gradle update can't merge until both shells build. It
+proves that the native code compiles and links, and that the iOS app carries its privacy manifests.
+It does not run it: the Keychain/Keystore round trip, the OneDrive redirect and the rest of `docs/follow-ups.md` "Not verified on real devices" still need a device.
 
 ## Desktop (Tauri 2): Windows, macOS or Linux
 
@@ -556,21 +584,22 @@ on Windows and Linux against a temp folder). It does not sign, notarize or talk 
 
 ## Desktop release
 
+> **Free desktop policy (owner, 13 Dec 2026):** Both Windows channels (direct installer and Microsoft Store) ship **free and unlocked** (`VITE_ENABLE_LICENSE_GATE` unset/false; no licence keys or Store IAP). `.github/workflows/release-desktop.yml` passes none of the licence settings, and `scripts/check-release-env.mjs` fails a desktop build whose gate is on.
+
 `.github/workflows/release-desktop.yml` builds the Windows app on a `v*` tag (it must equal
 `v` + the root `package.json` version) or by hand from the Actions tab (**Run workflow**; tick
-_skip_env_check_ for a test build without the sign-in and licence settings). Two jobs:
+_skip_env_check_ for a test build without the sign-in settings). Two jobs:
 
 - **`direct`, the direct-download build:** runs `scripts/check-release-env.mjs --target desktop`,
-  builds with `VITE_STORE_LICENSE_KEYS=true` (licence keys are its only unlock), bundles NSIS
-  (`Flashcards_<version>_x64-setup.exe`) and MSI, and uploads both, their updater signatures and
-  `latest.json` to a **draft** GitHub Release named for the tag (`tauri-apps/tauri-action`).
+  bundles NSIS (`Flashcards_<version>_x64-setup.exe`) and MSI, and uploads both, their updater
+  signatures and `latest.json` to a **draft** GitHub Release named for the tag
+  (`tauri-apps/tauri-action`).
   Nothing is published: open the draft under Releases, check it, and publish it. Only then does
   `releases/latest/download/latest.json` serve it, so installed apps see the update.
 - **`store`, the Microsoft Store build:** `--target desktop-store` env check, then
   `tauri build --bundles msi --config src-tauri/tauri.microsoftstore.conf.json`: MSI only, the
   WebView2 offline installer bundled (`webviewInstallMode: offlineInstaller`, which the Store
-  requires), no updater artifacts. Licence keys stay off (`VITE_STORE_LICENSE_KEYS` unset). The MSI
-  is a workflow artifact only.
+  requires), no updater artifacts. The MSI is a workflow artifact only.
 
 `scripts/desktop-release-config.mjs` writes the extra `--config` each job merges: the updater and
 the code signing, each only when its settings exist. Without any of them the build still runs,
@@ -645,7 +674,6 @@ $env:TAURI_UPDATER_PUBKEY = Get-Content <scratch>\updater.key.pub -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content <scratch>\updater.key -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<its password>'
 $env:UPDATER_ENDPOINT = 'https://github.com/<owner>/<repo>/releases/latest/download/latest.json'
-$env:VITE_STORE_LICENSE_KEYS = 'true'
 node scripts/desktop-release-config.mjs --variant direct --out apps/desktop/src-tauri/release.conf.json
 pnpm --filter @flash/desktop exec tauri build --bundles nsis,msi --config src-tauri/release.conf.json
 ```

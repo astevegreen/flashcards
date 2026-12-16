@@ -25,6 +25,22 @@ async function mountSettings(): Promise<Mounted> {
 }
 
 describe('Settings sections', () => {
+  it('renders sections in the requested order: Study -> Appearance -> Languages & audio -> Sync & devices -> Your data -> Advanced -> About & legal', async () => {
+    const m = await mountSettings();
+    const sectionIds = [...m.container.querySelectorAll('section[id^="settings-"]')].map((el) =>
+      el.id.replace('settings-', ''),
+    );
+    expect(sectionIds).toEqual([
+      'study',
+      'appearance',
+      'languages',
+      'sync',
+      'data',
+      'advanced',
+      'about',
+    ]);
+  });
+
   it('starts with only Study open, and keeps closed controls mounted', async () => {
     const m = await mountSettings();
     expect(openSections(m)).toEqual(['study']);

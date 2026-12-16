@@ -57,7 +57,6 @@ for (const viewport of TOOLBAR_SIZES) {
         page.getByLabel('Search notes by text or tag'),
         page.getByLabel('Filter by deck'),
         page.getByTestId('browse-state-filter'),
-        page.getByTestId('needs-review-filter'),
       ]) {
         const box = await control.boundingBox();
         expect(box).toBeTruthy();

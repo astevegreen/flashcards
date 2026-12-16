@@ -4,6 +4,7 @@ import {
 } from '../events/snapshot-format.ts';
 import type { SerializedCollectionState } from '../events/snapshot.ts';
 import type { FlashEvent, KnownEvent } from '../events/types.ts';
+import { compareCodeUnits } from '../compare.ts';
 import { compareHlc } from '../hlc.ts';
 import { uuidv7 } from '../ids.ts';
 import type { MediaEntry } from '../model/types.ts';
@@ -49,6 +50,7 @@ import {
   type DeviceHead,
   type SegmentRange,
   type SyncCursorState,
+  type SyncedDeviceInfo,
   type SyncManifest,
   type SyncMediaStore,
   type SyncRunResult,
@@ -59,6 +61,8 @@ import {
 export interface SyncEngineOptions {
   transport: SyncStoreTransport;
   deviceId: string;
+  /** Optional human-friendly device label (e.g., 'Android', 'Windows') recorded in `head.json`. */
+  deviceName?: string;
   cursor: SyncCursorState;
   /** Highest own sequence number already present in local storage. */
   localOwnSeq: number;
@@ -157,6 +161,9 @@ function cloneCursor(cursor: SyncCursorState): SyncCursorState {
     ...(cursor.lastSyncedAt !== undefined ? { lastSyncedAt: cursor.lastSyncedAt } : {}),
     ...(cursor.pushedMediaHashes !== undefined
       ? { pushedMediaHashes: [...cursor.pushedMediaHashes] }
+      : {}),
+    ...(cursor.knownDevices !== undefined
+      ? { knownDevices: cursor.knownDevices.map((d) => ({ ...d })) }
       : {}),
   };
 }
@@ -574,7 +581,7 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
         const tDiff = (b.file.updatedAt ?? 0) - (a.file.updatedAt ?? 0);
         if (tDiff !== 0) return tDiff;
         if (b.parsed.seq !== a.parsed.seq) return b.parsed.seq - a.parsed.seq;
-        return b.file.path < a.file.path ? -1 : b.file.path > a.file.path ? 1 : 0;
+        return compareCodeUnits(b.file.path, a.file.path);
       });
 
     for (const candidate of candidates) {
@@ -627,6 +634,11 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
   }
   remoteDeviceIds.sort();
 
+  const knownDevicesMap = new Map<string, SyncedDeviceInfo>();
+  for (const d of cursor.knownDevices ?? []) {
+    knownDevicesMap.set(d.deviceId, { ...d });
+  }
+
   /** This device's own `head.json` ranges as read this run, if it was read. */
   let ownHeadSegments: readonly SegmentRange[] | undefined;
   for (const devId of remoteDeviceIds) {
@@ -639,6 +651,12 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
       if (readOnly && err instanceof SyncCodecError) continue;
       throw err;
     }
+    knownDevicesMap.set(devId, {
+      deviceId: devId,
+      ...(head.device_name ? { deviceName: head.device_name } : {}),
+      lastSyncedAt: head.updated_at,
+      lastSeq: head.last_seq,
+    });
 
     if (devId === deviceId) {
       // Track our highest remote segment number so crash recovery never collides
@@ -913,11 +931,13 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
         : 0;
       if (lastPushed) {
         const mergedSegments = mergeSegmentRanges(baseSegments, newRanges);
+        const headUpdatedAt = nowMs();
         const head: DeviceHead = {
           device_id: deviceId,
+          ...(options.deviceName ? { device_name: options.deviceName } : {}),
           last_segment: nextSeg,
           last_seq: lastPushed.seq,
-          updated_at: nowMs(),
+          updated_at: headUpdatedAt,
           segments: mergedSegments,
         };
         // Only write head.json AFTER all segments have been durably written
@@ -925,6 +945,12 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
           ifAbsent: false,
         });
 
+        knownDevicesMap.set(deviceId, {
+          deviceId,
+          ...(options.deviceName ? { deviceName: options.deviceName } : {}),
+          lastSyncedAt: headUpdatedAt,
+          lastSeq: lastPushed.seq,
+        });
         cursor.lastPushedSegment = nextSeg;
         cursor.lastPushedSeq = lastPushed.seq;
         cursor.pushedSegments = mergedSegments;
@@ -1096,6 +1122,19 @@ export async function runSync(options: SyncEngineOptions): Promise<SyncRunResult
   }
 
   cursor.lastSyncedAt = nowMs();
+  const prevSelf = knownDevicesMap.get(deviceId);
+  const selfDeviceName = options.deviceName ?? prevSelf?.deviceName;
+  knownDevicesMap.set(deviceId, {
+    deviceId,
+    ...(selfDeviceName ? { deviceName: selfDeviceName } : {}),
+    lastSyncedAt: prevSelf
+      ? Math.max(prevSelf.lastSyncedAt, cursor.lastSyncedAt)
+      : cursor.lastSyncedAt,
+    lastSeq: Math.max(prevSelf?.lastSeq ?? 0, cursor.lastPushedSeq),
+  });
+  cursor.knownDevices = [...knownDevicesMap.values()].sort(
+    (a, b) => b.lastSyncedAt - a.lastSyncedAt || compareCodeUnits(a.deviceId, b.deviceId),
+  );
 
   return {
     status: readOnly ? 'upgrade_required' : 'ok',

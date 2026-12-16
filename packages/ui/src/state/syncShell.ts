@@ -65,6 +65,7 @@ export function initialSyncUiState(
     readOnly: false,
     ...(cursor?.lastSyncedAt !== undefined ? { lastSyncedAt: cursor.lastSyncedAt } : {}),
     ...(config?.localFolderName !== undefined ? { localFolderName: config.localFolderName } : {}),
+    ...(cursor?.knownDevices !== undefined ? { syncedDevices: cursor.knownDevices } : {}),
     pendingCount: Math.max(0, meta.seq - (cursor?.lastPushedSeq ?? 0)),
     ...(oauthError !== undefined ? { errorMessage: oauthError } : {}),
     lastPulledCount: 0,
