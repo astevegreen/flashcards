@@ -13,6 +13,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const load = (name) => parse(readFileSync(join(REPO_ROOT, '.github', 'workflows', name), 'utf8'));
 const android = load('release-android.yml');
 const desktop = load('release-desktop.yml');
+const web = load('deploy-web.yml');
 const WORKFLOWS = { 'release-android': android, 'release-desktop': desktop };
 
 const jobsOf = (wf) => Object.entries(wf.jobs);
@@ -135,6 +136,23 @@ describe('release-android', () => {
     expect(rm.if).toBe('always()');
     expect(rm.run).toContain('upload-keystore.jks');
     expect(JSON.stringify(android)).not.toMatch(/upload-google-play|fastlane|r0adk1ll/i);
+  });
+});
+
+describe('deploy-web', () => {
+  const build = stepNamed(web.jobs.deploy, 'Build the web app');
+
+  it('deploys the gated demo, with no licence keys, whatever the repository secrets say', () => {
+    expect(build.env.VITE_ENABLE_LICENSE_GATE).toBe('true');
+    expect(Object.keys(build.env)).not.toContain('VITE_LICENSE_PUBLIC_KEY');
+    expect(Object.keys(build.env)).not.toContain('VITE_STORE_LICENSE_KEYS');
+  });
+
+  it('checks the release settings before it builds something it will deploy', () => {
+    expect(build.run).toMatch(
+      /if \[ "\$HAS_TOKEN" = "true" \]; then node scripts\/check-release-env\.mjs --target web; fi/,
+    );
+    expect(build.run).not.toContain('--personal');
   });
 });
 

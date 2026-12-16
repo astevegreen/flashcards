@@ -46,6 +46,22 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     );
   });
 
+  test('Web demo: gated with no key, it points to the apps and offers no unlock', async ({
+    page,
+  }) => {
+    await addTestOverrides(page, { licenseGate: '1' });
+    await page.goto('/?device=p8demo');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByTestId('about-legal-toggle').click();
+    await expect(page.getByTestId('license-status-badge')).toContainText('Web demo');
+    await expect(page.getByTestId('web-demo-note')).toContainText('free desktop app');
+    await expect(page.getByTestId('license-key-input')).toHaveCount(0);
+    await expect(page.getByTestId('license-restore-btn')).toHaveCount(0);
+    await page.getByTestId('sync-now-btn').click();
+    await expect(page.getByRole('alert')).toContainText('The web demo has no cloud sync');
+  });
+
   test('Commercial license gate: rejects invalid key, verifies Ed25519 key offline, persists across reload', async ({
     page,
     context,

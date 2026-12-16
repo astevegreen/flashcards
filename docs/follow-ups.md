@@ -46,10 +46,11 @@ Owner, 13 Dec: desktop ships free and unlocked; mobile stores keep the one-time 
 - [x] **Free desktop (Windows — Microsoft Store and direct installer):** Both Windows channels ship completely free and unlocked (`VITE_ENABLE_LICENSE_GATE` unset/false; unlimited decks and cloud sync, no licence keys, no merchant-of-record checkout, no Lemon Squeezy / Paddle). Shoot for both Microsoft Store and direct installer; either channel can be dropped later if maintenance is too annoying.
 - [x] **Paid mobile stores only (Google Play and Apple App Store):** Free tier (1 local deck of your own + starter decks, no cloud sync) + one-time native IAP unlock (`unlock_full`, Play Billing / StoreKit 2), per store.
 - [x] **Hosted web app (PWA) stays demo / free tier:** `VITE_ENABLE_LICENSE_GATE=true` with no purchase or key-entry path (starter decks + 1 local deck, no cloud sync), so visitors can try the app in a browser without undercutting mobile sales.
-- [ ] **To build (follow-up code/workflow alignment):**
+- [x] **To build (follow-up code/workflow alignment):**
   - [x] `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` (done 15 Dec): desktop builds ship unlocked with no licence settings, and the check refuses a gated one. `--target web` now expects the gate on and no licence key.
   - [x] Desktop Settings says "Desktop edition — free" instead of "Personal / Family Build (Unlocked)" (owner, 16 Dec: split from #335 and merged first, so the first desktop download has it).
-  - Update `.github/workflows/deploy-web.yml` and `scripts/check-release-env.mjs --target web` (plus web Settings UI copy) for demo / free-tier mode (`VITE_ENABLE_LICENSE_GATE=true` with no key-entry or checkout prompt, pointing visitors to the free desktop app or mobile stores).
+  - [x] `deploy-web.yml` always deploys the gated demo. Settings there names it "Web demo", offers no key field or restore, and points to the free desktop app and the phone app; the deck-limit and cloud-sync messages do the same.
+- [ ] **Cloud sync that a visitor connected before the web app became the demo keeps running on its own.** `useSyncController` never checks the entitlement; only Sync now and connecting do. Recommend keep: turning it off could strand reviews that had not been uploaded.
 
 ### Decided 2026-12-12 (owner in chat)
 

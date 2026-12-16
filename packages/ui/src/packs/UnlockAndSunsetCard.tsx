@@ -41,6 +41,12 @@ function licenseText(entitlement: EntitlementState | undefined): { badge: string
     const source = entitlement.source === 'store_iap' ? 'Store IAP' : 'Ed25519 Key';
     return { badge: `Unlocked (${source})`, about };
   }
+  if (entitlement.edition === 'web_demo') {
+    return {
+      badge: `Web demo (${FREE_TIER_DECKS_TEXT} + starter decks)`,
+      about: 'Try the app in your browser, with no account.',
+    };
+  }
   return { badge: `Free Starter Tier (${FREE_TIER_DECKS_TEXT} + starter decks)`, about };
 }
 
@@ -218,6 +224,8 @@ export function UnlockAndSunsetCard() {
   };
 
   const { badge, about } = licenseText(entitlement);
+  /** Nothing can unlock the web demo, so it offers no key field and no restore. */
+  const isDemo = entitlement?.edition === 'web_demo' && !entitlement.unlocked;
 
   return (
     <div
@@ -241,7 +249,15 @@ export function UnlockAndSunsetCard() {
         </span>
       </div>
 
-      {entitlement && !entitlement.personalBuild && (
+      {isDemo && (
+        <p data-testid="web-demo-note" className="text-sm">
+          For unlimited decks and cloud sync, get the free desktop app, or the phone app with its
+          one-time unlock. To take your decks with you, export a <code>.flashpkg</code> backup here
+          and import it there.
+        </p>
+      )}
+
+      {entitlement && !entitlement.personalBuild && !isDemo && (
         <div className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
           {entitlement.unlocked ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

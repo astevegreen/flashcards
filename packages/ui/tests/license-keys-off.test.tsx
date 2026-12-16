@@ -43,6 +43,20 @@ describe('Settings licence card in a build that refuses licence keys', () => {
     expect(c.querySelector('[data-testid="license-restore-btn"]')).not.toBeNull();
   });
 
+  it('the web demo points to the apps, with no key field and no restore', async () => {
+    const demo: EntitlementState = { ...freeTier, edition: 'web_demo' };
+    const c = await mount({ ...purchase(), getEntitlement: async () => demo });
+    expect(c.querySelector('[data-testid="license-status-badge"]')?.textContent).toBe(
+      'Web demo (one deck of your own + starter decks)',
+    );
+    expect(c.querySelector('[data-testid="web-demo-note"]')?.textContent).toContain(
+      'free desktop app',
+    );
+    expect(c.textContent).not.toContain('One-time unlock:');
+    expect(c.querySelector('[data-testid="license-key-input"]')).toBeNull();
+    expect(c.querySelector('[data-testid="license-restore-btn"]')).toBeNull();
+  });
+
   it('the desktop app calls itself free, not a personal build', async () => {
     const desktop: EntitlementState = {
       ...freeTier,
