@@ -60,15 +60,33 @@ the user"). For the record, those flows are:
 
 ## Section 4: Other Play Console declarations
 
-| Item                                     | Answer                                                                                                                            |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Privacy policy URL                       | [OWNER: URL of the published `docs/legal/privacy-policy.md` page]                                                                 |
-| Ads                                      | "No, my app does not contain ads"                                                                                                 |
-| App access (login required)              | "All functionality is available without special access": no login wall; sync sign-in is optional.                                 |
-| Target audience                          | [OWNER: decision 2] Recommendation: 13+ (or 18+ off, "not for children") to avoid the Families policy. Not designed for kids.     |
-| News app / government / health / finance | No to all.                                                                                                                        |
-| Permissions declarations                 | `INTERNET` only in the app's own manifest. No sensitive permissions (SMS, call log, location, camera, microphone, accessibility). |
-| Advertising ID                           | Not used. Answer "No" to the Advertising ID question.                                                                             |
+| Item                                     | Answer                                                                                                                        |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Privacy policy URL                       | [OWNER: URL of the published `docs/legal/privacy-policy.md` page]                                                             |
+| Ads                                      | "No, my app does not contain ads"                                                                                             |
+| App access (login required)              | "All functionality is available without special access": no login wall; sync sign-in is optional.                             |
+| Target audience                          | [OWNER: decision 2] Recommendation: 13+ (or 18+ off, "not for children") to avoid the Families policy. Not designed for kids. |
+| News app / government / health / finance | No to all.                                                                                                                    |
+| Permissions declarations                 | Nothing to declare: no sensitive permissions (SMS, call log, location, camera, microphone, accessibility). Full list below.   |
+| Advertising ID                           | Not used. Answer "No" to the Advertising ID question.                                                                         |
+
+### Permissions in the release build
+
+Read from the merged release manifest on 15 Dec 2026 (`gradlew :app:processReleaseManifest`). Only
+`INTERNET` is the app's own; the plugins bring the rest. Check the list again after a plugin update.
+
+| Permission                                           | Why it is there                                                               |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `INTERNET`                                           | Sync to the user's own cloud account, sign-in, dictionary and model downloads |
+| `ACCESS_NETWORK_STATE`                               | ML Kit waits for a connection before it downloads a handwriting model         |
+| `POST_NOTIFICATIONS`                                 | The optional study reminder; Android asks the user                            |
+| `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`                | The study reminder survives a restart; ML Kit's background downloads          |
+| `FOREGROUND_SERVICE`                                 | Part of WorkManager, which ML Kit uses for downloads                          |
+| `com.android.vending.BILLING`                        | The one-time unlock through Google Play                                       |
+| `<package>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX's own guard: keeps other apps out of the app's receivers             |
+
+Removed in `AndroidManifest.xml`, because no feature uses them: `SCHEDULE_EXACT_ALARM`,
+`USE_BIOMETRIC`, `USE_FINGERPRINT` and `USE_CREDENTIALS`.
 
 ## Decisions
 

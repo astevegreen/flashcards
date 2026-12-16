@@ -149,3 +149,19 @@ jobs:
             fi
             echo "built: ${found#"$intermediates"/}"
           done
+
+      # App Store Connect refuses an app whose privacy manifest is missing or unreadable.
+      - name: The privacy manifests are valid and in the app
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          for manifest in \
+            "$app/PrivacyInfo.xcprivacy" \
+            "$app/FlashCapacitorSecureStorage_FlashSecureStoragePlugin.bundle/PrivacyInfo.xcprivacy"; do
+            if [ ! -f "$manifest" ]; then
+              echo "::error::${manifest#"$app"/} is not in the app."
+              find "$app" -name 'PrivacyInfo.xcprivacy'
+              exit 1
+            fi
+            plutil -lint "$manifest"
+          done
