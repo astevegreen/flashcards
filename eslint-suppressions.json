@@ -884,9 +884,6 @@
   "packages/ui/src/packs/UnlockAndSunsetCard.tsx": {
     "sonarjs/deprecation": {
       "count": 2
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 3
     }
   },
   "packages/ui/src/pages/PageEditor.tsx": {
