@@ -23,13 +23,14 @@ jobs:
   # Docs-only fast path (owner, 4 Dec 2026, item H): a pull request that changes only Markdown or text docs
   # (.github/scripts/ci-changes.mjs says which) skips the heavy jobs below, and `verify` still passes. Rail
   # files (AGENTS.md, CLAUDE.md, GEMINI.md, .claude/, .agents/, .github/, hooks, tooling config) and every
-  # scheduled or hand-started run keep the full run. Every gate fails closed: only an exact
-  # `heavy=false` skips anything.
+  # scheduled or hand-started run keep `checks` and `e2e`. Every gate fails closed: only an exact
+  # `heavy=false` skips those two, and only an exact `native=false` skips the native builds.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.diff.outputs.heavy }}
+      native: ${{ steps.diff.outputs.native }}
     steps:
       # The pull request's merge commit, with its base as the first parent: its diff is the PR's own change.
       - uses: actions/checkout@v7
@@ -48,10 +49,13 @@ jobs:
         run: |
           if [ "$EVENT" != "pull_request" ]; then
             echo "heavy=true" >> "$GITHUB_OUTPUT"
+            # native.yml has its own weekly and hand-started runs.
+            echo "native=false" >> "$GITHUB_OUTPUT"
             echo "Not a pull request: the full run."
             exit 0
           fi
-          git diff --name-only -z HEAD^1 HEAD | node .github/scripts/ci-changes.mjs >> "$GITHUB_OUTPUT"
+          # --no-renames: a file moved away also counts under its old path.
+          git diff --name-only --no-renames -z HEAD^1 HEAD | node .github/scripts/ci-changes.mjs >> "$GITHUB_OUTPUT"
 
   # Typecheck, lint, format, starter packs, unit tests with the coverage thresholds in vitest.config.ts,
   # tool tests, build and bundle size: the whole of `pnpm verify`. The pre-push hook runs only the fast
@@ -115,13 +119,22 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # The Android and iOS shells, when the pull request can change what they build (a Capacitor or Gradle
+  # update, the lockfile, our native code). It is part of `verify`, so no auto-merge, Dependabot's included,
+  # lands a commit whose native builds failed or have not finished.
+  native:
+    needs: [changes]
+    if: needs.changes.outputs.native != 'false'
+    uses: ./.github/workflows/native.yml
+
   # The ruleset's one required check. It passes only when every job it needs passed, so a job added to
   # `needs` gates merges with no ruleset change. `always()` makes it run, and fail, when a needed job
   # failed or was cancelled: a skipped required check counts as passed, so `verify` must never be skipped.
-  # The heavy jobs may be skipped only when `changes` succeeded and said the pull request is docs-only;
-  # a skip for any other reason fails. starter-decks stays out on purpose (see below).
+  # The heavy jobs may be skipped only when `changes` succeeded and said the pull request is docs-only,
+  # and `native` only when it said no native path changed; a skip for any other reason fails. starter-decks
+  # stays out on purpose (see below).
   verify:
-    needs: [changes, checks, e2e]
+    needs: [changes, checks, e2e, native]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -132,11 +145,13 @@ jobs:
         run: |
           # Docs-only only on an exact "false" from a successful `changes`; anything else is the full run.
           docs_only=$(echo "$RESULTS" | jq -r 'if .changes.result == "success" and .changes.outputs.heavy == "false" then "yes" else "no" end')
+          no_native=$(echo "$RESULTS" | jq -r 'if .changes.result == "success" and .changes.outputs.native == "false" then "yes" else "no" end')
           heavy=true
           if [ "$docs_only" = "yes" ]; then heavy=false; fi
-          failed=$(echo "$RESULTS" | jq -r --arg docs "$docs_only" 'to_entries[]
+          failed=$(echo "$RESULTS" | jq -r --arg docs "$docs_only" --arg no_native "$no_native" 'to_entries[]
             | select(.value.result != "success")
             | select($docs != "yes" or .key == "changes" or .value.result != "skipped")
+            | select($no_native != "yes" or .key != "native" or .value.result != "skipped")
             | "\(.key): \(.value.result)"')
           if [ -n "$failed" ]; then
             echo "Not every check passed; the failed job's own log says why:"

@@ -1,6 +1,7 @@
 # Weekly version updates for the workspace packages, the GitHub Actions the workflows use, and the
 # native shells' Rust (Tauri) and Gradle (Capacitor Android) dependencies. Minor and patch updates
-# come grouped, one pull request per ecosystem; each major update gets its own. The 7-day
+# come grouped, one pull request per ecosystem (npm: Capacitor apart); each major update gets its own,
+# except Capacitor's. The 7-day
 # cooldown keeps proposals older than a week, past pnpm's minimum release age, so pnpm installs every
 # version proposed. Security updates are not delayed.
 version: 2
@@ -13,6 +14,24 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      # The Capacitor runtime and its plugins move together, majors too (the 9.0 bumps came as four pull
+      # requests that could not merge alone). A package joins the first group that matches it.
+      capacitor:
+        patterns:
+          - '@capacitor/*'
+          - '@capacitor-community/*'
+          - '@capacitor-mlkit/*'
+          - '@capawesome/*'
+          - '@capgo/*'
+        update-types: [minor, patch]
+      capacitor-major:
+        patterns:
+          - '@capacitor/*'
+          - '@capacitor-community/*'
+          - '@capacitor-mlkit/*'
+          - '@capawesome/*'
+          - '@capgo/*'
+        update-types: [major]
       minor-and-patch:
         update-types: [minor, patch]
 
