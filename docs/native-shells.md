@@ -556,7 +556,7 @@ on Windows and Linux against a temp folder). It does not sign, notarize or talk 
 
 ## Desktop release
 
-> **Free desktop policy (owner, 13 Dec 2026):** Both Windows channels (direct installer and Microsoft Store) ship **free and unlocked** (`VITE_ENABLE_LICENSE_GATE` unset/false; no licence keys or Store IAP). Follow-up work to update `.github/workflows/release-desktop.yml` and `scripts/check-release-env.mjs` so desktop targets no longer require `VITE_ENABLE_LICENSE_GATE` / `VITE_LICENSE_PUBLIC_KEY` / `VITE_STORE_LICENSE_KEYS` is tracked in `docs/follow-ups.md`.
+> **Free desktop policy (owner, 13 Dec 2026):** Both Windows channels (direct installer and Microsoft Store) ship **free and unlocked** (`VITE_ENABLE_LICENSE_GATE` unset/false; no licence keys or Store IAP). `.github/workflows/release-desktop.yml` passes none of the licence settings, and `scripts/check-release-env.mjs` fails a desktop build whose gate is on.
 
 `.github/workflows/release-desktop.yml` builds the Windows app on a `v*` tag (it must equal
 `v` + the root `package.json` version) or by hand from the Actions tab (**Run workflow**; tick

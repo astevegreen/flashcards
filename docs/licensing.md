@@ -67,20 +67,14 @@ pnpm --filter @flash/web build
 The desktop build (`pnpm --filter @flash/desktop build`) runs that web build itself and inherits the
 same environment.
 
-**CI:** no workflow in this repository builds a release today, so there is nothing to set yet. When
-one does (or in a hosting provider's build settings), store the public key as a repository variable
-(Settings → Secrets and variables → Actions) and pass it to the build step. A secret works too: use
-`secrets.` in place of `vars.`.
+**CI:** each release workflow sets what its target ships with, and `scripts/check-release-env.mjs`
+refuses the rest:
 
-```yaml
-- name: Build the web app
-  run: pnpm --filter @flash/web build
-  env:
-    VITE_ENABLE_LICENSE_GATE: 'true'
-    VITE_LICENSE_PUBLIC_KEY: ${{ vars.VITE_LICENSE_PUBLIC_KEY }}
-```
-
-A direct-download desktop build also sets `VITE_STORE_LICENSE_KEYS: 'true'` here.
+- `deploy-web.yml` writes `VITE_ENABLE_LICENSE_GATE: 'true'` itself and passes no licence-key setting.
+  With the gate on and no public key, Settings offers no key field and no Restore Purchase.
+- `release-desktop.yml` passes none of the three. The check fails a desktop build whose gate is on.
+- `release-android.yml` reads all three from repository secrets: the gate must be `true`, the other
+  two stay unset.
 
 ### Store builds: licence keys stay off
 

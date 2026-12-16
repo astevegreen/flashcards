@@ -43,6 +43,13 @@ describe('Settings licence card in a build that refuses licence keys', () => {
     expect(c.querySelector('[data-testid="license-restore-btn"]')).not.toBeNull();
   });
 
+  it('offers no key field and no restore in a build nothing can unlock (the web demo)', async () => {
+    const c = await mount({ ...purchase(), noUnlock: true });
+    expect(c.querySelector('[data-testid="license-status-badge"]')?.textContent).toContain('Free');
+    expect(c.querySelector('[data-testid="license-key-input"]')).toBeNull();
+    expect(c.querySelector('[data-testid="license-restore-btn"]')).toBeNull();
+  });
+
   it('offers the key field when the build accepts licence keys', async () => {
     const c = await mount(purchase());
     expect(c.querySelector('[data-testid="license-keys-off"]')).toBeNull();

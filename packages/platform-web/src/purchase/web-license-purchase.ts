@@ -80,6 +80,7 @@ export interface WebLicensePurchaseOptions {
  */
 export class WebLicensePurchase implements Purchase {
   readonly isPersonalBuild: boolean;
+  readonly noUnlock: boolean;
   private readonly storage: Storage;
   private readonly publicKeyHex: string | undefined;
   private readonly cryptoProvider: Ed25519CryptoProvider;
@@ -89,6 +90,7 @@ export class WebLicensePurchase implements Purchase {
     this.storage = options.storage;
     this.isPersonalBuild = options.isPersonalBuild ?? true;
     this.publicKeyHex = usableLicensePublicKey(options.publicKeyHex);
+    this.noUnlock = !this.isPersonalBuild && !this.publicKeyHex;
     if (!this.publicKeyHex && !this.isPersonalBuild && options.warnOnMissingKey !== false) {
       warnLicensePublicKeyMissing();
     }

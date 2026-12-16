@@ -89,27 +89,38 @@ const GOOGLE_SETTINGS = {
 };
 GOOGLE_SETTINGS['desktop-store'] = GOOGLE_SETTINGS.desktop;
 
+/** Both Windows channels ship free and unlocked (owner, 13 Dec 2026). */
+const UNLOCKED_TARGETS = ['desktop', 'desktop-store'];
+
+/** Settings that would undo the owner's 13 Dec 2026 split if a release carried them. */
+function forbiddenSettings(target, personal, value) {
+  if (UNLOCKED_TARGETS.includes(target) && value('VITE_ENABLE_LICENSE_GATE') === 'true') {
+    return [
+      {
+        name: 'VITE_ENABLE_LICENSE_GATE',
+        why: 'must not be "true": desktop ships free and unlocked',
+      },
+    ];
+  }
+  if (target === 'web' && !personal && value('VITE_LICENSE_PUBLIC_KEY')) {
+    return [
+      { name: 'VITE_LICENSE_PUBLIC_KEY', why: 'must be unset: the web demo takes no licence keys' },
+    ];
+  }
+  return [];
+}
+
 /** Every setting `target` must have, with how to tell a usable value. */
 function requiredSettings(target, personal, value) {
   const settings = [...GOOGLE_SETTINGS[target]];
-  if (personal) return settings;
+  if (personal || UNLOCKED_TARGETS.includes(target)) return settings;
   settings.push({
     name: 'VITE_ENABLE_LICENSE_GATE',
-    why: 'the licence gate (free tier + one-time unlock) of a commercial release',
-    ...TRUE('must be "true" for a commercial release; pass --personal for a personal/family build'),
+    why: 'the free tier of a phone store release or of the web demo',
+    ...TRUE('must be "true" for this release; pass --personal for a personal/family build'),
   });
-  // Licence keys unlock the web build always, and a shell only with VITE_STORE_LICENSE_KEYS=true
-  // (native-boot.ts). Direct-download desktop has no store, so keys are its only unlock.
-  if (target === 'desktop') {
-    settings.push({
-      name: 'VITE_STORE_LICENSE_KEYS',
-      why: 'licence keys, the only unlock of the direct-download desktop build',
-      ...TRUE('must be "true" for the direct-download desktop build'),
-    });
-  }
-  const keysOn =
-    target === 'web' || target === 'desktop' || value('VITE_STORE_LICENSE_KEYS') === 'true';
-  if (keysOn) {
+  // A phone build takes licence keys only with VITE_STORE_LICENSE_KEYS=true (native-boot.ts).
+  if (target === 'android' && value('VITE_STORE_LICENSE_KEYS') === 'true') {
     settings.push({
       name: 'VITE_LICENSE_PUBLIC_KEY',
       why: 'verifying licence keys offline (scripts/license-keygen.mjs prints it)',
@@ -131,7 +142,7 @@ export function checkReleaseEnv({ target, env, personal = false }) {
   }
   const value = (name) => (env[name] ?? '').trim();
   const missing = [];
-  const invalid = [];
+  const invalid = forbiddenSettings(target, personal, value);
   const warnings = [];
   for (const { name, why, valid, problem } of requiredSettings(target, personal, value)) {
     const v = value(name);

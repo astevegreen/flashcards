@@ -100,6 +100,8 @@ export function UnlockAndSunsetCard() {
   const [error, setError] = useState<string | null>(null);
   /** A store build that refuses licence keys says how it unlocks instead of offering the field. */
   const [keysOffMessage, setKeysOffMessage] = useState<string | undefined>(undefined);
+  /** The web demo: nothing can unlock it, so it offers no key field and no restore. */
+  const [noUnlock, setNoUnlock] = useState(false);
   /** App Store / Play builds only: the in-app checkout. */
   const [storeCheckout, setStoreCheckout] = useState<StoreCheckout | undefined>(undefined);
 
@@ -114,6 +116,7 @@ export function UnlockAndSunsetCard() {
       .then((purchase) => {
         if (!live) return;
         setKeysOffMessage(purchase.licenseKeysOffMessage);
+        setNoUnlock(purchase.noUnlock === true);
         setStoreCheckout(purchase.storeCheckout);
       })
       .catch(() => undefined);
@@ -224,7 +227,7 @@ export function UnlockAndSunsetCard() {
         </span>
       </div>
 
-      {entitlement && !entitlement.personalBuild && (
+      {entitlement && !entitlement.personalBuild && !noUnlock && (
         <div className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
           {entitlement.unlocked ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
