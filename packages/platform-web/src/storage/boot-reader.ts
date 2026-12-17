@@ -62,8 +62,18 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
  * Opens the database as it is: `ABSENT` when there is none, `undefined` to leave it to Dexie.
  * The database list may take `listMs` before the open goes ahead without it: some WebViews never
  * answer `databases()` (agy, #272), and the open alone tells a missing database apart too.
+ *
+ * The open itself may take `openMs`, then the reader gives up and leaves every read to Dexie: a
+ * write waits for the boot reads issued before it (`lazy-storage.ts`), so an open that never
+ * settles would hold every write too. An open that succeeds after that is closed at once, never
+ * read from: by then reads go to Dexie, and one may already have seen a write.
  */
-async function openExisting(idb: IDBFactory, name: string, listMs: number): Promise<Opened> {
+async function openExisting(
+  idb: IDBFactory,
+  name: string,
+  listMs: number,
+  openMs: number,
+): Promise<Opened> {
   // Where the browser can list databases, a missing one is never opened at all.
   if (typeof idb.databases === 'function') {
     try {
@@ -83,6 +93,11 @@ async function openExisting(idb: IDBFactory, name: string, listMs: number): Prom
       return resolve(undefined);
     }
     let fresh = false;
+    let gaveUp = false;
+    const timer = setTimeout(() => {
+      gaveUp = true;
+      resolve(undefined);
+    }, openMs);
     req.onupgradeneeded = () => {
       // Only a database that doesn't exist yet gets an upgrade from an open without a version.
       // Aborting it leaves nothing created; Dexie creates the database on the first write.
@@ -91,10 +106,16 @@ async function openExisting(idb: IDBFactory, name: string, listMs: number): Prom
     };
     req.onerror = (e) => {
       e.preventDefault();
+      clearTimeout(timer);
       resolve(fresh ? ABSENT : undefined);
     };
     req.onsuccess = () => {
+      clearTimeout(timer);
       const db = req.result;
+      if (gaveUp) {
+        db.close();
+        return;
+      }
       let ok: boolean;
       try {
         ok = usable(db);
@@ -111,29 +132,32 @@ async function openExisting(idb: IDBFactory, name: string, listMs: number): Prom
 }
 
 /**
- * The reader opens the database at most once: a read issued while the open is pending (a retry
- * after `lazy-storage.ts` gave up waiting, say) waits for that same open, and one that opens late
- * is this reader's connection like any other, closed by `close` or a version change.
+ * The reader opens the database at most once: a read issued while the open is pending waits for
+ * that same open, and one issued after the open gave up (`openMs`) goes to Dexie. The connection
+ * is closed by `close` or a version change.
  */
 export function createBootReader(
   idb: IDBFactory | undefined,
   name: string,
   listMs: number,
+  openMs: number,
 ): BootReader {
   let closed = false;
   let opening: Promise<Opened> | undefined;
   const open = (): Promise<Opened> => {
-    opening ??= (idb ? openExisting(idb, name, listMs) : Promise.resolve(undefined)).then((db) => {
-      if (db && db !== ABSENT) {
-        // Another tab or Dexie upgrading: step aside at once, and leave every later read to Dexie.
-        db.onversionchange = () => {
-          closed = true;
-          db.close();
-        };
-        if (closed) db.close();
-      }
-      return db;
-    });
+    opening ??= (idb ? openExisting(idb, name, listMs, openMs) : Promise.resolve(undefined)).then(
+      (db) => {
+        if (db && db !== ABSENT) {
+          // Another tab or Dexie upgrading: step aside at once, and leave every later read to Dexie.
+          db.onversionchange = () => {
+            closed = true;
+            db.close();
+          };
+          if (closed) db.close();
+        }
+        return db;
+      },
+    );
     return opening;
   };
 
