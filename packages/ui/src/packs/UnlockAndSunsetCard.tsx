@@ -125,6 +125,11 @@ export function UnlockAndSunsetCard() {
   const [keysOffMessage, setKeysOffMessage] = useState<string | undefined>(undefined);
   /** App Store / Play builds only: the in-app checkout. */
   const [storeCheckout, setStoreCheckout] = useState<StoreCheckout | undefined>(undefined);
+  /**
+   * `getPurchase()` has answered (or there is none), so the card knows whether this build takes
+   * licence keys: the key field waits for it, so a build that refuses keys never flashes it.
+   */
+  const [purchaseKnown, setPurchaseKnown] = useState(!platform.getPurchase);
 
   useEffect(() => {
     void refreshEntitlement();
@@ -139,7 +144,10 @@ export function UnlockAndSunsetCard() {
         setKeysOffMessage(purchase.licenseKeysOffMessage);
         setStoreCheckout(purchase.storeCheckout);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (live) setPurchaseKnown(true);
+      });
     return () => {
       live = false;
     };
@@ -277,7 +285,7 @@ export function UnlockAndSunsetCard() {
                 </p>
               )}
               <form onSubmit={(e) => void handleActivateKey(e)} className="flex flex-wrap gap-2">
-                {!keysOffMessage && (
+                {purchaseKnown && !keysOffMessage && (
                   <>
                     <input
                       type="text"
