@@ -32,7 +32,11 @@ import {
 } from '../src/events/replay.ts';
 import { ReviewLog } from '../src/events/review-log.ts';
 import type { FlashEvent, KnownEvent } from '../src/events/types.ts';
-import { activeReviewTest } from '../src/backup/active-reviews.ts';
+import {
+  activeReviewTest,
+  CLOZE_VARIANTS_PROBED,
+  reviewDeckOf,
+} from '../src/backup/active-reviews.ts';
 import { compareCodeUnits } from '../src/compare.ts';
 import { createHlcState } from '../src/hlc.ts';
 import type { Note } from '../src/model/types.ts';
@@ -583,6 +587,15 @@ function deleteReviewedDeck(state: CollectionState, factory: EventFactory, at: n
   return { deckId, hidden };
 }
 
+/** The ids of the reviews the collection shows, sorted. */
+function activeReviewIds(state: CollectionState): string[] {
+  return [...state.reviewsByCard.values()]
+    .flat()
+    .filter(activeReviewTest(state))
+    .map((r) => r.review_id)
+    .sort(compareCodeUnits);
+}
+
 describe('backup counts and restore after a deck delete', () => {
   it('counts only the reviews the collection shows', () => {
     const { state, factory } = buildCollection();
@@ -676,15 +689,94 @@ describe('backup counts and restore after a deck delete', () => {
     const restored = restoreStepsToEvents(plan.steps, factoryFor('dev-b'), T0 + 10 * DAY);
     applyEvents(b, [...restored, missed]);
     applyEvents(a, [...deletes, ...restored]);
-    const active = (s: CollectionState) =>
-      [...s.reviewsByCard.values()]
-        .flat()
-        .filter(activeReviewTest(s))
-        .map((r) => r.review_id)
-        .sort(compareCodeUnits);
-    expect(active(b)).toEqual(active(a));
-    expect(active(a)).not.toContain((missed.payload as { review_id: string }).review_id);
+    expect(activeReviewIds(b)).toEqual(activeReviewIds(a));
+    expect(activeReviewIds(a)).not.toContain((missed.payload as { review_id: string }).review_id);
     expect(countBackupContents(b)).toEqual(countBackupContents(a));
+  });
+
+  it('a review of a cloze variant removed before the backup, deck deleted since, is not recorded again', async () => {
+    const { events, factory } = buildCollection();
+    const a = applyEvents(createEmptyState(), events);
+    const card = [...a.cards.values()].find((c) => c.variant > 0);
+    const note = card ? a.notes.get(card.note_id) : undefined;
+    if (!card || !note) throw new Error('sample data changed: no cloze card');
+    const missed = review(factory, card.id, T0 + 10_000);
+    const plain = Object.fromEntries(Object.keys(note.fields).map((k) => [k, 'plain text']));
+    const edit = factory.create(
+      'NoteUpserted',
+      { note_id: note.id, deck_id: note.deck_id, source_key: note.source_key, fields: plain },
+      T0 + 20_000,
+    );
+    applyEvents(a, [missed, edit]);
+    // The backup still has the deck; the variant's card is gone, so only its note names the deck.
+    expect(a.cards.has(card.id)).toBe(false);
+    const read = readBackupArchive((await backupOf(a)).bytes);
+    const deletes = [
+      factory.create('DeckSettingsChanged', { deck_id: note.deck_id, archived: true }, T0 + DAY),
+      factory.create('DeckDeleted', { deck_id: note.deck_id }, T0 + DAY + 1),
+    ];
+    // Device b never got that review, and has the delete.
+    const b = applyEvents(createEmptyState(), [...events, edit, ...deletes]);
+
+    const plan = planBackupRestore(b, read.state, { nowMs: T0 + 10 * DAY });
+    const missedId = (missed.payload as { review_id: string }).review_id;
+    expect(
+      plan.steps.some(
+        (s) =>
+          s.type === 'ReviewRecorded' &&
+          (s.payload as { review_id: string }).review_id === missedId,
+      ),
+    ).toBe(false);
+    const inDeck = [...a.reviewsByCard.keys()].filter(
+      (id) => id === card.id || a.cards.get(id)?.deck_id === note.deck_id,
+    );
+    expect(plan.summary.reviewsNotRestorable).toBe(inDeck.length);
+
+    const restored = restoreStepsToEvents(plan.steps, factoryFor('dev-b'), T0 + 10 * DAY);
+    applyEvents(b, [...restored, missed]);
+    applyEvents(a, [...deletes, ...restored]);
+    expect(activeReviewIds(b)).toEqual(activeReviewIds(a));
+    expect(activeReviewIds(a)).not.toContain(missedId);
+  });
+
+  it(`finds a removed cloze variant's deck up to c${CLOZE_VARIANTS_PROBED}, not above`, () => {
+    const { state, factory } = buildCollection();
+    const note = [...state.notes.values()].find((n) => n.fields.text?.includes('{{c2::'));
+    if (!note) throw new Error('sample data changed: no cloze note');
+    const top = CLOZE_VARIANTS_PROBED;
+    const upsert = (text: string, at: number) =>
+      factory.create(
+        'NoteUpserted',
+        {
+          note_id: note.id,
+          deck_id: note.deck_id,
+          source_key: note.source_key,
+          fields: { ...note.fields, text },
+        },
+        at,
+      );
+    applyEvents(state, [upsert(`a {{c${top}::x}} b {{c${top + 1}::y}}`, T0 + 10_000)]);
+    const cardOf = (variant: number) =>
+      [...state.cards.values()].find((c) => c.note_id === note.id && c.variant === variant);
+    const probed = cardOf(top);
+    const beyond = cardOf(top + 1);
+    if (!probed || !beyond) throw new Error('cloze cards not derived');
+    applyEvents(state, [
+      review(factory, probed.id, T0 + 11_000),
+      review(factory, beyond.id, T0 + 12_000),
+      upsert('plain text', T0 + 20_000),
+      factory.create('DeckSettingsChanged', { deck_id: note.deck_id, archived: true }, T0 + DAY),
+      factory.create('DeckDeleted', { deck_id: note.deck_id }, T0 + DAY + 1),
+    ]);
+    const deckOf = reviewDeckOf(state);
+    expect(deckOf(probed.id)).toBe(note.deck_id);
+    // A known limit: a removed variant above the probe range finds no deck, so its review still
+    // counts after the delete.
+    expect(deckOf(beyond.id)).toBe('');
+    const shown = activeReviewTest(state);
+    const reviewsOf = (id: string) => state.reviewsByCard.get(id) ?? [];
+    expect(reviewsOf(probed.id).filter(shown)).toHaveLength(0);
+    expect(reviewsOf(beyond.id).filter(shown)).toHaveLength(1);
   });
 
   it('a review made after the backup in a deck deleted since is not among the reviews kept', async () => {

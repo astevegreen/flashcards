@@ -398,7 +398,10 @@ function allReviews(state: CollectionState): ReviewRecord[] {
 
 interface ReviewLookups {
   currentIds: Set<string>;
-  /** The deck a backup card's reviews count under (its note's deck, which the restore brings back). */
+  /**
+   * The deck a backup card's reviews count under (its note's deck, which the restore brings back),
+   * a removed variant's too when either the backup or this device has a tombstone for that deck.
+   */
   backupDeckOf: (cardId: string) => string;
 }
 
@@ -438,7 +441,7 @@ function planReviews(ctx: PlanContext): void {
   for (const r of currentReviews) currentIds.add(r.review_id);
   const backupReviews = allReviews(backup);
   const backupIds = new Set(backupReviews.map((r) => r.review_id));
-  const lookups = { currentIds, backupDeckOf: reviewDeckOf(backup) };
+  const lookups = { currentIds, backupDeckOf: reviewDeckOf(backup, current) };
   for (const r of backupReviews) planBackupReview(ctx, r, lookups);
   const shownNow = activeReviewTest(current);
   for (const r of currentReviews) {
