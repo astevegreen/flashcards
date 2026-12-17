@@ -3,6 +3,7 @@ import type { Note } from '../model/types.ts';
 import { compareCodeUnits } from '../compare.ts';
 import type { CollectionState } from './replay.ts';
 import { addToMapSet } from '../map-set.ts';
+import { registerDeletions } from './register-map.ts';
 
 /**
  * `NoteTagsAdded` (set-union tag adds, used for automatic `leech` tagging and its backfill).
@@ -77,20 +78,47 @@ export function readTagAddPayload(
 /**
  * noteId -> added tags, derived from the `fieldHlcs` registers. Built lazily once per state
  * object and kept up to date by {@link applyTagAddRegisters} and {@link recordTagAddKeys}, so
- * replay never scans the whole registry per event.
+ * replay never scans the whole registry per event. Each entry remembers the registry map and its
+ * delete count (`RegisterMap.deletions`) when built: adds are recorded as they happen, but a
+ * removed register, or a `fieldHlcs` replaced by another map, makes the next read rebuild (as the
+ * suspended-card cache in ./suspension.ts does). A plain `Map` (a hand-built state) counts no
+ * deletes.
  */
-const tagAddIndexes = new WeakMap<CollectionState, Map<string, Set<string>>>();
+interface TagAddIndexEntry {
+  registers: ReadonlyMap<string, string>;
+  deletions: number;
+  index: Map<string, Set<string>>;
+}
+
+const tagAddIndexes = new WeakMap<CollectionState, TagAddIndexEntry>();
+
+/** The cached index while it still matches `state.fieldHlcs`, otherwise `undefined`. */
+function currentTagAddIndex(state: CollectionState): Map<string, Set<string>> | undefined {
+  const entry = tagAddIndexes.get(state);
+  if (
+    entry?.registers !== state.fieldHlcs ||
+    entry.deletions !== registerDeletions(state.fieldHlcs)
+  ) {
+    return undefined;
+  }
+  return entry.index;
+}
+
+function storeTagAddIndex(state: CollectionState, index: Map<string, Set<string>>): void {
+  const registers = state.fieldHlcs;
+  tagAddIndexes.set(state, { registers, deletions: registerDeletions(registers), index });
+}
 
 /** @internal snapshot-upgrade only (`snapshot-upgrade.ts`); otherwise called only inside this module. */
 export function tagAddIndex(state: CollectionState): Map<string, Set<string>> {
-  let index = tagAddIndexes.get(state);
+  let index = currentTagAddIndex(state);
   if (!index) {
     index = new Map();
     for (const key of state.fieldHlcs.keys()) {
       const parsed = parseTagAddKey(key);
       if (parsed) addToMapSet(index, parsed.noteId, parsed.tag);
     }
-    tagAddIndexes.set(state, index);
+    storeTagAddIndex(state, index);
   }
   return index;
 }
@@ -100,13 +128,13 @@ export function tagAddIndex(state: CollectionState): Map<string, Set<string>> {
  * 100k+ `fieldHlcs` keys in a second pass).
  */
 export function seedTagAddIndex(state: CollectionState, index: Map<string, Set<string>>): void {
-  tagAddIndexes.set(state, index);
+  storeTagAddIndex(state, index);
 }
 
 /** Keeps the index in step with `fieldHlcs` keys merged from elsewhere (Worker state patches). */
 export function recordTagAddKeys(state: CollectionState, keys: Iterable<string>): void {
-  const index = tagAddIndexes.get(state);
-  if (!index) return; // Built lazily from `fieldHlcs` on first use.
+  const index = currentTagAddIndex(state);
+  if (!index) return; // Built (again) lazily from `fieldHlcs` on the next use.
   for (const key of keys) {
     const parsed = parseTagAddKey(key);
     if (parsed) addToMapSet(index, parsed.noteId, parsed.tag);

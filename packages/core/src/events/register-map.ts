@@ -1,7 +1,8 @@
 /**
  * `CollectionState.fieldHlcs`: a plain `Map` that also counts the deletes and clears it has seen.
  *
- * Caches derived from its keys (the suspended-card candidates in ./suspension.ts) are keyed on
+ * Caches derived from its keys (the suspended-card candidates in ./suspension.ts, the tag-add
+ * index in ./tag-adds.ts) are keyed on
  * `size` plus `deletions`: an added key changes the size, and any delete, even one followed by an
  * add that brings the size back, changes `deletions`, so the cache sees every change of the key
  * set without a counter at each of the many places that write a register. `set` is not
