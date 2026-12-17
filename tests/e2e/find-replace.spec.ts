@@ -136,7 +136,7 @@ test.describe('Find and replace', () => {
   });
 
   test('fits a phone-width screen without sideways scrolling', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 780 });
+    await page.setViewportSize({ width: 320, height: 780 });
     await page.goto('/?device=findreplacephone');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await openKoreanSelection(page);
