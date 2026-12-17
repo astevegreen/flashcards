@@ -218,6 +218,36 @@ describe('linked Excel files: one deck per sheet', () => {
     expect(od.liveNotes('words – Nouns')).toHaveLength(2);
   });
 
+  it('a later sheet renamed in the same refresh as a new sheet: both become decks, the old one goes through the preview', async () => {
+    const od = oneDrive([NOUNS, VERBS]);
+    const { source } = await link(od);
+    const oldVerb = [...od.state.notes.values()].find((n) => n.fields['word'] === '가다');
+    const ADJECTIVES: Sheet = {
+      name: 'Adjectives',
+      rows: [
+        ['word', 'definition'],
+        ['크다', 'to be big'],
+      ],
+    };
+    // Excel has no sheet id: "Verbs" renamed to "Actions" reads as a removed sheet plus a new one.
+    od.book.sheets = [NOUNS, { ...VERBS, name: 'Actions' }, ADJECTIVES];
+    od.touch();
+    const res = await refreshSingleOneDriveSource(source, od.ctx);
+    expect(res.updated).toBe(true);
+    expect(od.confirmed).toEqual([{ sourceName: 'words – Verbs', notesArchived: 1 }]);
+    expect(od.decks().map((d) => d.tab)).toEqual(['Nouns', 'Verbs', 'Actions', 'Adjectives']);
+    expect(od.liveNotes('words – Verbs')).toEqual([]);
+    expect(od.liveNotes('words – Actions')).toEqual(['가다']);
+    expect(od.liveNotes('words – Adjectives')).toEqual(['크다']);
+    expect(od.liveNotes('words – Nouns')).toHaveLength(2);
+    // The renamed sheet's row is a new note; the old one stays archived in the old deck.
+    const newVerb = [...od.state.notes.values()].find(
+      (n) => n.fields['word'] === '가다' && !n.archived,
+    );
+    expect(newVerb?.id).not.toBe(oldVerb?.id);
+    expect(od.state.notes.get(oldVerb?.id ?? '')?.archived).toBe(true);
+  });
+
   it('holds a removed sheet when no one can be asked, and asks again next time', async () => {
     const od = oneDrive([NOUNS, VERBS]);
     const { source } = await link(od);
