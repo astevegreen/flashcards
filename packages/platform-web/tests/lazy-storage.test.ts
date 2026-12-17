@@ -385,16 +385,34 @@ describe('connections and ordering', () => {
   });
 });
 
+/** Calls `count` whenever `db` is closed. */
+function onClose(db: IDBDatabase, count: () => void): void {
+  const close = db.close.bind(db);
+  db.close = () => {
+    count();
+    close();
+  };
+}
+
 /**
  * `indexedDB` whose `open` answers only once `release` is called (never, unless it is), and whose
- * `databases()` never answers. Counts the opens.
+ * `databases()` never answers. Counts the opens and the closes of the connections it handed out;
+ * `succeeded` settles once a released open has answered.
  */
 function stalledOpen() {
   let release: () => void = () => undefined;
   const gate = new Promise<void>((r) => {
     release = r;
   });
+  let answered: () => void = () => undefined;
+  const succeeded = new Promise<void>((r) => {
+    answered = r;
+  });
   let opens = 0;
+  let closes = 0;
+  const countClose = () => {
+    closes++;
+  };
   const idb = {
     databases: () => new Promise<IDBDatabaseInfo[]>(() => undefined),
     open: (name: string) => {
@@ -403,8 +421,12 @@ function stalledOpen() {
       void gate.then(() => {
         const real = indexedDB.open(name);
         const forward = (type: 'onsuccess' | 'onerror' | 'onupgradeneeded') => (e: Event) => {
+          if (type === 'onsuccess') {
+            onClose(real.result, countClose);
+          }
           Object.assign(fake, { result: real.result, transaction: real.transaction });
           (fake[type] as ((e: Event) => void) | null | undefined)?.(e);
+          if (type !== 'onupgradeneeded') answered();
         };
         real.onsuccess = forward('onsuccess');
         real.onerror = forward('onerror');
@@ -416,10 +438,27 @@ function stalledOpen() {
   return {
     idb,
     release: () => release(),
+    succeeded,
     get opens() {
       return opens;
     },
+    get closes() {
+      return closes;
+    },
   };
+}
+
+/** `deleteDatabase` of the collection, reporting whether an open connection blocked it. */
+function deleteBlocked(slug: string): Promise<boolean> {
+  let blocked = false;
+  return new Promise<boolean>((resolve, reject) => {
+    const del = indexedDB.deleteDatabase(`flashcards-db-${slug}`);
+    del.onblocked = () => {
+      blocked = true;
+    };
+    del.onsuccess = () => resolve(blocked);
+    del.onerror = () => reject(del.error ?? new Error('delete failed'));
+  });
 }
 
 describe('LazyWebStorage when IndexedDB does not open', () => {
@@ -439,7 +478,7 @@ describe('LazyWebStorage when IndexedDB does not open', () => {
     lazy.close();
   });
 
-  it('a retry after the open succeeded late reads from that open: no second open, no leak', async () => {
+  it('an open that succeeds after the reader gave up is closed at once; a retry reads from Dexie', async () => {
     const slug = freshSlug('late');
     await seedCollection(slug);
     const stalled = stalledOpen();
@@ -451,24 +490,75 @@ describe('LazyWebStorage when IndexedDB does not open', () => {
     });
     await expect(lazy.getDeviceMeta()).rejects.toMatchObject({ name: STORAGE_OPEN_TIMEOUT });
 
-    stalled.release(); // The open succeeds late, after boot gave up.
+    // On a loaded machine the boot deadline can fire in the same tick as the list's; the reader's
+    // own deadline (20 ms) is set by then, so this wait lets it run out first.
+    await new Promise((r) => setTimeout(r, 60));
+    stalled.release(); // The open succeeds late, after the reader gave up.
+    await stalled.succeeded;
+    // Closed without `lazy.close()`: nothing is leaked, and a delete is not blocked by it.
+    expect(stalled.closes).toBe(1);
+    expect(await deleteBlocked(slug)).toBe(false);
+    await seedCollection(slug);
+
+    held.release();
     expect((await lazy.getDeviceMeta())?.seq).toBe(2);
     expect((await lazy.getSyncConfig())?.connectedAt).toBe(12345);
     expect(stalled.opens).toBe(1);
-    expect(held.loaded).toBe(0);
-
-    // Closing releases the late connection: a delete is not blocked by it.
+    expect(held.loaded).toBe(1);
     lazy.close();
-    let blocked = false;
-    await new Promise<void>((resolve, reject) => {
-      const del = indexedDB.deleteDatabase(`flashcards-db-${slug}`);
-      del.onblocked = () => {
-        blocked = true;
-      };
-      del.onsuccess = () => resolve();
-      del.onerror = () => reject(del.error ?? new Error('delete failed'));
-    });
-    expect(blocked).toBe(false);
+  });
+
+  it('a write does not hang when the reader’s open never settles: Dexie answers, once', async () => {
+    const slug = freshSlug('hung-reader');
+    await seedCollection(slug);
+    const stalled = stalledOpen();
+    let setKvCalls = 0;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const lazy = new LazyWebStorage(slug, {
+        idb: stalled.idb,
+        loadDexie: async () => {
+          const m = await import('../src/storage/dexie-storage.ts');
+          class Counted extends m.DexieStorage {
+            override setKv(key: string, value: unknown): Promise<void> {
+              setKvCalls++;
+              return super.setKv(key, value);
+            }
+          }
+          return { DexieStorage: Counted };
+        },
+      });
+      let readDone = false;
+      let writeDone = false;
+      const read = lazy.getDeviceMeta().finally(() => {
+        readDone = true;
+      });
+      const write = lazy.setKv('k', 'v').finally(() => {
+        writeDone = true;
+      });
+      // The database list gives up at 2 s, the reader's open 4 s later.
+      await vi.advanceTimersByTimeAsync(5_900);
+      expect(readDone || writeDone, 'nothing answers while the reader may still open').toBe(false);
+      expect(setKvCalls).toBe(0);
+      await vi.advanceTimersByTimeAsync(200);
+      // The read falls back to Dexie, before the 10 s boot deadline, and the write follows it.
+      expect((await read)?.seq).toBe(2);
+      await write;
+      expect(writeDone).toBe(true);
+      expect(setKvCalls).toBe(1);
+      expect(await lazy.getKv('k')).toBe('v');
+
+      // The reader's open answers at last: it is closed, never read from.
+      stalled.release();
+      await stalled.succeeded;
+      expect(stalled.closes).toBe(1);
+      expect((await lazy.getDeviceMeta())?.seq).toBe(2);
+      expect(setKvCalls).toBe(1);
+      expect(stalled.opens).toBe(1);
+      lazy.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
