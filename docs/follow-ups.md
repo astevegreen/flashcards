@@ -6,7 +6,9 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Pull requests that merged on the reviewer, CI and Sonar while agy could not answer (`gemini-audit.mjs pr` printed `retry` with `"owed":true`; owner, 4 Dec 2026). The next `node tools/gemini-audit.mjs batch --owed <n,n>` that agy answers reads them whole; strike off each number it lists under `owed` (CLAUDE.md "Finishing a pull request").
 
-Nothing owed. agy read #289–#292, #298, #299, #305, #306 and #314–#316 in the batches of 13 and 16 Dec 2026 (comments on #174); its one blocker, #323, was fixed in #332.
+- #347 (17 Dec 2026: every agy model out of usage until 19–22 Dec)
+
+Before that, nothing was owed: agy read #289–#292, #298, #299, #305, #306 and #314–#316 in the batches of 13 and 16 Dec 2026 (comments on #174); its one blocker, #323, was fixed in #332.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
