@@ -26,7 +26,9 @@ import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
 const T0 = Date.UTC(2026, 4, 1, 9, 0, 0);
 const DECK = 'deck-cloze-speech';
 
-function deckEvents(): FlashEvent[] {
+const SENTENCE = '私は{{c1::学生[がくせい]::student}}です';
+
+function deckEvents(text: string): FlashEvent[] {
   const f = createEventFactory('dev-a', 0, createHlcState('dev-a', T0));
   return [
     f.create('PreferencesChanged', { preferences: { auto_play_audio: true } }, T0),
@@ -47,7 +49,7 @@ function deckEvents(): FlashEvent[] {
         note_id: deriveNoteId(DECK, 'n0'),
         deck_id: DECK,
         source_key: 'n0',
-        fields: { text: '私は{{c1::学生[がくせい]::student}}です', meaning: 'I am a student' },
+        fields: { text, meaning: 'I am a student' },
         tags: [],
         created_order: 0,
       },
@@ -61,7 +63,10 @@ afterEach(async () => {
   mounted = await teardownMounted(mounted);
 });
 
-async function mountDeck(speak: DeviceSpeechPlayer['speak']): Promise<Mounted> {
+async function mountDeck(
+  speak: DeviceSpeechPlayer['speak'],
+  text: string = SENTENCE,
+): Promise<Mounted> {
   const storage = createMemoryStorage();
   storage.kv.set(ONBOARDING_KV_KEY, { status: 'completed', at: T0, syncPrompt: 'dismissed' });
   const deviceSpeech: DeviceSpeechPlayer = {
@@ -73,7 +78,7 @@ async function mountDeck(speak: DeviceSpeechPlayer['speak']): Promise<Mounted> {
   };
   mounted = await mountWithApp(<StudyScreen onOpenLibrary={() => {}} />, {
     platform: createTestPlatform(storage, { deviceSpeech }),
-    initialEvents: deckEvents(),
+    initialEvents: deckEvents(text),
   });
   const m = mounted;
   await act(async () => m.app().setActiveDeckId(DECK));
@@ -110,5 +115,20 @@ describe('cloze card speech', () => {
 
     await press(m, 'study-audio-play');
     expect(spoken().at(-1)).toBe('私はがくせいです');
+  }, 30_000);
+
+  it('hides the speaker on a front with nothing left to speak, and shows it on the back', async () => {
+    const speak = vi.fn<DeviceSpeechPlayer['speak']>((_text, lang) => ({ status: 'spoken', lang }));
+    const m = await mountDeck(speak, '{{c1::学生[がくせい]::student}}');
+    await vi.waitFor(() => expect(byTestId(m, 'reveal-button')).toBeTruthy());
+
+    // The whole speakable text sits inside the deletion: the front has nothing to speak.
+    expect(byTestId(m, 'study-audio-play')).toBeNull();
+    expect(speak).not.toHaveBeenCalled();
+
+    await press(m, 'reveal-button');
+    expect(byTestId(m, 'study-audio-play')).toBeTruthy();
+    await press(m, 'study-audio-play');
+    expect(speak.mock.calls.at(-1)?.[0]).toBe('がくせい');
   }, 30_000);
 });

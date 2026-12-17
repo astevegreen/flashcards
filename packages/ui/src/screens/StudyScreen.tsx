@@ -545,6 +545,12 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const isFullyRevealed = revealStep >= totalRevealSteps;
   /** Rating is open: the answer is on screen now, or was before the learner flipped back. */
   const canRate = isRevealed || answerSeen;
+  // The speaker shows only when the side on screen has something to speak: a cloze front whose
+  // whole speakable text sits inside the deletion has nothing, though its back does.
+  const shownAudioTarget = isRevealed ? currentAudioTarget : frontAudioTarget;
+  const showSpeaker = Boolean(
+    shownAudioTarget?.attachedMediaHash || shownAudioTarget?.normalizedText,
+  );
 
   // Reset local card reveal state whenever the active card changes or is shown again (a rating, an
   // undo or a redo bumps `showing`), in the render that sees it, so a card that changes without a
@@ -660,12 +666,11 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   // The speaker button speaks the side on screen: a cloze front never speaks its answer.
   const handleSpeak = useCallback(
     (rate = 1.0) => {
-      const target = isRevealed ? currentAudioTarget : frontAudioTarget;
-      if (!currentCard || !target) return;
+      if (!currentCard || !shownAudioTarget) return;
       unlockAudio();
-      void speakAudioTarget(target, rate);
+      void speakAudioTarget(shownAudioTarget, rate);
     },
-    [currentAudioTarget, currentCard, frontAudioTarget, isRevealed, speakAudioTarget, unlockAudio],
+    [currentCard, shownAudioTarget, speakAudioTarget, unlockAudio],
   );
 
   const handleRate = useCallback(
@@ -1250,9 +1255,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               )}
               swipe={swipe}
               swipeIntent={swipeIntent}
-              showSpeaker={Boolean(
-                currentAudioTarget?.attachedMediaHash || currentAudioTarget?.normalizedText,
-              )}
+              showSpeaker={showSpeaker}
               onSpeak={handleSpeak}
               needsAiReview={needsAiReview}
               onMarkReviewed={() => markNoteReviewed(currentNote)}
