@@ -82,7 +82,7 @@ function latestReviewMs(state: CollectionState): number {
  * Both are rare, so AppShell loads this lazily, outside the initial chunk (§8).
  */
 export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavTab) => void }>) {
-  const { platform, state, meta, dismissBackupBanner, historyIncomplete } = useApp();
+  const { platform, state, meta, undoStack, dismissBackupBanner, historyIncomplete } = useApp();
   const syncState = useSyncState();
   const storage = platform.storage;
 
@@ -125,16 +125,20 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
   // The clock notice (CS-06): shown when the latest time this device has seen is more than a day
   // after its own clock (its clock is behind, or a synced device's is ahead). The latest time is
   // this device's HLC wall (O(1); its own ratings move it) and the newest review time, which is
-  // scanned only at mount and after each sync, in a timer, never per rating or render.
+  // scanned only at mount, after each sync and when the collection is replaced, in a timer, never
+  // per rating or render. Appends keep `state`'s identity, so a new one is a reset or hydrate; a
+  // backup restore appends its events but clears the undo history, and an emptied undo stack is a
+  // new array (an undo back to empty rescans too, which also catches a review it took away).
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  const emptiedUndo = undoStack.length === 0 ? undoStack : undefined;
   const [latestReview, setLatestReview] = useState(0);
   useEffect(() => {
     const timer = setTimeout(() => setLatestReview(latestReviewMs(stateRef.current)));
     return () => clearTimeout(timer);
-  }, [syncState.lastSyncedAt]);
+  }, [syncState.lastSyncedAt, state, emptiedUndo]);
   const latestSeen = Math.max(meta?.hlc.wallMs ?? 0, latestReview);
   // A dismissed notice stays away until a still later time is seen, so a far-future review that
   // was already shown once does not bring it back every session after the clock is fixed.

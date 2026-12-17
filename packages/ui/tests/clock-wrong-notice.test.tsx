@@ -6,7 +6,7 @@ import {
   createEmptyState,
   createEventFactory,
   createHlcState,
-  type FlashEvent,
+  type KnownEvent,
 } from '@flash/core';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -78,33 +78,7 @@ describe('the "device clock looks wrong" notice', () => {
 
   it('shows a synced far-future review on load, and once dismissed not again next session', async () => {
     const storage = createMemoryStorage();
-    const farReview = (): FlashEvent[] => {
-      const events = sampleEvents();
-      const factory = createEventFactory('far', 0, createHlcState('far', 0));
-      const built = createEmptyState();
-      applyEventsWithDiff(built, events);
-      const card = [...built.cards.values()].find((c) => !c.empty);
-      const at = Date.now() + FIVE_YEARS_MS;
-      return [
-        ...events,
-        factory.create(
-          'ReviewRecorded',
-          {
-            review_id: 'far-review',
-            card_id: card?.id ?? '',
-            rating: 3,
-            reviewed_at: at,
-            tz_offset: 0,
-            duration_ms: 1000,
-            answer_mode: 'flip',
-            fsrs_params_version: 0,
-            resulting_due_at: at,
-          },
-          at,
-        ),
-      ];
-    };
-    const events = farReview();
+    const events = [...sampleEvents(), farReview()];
     const session = () =>
       mountWithApp(<ShellNotices onSelectTab={() => undefined} />, {
         platform: createTestPlatform(storage),
@@ -126,4 +100,55 @@ describe('the "device clock looks wrong" notice', () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(byTestId(mounted, 'clock-wrong-notice')).toBeNull();
   });
+
+  it('rescans when a backup restore brings in a far-future review', async () => {
+    mounted = await mountWithApp(<ShellNotices onSelectTab={() => undefined} />, {
+      initialEvents: sampleEvents(),
+    });
+    const m = mounted;
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(byTestId(m, 'clock-wrong-notice')).toBeNull();
+
+    // What BackupsPanel's restore does: append the backup's events, then forget the undo history.
+    await act(async () => {
+      m.app().emitEvents([farReview()]);
+      m.app().clearUndoStack();
+    });
+    await vi.waitFor(() => expect(byTestId(m, 'clock-wrong-notice')).not.toBeNull(), WAIT);
+  });
+
+  it('rescans when the collection is reset, so a stale notice goes', async () => {
+    mounted = await mountWithApp(<ShellNotices onSelectTab={() => undefined} />, {
+      initialEvents: [...sampleEvents(), farReview()],
+    });
+    const m = mounted;
+    await vi.waitFor(() => expect(byTestId(m, 'clock-wrong-notice')).not.toBeNull(), WAIT);
+
+    await act(async () => m.app().resetLocalData());
+    await vi.waitFor(() => expect(byTestId(m, 'clock-wrong-notice')).toBeNull(), WAIT);
+  });
 });
+
+/** A review recorded five years after this device's clock, on another device (a synced one). */
+function farReview(): KnownEvent {
+  const built = createEmptyState();
+  applyEventsWithDiff(built, sampleEvents());
+  const card = [...built.cards.values()].find((c) => !c.empty);
+  const factory = createEventFactory('far', 0, createHlcState('far', 0));
+  const at = Date.now() + FIVE_YEARS_MS;
+  return factory.create(
+    'ReviewRecorded',
+    {
+      review_id: 'far-review',
+      card_id: card?.id ?? '',
+      rating: 3,
+      reviewed_at: at,
+      tz_offset: 0,
+      duration_ms: 1000,
+      answer_mode: 'flip',
+      fsrs_params_version: 0,
+      resulting_due_at: at,
+    },
+    at,
+  );
+}
