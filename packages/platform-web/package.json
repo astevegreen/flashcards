@@ -48,11 +48,11 @@
     "dexie": "^4.4.7",
     "fsrs-browser": "6.6.0",
     "fzstd": "^0.1.1",
-    "read-excel-file": "^9.3.25",
+    "read-excel-file": "^9.3.26",
     "sql.js": "^1.17.0"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "fake-indexeddb": "^6.2.9",
     "vitest": "^5.1.2"
   }
