@@ -92,6 +92,8 @@ jobs:
         env:
           FORCE_FETCH: ${{ steps.upstream-cache.outputs.cache-hit != 'true' && '--force' || '' }}
           MANUAL_FLAGS: ${{ steps.manual-sources.outputs.flags }}
+          # Only for the KanjiVG release lookup: without it, runners share a low rate limit (HTTP 403).
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/fetch-upstream-packs.mjs --dir .cache/upstream-open-data $FORCE_FETCH $MANUAL_FLAGS
 
       - name: Build static dictionary & stroke packs
