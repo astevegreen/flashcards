@@ -6,9 +6,7 @@ Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner'
 
 Pull requests that merged on the reviewer, CI and Sonar while agy could not answer (`gemini-audit.mjs pr` printed `retry` with `"owed":true`; owner, 4 Dec 2026). The next `node tools/gemini-audit.mjs batch --owed <n,n>` that agy answers reads them whole; strike off each number it lists under `owed` (CLAUDE.md "Finishing a pull request").
 
-- #347 (17 Dec 2026: every agy model out of usage until 19–22 Dec)
-
-Before that, nothing was owed: agy read #289–#292, #298, #299, #305, #306 and #314–#316 in the batches of 13 and 16 Dec 2026 (comments on #174); its one blocker, #323, was fixed in #332.
+Nothing is owed: agy read #347 in the batch of 21 Dec 2026 and found no blocker. Before that, it read #289–#292, #298, #299, #305, #306 and #314–#316 in the batches of 13 and 16 Dec 2026 (comments on #174); its one blocker, #323, was fixed in #332.
 
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
@@ -438,6 +436,7 @@ Owner, 6 Dec 2026: Delete reaches every device, and a deck that comes back (a re
 
 ### Small code follow-ups
 
+- [ ] Two minor agy notes on #353 (`scripts/packs/upstream-fetch.mjs`). `describeError` prints a bare `fetch failed` when IPv4 and IPv6 both fail, because it doesn't read `cause.errors`. And `fetch-upstream-packs.mjs` writes `sources.json` only after every source finishes, so a local run that fails late leaves replaced files that no longer match their recorded hash; write it after each source.
 - [ ] `scripts/packs/check-pack-continuity.mjs` fails the first deploy to a Pages project that has never had one. Such a project answers `522`, not `404`, and `fetchLiveCatalog` treats only `ENOTFOUND` and `404` as "nothing live yet", so the "Refuse to drop a live pack" step exits 1 and the deploy is skipped; `allow_drop` does not help, because the fetch fails before the comparison. Seen on 13 Dec (runs 49140965614 and 49141188662). Worked around by deploying a placeholder with a `404.html` once from a laptop. A fix has to tell an empty project from an outage, or a real outage could let a dropping build through: for example treat `522` as "nothing live" only when the project's own deployments list (Cloudflare API) is empty, or let the workflow seed a placeholder deploy. Add a test for the chosen case. **Script side done in the 17 Dec follow-ups batch:** on a `522` it asks the Cloudflare API for the project's deployments and passes only when the list is empty. Owner (workflow rail): add `CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}` and `CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}` to the `env:` of the "Refuse to drop a live pack" step in `publish-packs.yml`; until then a `522` still refuses as before.
 - [x] `tools/hooks/hookspath-ask.mjs` carries 8 baselined sonarjs findings (#170): four over-complex regexes, two with super-linear backtracking (`GIT_PLACE`, `GLOB_TARGET`, quadratic on repeated `.g` or `>` segments), one over-complex function, and a publicly writable temp dir in its test. Simplify the regexes without loosening what the hook asks about, port the change to the other repos' copies (root owns the canonical one), and drop the entries from `eslint-suppressions.json`. Done in #191: it matches in one pass and the lint baseline entries are gone. Porting the fix to the other repos is decided (see "Decisions needed (wave 1, #184)"); the heredoc `<<` loop is still quadratic (see "Left over from wave 2").
 - [x] The OneDrive session KV key is defined once (`ONEDRIVE_NATIVE_SESSION_KV_KEY` in `packages/platform-web/src/auth/microsoft-native-session-key.ts`, exported from `@flash/platform-web/native-support`), and `secure-store.ts` imports it.
