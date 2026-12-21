@@ -16,7 +16,9 @@ describe('upstream pack pins (S13)', () => {
     const src = readFileSync(new URL('../fetch-upstream-packs.mjs', import.meta.url), 'utf8');
     expect(src).not.toMatch(/\/UCD\/latest\//);
     expect(src).toMatch(/sha256: UNIHAN\.sha256/);
-    expect(src).toMatch(/assertPinnedDownload\(/);
+    expect(src).toMatch(/refreshSource\(/);
+    const fetcher = readFileSync(new URL('../packs/upstream-fetch.mjs', import.meta.url), 'utf8');
+    expect(fetcher).toMatch(/assertPinnedDownload\(/);
   });
 
   it('a repo pin must match', () => {

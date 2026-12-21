@@ -4,7 +4,9 @@
  *
  * Raw files are cached OUTSIDE git (default `.cache/upstream-open-data/`, gitignored) together with a
  * `sources.json` provenance record (URL, upstream version, sha256, fetch time). Re-running is a no-op for
- * files already present unless `--force` is passed.
+ * files already present unless `--force` is passed. Downloads are retried; when a source stays
+ * unreachable, a recent cached copy is used with a warning (`packs/upstream-fetch.mjs`).
+ * `GITHUB_TOKEN`, if set, goes only to api.github.com, for the KanjiVG release lookup.
  *
  * Usage:
  *   node scripts/fetch-upstream-packs.mjs [--dir <cache-dir>] [--force] [--skip-jmdict]
@@ -31,7 +33,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import { assertPinnedDownload, cachedCopyMatches } from './packs/upstream-pins.mjs';
+import { describeError, refreshSource, resolveKanjivgRelease } from './packs/upstream-fetch.mjs';
 import { safeZipEntryBaseName } from './packs/zip-entry.mjs';
 import { UNICODE_LICENSE, UNIHAN } from './starters/sources.mjs';
 
@@ -59,26 +61,6 @@ function parseArgs(argv) {
     else if (a === '--kaikki-version') out.kaikkiVersion = argv[++i];
   }
   return out;
-}
-
-async function download(url) {
-  const res = await fetch(url, {
-    redirect: 'follow',
-    headers: { 'User-Agent': 'flashcards-pack-builder/1.0 (+open-data pack compiler)' },
-  });
-  if (!res.ok) throw new Error(`GET ${url} failed: HTTP ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
-}
-
-async function resolveKanjivgRelease() {
-  const res = await fetch('https://api.github.com/repos/KanjiVG/kanjivg/releases/latest', {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'flashcards-pack-builder' },
-  });
-  if (!res.ok) throw new Error(`KanjiVG release lookup failed: HTTP ${res.status}`);
-  const rel = await res.json();
-  const asset = rel.assets.find((a) => /^kanjivg-\d{8}\.xml\.gz$/.test(a.name));
-  if (!asset) throw new Error(`KanjiVG release ${rel.tag_name} has no single-file .xml.gz asset`);
-  return { tag: rel.tag_name, url: asset.browser_download_url, name: asset.name };
 }
 
 /**
@@ -199,7 +181,10 @@ async function main() {
   const sourcesPath = join(opts.dir, 'sources.json');
   const sources = existsSync(sourcesPath) ? JSON.parse(readFileSync(sourcesPath, 'utf8')) : {};
 
-  const kvg = await resolveKanjivgRelease();
+  const kvg = await resolveKanjivgRelease({
+    token: process.env.GITHUB_TOKEN,
+    prev: sources.kanjivg,
+  });
   const targets = [
     // Pinned with the starter decks' Unihan release and hash, not `latest` (S13).
     {
@@ -250,31 +235,12 @@ async function main() {
   ];
 
   for (const t of targets) {
-    const dest = join(rawDir, t.file);
-    const prev = sources[t.key];
-    const stale = t.version && prev?.version && prev.version !== t.version;
-    if (
-      !opts.force &&
-      !stale &&
-      existsSync(dest) &&
-      cachedCopyMatches(t, readFileSync(dest), prev)
-    ) {
-      console.log(`✓ ${t.file} (cached)`);
-      continue;
-    }
-    process.stdout.write(`↓ ${t.url} … `);
-    const buf = await download(t.url);
-    const sha256 = assertPinnedDownload(t, buf, prev);
-    writeFileSync(dest, buf);
-    sources[t.key] = {
-      file: `raw/${t.file}`,
-      url: t.url,
-      ...(t.version ? { version: t.version } : {}),
-      bytes: buf.byteLength,
-      sha256,
-      fetched_at: new Date().toISOString(),
-    };
-    console.log(`${(buf.byteLength / 1024 / 1024).toFixed(1)} MB`);
+    sources[t.key] = await refreshSource({
+      target: t,
+      prev: sources[t.key],
+      dest: join(rawDir, t.file),
+      force: opts.force,
+    });
   }
 
   // Extract the three Unihan tables we need (Unihan.zip is a flat archive of .txt files).
@@ -324,6 +290,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(describeError(err));
   process.exit(1);
 });
