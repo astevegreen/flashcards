@@ -46,11 +46,11 @@ describe('fetchBytes', () => {
     expect(net.fetchImpl).toHaveBeenCalledTimes(ATTEMPTS);
   });
 
-  it('does not retry a file that is gone', async () => {
-    const net = io({ status: 404 });
+  it.each([404, 403])('does not retry a download that answers %i', async (status) => {
+    const net = io({ status });
     const err = await fetchBytes(URL_, net).catch((e) => e);
     expect(err).not.toBeInstanceOf(UnavailableError);
-    expect(err.message).toContain('HTTP 404');
+    expect(err.message).toContain(`HTTP ${status}`);
     expect(net.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
@@ -82,6 +82,13 @@ describe('resolveKanjivgRelease', () => {
     const anonymous = io(release);
     await resolveKanjivgRelease(anonymous);
     expect(anonymous.fetchImpl.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
+  });
+
+  it('retries a rate-limited lookup', async () => {
+    const warn = vi.fn();
+    const found = await resolveKanjivgRelease({ prev, warn, ...io({ status: 403 }, release) });
+    expect(found.tag).toBe('r20260101');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('falls back to the cached release when rate-limited, and fails without one', async () => {

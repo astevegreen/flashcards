@@ -67,7 +67,8 @@ export function warnStale(message) {
 
 /**
  * The latest KanjiVG release. `token` only lifts GitHub's rate limit, which runners sharing an
- * address use up. When the lookup is unavailable, the release already in the cache is used.
+ * address use up. When the lookup is unavailable, the release already in the cache is used, however
+ * old: a tagged release never changes, and new ones are rare.
  */
 export async function resolveKanjivgRelease({ token, prev, warn = warnStale, ...io } = {}) {
   let body;
