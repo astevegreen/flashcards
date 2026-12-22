@@ -2,15 +2,9 @@
 
 Open items left after the Phase 14 batch (Streams A–D, 2026-11-22). The owner's decisions of 2026-11-22 are recorded below; items marked **To build** are approved work. Tick an item off, or delete it, once it is resolved. Product decisions belong to the owner. Until one is made, the shipped default is the least-committal, reversible option described here. Decision lists hold only what needs the owner (design, scope, money, identity, deleting data), each with a recommendation; a technical default an agent picks is recorded in its pull request.
 
-## agy audit owed
-
-Pull requests that merged on the reviewer, CI and Sonar while agy could not answer (`gemini-audit.mjs pr` printed `retry` with `"owed":true`; owner, 4 Dec 2026). The next `node tools/gemini-audit.mjs batch --owed <n,n>` that agy answers reads them whole; strike off each number it lists under `owed` (CLAUDE.md "Finishing a pull request").
-
-Nothing is owed: agy read #347 in the batch of 21 Dec 2026 and found no blocker. Before that, it read #289–#292, #298, #299, #305, #306 and #314–#316 in the batches of 13 and 16 Dec 2026 (comments on #174); its one blocker, #323, was fixed in #332.
-
 ## Pipeline speedups (merge-latency items A, C, E, F, H; owner, 4 Dec 2026)
 
-- [x] **A, C, E, F, H landed in #245.** The CI round on #245 took 8 min 25 s, down from 12-13 min: `checks` and `e2e` now run in parallel. Pre-push runs fast checks on the branch's changes (15-35 s here, down from 4+ min). agy's unavailability no longer holds non-rail PRs (see "agy audit owed" above). A `merge` with notes merges. Docs-only PRs skip the heavy CI jobs.
+- [x] **A, C, E, F, H landed in #245.** The CI round on #245 took 8 min 25 s, down from 12-13 min: `checks` and `e2e` now run in parallel. Pre-push runs fast checks on the branch's changes (15-35 s here, down from 4+ min). agy's unavailability no longer holds non-rail PRs (since 22 Dec 2026, a high-risk one gets a second reviewer instead). A `merge` with notes merges. Docs-only PRs skip the heavy CI jobs.
 - [x] **Pre-push gaps agy noted on #245** (minor; CI's full `pnpm verify` catches both): Done in 084fb24 (9 Dec): the hook passes `--no-renames` and maps a changed tool helper or `scripts/*.mjs` to the tests that import it.
   - The diff in `.githooks/pre-push` doesn't pass `--no-renames`, so a file moved out of a package doesn't typecheck the package it left.
   - `toolTests` in `tools/hooks/push-check.mjs` runs only the test beside a changed tool script, so changing a shared helper (`tools/gemini/rails.mjs`) doesn't run `tools/gemini-audit.test.mjs`.
@@ -204,7 +198,7 @@ The decision queue was cleared on 2026-11-27 with the owner's go-ahead: every sh
 - #290: the `tar@8.0.5` release-age exemption is dropped.
 - #291: signed Android release bundle, the `release-android` workflow and the Play release guide.
 - #292: the Windows release workflow, the in-app updater (inert until `TAURI_UPDATER_PUBKEY` is set) and the Microsoft Store build.
-- #290, #291 and #292 touch rails; agy could not run, so the owner approved them by hand in chat (9 Dec 2026) and they are on "agy audit owed".
+- #290, #291 and #292 touch rails; agy could not run, so the owner approved them by hand in chat (9 Dec 2026). agy read them on 13 Dec.
 - #298 (10 Dec): iOS follows the root version, a half-filled `keystore.properties` fails the release build, no Facebook SDK; applied-event ids packed per device, the suspended-card cache sees deletes, a one-deck-queue property test; "Hidden from study" wording and its tests, a #277 test; Library polish and a starter-restore test; banners clear the bottom inset.
 - #299 (10 Dec, from the 9 Dec security and optimization reviews): `.xlsx` files checked under zip caps (and a hang on sheets of 512 KB or more fixed: fflate's blob Worker was blocked by the CSP); synced media MIME from the checked extension; desktop SQLite refuses ATTACH; small sync pulls apply on the main thread, the pull snapshot scales with the collection, Library counts notes in one pass, the cloud snapshot serializes once.
 - #300 and #301 (13 Dec, after agy's rail audit): #300, the test-only search override only in e2e builds, plus a verify check that release bundles drop it, and deploy-web's release env check; #301, tests for the release workflows.

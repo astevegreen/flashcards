@@ -428,18 +428,18 @@ test('an audit that could not run retries by itself: it never merges unaudited o
   );
 });
 
-// Owner, 28 Oct 2026: the rail audit asks Argon, then Opus, then Flash, and never Sonnet (the Claude reviewer covers
-// that family). Owner, 19 Nov 2026: Gemini's deep models are never asked ("extremely limited usage"), only its
-// "flash" type models, and agy's Opus stays ("you should also use those models for 2nd review"). With all of them
-// out, no model answered: the audit is retried.
+// Owner, 22 Dec 2026: the rail audit asks Gemini's fast models, Helium first, then agy's Opus. Owner, 19 Nov 2026:
+// Gemini's deep models are never asked ("extremely limited usage"). With all of them out, no model answered: the
+// audit is retried.
 const RAIL_MODELS = reviewModels(() => ({ error: { code: 'ENOENT' } }), 'rail').models;
-const [OPUS, HYDROGEN, FLASH] = RAIL_MODELS;
+const [HELIUM, HYDROGEN, FLASH, OPUS] = RAIL_MODELS;
 
-test("a rail audit asks Opus, then Gemini's fast models, never Sonnet or a deep Gemini model; none available retries", () => {
+test("a rail audit asks Gemini's fast models, then Opus, never Sonnet or a deep Gemini model; none available retries", () => {
   assert.deepEqual(RAIL_MODELS, [
-    'claude-opus-5-5-high',
+    'gemini-helium-high',
     'gemini-4-hydrogen-high',
     'gemini-3.8-flash-high',
+    'claude-opus-5-5-high',
   ]);
   assert.ok(!RAIL_MODELS.some((model) => /sonnet|argon|carbon|neon/.test(model)));
   const asked = [];
@@ -452,7 +452,7 @@ test("a rail audit asks Opus, then Gemini's fast models, never Sonnet or a deep 
     () => askFirstAvailable(RAIL_MODELS, outOfUsage, store, () => 0),
     /^Error: no model answered/,
   );
-  assert.deepEqual(asked, [OPUS, HYDROGEN, FLASH]);
+  assert.deepEqual(asked, RAIL_MODELS);
   const error = 'no model answered: all of them are out of usage';
   assert.equal(
     decide({ review: ok('No findings.'), rail: { ok: false, error }, hits }).verdict,
@@ -460,20 +460,20 @@ test("a rail audit asks Opus, then Gemini's fast models, never Sonnet or a deep 
   );
 });
 
-test("a rail audit doesn't wait on any one model: Flash answers when Opus and Hydrogen are out of usage", () => {
+test("a rail audit doesn't wait on any one model: Opus answers when every Gemini model is out of usage", () => {
   const asked = [];
   const ask = (model) => {
     asked.push(model);
-    if (model === FLASH) return 'LOOSENS: no\nAdds a job.';
+    if (model === OPUS) return 'LOOSENS: no\nAdds a job.';
     throw new Error('You have exhausted your individual quota. Resets in 2h0m0s');
   };
   const store = { outUntil: () => null, markOut: () => {} };
   const answer = askFirstAvailable(RAIL_MODELS, ask, store, () => 0);
-  assert.equal(answer.model, FLASH);
-  assert.deepEqual(asked, [OPUS, HYDROGEN, FLASH]);
+  assert.equal(answer.model, OPUS);
+  assert.deepEqual(asked, RAIL_MODELS);
   assert.deepEqual(
     answer.passed.map((p) => p.model),
-    [OPUS, HYDROGEN],
+    [HELIUM, HYDROGEN, FLASH],
   );
   assert.equal(railAnswer(answer.response).loosens, false);
 });
@@ -504,10 +504,12 @@ test("only a stopping verdict the audit's own account posted for this commit is 
     null,
     'another commit',
   );
-  assert.equal(
-    reusableVerdict([c('astevegreen-bot', { verdict: 'retry' })], 'abc', 'astevegreen-bot'),
-    null,
-  );
+  for (const verdict of ['retry', 'second-review'])
+    assert.equal(
+      reusableVerdict([c('astevegreen-bot', { verdict })], 'abc', 'astevegreen-bot'),
+      null,
+      verdict,
+    );
   const later = [
     c('astevegreen-bot', merge),
     c('someone', { verdict: 'merge' }),
@@ -575,6 +577,7 @@ test('priorVerdict builds only on a verdict the ledger recorded, never on a retr
   assert.equal(priorVerdict([own({ sha: 'h', verdict: 'merge' })], 'h', 'me', ledger, where), null);
   for (const v of [
     { sha: 'a1', verdict: 'retry' },
+    { sha: 'a1', verdict: 'second-review' },
     { sha: 'a1', verdict: 'merge', skipped: true },
   ])
     assert.equal(
