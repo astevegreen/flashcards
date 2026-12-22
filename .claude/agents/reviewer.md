@@ -8,7 +8,7 @@ effort: medium
 maxTurns: 30
 ---
 
-You review one change you did not write. Your prompt gives a PR number or a branch, and the task it implements.
+You review one change you did not write. Your prompt gives a PR number or a branch, and the task it implements. Another reviewer has already passed this change: find what they missed. Report only what you can show in the code; when they missed nothing, PASS is the right answer.
 
 1. Read the diff: `gh pr diff <n>` for a PR, `git diff origin/main...<branch>` for a branch. Read the branch's copy of a file with `MSYS_NO_PATHCONV=1 git show <branch>:<path>`: this folder may hold another branch, and without the prefix Git Bash on Windows rewrites the path. Run only read commands (git diff, log, show, status, fetch; gh pr view, diff, checks), and search with the Grep and Read tools.
 2. Check, in this order:

@@ -1,5 +1,5 @@
-// How much of agy's quota a review spends (budget.mjs, exported from agy.mjs): the skips, the carry-over, the
-// ledger, the token count, and a quota write that fails on Windows without failing the review.
+// How much of agy's quota a review spends (budget.mjs, exported from agy.mjs): the weekly gauge, the
+// carry-over, the ledger, the token count, and a quota write that fails on Windows without failing the review.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,64 +7,23 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   CARRY,
-  SMALL,
+  GAUGE_FLOOR,
   appendLedger,
   askFirstAvailable,
   askModel,
   carryOver,
   deltaPreamble,
-  isDoc,
+  gaugeLow,
+  isDependabot,
   isLockfile,
   isTest,
   quotaFile,
   readLedger,
   replyTokens,
-  skipReason,
+  weeklyLeft,
 } from './agy.mjs';
 
 const QUOTA = 'Individual quota reached. Resets in 1h.';
-
-test('Dependabot is skipped whatever it touches; a high-risk path or a rail never is', () => {
-  const big = { files: ['packages/engine/src/a.ts'], lines: 500 };
-  assert.equal(
-    skipReason(big, { deep: true, author: 'dependabot[bot]' }),
-    'it is a Dependabot update',
-  );
-  assert.equal(skipReason({ files: ['docs/a.md'], lines: 1 }, { deep: true }), null);
-  assert.equal(skipReason({ files: ['docs/a.md'], lines: 1 }, { rails: true }), null);
-});
-
-test('lockfile-only, test-only and docs-only changes are skipped, whatever their size', () => {
-  assert.equal(
-    skipReason({ files: ['pnpm-lock.yaml', 'packages/x/package-lock.json'], lines: 900 }),
-    'it changes only lockfiles',
-  );
-  assert.equal(
-    skipReason({ files: ['packages/app/src/a.test.ts', 'packages/x/e2e/b.ts'], lines: 900 }),
-    'it changes only tests',
-  );
-  assert.equal(
-    skipReason({ files: ['docs/design/a.md', 'README.md'], lines: 900 }),
-    'it changes only docs',
-  );
-});
-
-test('an instruction file, a skill or an agent is never a doc', () => {
-  for (const f of [
-    'CLAUDE.md',
-    'packages/app/AGENTS.md',
-    'GEMINI.md',
-    '.claude/skills/a/SKILL.md',
-    '.claude/agents/r.md',
-    '.agents/rules/a.md',
-  ])
-    assert.equal(isDoc(f), false, f);
-  assert.equal(isDoc('docs/follow-ups.md'), true);
-  // Markdown only: a .txt or a file under docs/ that is not Markdown can be data a build reads.
-  assert.equal(isDoc('docs/notes.txt'), false);
-  assert.equal(isDoc('docs/schema.json'), false);
-  assert.equal(skipReason({ files: ['CLAUDE.md'], lines: 100 }), null);
-});
 
 test('the matchers know lockfiles and tests by name, not by folder alone', () => {
   assert.equal(isLockfile('a/b/yarn.lock'), true);
@@ -80,16 +39,64 @@ test('the matchers know lockfiles and tests by name, not by folder alone', () =>
   assert.equal(isTest('packages/app/src/testing.ts'), false);
 });
 
-test(`a change under ${SMALL} lines off the high-risk paths and rails is skipped; at ${SMALL} it is reviewed`, () => {
+test('Dependabot is known by either form of its login, and nobody else by a name like it', () => {
+  for (const author of ['dependabot', 'dependabot[bot]', 'Dependabot[bot]'])
+    assert.equal(isDependabot(author), true, author);
+  for (const author of ['dependabot-fan', 'my-dependabot', '', null, undefined])
+    assert.equal(isDependabot(author), false, String(author));
+});
+
+// The shape `agy -p "/usage" --output-format json` printed on 22 Dec 2026, cut to what is read.
+const usage = (fraction, id = 'gemini-weekly') => ({
+  status: 0,
+  stdout: JSON.stringify({
+    command: {
+      data: {
+        groups: [
+          { buckets: [{ id: 'gemini-5h', remaining_fraction: 0.1 }] },
+          { buckets: [{ id, remaining_fraction: fraction }] },
+        ],
+      },
+    },
+  }),
+});
+
+test("weeklyLeft asks agy for its usage and reads the share of Gemini's week that is left", () => {
+  const asked = [];
+  const run = (args) => {
+    asked.push(args);
+    return usage(0.923);
+  };
+  assert.equal(weeklyLeft(run), 0.923);
+  assert.deepEqual(asked, [['-p', '/usage', '--output-format', 'json']]);
   assert.equal(
-    skipReason({ files: ['a.ts'], lines: SMALL - 1 }),
-    `it changes ${SMALL - 1} lines, none on a high-risk path or a rail`,
+    weeklyLeft(() => usage(0)),
+    0,
   );
-  assert.equal(skipReason({ files: ['a.ts'], lines: SMALL }), null);
-  assert.equal(
-    skipReason({ files: [], lines: 0 }),
-    'it changes 0 lines, none on a high-risk path or a rail',
-  );
+});
+
+test('a gauge that cannot be read is null: no agy, a timeout, other output, no weekly bucket, no share', () => {
+  const unreadable = {
+    'no agy': { error: { code: 'ENOENT' }, stdout: null },
+    'not JSON': { status: 0, stdout: 'Unknown command: /usage' },
+    'other JSON': { status: 0, stdout: '{"command":{}}' },
+    'no weekly bucket': usage(0.9, 'gemini-monthly'),
+    'text for a share': usage('0.9'),
+    'a percentage': usage(92),
+    'no share': usage(undefined),
+  };
+  for (const [name, answer] of Object.entries(unreadable))
+    assert.equal(
+      weeklyLeft(() => answer),
+      null,
+      name,
+    );
+});
+
+test('the gauge is low at 40% and below; above it, or unreadable, agy is asked', () => {
+  assert.equal(GAUGE_FLOOR, 0.4);
+  for (const left of [0.4, 0.39, 0]) assert.equal(gaugeLow(left), true, String(left));
+  for (const left of [0.41, 1, null]) assert.equal(gaugeLow(left), false, String(left));
 });
 
 test(`a pass carries over a delta under ${CARRY} lines off the high-risk paths and rails`, () => {

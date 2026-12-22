@@ -299,10 +299,10 @@ test('a 5xx page that is not JSON passes on, and so does a model the API no long
   );
   assert.equal(result.model, HYDROGEN);
   assert.deepEqual(result.passed, [{ model: FLASH, why: 'is not on the Gemini API' }]);
-  const allGone = posts(failed(404, 'not found'), failed(404, 'not found'));
+  const allGone = posts(...lightModels(null).map(() => failed(404, 'not found')));
   assert.throws(
     () => askFirstAvailable(lightModels(null), viaApi(allGone.post, prompt), memory(), () => NOW),
-    /no model answered: Gemini 4 Hydrogen \(high\) is not on the Gemini API; Gemini 3\.8 Flash \(high\) is not on the Gemini API$/,
+    /no model answered: Gemini Helium \(high\) is not on the Gemini API; Gemini 4 Hydrogen \(high\) is not on the Gemini API; Gemini 3\.8 Flash \(high\) is not on the Gemini API$/,
   );
 });
 

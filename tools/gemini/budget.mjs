@@ -1,15 +1,38 @@
-// How much of agy's quota a review spends (owner, 28 Nov 2026): which changes agy is not asked about, when an earlier
-// verdict carries over or only the delta is read, and the ledger that records each review. tools/gemini/agy.mjs
-// exports all of it, as the other three copies' agy.mjs do (Terminal Dusk keeps it in tools/gemini/budget.mjs too).
-// Flashcards runs agy per pull request only on the high-risk paths and rails (gemini-audit.mjs, risk tiers), so here
-// the skips mostly decide Dependabot and the delta rules decide fix pushes.
+// How much of agy's quota a review spends (owner, 28 Nov and 22 Dec 2026): the weekly gauge, when an earlier verdict
+// carries over or only the delta is read, and the ledger that records each review. tools/gemini/agy.mjs exports all
+// of it, as the other three copies' agy.mjs do (Terminal Dusk keeps it in tools/gemini/budget.mjs too). Which pull
+// requests agy reads at all is tools/gemini-audit.mjs's notRead.
 import { appendFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// A change of fewer lines than this, on no high-risk path and no rail, is not sent to agy: the reviewer, CI and
-// Sonar still read it.
-export const SMALL = 30;
+// agy reads a high-risk change off the rails only while more than this share of Gemini's week is left (owner,
+// 22 Dec 2026: "High-risk code while over 40% of the Gemini week is left"). At or below it, a second fresh Claude
+// review reads the change instead. Rails ignore the gauge.
+export const GAUGE_FLOOR = 0.4;
+
+// The share of Gemini's week that is left, 0 to 1, or null when it can't be read: agy missing (the Gemini API has no
+// such gauge), an agy without /usage, or changed JSON. `run(args)` runs agy without a shell, since Git Bash rewrites
+// "/usage" into a path. The question costs no tokens.
+export function weeklyLeft(run) {
+  try {
+    const { data } = JSON.parse(run(['-p', '/usage', '--output-format', 'json']).stdout).command;
+    const left = data.groups
+      .flatMap((g) => g.buckets ?? [])
+      .find((b) => b.id === 'gemini-weekly').remaining_fraction;
+    return typeof left === 'number' && left >= 0 && left <= 1 ? left : null;
+  } catch {
+    return null;
+  }
+}
+
+// Whether that share is too low to ask agy. An unreadable gauge is not: agy is asked, and its failing to answer is
+// handled like any other.
+export const gaugeLow = (left) => left !== null && left <= GAUGE_FLOOR;
+
+// Dependabot's updates are never sent to agy.
+export const isDependabot = (author) => /^dependabot(\[bot\])?$/i.test(author ?? '');
+
 const LOCKFILES = new Set([
   'pnpm-lock.yaml',
   'package-lock.json',
@@ -26,30 +49,6 @@ export const isTest = (f) =>
   /(^|\/)(__tests__|tests?|e2e)\//.test(f) ||
   /\.(test|spec)\.[cm]?[jt]sx?$/.test(f) ||
   /(^|\/)test_[^/]*\.py$/.test(f);
-// Markdown only (a .txt or a file under docs/ can be data a build reads). The instruction files agents follow are
-// rails or near-rails, never docs.
-const INSTRUCTIONS = new Set(['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']);
-export const isDoc = (f) =>
-  /\.md$/i.test(f) &&
-  !INSTRUCTIONS.has(base(f)) &&
-  !f.startsWith('.claude/') &&
-  !f.startsWith('.agents/');
-
-// Why a change is not sent to agy, or null when it is. deep and rails say whether it touches a high-risk path or a
-// rail, which are always sent; author is the pull request's author.
-export function skipReason(
-  { files = [], lines = 0 },
-  { deep = false, rails = false, author = '' } = {},
-) {
-  if (/^dependabot(\[bot\])?$/i.test(author)) return 'it is a Dependabot update';
-  if (deep || rails) return null;
-  const all = (test) => files.length > 0 && files.every((f) => test(f));
-  if (all(isLockfile)) return 'it changes only lockfiles';
-  if (all(isTest)) return 'it changes only tests';
-  if (all(isDoc)) return 'it changes only docs';
-  if (lines < SMALL) return `it changes ${lines} lines, none on a high-risk path or a rail`;
-  return null;
-}
 
 // A pass carries over the changes after it when they are fewer lines than this and touch no high-risk path or rail.
 export const CARRY = 40;
