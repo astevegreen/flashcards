@@ -10,10 +10,18 @@ import {
 } from '../src/events/replay.ts';
 import { deserializeCollectionState, serializeLocalSnapshot } from '../src/events/snapshot.ts';
 import type { FlashEvent } from '../src/events/types.ts';
-import { SCHEDULE_VERSION } from '../src/fsrs/scheduler.ts';
+import {
+  applyReviewToSchedule,
+  createInitialSchedule,
+  SCHEDULE_VERSION,
+} from '../src/fsrs/scheduler.ts';
 import { createHlcState } from '../src/hlc.ts';
 import { deriveCardId, deriveNoteId } from '../src/ids.ts';
-import { BUILTIN_NOTE_TYPE_IDS } from '../src/model/presets.ts';
+import {
+  BUILTIN_LAYOUTS,
+  BUILTIN_NOTE_TYPE_IDS,
+  BUILTIN_NOTE_TYPES,
+} from '../src/model/presets.ts';
 import type { ReviewRating } from '../src/model/types.ts';
 
 /**
@@ -27,7 +35,14 @@ const HOUR = 3_600_000;
 const DECKS = ['deck-a', 'deck-b'] as const;
 const NOTES = [0, 1] as const;
 const noteId = (i: number) => deriveNoteId(DECKS[0], `n${i}`);
-const cardId = (i: number) => deriveCardId(noteId(i), 'layout:vocab-ko:recognition', 0);
+function preset<T extends { id: string }>(all: readonly T[], id: string): T {
+  const found = all.find((x) => x.id === id);
+  if (!found) throw new Error(`no preset ${id}`);
+  return found;
+}
+const LAYOUT = preset(BUILTIN_LAYOUTS, 'layout:vocab-ko:recognition');
+const NOTE_TYPE = preset(BUILTIN_NOTE_TYPES, BUILTIN_NOTE_TYPE_IDS.VOCAB_KO);
+const cardId = (i: number) => deriveCardId(noteId(i), LAYOUT.id, 0);
 
 const dev = fc.integer({ min: 0, max: 1 });
 const note = fc.integer({ min: 0, max: 1 });
@@ -68,6 +83,25 @@ const actionArb = fc.oneof(
     }),
   },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant('move' as const), dev, note, deck }) },
+  // Fills or empties the field that the layout below may require.
+  {
+    weight: 1,
+    arbitrary: fc.record({ kind: fc.constant('audio' as const), dev, note, filled: fc.boolean() }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      kind: fc.constant('layout' as const),
+      dev,
+      enabled: fc.boolean(),
+      required: fc.boolean(),
+    }),
+  },
+  { weight: 1, arbitrary: fc.record({ kind: fc.constant('noteType' as const), dev }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({ kind: fc.constant('archive' as const), dev, note, on: fc.boolean() }),
+  },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant('delete' as const), dev, deck }) },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant('create' as const), dev, deck }) },
 );
@@ -165,6 +199,31 @@ function buildLog(actions: readonly Action[]): { setup: FlashEvent[]; log: Flash
         ];
       case 'move':
         return [putNote(f, a.note, a.deck, clock)];
+      case 'audio':
+        return [
+          f.create(
+            'NoteUpserted',
+            {
+              note_id: noteId(a.note),
+              deck_id: DECKS[0],
+              source_key: `n${a.note}`,
+              fields: { audio: a.filled ? 'clip' : '' },
+            },
+            clock,
+          ),
+        ];
+      case 'layout': {
+        const rule = a.required ? { required_field: 'audio' } : {};
+        return [
+          f.create('LayoutChanged', { layout: { ...LAYOUT, ...rule, enabled: a.enabled } }, clock),
+        ];
+      }
+      case 'noteType':
+        return [f.create('NoteTypeChanged', { note_type: NOTE_TYPE }, clock)];
+      case 'archive':
+        return [
+          f.create(a.on ? 'NoteArchived' : 'NoteRestored', { note_id: noteId(a.note) }, clock),
+        ];
       case 'delete':
         return [f.create('DeckDeleted', { deck_id: DECKS[a.deck] ?? DECKS[0] }, clock)];
       case 'create':
@@ -190,6 +249,38 @@ const review = (at: number, extra: Partial<Extract<Action, { kind: 'review' }>> 
   dt: at,
   version: 0,
   ...extra,
+});
+
+describe('a schedule can be continued', () => {
+  it('each review adds one rep, and depends only on the schedule, rating, time and params', () => {
+    // Replay sorts by review time, so a review is never older than the one before it.
+    const step = fc.record({
+      rating: fc.constantFrom<ReviewRating>(1, 2, 3, 4),
+      hours: fc.integer({ min: 0, max: 24 * 400 }),
+      config: fc.record({
+        request_retention: fc.constantFrom(0.8, 0.9, 0.95),
+        enable_short_term: fc.boolean(),
+        enable_fuzz: fc.boolean(),
+      }),
+    });
+    fc.assert(
+      fc.property(fc.array(step, { minLength: 1, maxLength: 20 }), (steps) => {
+        let schedule = createInitialSchedule(0);
+        let at = T0;
+        for (const [i, s] of steps.entries()) {
+          at += s.hours * HOUR;
+          const stored = structuredClone(schedule);
+          const { next } = applyReviewToSchedule(schedule, s.rating, at, s.config);
+          expect(next.reps).toBe(i + 1);
+          expect(next).not.toBe(schedule);
+          expect(schedule).toEqual(stored);
+          // A stored copy continues the same way: nothing else is carried between reviews.
+          expect(applyReviewToSchedule(stored, s.rating, at, s.config).next).toEqual(next);
+          schedule = next;
+        }
+      }),
+    );
+  });
 });
 
 describe('new reviews continue a card schedule', () => {
@@ -257,6 +348,17 @@ describe('new reviews continue a card schedule', () => {
       const state = applyEvents(deserializeCollectionState(snapshot), log.slice(2));
       expect(state.cards).toEqual(whole.cards);
     }
+  });
+
+  it('replays in full when a batch repeats a counted review beside a new one', () => {
+    const { setup, log } = buildLog([review(1), review(48), review(48)]);
+    const [first] = log;
+    if (!first) throw new Error('no log');
+    const again = { ...first, id: 'again', seq: 99 };
+    const state = applyEvents(createEmptyState(), [...setup, ...log.slice(0, 2)]);
+    applyEvents(state, [again, ...log.slice(2)]);
+    expect(state.cards.get(cardId(0))?.schedule.reps).toBe(3);
+    expect(state.cards).toEqual(applyEvents(createEmptyState(), [...setup, ...log]).cards);
   });
 
   it('has a schedule version for this ts-fsrs', () => {
