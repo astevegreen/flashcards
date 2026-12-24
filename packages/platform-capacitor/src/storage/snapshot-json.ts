@@ -27,17 +27,20 @@ export function snapshotToJson(snapshot: LocalCollectionState): string {
   return JSON.stringify({ ...snapshot, packedReviews: { ...packedReviews, columns } });
 }
 
-/** Throws when `json` isn't a whole snapshot: bad JSON, bad base64, a column cut short. */
+/** Throws when `json` isn't a whole snapshot: bad JSON, a column that isn't base64 text or is cut short. */
 export function snapshotFromJson(json: string): LocalCollectionState {
   const snapshot = JSON.parse(json) as LocalCollectionState;
   if (!isPackedSnapshot(snapshot)) return snapshot;
   const { packedReviews } = snapshot;
-  const text = packedReviews.columns as unknown as Record<ColumnName, string>;
+  const text = packedReviews.columns as unknown as Record<ColumnName, unknown>;
+  const bufferOf = (name: ColumnName) => {
+    const column = text[name];
+    // `atob` would read a number as text.
+    if (typeof column !== 'string') throw new Error(`its review column ${name} is not text`);
+    return base64ToBytes(column).buffer as ArrayBuffer;
+  };
   packedReviews.columns = Object.fromEntries(
-    REVIEW_COLUMN_NAMES.map((name) => [
-      name,
-      new REVIEW_COLUMNS[name](base64ToBytes(text[name]).buffer as ArrayBuffer),
-    ]),
+    REVIEW_COLUMN_NAMES.map((name) => [name, new REVIEW_COLUMNS[name](bufferOf(name))]),
   ) as unknown as PackedReviews['columns'];
   if (!packedReviewsIntact(packedReviews)) throw new Error('its reviews are not whole');
   return snapshot;
