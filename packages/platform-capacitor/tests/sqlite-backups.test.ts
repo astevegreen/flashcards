@@ -390,6 +390,8 @@ describe('CapacitorSqliteStorage with a damaged packed snapshot', () => {
   it.each<[string, (json: string) => string]>([
     ['a review column is cut short', (json) => json.replace(/"dueAt":"[^"]{12}/, '"dueAt":"')],
     ['a review column is not base64', (json) => json.replace('"dueAt":"', '"dueAt":"*')],
+    // atob reads the number 1234 as text: three bytes, as many as the ratings it replaces.
+    ['a review column is a number', (json) => json.replace(/"rating":"[^"]+"/, '"rating":1234')],
     ['a review column is missing', (json) => json.replace('"dueAt"', '"other"')],
     ['the packed reviews are missing a part', (json) => json.replace('"counts"', '"other"')],
   ])('rejects a packed snapshot when %s, or falls back marked', async (_label, damage) => {

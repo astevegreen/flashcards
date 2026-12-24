@@ -205,6 +205,8 @@ test.describe('Phase 9 organizing: tag manager, bulk edit, Due today, CSV export
   });
 
   test('Browse "Due today" leaves suspended cards out', async ({ page }) => {
+    // Midday: a card failed just before the 04:00 rollover is due on the next study day.
+    await page.clock.install({ time: new Date(2026, 11, 1, 12) });
     await page.goto('/?device=p9due');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });

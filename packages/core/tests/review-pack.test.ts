@@ -235,4 +235,25 @@ describe('packedReviewsIntact', () => {
       expect(packedReviewsIntact({ ...packed(), [part]: undefined } as never)).toBe(false);
     },
   );
+
+  // Each list adds up to the two rows the columns hold.
+  it.each([[[-1, 3]], [[0.5, 1.5]], [['', 2]], [[null, 2]]])(
+    'is false when the row counts are %j',
+    (counts) => {
+      const two = packReviews(logOf({ c1: [review(1, 'c1')], c2: [review(2, 'c2')] }));
+      expect(packedReviewsIntact(two)).toBe(true);
+      expect(packedReviewsIntact({ ...two, counts } as never)).toBe(false);
+    },
+  );
+
+  it.each([
+    ['a card past the last one', [1, []]],
+    ['a negative card', [-1, []]],
+    ['a card that is not a number', ['0', []]],
+    ['no list', [0]],
+    ['a list that is not an array', [0, {}]],
+    ['no entry', null],
+  ])('is false when a plain list has %s', (_label, entry) => {
+    expect(packedReviewsIntact({ ...packed(), raw: [entry] } as never)).toBe(false);
+  });
 });

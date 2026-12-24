@@ -211,6 +211,16 @@ describe('planColdStart: a snapshot the log may not cover (CS-02, CS-04)', () =>
       const other = await planColdStart(record, async () => log.slice(5), { 'web-b': 1 });
       expect(other.historyIncomplete).toBe(true);
     });
+
+    it('a second event with the same seq does not stand in for a missing one', async () => {
+      const log = deviceLog();
+      const record = older(log, 5);
+      const [first, , ...rest] = log.slice(5);
+      if (!first) throw new Error('log too short');
+      const twice = [first, { ...first, id: `${first.id}-again` }, ...rest];
+      const plan = await planColdStart(record, async () => twice, { [DEVICE]: log.length });
+      expect(plan.historyIncomplete).toBe(true);
+    });
   });
 
   it('no snapshot and nothing pulled: nothing to plan, and the log is not read here', async () => {

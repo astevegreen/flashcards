@@ -305,12 +305,19 @@ export function packReviews(log: ReviewLog): PackedReviews {
   );
 }
 
-/** Whether every part of `packed` is there and the parts agree on how many reviews there are. */
+/**
+ * Whether every part of `packed` is there, its counts and plain lists are well formed, and the
+ * parts agree on how many reviews there are.
+ */
 export function packedReviewsIntact(packed: PackedReviews): boolean {
   const { cardIds, counts, columns, typedRows, typedAnswers, raw } = packed;
   const lists = [cardIds, counts, packed.modes, packed.devices, typedRows, typedAnswers, raw];
   if (!lists.every(Array.isArray) || counts.length !== cardIds.length) return false;
   if (typedRows.length !== typedAnswers.length || !columns) return false;
+  if (!counts.every((n) => isInt(n, 0, 0xffffffff))) return false;
+  const isRaw = (entry: unknown) =>
+    Array.isArray(entry) && isInt(entry[0], 0, cardIds.length - 1) && Array.isArray(entry[1]);
+  if (!raw.every(isRaw)) return false;
   const rows = counts.reduce((sum, n) => sum + n, 0);
   return REVIEW_COLUMN_NAMES.every(
     (name) =>

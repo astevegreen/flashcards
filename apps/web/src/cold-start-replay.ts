@@ -31,21 +31,24 @@ const covers = (log: readonly FlashEvent[], watermarks: Readonly<Record<string, 
 const isWhole = (state: LocalCollectionState) =>
   !isPackedSnapshot(state) || packedReviewsIntact(state.packedReviews);
 
-/** Whether `log` holds every event of `pulled` that a snapshot at `watermarks` doesn't. */
+/**
+ * Whether `log` holds every event of `pulled` that a snapshot at `watermarks` doesn't. Counts each
+ * device's distinct seqs, as `checkLogCoverage` does, so an event stored twice hides no gap.
+ */
 function reaches(
   log: readonly FlashEvent[],
   watermarks: Readonly<Record<string, number>>,
   pulled: Readonly<Record<string, number>>,
 ): boolean {
-  const past = new Set<string>();
+  const past = new Map(Object.keys(pulled).map((device) => [device, new Set<number>()]));
   for (const e of log) {
-    if (e.seq > (watermarks[e.device] ?? 0) && e.seq <= (pulled[e.device] ?? 0)) past.add(e.id);
+    if (e.seq > (watermarks[e.device] ?? 0) && e.seq <= (pulled[e.device] ?? 0)) {
+      past.get(e.device)?.add(e.seq);
+    }
   }
-  let needed = 0;
-  for (const [device, seq] of Object.entries(pulled)) {
-    needed += Math.max(0, seq - (watermarks[device] ?? 0));
-  }
-  return past.size >= needed;
+  return Object.entries(pulled).every(
+    ([device, seq]) => (past.get(device)?.size ?? 0) >= seq - (watermarks[device] ?? 0),
+  );
 }
 
 /**
