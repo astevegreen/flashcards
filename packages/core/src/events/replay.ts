@@ -535,20 +535,48 @@ export function getActiveReviews(state: CollectionState, cardId: string): Review
 }
 
 /**
+ * How many of `active` (a card's active reviews in replay order) the card's schedule already
+ * covers, when only the reviews from index `newFrom` of its list are new since that schedule was
+ * computed; 0 when it can't be continued. The schedule counts its reviews in `reps`, so if every
+ * review past the first `reps` is a new one, those first `reps` are exactly the ones it covers.
+ * A late review that sorts among them pushes an old one past `reps`, and the card replays in full.
+ */
+function coveredReviewCount(
+  state: CollectionState,
+  card: Card,
+  active: readonly ReviewRecord[],
+  newFrom: number,
+): number {
+  const list = state.reviewsByCard.get(card.id) ?? [];
+  const { reps } = card.schedule;
+  const rest = active.slice(reps);
+  return rest.length > 0 && rest.every((r) => list.includes(r, newFrom)) ? reps : 0;
+}
+
+/**
  * Replays a single card's schedule deterministically from its active reviews.
  * Runs in < 1 ms for incremental UI updates on rate / undo.
+ *
+ * `newFrom` is for `applyEventsWithCollector` only: the index in the card's review list where this
+ * batch's reviews start, given when nothing else in the batch can change the card's schedule. The
+ * new reviews then continue the current schedule where they can (see {@link coveredReviewCount}).
  */
-export function replaySingleCard(state: CollectionState, cardId: string): Card | undefined {
+export function replaySingleCard(
+  state: CollectionState,
+  cardId: string,
+  newFrom?: number,
+): Card | undefined {
   const card = state.cards.get(cardId);
   if (!card) return undefined;
 
   const active = getActiveReviews(state, cardId);
+  const covered = newFrom === undefined ? 0 : coveredReviewCount(state, card, active, newFrom);
 
-  let schedule = createInitialSchedule(0);
+  let schedule = covered > 0 ? card.schedule : createInitialSchedule(0);
   let lastReviewedAt: number | undefined;
   let lastReviewedTzOffset: number | undefined;
 
-  for (const rev of active) {
+  for (const rev of active.slice(covered)) {
     const config = resolveDeckFsrsConfig(
       state,
       card.deck_id,
@@ -871,7 +899,10 @@ function getOrCreatePendingPagePatch(state: CollectionState, pageId: string): Pe
 interface ApplyEventContext {
   state: CollectionState;
   hlc: string;
+  /** Cards to replay in full: an undo, or a change of the params their reviews replay under. */
   dirtyCards: Set<string>;
+  /** Cards that got reviews in this batch, with the length of their review list before it. */
+  newReviewsFrom: Map<string, number>;
   dirtyDecks: Set<string>;
   dirtyNotes: Set<string>;
   collector?: ApplyMutationCollector | undefined;
@@ -1284,9 +1315,12 @@ function applyNoteRestored(ctx: ApplyEventContext, p: EventPayloadMap['NoteResto
 }
 
 function applyReviewRecorded(ctx: ApplyEventContext, p: EventPayloadMap['ReviewRecorded']): void {
-  const { state, hlc, collector, dirtyCards } = ctx;
+  const { state, hlc, collector, dirtyCards, newReviewsFrom } = ctx;
   const list = state.reviewsByCard.get(p.card_id) ?? [];
-  if (!list.some((r) => r.review_id === p.review_id)) {
+  if (list.some((r) => r.review_id === p.review_id)) {
+    dirtyCards.add(p.card_id);
+  } else {
+    if (!newReviewsFrom.has(p.card_id)) newReviewsFrom.set(p.card_id, list.length);
     const record: ReviewRecord = {
       review_id: p.review_id,
       card_id: p.card_id,
@@ -1307,7 +1341,6 @@ function applyReviewRecorded(ctx: ApplyEventContext, p: EventPayloadMap['ReviewR
     state.reviewIdToCardId.set(p.review_id, p.card_id);
     collector?.reviewCardIds.add(p.card_id);
   }
-  dirtyCards.add(p.card_id);
 }
 
 function applyReviewUndone(ctx: ApplyEventContext, p: EventPayloadMap['ReviewUndone']): void {
@@ -1733,12 +1766,14 @@ function applyKnownEvent(
   dirtyCards: Set<string>,
   dirtyDecks: Set<string>,
   dirtyNotes: Set<string>,
+  newReviewsFrom: Map<string, number>,
   collector?: ApplyMutationCollector,
 ): void {
   const ctx: ApplyEventContext = {
     state,
     hlc: event.hlc,
     dirtyCards,
+    newReviewsFrom,
     dirtyDecks,
     dirtyNotes,
     collector,
@@ -1874,6 +1909,7 @@ export function applyEventsWithCollector(
   );
 
   const dirtyCards = new Set<string>();
+  const newReviewsFrom = new Map<string, number>();
   const dirtyDecks = new Set<string>();
   const dirtyNotes = new Set<string>();
   let appliedCount = 0;
@@ -1889,7 +1925,15 @@ export function applyEventsWithCollector(
     }
 
     if (isKnownEventType(event.type) && isApplicableEvent(event as KnownEvent)) {
-      applyKnownEvent(state, event as KnownEvent, dirtyCards, dirtyDecks, dirtyNotes, collector);
+      applyKnownEvent(
+        state,
+        event as KnownEvent,
+        dirtyCards,
+        dirtyDecks,
+        dirtyNotes,
+        newReviewsFrom,
+        collector,
+      );
     } else {
       state.unknownEvents.push(event);
       collector?.addedUnknownEvents.push(event);
@@ -1915,7 +1959,7 @@ export function applyEventsWithCollector(
   }
   const underivedCards = new Set<string>();
   const emptyCardNotes = new Set<string>();
-  for (const cardId of dirtyCards) {
+  for (const cardId of new Set([...dirtyCards, ...newReviewsFrom.keys()])) {
     if (replayedCards.has(cardId)) continue;
     const existing = state.cards.get(cardId);
     if (existing?.empty === true) {
@@ -1923,7 +1967,8 @@ export function applyEventsWithCollector(
       emptyCardNotes.add(existing.note_id);
       continue;
     }
-    const updated = replaySingleCard(state, cardId);
+    const newFrom = dirtyCards.has(cardId) ? undefined : newReviewsFrom.get(cardId);
+    const updated = replaySingleCard(state, cardId, newFrom);
     if (updated) {
       changedCards.add(cardId);
       removedCards.delete(cardId);

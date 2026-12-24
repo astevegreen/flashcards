@@ -126,6 +126,7 @@ export function foldMediaRemovedFromUnknown(
           state,
           hlc: ev.hlc,
           dirtyCards: new Set(),
+          newReviewsFrom: new Map(),
           dirtyDecks: new Set(),
           dirtyNotes: new Set(),
         },
