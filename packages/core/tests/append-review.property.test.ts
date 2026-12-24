@@ -1,4 +1,5 @@
 import fc from 'fast-check';
+import { FSRSVersion } from 'ts-fsrs';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
@@ -9,6 +10,7 @@ import {
 } from '../src/events/replay.ts';
 import { deserializeCollectionState, serializeLocalSnapshot } from '../src/events/snapshot.ts';
 import type { FlashEvent } from '../src/events/types.ts';
+import { SCHEDULE_VERSION } from '../src/fsrs/scheduler.ts';
 import { createHlcState } from '../src/hlc.ts';
 import { deriveCardId, deriveNoteId } from '../src/ids.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../src/model/presets.ts';
@@ -237,6 +239,50 @@ describe('new reviews continue a card schedule', () => {
     card.schedule = { ...card.schedule, lapses: 7 };
     applyEvents(state, log.slice(2));
     expect(state.cards.get(cardId(0))?.schedule).toMatchObject({ reps: 3, lapses: 7 });
+  });
+
+  it('replays in full from a schedule another build computed', () => {
+    const { setup, log } = buildLog([review(1), review(48), review(48)]);
+    const whole = applyEvents(createEmptyState(), [...setup, ...log]);
+    for (const version of [undefined, SCHEDULE_VERSION - 1, SCHEDULE_VERSION + 1]) {
+      const snapshot = structuredClone(
+        serializeLocalSnapshot(applyEvents(createEmptyState(), [...setup, ...log.slice(0, 2)])),
+      );
+      for (const card of snapshot.cards) {
+        if (card.schedule.reps === 0) continue;
+        card.schedule.stability += 5;
+        if (version === undefined) delete card.schedule.version;
+        else card.schedule.version = version;
+      }
+      const state = applyEvents(deserializeCollectionState(snapshot), log.slice(2));
+      expect(state.cards).toEqual(whole.cards);
+    }
+  });
+
+  it('has a schedule version for this ts-fsrs', () => {
+    // Fails on a ts-fsrs upgrade. Raise SCHEDULE_VERSION if any schedule can change, then update.
+    expect([FSRSVersion, SCHEDULE_VERSION]).toEqual(['v6.0.1', 1]);
+  });
+
+  it('replays in full when a counted review was undone through another card', () => {
+    // One review id on two cards: undoing it marks only the card that got it last.
+    const { setup, log } = buildLog([
+      review(1),
+      review(48),
+      review(1, { note: 1 }),
+      { kind: 'undo', dev: 0, pick: 0 },
+      review(48),
+      review(48),
+    ]);
+    const [x, y, onOther, undo, p, q] = log;
+    if (!x || !y || !onOther || !undo || !p || !q) throw new Error('no log');
+    onOther.payload = { ...(onOther.payload as object), review_id: 'r0' };
+    const state = applyEvents(createEmptyState(), setup);
+    for (const batch of [[x, y], [onOther], [undo], [p, q]]) applyEvents(state, batch);
+    const id = cardId(0);
+    const applied = state.cards.get(id);
+    expect(applied?.schedule.reps).toBe(3);
+    expect(applied).toEqual(replaySingleCard(state, id));
   });
 
   it('replays in full when a late review sorts before one already counted', () => {

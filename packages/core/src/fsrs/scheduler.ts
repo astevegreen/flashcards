@@ -23,6 +23,13 @@ export const DEFAULT_FSRS_CONFIG: FSRSParamsConfig = {
   enable_short_term: true,
 };
 
+/**
+ * Version of the schedules replay computes. Raise it whenever the same reviews can give different
+ * numbers: a ts-fsrs upgrade, or a change to this file or to how replay picks each review's params.
+ * Each card then replays in full at its next review instead of continuing from the old numbers.
+ */
+export const SCHEDULE_VERSION = 1;
+
 function buildFsrsParams({
   request_retention = DEFAULT_FSRS_CONFIG.request_retention,
   enable_fuzz = false,

@@ -1,6 +1,7 @@
 import {
   applyReviewToSchedule,
   createInitialSchedule,
+  SCHEDULE_VERSION,
   DEFAULT_FSRS_CONFIG,
 } from '../fsrs/scheduler.ts';
 import { compareHlc, formatHlc, tickHlc, type HlcState } from '../hlc.ts';
@@ -537,9 +538,10 @@ export function getActiveReviews(state: CollectionState, cardId: string): Review
 /**
  * How many of `active` (a card's active reviews in replay order) the card's schedule already
  * covers, when only the reviews from index `newFrom` of its list are new since that schedule was
- * computed; 0 when it can't be continued. The schedule counts its reviews in `reps`, so if every
- * review past the first `reps` is a new one, those first `reps` are exactly the ones it covers.
- * A late review that sorts among them pushes an old one past `reps`, and the card replays in full.
+ * computed; 0 when it can't be continued. The schedule counts its reviews in `reps`, so it can be
+ * continued only when the first `reps` are all old ones and the rest all new. A late review that
+ * sorts among the old ones breaks that, and so does an old one gone missing. A schedule another
+ * build computed (in a snapshot) is not continued either: see `SCHEDULE_VERSION`.
  */
 function coveredReviewCount(
   state: CollectionState,
@@ -547,10 +549,10 @@ function coveredReviewCount(
   active: readonly ReviewRecord[],
   newFrom: number,
 ): number {
-  const list = state.reviewsByCard.get(card.id) ?? [];
-  const { reps } = card.schedule;
-  const rest = active.slice(reps);
-  return rest.length > 0 && rest.every((r) => list.includes(r, newFrom)) ? reps : 0;
+  const { reps, version } = card.schedule;
+  if (version !== SCHEDULE_VERSION || active.length <= reps) return 0;
+  const added = new Set(state.reviewsByCard.get(card.id)?.slice(newFrom));
+  return active.every((r, i) => added.has(r) === i >= reps) ? reps : 0;
 }
 
 /**
@@ -585,6 +587,7 @@ export function replaySingleCard(
     );
     const { next } = applyReviewToSchedule(schedule, rev.rating, rev.reviewed_at, config);
     schedule = next;
+    schedule.version = SCHEDULE_VERSION;
     lastReviewedAt = rev.reviewed_at;
     lastReviewedTzOffset = rev.tz_offset;
   }
