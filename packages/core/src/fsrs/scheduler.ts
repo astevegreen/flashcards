@@ -103,6 +103,16 @@ export function createInitialSchedule(nowMs = 0): CardScheduleState {
   return fromFsrsCard(createEmptyCard(new Date(nowMs)));
 }
 
+/**
+ * The time to schedule a review from: `atMs`, but never before the card's last review. A clock that
+ * ran fast and was then corrected leaves cards last reviewed later than now, and ts-fsrs throws when
+ * that is a later UTC day. Only a live rating or preview can need this: the event keeps its real
+ * time, and replay, which sorts reviews by time, puts it before the later one.
+ */
+function reviewTime(schedule: CardScheduleState, atMs: number): Date {
+  return new Date(Math.max(atMs, schedule.last_review ?? atMs));
+}
+
 export function applyReviewToSchedule(
   schedule: CardScheduleState,
   rating: ReviewRating,
@@ -112,7 +122,7 @@ export function applyReviewToSchedule(
   const scheduler = schedulerFor(config);
   const fsrsCard = toFsrsCard(schedule);
   // A ReviewRating is a ts-fsrs Grade: 1 Again, 2 Hard, 3 Good, 4 Easy.
-  const result = scheduler.next(fsrsCard, new Date(reviewedAtMs), rating);
+  const result = scheduler.next(fsrsCard, reviewTime(schedule, reviewedAtMs), rating);
   const next = fromFsrsCard(result.card);
   return {
     next,
@@ -158,7 +168,8 @@ export function previewIntervals(
 ): Record<ReviewRating, IntervalPreview> {
   const scheduler = schedulerFor(config);
   const fsrsCard = toFsrsCard(schedule);
-  const outcomes = scheduler.repeat(fsrsCard, new Date(nowMs));
+  const from = reviewTime(schedule, nowMs);
+  const outcomes = scheduler.repeat(fsrsCard, from);
 
   const ratings: ReviewRating[] = [1, 2, 3, 4];
   const previews = {} as Record<ReviewRating, IntervalPreview>;
@@ -168,7 +179,7 @@ export function previewIntervals(
     previews[r] = {
       due,
       scheduled_days: outcome.scheduled_days,
-      label: formatIntervalLabel(due, nowMs),
+      label: formatIntervalLabel(due, from.getTime()),
     };
   }
   return previews;
