@@ -282,14 +282,17 @@ async function boot(): Promise<void> {
       applyEventsWithDiff(initialState, delta.events);
     }
     if (resaveSnapshot) {
-      void storage.setLocalSnapshot({
-        snapshot: serializeLocalSnapshot(initialState, {
-          [meta.deviceId]: meta.seq,
-          ...(syncCursor?.remoteWatermarks ?? {}),
-        }),
-        localSeq: Math.max(localSnapshot.localSeq, delta.maxLocalSeq),
-        savedAt: Date.now(),
-      });
+      storage
+        .setLocalSnapshot({
+          snapshot: serializeLocalSnapshot(initialState, {
+            [meta.deviceId]: meta.seq,
+            ...(syncCursor?.remoteWatermarks ?? {}),
+          }),
+          localSeq: Math.max(localSnapshot.localSeq, delta.maxLocalSeq),
+          savedAt: Date.now(),
+        })
+        // The old record still boots, so a full disk only costs the faster start.
+        .catch((err: unknown) => console.warn('Could not resave the local snapshot', err));
     }
   } else {
     let events = replayedLog ?? (await storage.getAllEvents());
@@ -329,11 +332,9 @@ async function boot(): Promise<void> {
           [meta.deviceId]: meta.seq,
           ...(syncCursor?.remoteWatermarks ?? {}),
         });
-        void storage.setLocalSnapshot({
-          snapshot: snapPayload,
-          localSeq: maxLocalSeq,
-          savedAt: Date.now(),
-        });
+        storage
+          .setLocalSnapshot({ snapshot: snapPayload, localSeq: maxLocalSeq, savedAt: Date.now() })
+          .catch((err: unknown) => console.warn('Could not save the local snapshot', err));
       }
     }
   }
