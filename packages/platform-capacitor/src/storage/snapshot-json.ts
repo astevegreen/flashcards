@@ -1,6 +1,7 @@
 import {
   isPackedSnapshot,
   packedReviewsIntact,
+  REVIEW_COLUMN_NAMES,
   REVIEW_COLUMNS,
   type LocalCollectionState,
   type PackedReviews,
@@ -33,9 +34,9 @@ export function snapshotFromJson(json: string): LocalCollectionState {
   const { packedReviews } = snapshot;
   const text = packedReviews.columns as unknown as Record<ColumnName, string>;
   packedReviews.columns = Object.fromEntries(
-    Object.entries(REVIEW_COLUMNS).map(([name, Column]) => [
+    REVIEW_COLUMN_NAMES.map((name) => [
       name,
-      new Column(base64ToBytes(text[name as ColumnName]).buffer as ArrayBuffer),
+      new REVIEW_COLUMNS[name](base64ToBytes(text[name]).buffer as ArrayBuffer),
     ]),
   ) as unknown as PackedReviews['columns'];
   if (!packedReviewsIntact(packedReviews)) throw new Error('its reviews are not whole');
