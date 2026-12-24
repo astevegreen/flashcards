@@ -20,6 +20,12 @@ import {
 import { forEachAppliedEvent, markEventApplied } from './applied-events.ts';
 import { RegisterMap } from './register-map.ts';
 import { ReviewLog } from './review-log.ts';
+import {
+  PackedReviewIndex,
+  PackedReviewRows,
+  packReviews,
+  type PackedReviews,
+} from './review-pack.ts';
 import { parseTagAddKey, seedTagAddIndex } from './tag-adds.ts';
 import {
   applyDeckDeletesFromUnknown,
@@ -33,12 +39,21 @@ import {
   restoreDeckCreateSettingsRecords,
 } from './snapshot-upgrade.ts';
 import { compareHlc } from '../hlc.ts';
-import { SERIALIZED_STATE_FORMAT_VERSION } from './snapshot-format.ts';
+import { isPackedSnapshot, SERIALIZED_STATE_FORMAT_VERSION } from './snapshot-format.ts';
 import type { UnknownEvent } from './types.ts';
 import { compareCodeUnits } from '../compare.ts';
 import { addToMapSet } from '../map-set.ts';
 
 export {
+  packedReviewsIntact,
+  REVIEW_COLUMN_NAMES,
+  REVIEW_COLUMNS,
+  type PackedReviews,
+} from './review-pack.ts';
+export {
+  isPackedSnapshot,
+  LOCAL_SNAPSHOT_FORMAT_VERSION,
+  localSnapshotKeyOf,
   localSnapshotKeys,
   SERIALIZED_STATE_FORMAT_VERSION,
   snapshotIsNewerThanBuild,
@@ -103,7 +118,23 @@ function restoreMediaFieldRecords(state: CollectionState): void {
  * Zero `fflate` dependency so cold-start local snapshot hydration stays inside
  * the initial bundle budget (§8).
  */
-export interface SerializedCollectionState {
+export interface SerializedCollectionState extends SerializedStateBase {
+  reviewsByCard: Record<string, ReviewRecord[]>;
+}
+
+/**
+ * The snapshot a device stores for itself and hands its replay worker: the same state with its
+ * reviews packed (`review-pack.ts`). Structured-cloneable, not JSON-safe: it holds typed arrays.
+ */
+export interface PackedCollectionState extends SerializedStateBase {
+  packedReviews: PackedReviews;
+}
+
+/** What a device's snapshot may hold: this build's packed form, or an older build's plain one. */
+export type LocalCollectionState = PackedCollectionState | SerializedCollectionState;
+
+/** All of a serialized state but its reviews. */
+export interface SerializedStateBase {
   formatVersion: number;
   totalEvents: number;
   watermarks: Record<string, number>;
@@ -115,7 +146,6 @@ export interface SerializedCollectionState {
   deletedDecks?: Deck[];
   deletedNotes?: Note[];
   cards: Card[];
-  reviewsByCard: Record<string, ReviewRecord[]>;
   undoneReviewIds: string[];
   deckFsrsParams: Record<string, DeckFSRSParamsVersion[]>;
   pages: Page[];
@@ -214,21 +244,105 @@ export function serializeCollectionState(
   watermarks: Record<string, number> = {},
   options: { seenEvents?: boolean } = {},
 ): SerializedCollectionState {
-  const mergedWatermarks: Record<string, number> = {};
-  for (const [dev, seq] of state.snapshotWatermarks.entries()) {
-    if (seq > 0) mergedWatermarks[dev] = seq;
-  }
-  for (const [dev, seq] of Object.entries(watermarks)) {
-    if (seq > 0) {
-      mergedWatermarks[dev] = Math.max(mergedWatermarks[dev] ?? 0, seq);
+  const reviewsByCard: Record<string, ReviewRecord[]> = {};
+  for (const cardId of [...state.reviewsByCard.keys()].sort(compareCodeUnits)) {
+    const list = state.reviewsByCard.copyOf(cardId);
+    if (list && list.length > 0) {
+      reviewsByCard[cardId] = list;
     }
   }
+  return serializeWithReviews(state, watermarks, options, { reviewsByCard });
+}
 
-  const sortedWatermarks: Record<string, number> = {};
-  for (const dev of Object.keys(mergedWatermarks).sort(compareCodeUnits)) {
-    const val = mergedWatermarks[dev];
-    if (val !== undefined) sortedWatermarks[dev] = val;
+/**
+ * `serializeCollectionState` with the reviews packed: what this device stores as its local
+ * snapshot. Reviews of cards nothing read since hydration are copied as packed, not encoded.
+ */
+export function serializeLocalSnapshot(
+  state: CollectionState,
+  watermarks: Record<string, number> = {},
+): PackedCollectionState {
+  return serializeWithReviews(
+    state,
+    watermarks,
+    {},
+    { packedReviews: packReviews(state.reviewsByCard) },
+  );
+}
+
+/** `map` as an object with sorted keys, each value through `copy`; undefined ones are left out. */
+function sortedRecord<V, R = V>(
+  map: ReadonlyMap<string, V>,
+  copy: (value: V) => R | undefined = (value) => value as unknown as R,
+): Record<string, R> {
+  const out: Record<string, R> = {};
+  for (const key of [...map.keys()].sort(compareCodeUnits)) {
+    const value = map.get(key);
+    const copied = value === undefined ? undefined : copy(value);
+    if (copied !== undefined) out[key] = copied;
   }
+  return out;
+}
+
+/** `fields` with sorted keys, each value through `copy`. */
+function sortedFields<V, R>(
+  fields: Readonly<Record<string, V>>,
+  copy: (value: V | undefined) => R,
+): Record<string, R> {
+  return Object.fromEntries(
+    Object.keys(fields)
+      .sort(compareCodeUnits)
+      .map((key) => [key, copy(fields[key])]),
+  );
+}
+
+/** The highest seq of each device in either, sorted by device. */
+function mergeWatermarks(
+  held: ReadonlyMap<string, number>,
+  given: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const merged = new Map([...held].filter(([, seq]) => seq > 0));
+  for (const [dev, seq] of Object.entries(given)) {
+    if (seq > 0) merged.set(dev, Math.max(merged.get(dev) ?? 0, seq));
+  }
+  return sortedRecord(merged);
+}
+
+function cloneFsrsVersions(
+  list: readonly DeckFSRSParamsVersion[],
+): DeckFSRSParamsVersion[] | undefined {
+  if (list.length === 0) return undefined;
+  return list.map((v) => ({
+    ...v,
+    params: { ...v.params, ...(v.params.w !== undefined ? { w: [...v.params.w] } : {}) },
+  }));
+}
+
+function clonePendingDeckPatch(patch: PendingDeckPatch): PendingDeckPatch {
+  const { settings, source } = patch;
+  return {
+    ...patch,
+    settings: {
+      ...settings,
+      ...(settings.enabled_layout_ids !== undefined
+        ? { enabled_layout_ids: [...settings.enabled_layout_ids] }
+        : {}),
+    },
+    ...(source !== undefined ? { source: { ...source } } : {}),
+  };
+}
+
+function clonePendingPagePatch(patch: PendingPagePatch): PendingPagePatch {
+  return { ...patch, ...(patch.source !== undefined ? { source: { ...patch.source } } : {}) };
+}
+
+function serializeWithReviews<R extends object>(
+  state: CollectionState,
+  watermarks: Record<string, number>,
+  options: { seenEvents?: boolean },
+  reviews: R,
+): SerializedStateBase & R {
+  const sortedWatermarks = mergeWatermarks(state.snapshotWatermarks, watermarks);
 
   const noteTypes = [...state.noteTypes.values()]
     .sort((a, b) => compareCodeUnits(a.id, b.id))
@@ -254,29 +368,9 @@ export function serializeCollectionState(
       schedule: { ...c.schedule },
     }));
 
-  const reviewsByCard: Record<string, ReviewRecord[]> = {};
-  for (const cardId of [...state.reviewsByCard.keys()].sort(compareCodeUnits)) {
-    const list = state.reviewsByCard.copyOf(cardId);
-    if (list && list.length > 0) {
-      reviewsByCard[cardId] = list;
-    }
-  }
-
   const undoneReviewIds = [...state.undoneReviewIds].sort(compareCodeUnits);
 
-  const deckFsrsParams: Record<string, DeckFSRSParamsVersion[]> = {};
-  for (const deckId of [...state.deckFsrsParams.keys()].sort(compareCodeUnits)) {
-    const list = state.deckFsrsParams.get(deckId);
-    if (list && list.length > 0) {
-      deckFsrsParams[deckId] = list.map((v) => ({
-        ...v,
-        params: {
-          ...v.params,
-          ...(v.params.w !== undefined ? { w: [...v.params.w] } : {}),
-        },
-      }));
-    }
-  }
+  const deckFsrsParams = sortedRecord(state.deckFsrsParams, cloneFsrsVersions);
 
   const pages = [...state.pages.values()]
     .sort((a, b) => compareCodeUnits(a.id, b.id))
@@ -297,81 +391,14 @@ export function serializeCollectionState(
     .sort((a, b) => compareCodeUnits(a.hash, b.hash))
     .map((m) => ({ ...m }));
 
-  const ttsMediaByKey: Record<string, string> = {};
-  for (const k of [...state.ttsMediaByKey.keys()].sort(compareCodeUnits)) {
-    const v = state.ttsMediaByKey.get(k);
-    if (v !== undefined) ttsMediaByKey[k] = v;
-  }
+  const ttsMediaByKey = sortedRecord(state.ttsMediaByKey);
+  const ttsMediaByLangKey = sortedRecord(state.ttsMediaByLangKey);
+  const fieldHlcs = sortedRecord(state.fieldHlcs);
+  const noteArchivedState = sortedRecord(state.noteArchivedState);
+  const pendingDeckPatches = sortedRecord(state.pendingDeckPatches, clonePendingDeckPatch);
+  const pendingPagePatches = sortedRecord(state.pendingPagePatches, clonePendingPagePatch);
 
-  const ttsMediaByLangKey: Record<string, string> = {};
-  for (const k of [...state.ttsMediaByLangKey.keys()].sort(compareCodeUnits)) {
-    const v = state.ttsMediaByLangKey.get(k);
-    if (v !== undefined) ttsMediaByLangKey[k] = v;
-  }
-
-  const fieldHlcs: Record<string, string> = {};
-  for (const k of [...state.fieldHlcs.keys()].sort(compareCodeUnits)) {
-    const v = state.fieldHlcs.get(k);
-    if (v !== undefined) fieldHlcs[k] = v;
-  }
-
-  const noteArchivedState: Record<string, boolean> = {};
-  for (const k of [...state.noteArchivedState.keys()].sort(compareCodeUnits)) {
-    const v = state.noteArchivedState.get(k);
-    if (v !== undefined) noteArchivedState[k] = v;
-  }
-
-  const pendingDeckPatches: Record<string, PendingDeckPatch> = {};
-  for (const k of [...state.pendingDeckPatches.keys()].sort(compareCodeUnits)) {
-    const v = state.pendingDeckPatches.get(k);
-    if (v !== undefined) {
-      pendingDeckPatches[k] = {
-        ...v,
-        settings: {
-          ...v.settings,
-          ...(v.settings.enabled_layout_ids !== undefined
-            ? { enabled_layout_ids: [...v.settings.enabled_layout_ids] }
-            : {}),
-        },
-        ...(v.source !== undefined ? { source: { ...v.source } } : {}),
-      };
-    }
-  }
-
-  const pendingPagePatches: Record<string, PendingPagePatch> = {};
-  for (const k of [...state.pendingPagePatches.keys()].sort(compareCodeUnits)) {
-    const v = state.pendingPagePatches.get(k);
-    if (v !== undefined) {
-      pendingPagePatches[k] = {
-        ...v,
-        ...(v.source !== undefined ? { source: { ...v.source } } : {}),
-      };
-    }
-  }
-
-  const sortedTtsVoices = state.preferences.tts_voices
-    ? Object.fromEntries(
-        Object.keys(state.preferences.tts_voices)
-          .sort(compareCodeUnits)
-          .map((k) => [k, state.preferences.tts_voices?.[k] ?? '']),
-      )
-    : undefined;
-
-  const sortedDrawingModes = state.preferences.drawing_modes
-    ? Object.fromEntries(
-        Object.keys(state.preferences.drawing_modes)
-          .sort(compareCodeUnits)
-          .map((k) => [k, state.preferences.drawing_modes?.[k] ?? 'off']),
-      )
-    : undefined;
-
-  const sortedLanguages = state.preferences.languages
-    ? Object.fromEntries(
-        Object.keys(state.preferences.languages)
-          .sort(compareCodeUnits)
-          .map((k) => [k, state.preferences.languages?.[k] === true]),
-      )
-    : undefined;
+  const { tts_voices, drawing_modes, languages } = state.preferences;
 
   const seenEvents = options.seenEvents === false ? [] : seenEventsPast(state, sortedWatermarks);
 
@@ -386,7 +413,7 @@ export function serializeCollectionState(
     ...(deletedDecks.length > 0 ? { deletedDecks } : {}),
     ...(deletedNotes.length > 0 ? { deletedNotes } : {}),
     cards,
-    reviewsByCard,
+    ...reviews,
     undoneReviewIds,
     deckFsrsParams,
     pages,
@@ -396,9 +423,9 @@ export function serializeCollectionState(
     ...(Object.keys(ttsMediaByLangKey).length > 0 ? { ttsMediaByLangKey } : {}),
     preferences: {
       ...state.preferences,
-      ...(sortedTtsVoices !== undefined ? { tts_voices: sortedTtsVoices } : {}),
-      ...(sortedDrawingModes !== undefined ? { drawing_modes: sortedDrawingModes } : {}),
-      ...(sortedLanguages !== undefined ? { languages: sortedLanguages } : {}),
+      ...(tts_voices ? { tts_voices: sortedFields(tts_voices, (v) => v ?? '') } : {}),
+      ...(drawing_modes ? { drawing_modes: sortedFields(drawing_modes, (v) => v ?? 'off') } : {}),
+      ...(languages ? { languages: sortedFields(languages, (v) => v === true) } : {}),
     },
     unknownEvents: state.unknownEvents.map((ev) => cloneJsonValue(ev)),
     fieldHlcs,
@@ -419,12 +446,38 @@ export interface DeserializeOptions {
   owned?: boolean;
 }
 
+/** The review log and review index of `serialized`; packed reviews stay packed until read. */
+function hydrateReviews(
+  serialized: LocalCollectionState,
+  owned: boolean,
+): Pick<CollectionState, 'reviewsByCard' | 'reviewIdToCardId'> {
+  const packed = isPackedSnapshot(serialized) ? serialized.packedReviews : undefined;
+  const rows = packed && new PackedReviewRows(packed);
+  const reviewsByCard = new ReviewLog(rows);
+  const reviewIdToCardId = rows ? new PackedReviewIndex(rows) : new Map<string, string>();
+  const add = (cardId: string, list: ReviewRecord[]) => {
+    if (owned) reviewsByCard.set(cardId, list);
+    for (const r of owned ? list : reviewsByCard.setCopy(cardId, list)) {
+      reviewIdToCardId.set(r.review_id, cardId);
+    }
+  };
+  // The few lists a packed snapshot keeps as they were take their card's place in the log.
+  for (const [card, list] of packed?.raw ?? []) add(packed?.cardIds[card] ?? '', list);
+  const plain = isPackedSnapshot(serialized) ? {} : serialized.reviewsByCard;
+  for (const cardId in plain) {
+    if (!Object.hasOwn(plain, cardId)) continue;
+    const list = plain[cardId];
+    if (list) add(cardId, list);
+  }
+  return { reviewsByCard, reviewIdToCardId };
+}
+
 /**
- * Hydrates a `CollectionState` from a `SerializedCollectionState` in a single O(N) pass
+ * Hydrates a `CollectionState` from a serialized one, plain or packed, in a single O(N) pass
  * with zero FSRS recalculation, rebuilding all secondary indexes deterministically.
  */
 export function deserializeCollectionState(
-  serialized: SerializedCollectionState,
+  serialized: LocalCollectionState,
   { owned = false }: DeserializeOptions = {},
 ): CollectionState {
   const noteTypes = new Map<string, NoteType>();
@@ -461,18 +514,7 @@ export function deserializeCollectionState(
     addToMapSet(cardIdsByDeck, c.deck_id, c.id);
   }
 
-  const reviewsByCard = new ReviewLog();
-  const reviewIdToCardId = new Map<string, string>();
-  const rawReviews = serialized.reviewsByCard;
-  for (const cardId in rawReviews) {
-    if (!Object.hasOwn(rawReviews, cardId)) continue;
-    const list = rawReviews[cardId];
-    if (!list) continue;
-    if (owned) reviewsByCard.set(cardId, list);
-    for (const r of owned ? list : reviewsByCard.setCopy(cardId, list)) {
-      reviewIdToCardId.set(r.review_id, cardId);
-    }
-  }
+  const { reviewsByCard, reviewIdToCardId } = hydrateReviews(serialized, owned);
 
   const undoneReviewIds = new Set<string>(serialized.undoneReviewIds);
 

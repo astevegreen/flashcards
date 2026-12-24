@@ -307,12 +307,13 @@ function cardsReviewedTodayByNote(
 ): Map<string, Set<string>> {
   const globalHour = scope.dayStartHour ?? state.preferences.day_start_hour;
   const out = new Map<string, Set<string>>();
-  for (const [cardId, reviews] of state.reviewsByCard) {
+  // Today's study day holds `nowMs`, so all of it is within a day of it: older cards can't match.
+  for (const cardId of state.reviewsByCard.cardsReviewedSince(scope.nowMs - 86_400_000)) {
     const card = state.cards.get(cardId);
     if (!card) continue;
     const dayStart = dayStartFor(state, card.deck_id, globalHour);
     const today = getStudyDayIndex(scope.nowMs, scope.tzOffsetMinutes, dayStart);
-    for (const r of reviews) {
+    for (const r of state.reviewsByCard.get(cardId) ?? []) {
       if (!isReviewActive(state, r, card.deck_id)) continue;
       if (getStudyDayIndex(r.reviewed_at, scope.tzOffsetMinutes, dayStart) !== today) continue;
       setFor(out, card.note_id).add(card.id);

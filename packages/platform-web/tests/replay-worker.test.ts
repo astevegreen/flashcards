@@ -54,9 +54,15 @@ async function startWorker(): Promise<ReplayWorkerClient> {
   return worker;
 }
 
+/** Uuid-shaped, as the app makes them, so the review is packed. */
+const REVIEW_ID = '01941f29-7c00-7000-8000-000000000001';
 const DAY = 24 * 60 * 60 * 1000;
 
-function sampleSnapshot(): { snapshot: SerializedCollectionState; review: FlashEvent } {
+function sampleSnapshot(): {
+  snapshot: SerializedCollectionState;
+  state: core.CollectionState;
+  review: FlashEvent;
+} {
   const factory = core.createEventFactory('dev-a', 0, core.createHlcState('dev-a', 0));
   const state = core.applyEvents(
     core.createEmptyState(),
@@ -67,7 +73,7 @@ function sampleSnapshot(): { snapshot: SerializedCollectionState; review: FlashE
   const review = factory.create(
     'ReviewRecorded',
     {
-      review_id: 'rev-1',
+      review_id: REVIEW_ID,
       card_id: cardId,
       rating: 3,
       reviewed_at: at,
@@ -79,7 +85,7 @@ function sampleSnapshot(): { snapshot: SerializedCollectionState; review: FlashE
     },
     at,
   );
-  return { snapshot: core.serializeCollectionState(state), review };
+  return { snapshot: core.serializeCollectionState(state), state, review };
 }
 
 describe('replay worker owned hydrate', () => {
@@ -103,6 +109,26 @@ describe('replay worker owned hydrate', () => {
     await worker.hydrate(snapshot);
     expect(hydrateSpy.calls).toEqual([{ owned: true }]);
     expect(await worker.apply([review])).toEqual(expected);
+    worker.terminate();
+  });
+
+  it('takes the packed snapshot a sync sends, with an earlier review of the card in it', async () => {
+    const { state, review } = sampleSnapshot();
+    core.applyEvents(state, [review]);
+    const undo = core
+      .createEventFactory('dev-a', 900, core.createHlcState('dev-a', core.SAMPLE_SEED_EPOCH_MS))
+      .create('ReviewUndone', { review_id: REVIEW_ID }, core.SAMPLE_SEED_EPOCH_MS + 2 * DAY);
+    const packed = core.serializeLocalSnapshot(state);
+    expect(packed.packedReviews.raw).toEqual([]);
+    const expected = core.computeStatePatch(
+      core.deserializeCollectionState(core.serializeCollectionState(state)),
+      [undo],
+    );
+    expect(expected.changedCards.length).toBeGreaterThan(0);
+
+    const worker = await startWorker();
+    await worker.hydrate(packed);
+    expect(await worker.apply([undo])).toEqual(expected);
     worker.terminate();
   });
 

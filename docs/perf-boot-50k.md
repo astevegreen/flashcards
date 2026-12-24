@@ -68,3 +68,16 @@ Baseline on 8 Dec 2026 (`main` at 4884000), i7-12700K, Windows 11, Playwright's 
 | `reads` → `state`          | 4286 (4051–4689) | 309 (303–374) |
 
 The snapshot save on rating 201 took 1,314 ms from key press to stored, 1,205 ms of it long tasks (the longest 1,076 ms). At `--cards 20000 --runs 3` (220,005 events): full boot `ready` 21.3 s (15.3–23.3), snapshot boot `ready` 5.5 s (5.1–5.8, of which `reads` 2.0 s and hydration 2.9 s), snapshot save 2,203 ms with a 1,799 ms longest task. Other agents shared the machine, so compare medians from runs on the same machine and day.
+
+### Packed snapshot (perf plan item 1b), 24 Dec 2026
+
+Before (`main` at 275bbab) and after, one run after the other on the same 4-core Linux container, CPU 4x, 5,000 cards / 50,000 reviews with uuid review ids, 5 runs each:
+
+| Snapshot boot (ms since navigation) | Before              | After           |
+| ----------------------------------- | ------------------- | --------------- |
+| `reads`                             | 633 (603–819)       | 502 (487–607)   |
+| `state`                             | 1,108 (1,082–1,417) | 788 (754–936)   |
+| `ready`                             | 1,305 (1,224–1,636) | 932 (896–1,129) |
+| `reads` → `state`                   | 486 (449–635)       | 294 (267–329)   |
+
+Snapshot save: 1,605 → 993 ms from key press to stored, longest task 1,230 → 647 ms. The full boot replays the log either way, and its medians (5,945 and 6,223 ms) sit inside each other's range. The first launch after the update still reads the plain snapshot, then saves it packed.

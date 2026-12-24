@@ -6,7 +6,11 @@ import {
   type FlashEvent,
 } from '@flash/core';
 import { buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS } from '@flash/core/samples';
-import { serializeCollectionState, type SerializedCollectionState } from '@flash/core/snapshot';
+import {
+  serializeCollectionState,
+  serializeLocalSnapshot,
+  SERIALIZED_STATE_FORMAT_VERSION,
+} from '@flash/core/snapshot';
 import type { LocalSnapshotRecord } from '@flash/platform';
 
 export const DEVICE = 'web-a';
@@ -25,12 +29,21 @@ export function deviceLog(): FlashEvent[] {
   return [...seed, change];
 }
 
-/** A snapshot of `log` in the current format, or as a version 2 build wrote it (before #146). */
+/**
+ * A snapshot of `log` as this build saves it (packed), or as a build of `formatVersion` did: plain
+ * up to format 6, as version 2 (before #146) was.
+ */
 export function snapshotOf(log: FlashEvent[], formatVersion?: number): LocalSnapshotRecord {
   const state = applyEvents(createEmptyState(), log);
-  const current = serializeCollectionState(state, { [DEVICE]: log.length });
-  const snapshot: SerializedCollectionState =
-    formatVersion === undefined ? current : { ...current, formatVersion };
+  const version = formatVersion ?? SERIALIZED_STATE_FORMAT_VERSION;
+  const serialize =
+    formatVersion === undefined || version > SERIALIZED_STATE_FORMAT_VERSION
+      ? serializeLocalSnapshot
+      : serializeCollectionState;
+  const snapshot = {
+    ...serialize(state, { [DEVICE]: log.length }),
+    formatVersion: version,
+  };
   return { snapshot, localSeq: log.length, savedAt: 1 };
 }
 

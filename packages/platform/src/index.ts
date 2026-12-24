@@ -2,7 +2,7 @@ import type {
   CollectionStatePatch,
   FlashEvent,
   HlcState,
-  SerializedCollectionState,
+  LocalCollectionState,
   SourceColumnMapping,
   SyncCursorState,
 } from '@flash/core';
@@ -82,9 +82,15 @@ export interface SyncConfig {
 }
 
 export interface LocalSnapshotRecord {
-  snapshot: SerializedCollectionState;
+  snapshot: LocalCollectionState;
   localSeq: number;
   savedAt: number;
+  /**
+   * Set by a read that found a snapshot in a newer format this build knows but could not read it,
+   * and handed this older one instead: history only the newer one held may be missing, so boot
+   * checks it against the sync cursor. Never stored.
+   */
+  newerUnreadable?: true;
 }
 
 /**
@@ -129,7 +135,10 @@ export interface Storage {
    * format's key. Rejects with `LocalSnapshotUnreadableError` when one is there but unreadable.
    */
   getLocalSnapshot(): Promise<LocalSnapshotRecord | undefined>;
-  /** Saved under the first of `localSnapshotKeys()`, this build's format. */
+  /**
+   * Saved under `localSnapshotKeyOf(record.snapshot)`: a packed snapshot under this build's key, a
+   * plain one under the key older builds read. Neither touches the other.
+   */
   setLocalSnapshot(record: LocalSnapshotRecord): Promise<void>;
   getKv<T = unknown>(key: string): Promise<T | undefined>;
   setKv(key: string, value: unknown): Promise<void>;
@@ -817,7 +826,7 @@ export interface PackageSubscriptionFetcher {
 
 /** Off-main-thread Web Worker replay client (§4.1 & §8). */
 export interface ReplayWorkerClient {
-  hydrate(snapshot: SerializedCollectionState): Promise<void>;
+  hydrate(snapshot: LocalCollectionState): Promise<void>;
   apply(events: readonly FlashEvent[]): Promise<CollectionStatePatch>;
   terminate(): void;
 }

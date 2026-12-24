@@ -38,7 +38,7 @@ export {
   type PendingPagePatch,
 } from './events/replay.ts';
 export type { AppliedEventOrigins } from './events/applied-events.ts';
-export { ReviewLog } from './events/review-log.ts';
+export { ReviewLog, type ReviewCardIndex } from './events/review-log.ts';
 export * from './events/snapshot.ts';
 export * from './events/patch.ts';
 export * from './events/media-refs.ts';

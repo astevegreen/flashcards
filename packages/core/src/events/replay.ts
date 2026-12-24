@@ -30,7 +30,7 @@ import {
 } from '../model/types.ts';
 import { markEventApplied, type AppliedEventOrigins } from './applied-events.ts';
 import { RegisterMap } from './register-map.ts';
-import { ReviewLog } from './review-log.ts';
+import { ReviewLog, type ReviewCardIndex } from './review-log.ts';
 import { applySuspensionRegister, isCardSuspendedIn } from './suspension.ts';
 import {
   applyStarterNoteUpgrades,
@@ -129,8 +129,11 @@ export interface CollectionState {
   cardIdsByDeck: Map<string, Set<string>>;
   /** Secondary index: deckId -> noteIds (O(notes_in_deck) deck card rebuilds). */
   noteIdsByDeck: Map<string, Set<string>>;
-  /** Secondary index: reviewId -> cardId (O(1) ReviewUndone lookup). */
-  reviewIdToCardId: Map<string, string>;
+  /**
+   * Secondary index: reviewId -> cardId (O(1) ReviewUndone lookup). Not a `Map` after a packed
+   * snapshot (`PackedReviewIndex`), so it lists nothing: go through `reviewsByCard` for that.
+   */
+  reviewIdToCardId: ReviewCardIndex;
   /** Derived index: tts_key (`sha256(text + '\0' + voiceId)`) -> media content hash. */
   ttsMediaByKey: Map<string, string>;
   /** Derived index: tts_lang_key (`sha256(text + '\0' + normLang)`) -> media content hash. */
