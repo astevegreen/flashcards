@@ -54,6 +54,8 @@ async function startWorker(): Promise<ReplayWorkerClient> {
   return worker;
 }
 
+/** Uuid-shaped, as the app makes them, so the review is packed. */
+const REVIEW_ID = '01941f29-7c00-7000-8000-000000000001';
 const DAY = 24 * 60 * 60 * 1000;
 
 function sampleSnapshot(): {
@@ -71,7 +73,7 @@ function sampleSnapshot(): {
   const review = factory.create(
     'ReviewRecorded',
     {
-      review_id: 'rev-1',
+      review_id: REVIEW_ID,
       card_id: cardId,
       rating: 3,
       reviewed_at: at,
@@ -115,8 +117,9 @@ describe('replay worker owned hydrate', () => {
     core.applyEvents(state, [review]);
     const undo = core
       .createEventFactory('dev-a', 900, core.createHlcState('dev-a', core.SAMPLE_SEED_EPOCH_MS))
-      .create('ReviewUndone', { review_id: 'rev-1' }, core.SAMPLE_SEED_EPOCH_MS + 2 * DAY);
+      .create('ReviewUndone', { review_id: REVIEW_ID }, core.SAMPLE_SEED_EPOCH_MS + 2 * DAY);
     const packed = core.serializeLocalSnapshot(state);
+    expect(packed.packedReviews.raw).toEqual([]);
     const expected = core.computeStatePatch(
       core.deserializeCollectionState(core.serializeCollectionState(state)),
       [undo],
