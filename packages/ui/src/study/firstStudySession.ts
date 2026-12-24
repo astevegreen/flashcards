@@ -2,11 +2,6 @@ import type { CollectionState } from '@flash/core';
 
 const decided = new WeakMap<object, boolean>();
 
-function hasAnyReview(state: CollectionState): boolean {
-  for (const reviews of state.reviewsByCard.values()) if (reviews.length > 0) return true;
-  return false;
-}
-
 /**
  * Whether this app session is the device's very first study session: the collection held no
  * review when Study first showed cards in it. Decided once per session (per `platform.storage`,
@@ -16,7 +11,7 @@ function hasAnyReview(state: CollectionState): boolean {
 export function isFirstStudySession(key: object, state: CollectionState): boolean {
   let first = decided.get(key);
   if (first === undefined) {
-    first = !hasAnyReview(state);
+    first = !state.reviewsByCard.hasAtLeast(1);
     decided.set(key, first);
   }
   return first;

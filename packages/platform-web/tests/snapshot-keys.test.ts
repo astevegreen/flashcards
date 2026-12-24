@@ -2,6 +2,7 @@
 // IndexedDB database here, each with its own key list, as after an update and a rollback.
 import 'fake-indexeddb/auto';
 import type * as Core from '@flash/core';
+import { createEmptyState, serializeLocalSnapshot } from '@flash/core';
 import type { LocalSnapshotRecord } from '@flash/platform';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ const build = vi.hoisted(() => ({ keys: ['latest'] }));
 vi.mock('@flash/core', async (importOriginal) => ({
   ...(await importOriginal<typeof Core>()),
   localSnapshotKeys: () => build.keys,
+  localSnapshotKeyOf: (s: object) => ('packedReviews' in s && build.keys[0]) || 'latest',
 }));
 
 /** What `localSnapshotKeys` gives a build of `format`: its own key first, then each older one. */
@@ -21,8 +23,17 @@ const keysFor = (format: number): string[] =>
     .map((f) => `latest-v${f}`)
     .concat('latest');
 
+/** The reviews of a packed snapshot, as formats after 6 have. */
+const { packedReviews } = serializeLocalSnapshot(createEmptyState());
+
+/** A snapshot as a build of `format` saves it. */
+const snapshotOf = (format: number) =>
+  format > 6
+    ? { formatVersion: format, packedReviews }
+    : { formatVersion: format, reviewsByCard: {} };
+
 const record = (format: number): LocalSnapshotRecord =>
-  ({ snapshot: { formatVersion: format }, localSeq: format, savedAt: format }) as never;
+  ({ snapshot: snapshotOf(format), localSeq: format, savedAt: format }) as never;
 
 const slugs: string[] = [];
 afterEach(async () => {

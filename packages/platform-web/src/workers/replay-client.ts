@@ -1,4 +1,4 @@
-import type { CollectionStatePatch, FlashEvent, SerializedCollectionState } from '@flash/core';
+import type { CollectionStatePatch, FlashEvent, LocalCollectionState } from '@flash/core';
 import type { ReplayWorkerClient } from '@flash/platform';
 import type { ReplayWorkerRequest, ReplayWorkerResponse } from './replay.worker.ts';
 
@@ -54,7 +54,7 @@ class WebReplayWorkerClient implements ReplayWorkerClient {
     });
   }
 
-  async hydrate(snapshot: SerializedCollectionState): Promise<void> {
+  async hydrate(snapshot: LocalCollectionState): Promise<void> {
     const id = this.nextId++;
     await this.send({ id, type: 'hydrate', snapshot });
   }

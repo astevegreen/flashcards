@@ -30,8 +30,31 @@
  */
 export const SERIALIZED_STATE_FORMAT_VERSION = 6;
 
+/**
+ * Version of the snapshot a device stores for itself, which names its key (`localSnapshotKeys`).
+ * Up to 6 it was `SERIALIZED_STATE_FORMAT_VERSION`, and the record was that plain JSON state.
+ *
+ * 7: the reviews are packed (`PackedCollectionState`, `review-pack.ts`). The rest, and what its
+ * `formatVersion` says about the state's meaning, are as in the JSON state, which cloud snapshots
+ * and backups keep using.
+ *
+ * Raise it whenever `SERIALIZED_STATE_FORMAT_VERSION` is raised too: an older build must never
+ * find a state it can't read under a key it knows.
+ */
+export const LOCAL_SNAPSHOT_FORMAT_VERSION = 7;
+
 /** The last format whose local snapshot is stored under the unversioned key `latest`. */
 const LAST_UNVERSIONED_FORMAT = 6;
+
+/** The key of a plain JSON state (format 6 and older), which every earlier build reads. */
+const PLAIN_SNAPSHOT_KEY = 'latest';
+
+/** Whether a stored snapshot has its reviews packed (local format 7), not as plain JSON. */
+export function isPackedSnapshot<P extends { packedReviews: unknown }>(
+  snapshot: P | { reviewsByCard: unknown },
+): snapshot is P {
+  return 'packedReviews' in snapshot;
+}
 
 /**
  * The keys a device's local snapshot is stored under, the one this build writes first, then older
@@ -42,10 +65,20 @@ const LAST_UNVERSIONED_FORMAT = 6;
  * snapshot, which on a device that bootstrapped from a cloud snapshot is the only copy of the
  * history before that (CS-02). A format bump that wants to drop the older keys' snapshots once
  * its own is saved does so in the storages; until then they stay.
+ *
+ * So `latest` stays as the last format 6 build left it, except that a bootstrap from a cloud
+ * snapshot writes it again (`syncRunner.ts`): the events an old one lacks are then not in the log.
  */
-export function localSnapshotKeys(formatVersion = SERIALIZED_STATE_FORMAT_VERSION): string[] {
+export function localSnapshotKeys(formatVersion = LOCAL_SNAPSHOT_FORMAT_VERSION): string[] {
   const keys: string[] = [];
   for (let v = formatVersion; v > LAST_UNVERSIONED_FORMAT; v--) keys.push(`latest-v${v}`);
-  keys.push('latest');
+  keys.push(PLAIN_SNAPSHOT_KEY);
   return keys;
+}
+
+/** The key `snapshot` is stored under: this build's for a packed one, `latest` for a plain one. */
+export function localSnapshotKeyOf(
+  snapshot: { packedReviews: unknown } | { reviewsByCard: unknown },
+): string {
+  return (isPackedSnapshot(snapshot) && localSnapshotKeys()[0]) || PLAIN_SNAPSHOT_KEY;
 }

@@ -56,7 +56,11 @@ async function startWorker(): Promise<ReplayWorkerClient> {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-function sampleSnapshot(): { snapshot: SerializedCollectionState; review: FlashEvent } {
+function sampleSnapshot(): {
+  snapshot: SerializedCollectionState;
+  state: core.CollectionState;
+  review: FlashEvent;
+} {
   const factory = core.createEventFactory('dev-a', 0, core.createHlcState('dev-a', 0));
   const state = core.applyEvents(
     core.createEmptyState(),
@@ -79,7 +83,7 @@ function sampleSnapshot(): { snapshot: SerializedCollectionState; review: FlashE
     },
     at,
   );
-  return { snapshot: core.serializeCollectionState(state), review };
+  return { snapshot: core.serializeCollectionState(state), state, review };
 }
 
 describe('replay worker owned hydrate', () => {
@@ -103,6 +107,25 @@ describe('replay worker owned hydrate', () => {
     await worker.hydrate(snapshot);
     expect(hydrateSpy.calls).toEqual([{ owned: true }]);
     expect(await worker.apply([review])).toEqual(expected);
+    worker.terminate();
+  });
+
+  it('takes the packed snapshot a sync sends, with an earlier review of the card in it', async () => {
+    const { state, review } = sampleSnapshot();
+    core.applyEvents(state, [review]);
+    const undo = core
+      .createEventFactory('dev-a', 900, core.createHlcState('dev-a', core.SAMPLE_SEED_EPOCH_MS))
+      .create('ReviewUndone', { review_id: 'rev-1' }, core.SAMPLE_SEED_EPOCH_MS + 2 * DAY);
+    const packed = core.serializeLocalSnapshot(state);
+    const expected = core.computeStatePatch(
+      core.deserializeCollectionState(core.serializeCollectionState(state)),
+      [undo],
+    );
+    expect(expected.changedCards.length).toBeGreaterThan(0);
+
+    const worker = await startWorker();
+    await worker.hydrate(packed);
+    expect(await worker.apply([undo])).toEqual(expected);
     worker.terminate();
   });
 

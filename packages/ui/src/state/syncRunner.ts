@@ -8,11 +8,13 @@ import {
   mergeStatePatch,
   receiveHlc,
   serializeCollectionState,
+  serializeLocalSnapshot,
   SyncTransportError,
   type CollectionState,
   type CollectionStatePatch,
   type EventFactory,
   type FlashEvent,
+  type LocalCollectionState,
   type SerializedCollectionState,
   type SyncCursorState,
 } from '@flash/core';
@@ -77,7 +79,7 @@ export async function applyEventsViaWorkerWithConcurrentCatchup(options: {
   worker: ReplayWorkerClient;
   state: CollectionState;
   remoteEvents: readonly FlashEvent[];
-  hydrateSnapshot?: () => SerializedCollectionState;
+  hydrateSnapshot?: () => LocalCollectionState;
   onHydrated?: () => void;
   drainPendingLocalEvents: () => FlashEvent[];
 }): Promise<{ changedCardIds: string[]; removedCardIds: string[] }> {
@@ -195,7 +197,7 @@ export async function applyRemoteEventsOffMainThread(
         ...(needsHydrate
           ? {
               hydrateSnapshot: () => {
-                const snapshot = serializeCollectionState(
+                const snapshot = serializeLocalSnapshot(
                   ctx.stateRef.current,
                   buildWatermarks(
                     ctx.metaRef.current.deviceId,
@@ -528,7 +530,10 @@ export async function runSyncCycle(
       ctx.onReplaceState(hydrated, nextMeta);
 
       const snapWatermarks = buildWatermarks(deviceId, nextMeta.seq, result.cursor);
-      const localSnapPayload = serializeCollectionState(hydrated, snapWatermarks);
+      const localSnapPayload = serializeLocalSnapshot(hydrated, snapWatermarks);
+      // The same state for a build from before packed snapshots: after a rollback, its own older
+      // one would open without the history this device now holds only in a snapshot.
+      const plainSnapPayload = serializeCollectionState(hydrated, snapWatermarks);
       // Moved now, when the snapshot is decided, not after its queued write: an edit queued
       // meanwhile may take its own snapshot, and the write must not move the counter back below it
       // (R10). Not given back on failure: the hydrated state reaches storage only through this
@@ -546,11 +551,12 @@ export async function runSyncCycle(
         // cursor that claims nothing the device doesn't hold, so the next sync bootstraps or pulls
         // the history again instead of skipping it for good.
         const maxLocalSeq = await ctx.platform.storage.getMaxLocalSeq();
-        await ctx.platform.storage.setLocalSnapshot({
-          snapshot: localSnapPayload,
-          localSeq: maxLocalSeq,
-          savedAt: Date.now(),
-        });
+        const saved = { localSeq: maxLocalSeq, savedAt: Date.now() };
+        // Only a rollback reads it, so a full disk must not stop the snapshot this build needs.
+        await ctx.platform.storage
+          .setLocalSnapshot({ snapshot: plainSnapPayload, ...saved })
+          .catch((err: unknown) => console.warn('No snapshot saved for older builds:', err));
+        await ctx.platform.storage.setLocalSnapshot({ snapshot: localSnapPayload, ...saved });
         await ctx.platform.storage.setDeviceMeta(nextMeta);
         await ctx.platform.storage.setSyncCursor(result.cursor);
       });
@@ -572,7 +578,7 @@ export async function runSyncCycle(
         (localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow, cardCount) ||
           result.pulledEvents.length >= syncPullSnapshotEvents(cardCount));
       const localSnapPayload = shouldSaveLocalSnapshot
-        ? serializeCollectionState(
+        ? serializeLocalSnapshot(
             ctx.stateRef.current,
             buildWatermarks(deviceId, nextMeta.seq, result.cursor),
           )

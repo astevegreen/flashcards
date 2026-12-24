@@ -5,14 +5,14 @@ import {
   type CollectionState,
   type CollectionStatePatch,
   type FlashEvent,
-  type SerializedCollectionState,
+  type LocalCollectionState,
 } from '@flash/core';
 
 export type ReplayWorkerRequest =
   | {
       id: number;
       type: 'hydrate';
-      snapshot: SerializedCollectionState;
+      snapshot: LocalCollectionState;
     }
   | {
       id: number;

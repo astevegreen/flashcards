@@ -437,8 +437,7 @@ function planBackupReview(ctx: PlanContext, r: ReviewRecord, lookups: ReviewLook
 function planReviews(ctx: PlanContext): void {
   const { current, backup, summary } = ctx;
   const currentReviews = allReviews(current);
-  const currentIds = new Set(current.reviewIdToCardId.keys());
-  for (const r of currentReviews) currentIds.add(r.review_id);
+  const currentIds = new Set(currentReviews.map((r) => r.review_id));
   const backupReviews = allReviews(backup);
   const backupIds = new Set(backupReviews.map((r) => r.review_id));
   const lookups = { currentIds, backupDeckOf: reviewDeckOf(backup, current) };

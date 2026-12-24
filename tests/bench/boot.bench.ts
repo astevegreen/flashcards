@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { localSnapshotKeys } from '../../packages/core/src/events/snapshot-version.ts';
 import { localSnapshotEveryEvents } from '../../packages/ui/src/state/localSnapshotCounter.ts';
 import { buildBenchEvents } from './seed-events.ts';
 
@@ -71,10 +72,13 @@ async function readMarks(page: Page): Promise<Marks> {
   );
 }
 
-/** Deletes or counts the local snapshot, through a second connection to the app's database. */
+/**
+ * Deletes every local snapshot, or counts the one this build saves, through a second connection to
+ * the app's database.
+ */
 async function snapshotStore(page: Page, op: 'delete' | 'count'): Promise<number> {
   return page.evaluate(
-    (o) =>
+    ({ o, key }) =>
       new Promise<number>((resolve, reject) => {
         const name = (window as BenchWindow).__flashBenchStorage?.dbName ?? 'flashcards-db-perf';
         const open = indexedDB.open(name);
@@ -83,7 +87,7 @@ async function snapshotStore(page: Page, op: 'delete' | 'count'): Promise<number
           const db = open.result;
           const tx = db.transaction('snapshots', o === 'delete' ? 'readwrite' : 'readonly');
           const store = tx.objectStore('snapshots');
-          const req = o === 'delete' ? store.delete('latest') : store.count('latest');
+          const req = o === 'delete' ? store.clear() : store.count(key);
           let result = 0;
           req.onsuccess = () => {
             result = typeof req.result === 'number' ? req.result : 0;
@@ -95,7 +99,7 @@ async function snapshotStore(page: Page, op: 'delete' | 'count'): Promise<number
           tx.onerror = () => reject(tx.error ?? new Error('transaction failed'));
         };
       }),
-    op,
+    { o: op, key: localSnapshotKeys()[0] ?? '' },
   );
 }
 

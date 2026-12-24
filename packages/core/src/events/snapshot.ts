@@ -20,6 +20,12 @@ import {
 import { forEachAppliedEvent, markEventApplied } from './applied-events.ts';
 import { RegisterMap } from './register-map.ts';
 import { ReviewLog } from './review-log.ts';
+import {
+  PackedReviewIndex,
+  PackedReviewRows,
+  packReviews,
+  type PackedReviews,
+} from './review-pack.ts';
 import { parseTagAddKey, seedTagAddIndex } from './tag-adds.ts';
 import {
   applyDeckDeletesFromUnknown,
@@ -33,12 +39,16 @@ import {
   restoreDeckCreateSettingsRecords,
 } from './snapshot-upgrade.ts';
 import { compareHlc } from '../hlc.ts';
-import { SERIALIZED_STATE_FORMAT_VERSION } from './snapshot-format.ts';
+import { isPackedSnapshot, SERIALIZED_STATE_FORMAT_VERSION } from './snapshot-format.ts';
 import type { UnknownEvent } from './types.ts';
 import { compareCodeUnits } from '../compare.ts';
 import { addToMapSet } from '../map-set.ts';
 
+export { packedReviewsIntact, REVIEW_COLUMNS, type PackedReviews } from './review-pack.ts';
 export {
+  isPackedSnapshot,
+  LOCAL_SNAPSHOT_FORMAT_VERSION,
+  localSnapshotKeyOf,
   localSnapshotKeys,
   SERIALIZED_STATE_FORMAT_VERSION,
   snapshotIsNewerThanBuild,
@@ -103,7 +113,23 @@ function restoreMediaFieldRecords(state: CollectionState): void {
  * Zero `fflate` dependency so cold-start local snapshot hydration stays inside
  * the initial bundle budget (§8).
  */
-export interface SerializedCollectionState {
+export interface SerializedCollectionState extends SerializedStateBase {
+  reviewsByCard: Record<string, ReviewRecord[]>;
+}
+
+/**
+ * The snapshot a device stores for itself and hands its replay worker: the same state with its
+ * reviews packed (`review-pack.ts`). Structured-cloneable, not JSON-safe: it holds typed arrays.
+ */
+export interface PackedCollectionState extends SerializedStateBase {
+  packedReviews: PackedReviews;
+}
+
+/** What a device's snapshot may hold: this build's packed form, or an older build's plain one. */
+export type LocalCollectionState = PackedCollectionState | SerializedCollectionState;
+
+/** All of a serialized state but its reviews. */
+export interface SerializedStateBase {
   formatVersion: number;
   totalEvents: number;
   watermarks: Record<string, number>;
@@ -115,7 +141,6 @@ export interface SerializedCollectionState {
   deletedDecks?: Deck[];
   deletedNotes?: Note[];
   cards: Card[];
-  reviewsByCard: Record<string, ReviewRecord[]>;
   undoneReviewIds: string[];
   deckFsrsParams: Record<string, DeckFSRSParamsVersion[]>;
   pages: Page[];
@@ -214,6 +239,38 @@ export function serializeCollectionState(
   watermarks: Record<string, number> = {},
   options: { seenEvents?: boolean } = {},
 ): SerializedCollectionState {
+  const reviewsByCard: Record<string, ReviewRecord[]> = {};
+  for (const cardId of [...state.reviewsByCard.keys()].sort(compareCodeUnits)) {
+    const list = state.reviewsByCard.copyOf(cardId);
+    if (list && list.length > 0) {
+      reviewsByCard[cardId] = list;
+    }
+  }
+  return serializeWithReviews(state, watermarks, options, { reviewsByCard });
+}
+
+/**
+ * `serializeCollectionState` with the reviews packed: what this device stores as its local
+ * snapshot. Reviews of cards nothing read since hydration are copied as packed, not encoded.
+ */
+export function serializeLocalSnapshot(
+  state: CollectionState,
+  watermarks: Record<string, number> = {},
+): PackedCollectionState {
+  return serializeWithReviews(
+    state,
+    watermarks,
+    {},
+    { packedReviews: packReviews(state.reviewsByCard) },
+  );
+}
+
+function serializeWithReviews<R extends object>(
+  state: CollectionState,
+  watermarks: Record<string, number>,
+  options: { seenEvents?: boolean },
+  reviews: R,
+): SerializedStateBase & R {
   const mergedWatermarks: Record<string, number> = {};
   for (const [dev, seq] of state.snapshotWatermarks.entries()) {
     if (seq > 0) mergedWatermarks[dev] = seq;
@@ -253,14 +310,6 @@ export function serializeCollectionState(
       ...c,
       schedule: { ...c.schedule },
     }));
-
-  const reviewsByCard: Record<string, ReviewRecord[]> = {};
-  for (const cardId of [...state.reviewsByCard.keys()].sort(compareCodeUnits)) {
-    const list = state.reviewsByCard.copyOf(cardId);
-    if (list && list.length > 0) {
-      reviewsByCard[cardId] = list;
-    }
-  }
 
   const undoneReviewIds = [...state.undoneReviewIds].sort(compareCodeUnits);
 
@@ -386,7 +435,7 @@ export function serializeCollectionState(
     ...(deletedDecks.length > 0 ? { deletedDecks } : {}),
     ...(deletedNotes.length > 0 ? { deletedNotes } : {}),
     cards,
-    reviewsByCard,
+    ...reviews,
     undoneReviewIds,
     deckFsrsParams,
     pages,
@@ -419,12 +468,38 @@ export interface DeserializeOptions {
   owned?: boolean;
 }
 
+/** The review log and review index of `serialized`; packed reviews stay packed until read. */
+function hydrateReviews(
+  serialized: LocalCollectionState,
+  owned: boolean,
+): Pick<CollectionState, 'reviewsByCard' | 'reviewIdToCardId'> {
+  const packed = isPackedSnapshot(serialized) ? serialized.packedReviews : undefined;
+  const rows = packed && new PackedReviewRows(packed);
+  const reviewsByCard = new ReviewLog(rows);
+  const reviewIdToCardId = rows ? new PackedReviewIndex(rows) : new Map<string, string>();
+  const add = (cardId: string, list: ReviewRecord[]) => {
+    if (owned) reviewsByCard.set(cardId, list);
+    for (const r of owned ? list : reviewsByCard.setCopy(cardId, list)) {
+      reviewIdToCardId.set(r.review_id, cardId);
+    }
+  };
+  // The few lists a packed snapshot keeps as they were take their card's place in the log.
+  for (const [card, list] of packed?.raw ?? []) add(packed?.cardIds[card] ?? '', list);
+  const plain = isPackedSnapshot(serialized) ? {} : serialized.reviewsByCard;
+  for (const cardId in plain) {
+    if (!Object.hasOwn(plain, cardId)) continue;
+    const list = plain[cardId];
+    if (list) add(cardId, list);
+  }
+  return { reviewsByCard, reviewIdToCardId };
+}
+
 /**
- * Hydrates a `CollectionState` from a `SerializedCollectionState` in a single O(N) pass
+ * Hydrates a `CollectionState` from a serialized one, plain or packed, in a single O(N) pass
  * with zero FSRS recalculation, rebuilding all secondary indexes deterministically.
  */
 export function deserializeCollectionState(
-  serialized: SerializedCollectionState,
+  serialized: LocalCollectionState,
   { owned = false }: DeserializeOptions = {},
 ): CollectionState {
   const noteTypes = new Map<string, NoteType>();
@@ -461,18 +536,7 @@ export function deserializeCollectionState(
     addToMapSet(cardIdsByDeck, c.deck_id, c.id);
   }
 
-  const reviewsByCard = new ReviewLog();
-  const reviewIdToCardId = new Map<string, string>();
-  const rawReviews = serialized.reviewsByCard;
-  for (const cardId in rawReviews) {
-    if (!Object.hasOwn(rawReviews, cardId)) continue;
-    const list = rawReviews[cardId];
-    if (!list) continue;
-    if (owned) reviewsByCard.set(cardId, list);
-    for (const r of owned ? list : reviewsByCard.setCopy(cardId, list)) {
-      reviewIdToCardId.set(r.review_id, cardId);
-    }
-  }
+  const { reviewsByCard, reviewIdToCardId } = hydrateReviews(serialized, owned);
 
   const undoneReviewIds = new Set<string>(serialized.undoneReviewIds);
 

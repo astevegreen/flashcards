@@ -1,4 +1,9 @@
-import { localSnapshotKeys, type FlashEvent, type SyncCursorState } from '@flash/core';
+import {
+  localSnapshotKeyOf,
+  localSnapshotKeys,
+  type FlashEvent,
+  type SyncCursorState,
+} from '@flash/core';
 import {
   LocalSnapshotUnreadableError,
   type DeviceMeta,
@@ -10,6 +15,7 @@ import {
   type SyncConfig,
 } from '@flash/platform';
 import { base64ToBytes, bytesToBase64 } from '@flash/platform-web/base64';
+import { snapshotFromJson, snapshotToJson } from './snapshot-json.ts';
 
 /** One SQL statement and its bound parameters. */
 export interface SqlStatement {
@@ -431,8 +437,9 @@ export class CapacitorSqliteStorage implements Storage {
 
   /**
    * The first readable snapshot under `localSnapshotKeys()`, newest format first, never a newer
-   * format's. One that is there but can't be read whole is passed over for an older format's (boot
-   * replays the log over an older snapshot); when none can be read, this rejects with the first
+   * format's. One that is there but can't be read whole is passed over for an older format's, marked
+   * `newerUnreadable` (boot replays the log over it, once it has checked the two hold all that
+   * was synced); when none can be read, this rejects with the first
    * `LocalSnapshotUnreadableError`, not `undefined`: boot then checks the event log before it
    * trusts it (CS-02), and the next save replaces it.
    */
@@ -443,7 +450,8 @@ export class CapacitorSqliteStorage implements Storage {
       const meta = await this.getKv<SnapshotMeta>(snapshotMetaKey(key)); // NOSONAR
       if (!isSnapshotMeta(meta)) continue;
       try {
-        return await this.readChunkedSnapshot(meta); // NOSONAR (S9382): newest first, then older
+        const record = await this.readChunkedSnapshot(meta); // NOSONAR (S9382): newest first
+        return unreadable ? { ...record, newerUnreadable: true } : record;
       } catch (err) {
         if (!(err instanceof LocalSnapshotUnreadableError)) throw err;
         unreadable ??= err;
@@ -460,8 +468,9 @@ export class CapacitorSqliteStorage implements Storage {
         new LocalSnapshotUnreadableError(`The saved snapshot could not be read: ${String(err)}`)
       );
     }
-    if (legacy === undefined && unreadable) throw unreadable;
-    return legacy;
+    if (!unreadable) return legacy;
+    if (legacy === undefined) throw unreadable;
+    return { ...legacy, newerUnreadable: true };
   }
 
   private async readChunkedSnapshot(meta: SnapshotMeta): Promise<LocalSnapshotRecord> {
@@ -488,7 +497,7 @@ export class CapacitorSqliteStorage implements Storage {
     }
     let snapshot: LocalSnapshotRecord['snapshot'];
     try {
-      snapshot = JSON.parse(parts.join('')) as LocalSnapshotRecord['snapshot'];
+      snapshot = snapshotFromJson(parts.join(''));
     } catch (err) {
       throw new LocalSnapshotUnreadableError(
         `The saved snapshot could not be read: ${String(err)}`,
@@ -509,9 +518,9 @@ export class CapacitorSqliteStorage implements Storage {
 
   private async writeLocalSnapshot(record: LocalSnapshotRecord): Promise<void> {
     await this.ensureReady();
-    const metaKey = snapshotMetaKey(localSnapshotKeys()[0] ?? 'latest');
+    const metaKey = snapshotMetaKey(localSnapshotKeyOf(record.snapshot));
     const previous = await this.getKv<SnapshotMeta>(metaKey).catch(() => undefined);
-    const raw = JSON.stringify(record.snapshot);
+    const raw = snapshotToJson(record.snapshot);
     const gen = globalThis.crypto.randomUUID();
     let chunks = 0;
     try {
@@ -548,7 +557,8 @@ export class CapacitorSqliteStorage implements Storage {
       await this.driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen = ?`, [previous.gen]);
     }
     await this.deleteOrphanSnapshotChunks();
-    await this.deleteKv(SNAPSHOT_KV_KEY);
+    // The single-row snapshot from before chunks is an older `latest`: only a new one replaces it.
+    if (metaKey === SNAPSHOT_META_KV_KEY) await this.deleteKv(SNAPSHOT_KV_KEY);
   }
 
   /** Deletes the chunks of generations that no format's meta row names. */

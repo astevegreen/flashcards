@@ -1,5 +1,11 @@
 import { checkLogCoverage } from '@flash/core/check';
-import { snapshotIsNewerThanBuild, snapshotNeedsLogReplay } from '@flash/core/snapshot';
+import {
+  isPackedSnapshot,
+  packedReviewsIntact,
+  snapshotIsNewerThanBuild,
+  snapshotNeedsLogReplay,
+  type LocalCollectionState,
+} from '@flash/core/snapshot';
 import type { FlashEvent } from '@flash/core';
 import type { LocalSnapshotRecord } from '@flash/platform';
 
@@ -22,6 +28,26 @@ export interface ColdStartPlan {
 const covers = (log: readonly FlashEvent[], watermarks: Readonly<Record<string, number>>) =>
   checkLogCoverage(log, new Map(Object.entries(watermarks))).complete;
 
+const isWhole = (state: LocalCollectionState) =>
+  !isPackedSnapshot(state) || packedReviewsIntact(state.packedReviews);
+
+/** Whether `log` holds every event of `pulled` that a snapshot at `watermarks` doesn't. */
+function reaches(
+  log: readonly FlashEvent[],
+  watermarks: Readonly<Record<string, number>>,
+  pulled: Readonly<Record<string, number>>,
+): boolean {
+  const past = new Set<string>();
+  for (const e of log) {
+    if (e.seq > (watermarks[e.device] ?? 0) && e.seq <= (pulled[e.device] ?? 0)) past.add(e.id);
+  }
+  let needed = 0;
+  for (const [device, seq] of Object.entries(pulled)) {
+    needed += Math.max(0, seq - (watermarks[device] ?? 0));
+  }
+  return past.size >= needed;
+}
+
 /**
  * Decides whether cold start hydrates `snapshot` or replays the log. A current snapshot is
  * hydrated and the log is not read here.
@@ -37,6 +63,12 @@ const covers = (log: readonly FlashEvent[], watermarks: Readonly<Record<string, 
  * over it when it covers the snapshot. When it doesn't, the history only that snapshot holds is
  * kept for the newer build, and this one opens with `historyIncomplete`.
  *
+ * A plain (format 6) snapshot from the build before is hydrated and saved again packed, so the
+ * next launch is the fast one. One handed over because a newer one couldn't be read
+ * (`newerUnreadable`) may lack history only that one held: when it and the log together don't
+ * reach what the sync cursor pulled, it is still the most this device has, so it is hydrated, with
+ * `historyIncomplete`.
+ *
  * With no snapshot (none saved, or one that couldn't be read), `pulled` (the sync cursor's
  * watermarks) says what this device pulled: when the log lacks some of it, the device
  * bootstrapped from a cloud snapshot whose history only its local snapshot held, and it opens with
@@ -46,10 +78,12 @@ const covers = (log: readonly FlashEvent[], watermarks: Readonly<Record<string, 
  * Loaded behind a dynamic import in `main.tsx`, so it adds nothing to the initial bundle.
  */
 export async function planColdStart(
-  snapshot: LocalSnapshotRecord | undefined,
+  stored: LocalSnapshotRecord | undefined,
   getAllEvents: () => Promise<FlashEvent[]>,
   pulled: Readonly<Record<string, number>> = {},
 ): Promise<ColdStartPlan> {
+  // Packed reviews that lost a part are as good as no snapshot.
+  const snapshot = stored && isWhole(stored.snapshot) ? stored : undefined;
   const plan: ColdStartPlan = {
     snapshot,
     replayedLog: undefined,
@@ -58,8 +92,15 @@ export async function planColdStart(
   };
   if (snapshot) {
     const newer = snapshotIsNewerThanBuild(snapshot.snapshot);
-    if (!newer && !snapshotNeedsLogReplay(snapshot.snapshot)) return plan;
+    const resave = !isPackedSnapshot(snapshot.snapshot);
+    const current = !newer && !snapshotNeedsLogReplay(snapshot.snapshot);
+    if (current && !snapshot.newerUnreadable) return { ...plan, resave };
     const all = await getAllEvents();
+    if (snapshot.newerUnreadable && !reaches(all, snapshot.snapshot.watermarks, pulled)) {
+      // Older than this build's format, so never `newer`.
+      return { ...plan, historyIncomplete: true };
+    }
+    if (current) return { ...plan, resave };
     const complete = covers(all, snapshot.snapshot.watermarks);
     if (newer || complete) {
       return {

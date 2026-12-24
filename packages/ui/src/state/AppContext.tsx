@@ -192,7 +192,7 @@ const DEFAULT_PERSONAL_ENTITLEMENT: EntitlementState = {
 };
 
 type SnapshotModule = typeof SnapshotApi;
-type SerializedSnapshot = ReturnType<SnapshotModule['serializeCollectionState']>;
+type SerializedSnapshot = ReturnType<SnapshotModule['serializeLocalSnapshot']>;
 let snapshotModule: SnapshotModule | undefined;
 const loadSnapshotModule = (): Promise<SnapshotModule> =>
   import('@flash/core/snapshot').then((m) => (snapshotModule = m));
@@ -483,7 +483,7 @@ export function AppProvider({
         if (snapshotModule) {
           // Serialized now, with the watermarks read now, so a later edit applied before this
           // write runs can't end up in a snapshot whose localSeq predates it (D18).
-          snapshot = snapshotModule.serializeCollectionState(
+          snapshot = snapshotModule.serializeLocalSnapshot(
             st,
             syncController.getCurrentWatermarks(),
           );
@@ -533,7 +533,7 @@ export function AppProvider({
     if (historyIncomplete) return;
     loadSnapshotModule()
       .then((m) => {
-        const snapshot = m.serializeCollectionState(
+        const snapshot = m.serializeLocalSnapshot(
           stateRef.current,
           syncController.getCurrentWatermarks(),
         );

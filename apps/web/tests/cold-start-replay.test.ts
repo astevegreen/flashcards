@@ -1,6 +1,7 @@
-import { createEventFactory, createHlcState } from '@flash/core';
+import { createEventFactory, createHlcState, type FlashEvent } from '@flash/core';
 import { buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS } from '@flash/core/samples';
-import { SERIALIZED_STATE_FORMAT_VERSION } from '@flash/core/snapshot';
+import { isPackedSnapshot, SERIALIZED_STATE_FORMAT_VERSION } from '@flash/core/snapshot';
+import type { LocalSnapshotRecord } from '@flash/platform';
 import { describe, expect, it, vi } from 'vitest';
 import { planColdStart } from '../src/cold-start-replay.ts';
 import { DEVICE, deviceLog, snapshotOf } from './helpers/cold-start-fixtures.ts';
@@ -70,7 +71,22 @@ describe('planColdStart (cold-start hydration in main.tsx)', () => {
     const log = buildSampleDeckEvents(factory, SAMPLE_SEED_EPOCH_MS);
     const record = snapshotOf(log, 2);
     const getAllEvents = vi.fn(async () => log);
-    expect((await planColdStart(record, getAllEvents)).resave).toBe(false);
+    const plan = await planColdStart(record, getAllEvents);
+    expect(plan.snapshot).toBe(record);
+    expect(getAllEvents).not.toHaveBeenCalled();
+  });
+
+  it('a plain snapshot from the build before is hydrated, and saved again packed', async () => {
+    const log = deviceLog();
+    const record = snapshotOf(log, SERIALIZED_STATE_FORMAT_VERSION);
+    expect(record.snapshot).toHaveProperty('reviewsByCard');
+    const getAllEvents = vi.fn(async () => log);
+    expect(await planColdStart(record, getAllEvents)).toEqual({
+      snapshot: record,
+      replayedLog: undefined,
+      resave: true,
+      historyIncomplete: false,
+    });
     expect(getAllEvents).not.toHaveBeenCalled();
   });
 });
@@ -133,6 +149,67 @@ describe('planColdStart: a snapshot the log may not cover (CS-02, CS-04)', () =>
       replayedLog: log,
       resave: false,
       historyIncomplete: false,
+    });
+  });
+
+  /** `log`'s snapshot with a review column cut short. */
+  function damaged(log: FlashEvent[]): LocalSnapshotRecord {
+    const record = snapshotOf(log);
+    if (!isPackedSnapshot(record.snapshot)) throw new Error('not packed');
+    const { packedReviews } = record.snapshot;
+    packedReviews.columns = { ...packedReviews.columns, dueAt: new Float64Array(99) };
+    return record;
+  }
+
+  it('a snapshot whose packed reviews are not whole counts as unreadable', async () => {
+    const log = deviceLog();
+    const pulled = { [DEVICE]: log.length };
+    expect(await planColdStart(damaged(log), async () => log, pulled)).toEqual({
+      snapshot: undefined,
+      replayedLog: log,
+      resave: false,
+      historyIncomplete: false,
+    });
+    const partial = log.slice(5);
+    const plan = await planColdStart(damaged(log), async () => partial, pulled);
+    expect(plan.snapshot).toBeUndefined();
+    expect(plan.historyIncomplete).toBe(true);
+  });
+
+  describe('an older snapshot read because the newest one could not be', () => {
+    /** The older build's snapshot of the first `events` of `log`, as the storage hands it over. */
+    const older = (log: FlashEvent[], events: number): LocalSnapshotRecord => ({
+      ...snapshotOf(log.slice(0, events), SERIALIZED_STATE_FORMAT_VERSION),
+      newerUnreadable: true,
+    });
+
+    it('is hydrated and saved again when it and the log hold all that was pulled', async () => {
+      const log = deviceLog();
+      const record = older(log, 5);
+      // The log lacks what the snapshot holds, and has everything after it.
+      const plan = await planColdStart(record, async () => log.slice(5), { [DEVICE]: log.length });
+      expect(plan).toEqual({
+        snapshot: record,
+        replayedLog: undefined,
+        resave: true,
+        historyIncomplete: false,
+      });
+    });
+
+    it('opens with incomplete history, saving nothing, when an event is in neither', async () => {
+      const log = deviceLog();
+      const record = older(log, 5);
+      const gap = log.slice(6);
+      const plan = await planColdStart(record, async () => gap, { [DEVICE]: log.length });
+      expect(plan).toEqual({
+        snapshot: record,
+        replayedLog: undefined,
+        resave: false,
+        historyIncomplete: true,
+      });
+      // A device the snapshot never heard of counts too.
+      const other = await planColdStart(record, async () => log.slice(5), { 'web-b': 1 });
+      expect(other.historyIncomplete).toBe(true);
     });
   });
 

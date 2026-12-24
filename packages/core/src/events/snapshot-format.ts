@@ -1,15 +1,21 @@
-import type { SerializedCollectionState } from './snapshot.ts';
+import type { SerializedStateBase } from './snapshot.ts';
 import { isAtStarterSeedEpoch } from './starter-upgrades.ts';
 import { SERIALIZED_STATE_FORMAT_VERSION } from './snapshot-version.ts';
 
-export { localSnapshotKeys, SERIALIZED_STATE_FORMAT_VERSION } from './snapshot-version.ts';
+export {
+  isPackedSnapshot,
+  LOCAL_SNAPSHOT_FORMAT_VERSION,
+  localSnapshotKeyOf,
+  localSnapshotKeys,
+  SERIALIZED_STATE_FORMAT_VERSION,
+} from './snapshot-version.ts';
 
 /**
  * True when `serialized` was written by a newer build than this one. It is never hydrated here:
  * its registers or tables may mean something this build doesn't know, and a save from here would
  * write them back without it. Boot replays the event log instead (`cold-start-replay.ts`).
  */
-export function snapshotIsNewerThanBuild(serialized: SerializedCollectionState): boolean {
+export function snapshotIsNewerThanBuild(serialized: SerializedStateBase): boolean {
   return serialized.formatVersion > SERIALIZED_STATE_FORMAT_VERSION;
 }
 
@@ -19,7 +25,7 @@ export function snapshotIsNewerThanBuild(serialized: SerializedCollectionState):
  * log (or the cloud segments) should replay those instead. Hydration still works: it falls back to
  * `restoreMediaAddRecords` in `snapshot.ts`.
  */
-export function snapshotLacksMediaRecords(serialized: SerializedCollectionState): boolean {
+export function snapshotLacksMediaRecords(serialized: SerializedStateBase): boolean {
   if (serialized.formatVersion >= 2) return false;
   return serialized.media.some(
     (m) => serialized.fieldHlcs[`media:${m.hash.toLowerCase()}:added`] === undefined,
@@ -34,7 +40,7 @@ export function snapshotLacksMediaRecords(serialized: SerializedCollectionState)
  * that hydrated an older snapshot kept its registers and wrote version 2 too. Hydration still
  * works: it falls back to `restoreDeckCreateSettingsRecords` in `snapshot-upgrade.ts`.
  */
-export function snapshotLacksDeckSettingsRecords(serialized: SerializedCollectionState): boolean {
+export function snapshotLacksDeckSettingsRecords(serialized: SerializedStateBase): boolean {
   if (serialized.formatVersion >= 3) return false;
   return Object.keys(serialized.fieldHlcs).some(
     (key) => key.startsWith('deck:') && key.includes(':settings:'),
@@ -52,7 +58,7 @@ const HEADER_REGISTER = /^note:[^:]+:(?:tags|deck_id)$/;
  * the epoch reads as a seed in every format (fresh sample and starter decks need no replay).
  * Hydration still works: such a register reads as an edit, as it did on the build that wrote it.
  */
-export function snapshotLacksStarterSeedRecords(serialized: SerializedCollectionState): boolean {
+export function snapshotLacksStarterSeedRecords(serialized: SerializedStateBase): boolean {
   if (serialized.formatVersion >= 5) return false;
   // A version 4 snapshot has seed registers for fields, but not for tags and deck.
   const fieldsCovered = serialized.formatVersion >= 4;
@@ -65,7 +71,7 @@ export function snapshotLacksStarterSeedRecords(serialized: SerializedCollection
 }
 
 /** True when a device with the full event log should replay it rather than hydrate `serialized`. */
-export function snapshotNeedsLogReplay(serialized: SerializedCollectionState): boolean {
+export function snapshotNeedsLogReplay(serialized: SerializedStateBase): boolean {
   return (
     snapshotLacksMediaRecords(serialized) ||
     snapshotLacksDeckSettingsRecords(serialized) ||

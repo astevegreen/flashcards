@@ -7,6 +7,7 @@ import {
   createHlcState,
   deserializeCollectionState,
   getTotalAppliedEventCount,
+  isPackedSnapshot,
   serializeCollectionState,
   BUILTIN_NOTE_TYPE_IDS,
   type CollectionState,
@@ -15,7 +16,7 @@ import {
 } from '@flash/core';
 import { createInitialSyncCursor, runSync } from '@flash/core/sync';
 import type { DeviceMeta, LocalSnapshotRecord } from '@flash/platform';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { memoryTransport } from './helpers/memory-transport.ts';
 import { maxStateHlc, runSyncCycle, type SyncRunnerContext } from '../src/state/syncRunner.ts';
 import type { SyncUiState } from '../src/state/useSyncController.ts';
@@ -88,6 +89,10 @@ function memoryDisk() {
   return {
     log: [] as FlashEvent[],
     snapshot: undefined as LocalSnapshotRecord | undefined,
+    /** Every snapshot saved, in order. */
+    saved: [] as LocalSnapshotRecord[],
+    /** Refuses a plain snapshot, as a full disk would. */
+    refusePlain: false,
     meta: undefined as DeviceMeta | undefined,
     cursor: undefined as SyncCursorState | undefined,
   };
@@ -117,7 +122,9 @@ async function bootAndSync(
       },
       setLocalSnapshot: async (record: LocalSnapshotRecord) => {
         fail('setLocalSnapshot');
+        if (disk.refusePlain && !isPackedSnapshot(record.snapshot)) throw new Error('quota');
         disk.snapshot = record;
+        disk.saved.push(record);
       },
       setDeviceMeta: async (meta: DeviceMeta) => {
         fail('setDeviceMeta');
@@ -233,6 +240,31 @@ describe('a first sync that bootstraps from a cloud snapshot survives a crash at
       expect(durableView(disk)).toEqual(expected);
     },
   );
+});
+
+describe('a bootstrap also leaves a snapshot an older build can read (packed snapshots)', () => {
+  const remote = () => remoteStore((fb) => [created(fb, T0)], 1);
+
+  it('the plain one first, then the packed one, both with the whole collection', async () => {
+    const disk = memoryDisk();
+    await bootAndSync(await remote(), disk);
+    expect(disk.saved.map((r) => isPackedSnapshot(r.snapshot))).toEqual([false, true]);
+    for (const { snapshot } of disk.saved) {
+      expect([...deserializeCollectionState(snapshot).decks.keys()]).toEqual(['d-remote']);
+    }
+  });
+
+  it('no room for the plain one: the packed one, the meta and the cursor are still saved', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const disk = memoryDisk();
+    disk.refusePlain = true;
+    const { failures } = await bootAndSync(await remote(), disk);
+    expect(failures).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(disk.saved.map((r) => isPackedSnapshot(r.snapshot))).toEqual([true]);
+    expect(disk.cursor?.remoteWatermarks).toEqual({ 'dev-b': 1 });
+    warn.mockRestore();
+  });
 });
 
 describe('a bootstrap merges the hydrated snapshot into the local clock (CS-05)', () => {

@@ -1,5 +1,6 @@
 import {
   createHlcState,
+  localSnapshotKeyOf,
   localSnapshotKeys,
   uuidv7,
   type FlashEvent,
@@ -305,7 +306,7 @@ export class DexieStorage implements Storage {
   }
 
   async setLocalSnapshot(record: LocalSnapshotRecord): Promise<void> {
-    await this.db.snapshots.put({ key: localSnapshotKeys()[0] ?? 'latest', value: record });
+    await this.db.snapshots.put({ key: localSnapshotKeyOf(record.snapshot), value: record });
   }
 
   async getKv<T = unknown>(key: string): Promise<T | undefined> {
