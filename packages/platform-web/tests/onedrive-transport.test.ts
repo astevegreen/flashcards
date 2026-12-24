@@ -51,6 +51,11 @@ function patterned(size: number): Uint8Array {
   return out;
 }
 
+/** Byte for byte. `toEqual` walks megabytes an element at a time: seconds on a busy machine. */
+function sameBytes(actual: Uint8Array | null | undefined, expected: Uint8Array): boolean {
+  return actual != null && Buffer.compare(actual, expected) === 0;
+}
+
 describeSyncTransportContract('InMemorySyncTransport', () => new InMemorySyncTransport());
 describeSyncTransportContract('OneDriveAppFolderTransport (fake Graph)', () => setup().transport);
 describeSyncTransportContract(
@@ -87,7 +92,7 @@ describe('OneDriveAppFolderTransport specifics (§4.3, §15 Phase 12)', () => {
     }
     expect(graph.uploadedFragments.at(-1)?.end).toBe(big.byteLength - 1);
     expect(graph.authLeaks).toEqual([]);
-    expect(await transport.read('media/ab/big.bin')).toEqual(big);
+    expect(sameBytes(await transport.read('media/ab/big.bin'), big)).toBe(true);
   });
 
   it('maps a large ifAbsent conflict to ALREADY_EXISTS and keeps the original', async () => {
@@ -98,7 +103,7 @@ describe('OneDriveAppFolderTransport specifics (§4.3, §15 Phase 12)', () => {
       transport.write('media/ab/dup.bin', patterned(5 * 1024 * 1024), { ifAbsent: true }),
     );
     expect(isSyncTransportError(err) && err.code).toBe('ALREADY_EXISTS');
-    expect(await transport.read('media/ab/dup.bin')).toEqual(big);
+    expect(sameBytes(await transport.read('media/ab/dup.bin'), big)).toBe(true);
   });
 
   it(
@@ -123,7 +128,7 @@ describe('OneDriveAppFolderTransport specifics (§4.3, §15 Phase 12)', () => {
       });
       await transport.write('media/ab/resume.bin', big);
       expect(graph.log.some((r) => r.method === 'GET' && isFragment(r.url))).toBe(true);
-      expect(await transport.read('media/ab/resume.bin')).toEqual(big);
+      expect(sameBytes(await transport.read('media/ab/resume.bin'), big)).toBe(true);
     },
     HEAVY_TEST_TIMEOUT_MS,
   );
