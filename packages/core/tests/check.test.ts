@@ -314,6 +314,40 @@ describe('check database', () => {
     expect((await compareCollectionStatesAsync(rebuilt, running)).total).toBe(0);
   });
 
+  it('ignores which build computed a schedule, but not what it computed', async () => {
+    const { state, events, f } = sample();
+    const cardId = [...state.cards.keys()][0] ?? '';
+    const review = f.create(
+      'ReviewRecorded',
+      {
+        review_id: 'r1',
+        card_id: cardId,
+        rating: 3,
+        reviewed_at: T0,
+        tz_offset: 0,
+        duration_ms: 1000,
+        answer_mode: 'flip',
+        fsrs_params_version: 0,
+        resulting_due_at: T0,
+      },
+      T0,
+    );
+    applyEvents(state, [review]);
+    const rebuilt = await rebuildFromEventsAsync([...events, review]);
+    // A snapshot from a build before schedule versions.
+    const saved = serializeCollectionState(state);
+    const card = saved.cards.find((c) => c.id === cardId);
+    expect(card?.schedule.version).toBeDefined();
+    delete card?.schedule.version;
+    const running = deserializeCollectionState(saved);
+    expect((await compareCollectionStatesAsync(rebuilt, running)).total).toBe(0);
+
+    const drifted = running.cards.get(cardId);
+    if (!drifted) throw new Error('no card');
+    drifted.schedule.due += 1;
+    expect((await compareCollectionStatesAsync(rebuilt, running)).byArea).toEqual({ cards: 1 });
+  });
+
   it('lists drifted entries by area', async () => {
     const { events } = sample();
     const rebuilt = await rebuildFromEventsAsync(events);

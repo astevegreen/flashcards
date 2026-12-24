@@ -97,7 +97,12 @@ function areaMaps(s: SerializedCollectionState): Record<CollectionArea, Keyed> {
     // A deck delete's hidden decks and notes count with them, keyed apart.
     decks: new Map([...byId(s.decks, (x) => x.id), ...byId(s.deletedDecks ?? [], hiddenKey)]),
     notes: new Map([...byId(s.notes, (x) => x.id), ...byId(s.deletedNotes ?? [], hiddenKey)]),
-    cards: byId(s.cards, (x) => x.id),
+    // Not which build computed a schedule: after an update, a card keeps the older (or no) version
+    // until its next review.
+    cards: byId(
+      s.cards.map((x) => ({ ...x, schedule: { ...x.schedule, version: undefined } })),
+      (x) => x.id,
+    ),
     // A card's list is in arrival order, which differs by how events were batched (a review
     // synced after a later local one); replay reads it sorted, so compare it sorted.
     reviews: byRecord(

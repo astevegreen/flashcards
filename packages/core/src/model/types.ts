@@ -174,6 +174,11 @@ export interface CardScheduleState {
   lapses: number;
   state: CardLearningState;
   last_review?: number; // Unix ms
+  /**
+   * The `SCHEDULE_VERSION` that computed it, set once a review counts. Snapshots carry schedules
+   * between builds, and replay continues only from one its own version computed.
+   */
+  version?: number;
 }
 
 export interface Card {
