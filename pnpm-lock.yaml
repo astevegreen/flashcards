@@ -241,11 +241,11 @@ importers:
   apps/mobile:
     dependencies:
       '@capacitor-community/sqlite':
-        specifier: ^8.1.1
-        version: 8.1.1(@capacitor/core@9.2.0)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
       '@capacitor-mlkit/digital-ink-recognition':
-        specifier: ^8.2.2
-        version: 8.2.2(@capacitor/core@9.2.0)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
       '@capacitor/android':
         specifier: ^9.2.0
         version: 9.2.0(@capacitor/core@9.2.0)
@@ -271,8 +271,8 @@ importers:
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
       '@capawesome/capacitor-file-picker':
-        specifier: ^8.1.1
-        version: 8.1.1(@capacitor/core@9.2.0)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
       '@capgo/capacitor-social-login':
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
@@ -407,11 +407,11 @@ importers:
   packages/platform-capacitor:
     dependencies:
       '@capacitor-community/sqlite':
-        specifier: ^8.1.1
-        version: 8.1.1(@capacitor/core@9.2.0)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
       '@capacitor-mlkit/digital-ink-recognition':
-        specifier: ^8.2.2
-        version: 8.2.2(@capacitor/core@9.2.0)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
       '@capacitor/app':
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
@@ -431,8 +431,8 @@ importers:
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
       '@capawesome/capacitor-file-picker':
-        specifier: ^8.1.1
-        version: 8.1.1(@capacitor/core@9.2.0)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
       '@capgo/capacitor-social-login':
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
@@ -1147,16 +1147,16 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@capacitor-community/sqlite@8.1.1':
-    resolution: {integrity: sha512-wsqscMOMveDeIvB9WHLm38jkUV2317LmuWvvbhvmOB1REdr8GH6weFZpAiKmLimbpP2CQ2eVs8nmRcrTqbd9ng==}
+  '@capacitor-community/sqlite@9.0.0':
+    resolution: {integrity: sha512-gIcT0tlaj2bXQg+SFUNlcSSdnSAbjfLoDN485ma1VPcMdGvs2KYTaZpQrKTiec1+SLOmM1KCDihKS16a2YALTg==}
     engines: {node: '>=16.0.0'}
     peerDependencies:
-      '@capacitor/core': '>=8.0.0'
+      '@capacitor/core': '>=9.0.0'
 
-  '@capacitor-mlkit/digital-ink-recognition@8.2.2':
-    resolution: {integrity: sha512-oz2PvAxuIs569gdQFYRSZ509FSMiE92oPF8a65a54ERT8Pjg4VfXwZPfgQadkidFgg6ytsINUwVXapMkOPtfAg==}
+  '@capacitor-mlkit/digital-ink-recognition@9.0.0':
+    resolution: {integrity: sha512-OtreHq/MB9nr+qb071f+Rk4RxYYaXqiJ005RLyi9ibpHcdreCk9iM4zIHWnPWmij+e32oA4TuRvNDU9T0pp/ag==}
     peerDependencies:
-      '@capacitor/core': '>=8.0.0'
+      '@capacitor/core': '>=9.0.0'
 
   '@capacitor/android@9.2.0':
     resolution: {integrity: sha512-vhBUIK8FPp2fMJdCUMoaEKw6Rc775360Jvyn8rUaY8HlB+sEdToPu1WHThWjivF4Xne7MkQigsMoQU+cZD+53w==}
@@ -1204,10 +1204,10 @@ packages:
   '@capacitor/synapse@1.0.4':
     resolution: {integrity: sha512-/C1FUo8/OkKuAT4nCIu/34ny9siNHr9qtFezu4kxm6GY1wNFxrCFWjfYx5C1tUhVGz3fxBABegupkpjXvjCHrw==}
 
-  '@capawesome/capacitor-file-picker@8.1.1':
-    resolution: {integrity: sha512-4zDRca+uQbhFkbASoRbMpvXRbuCVhmVATDYLL9MG5UvILer01uUcN7oQhuxpltVir2YnP+1O8LasnwYlqlLM5g==}
+  '@capawesome/capacitor-file-picker@9.0.0':
+    resolution: {integrity: sha512-zGSwDbj/NwhDwUrIpSGsmlyp7CsSTBxKw2jndv/nL5visf7K6N23W2p5kkSgqwvKW+zQtSGuvgag5PdATPEOfQ==}
     peerDependencies:
-      '@capacitor/core': '>=8.0.0'
+      '@capacitor/core': '>=9.0.0'
 
   '@capgo/capacitor-social-login@9.0.2':
     resolution: {integrity: sha512-krQmA/ObbN0szxOfXbAIyDCtNw8SQllHJfgRigJybSb5rdHYV6xaeBFAyFrV8SAAyT5fncky2aFEIlLbJ3zgOA==}
@@ -5235,12 +5235,12 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@capacitor-community/sqlite@8.1.1(@capacitor/core@9.2.0)':
+  '@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
       jeep-sqlite: 2.8.0
 
-  '@capacitor-mlkit/digital-ink-recognition@8.2.2(@capacitor/core@9.2.0)':
+  '@capacitor-mlkit/digital-ink-recognition@9.0.0(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 
@@ -5303,7 +5303,7 @@ snapshots:
 
   '@capacitor/synapse@1.0.4': {}
 
-  '@capawesome/capacitor-file-picker@8.1.1(@capacitor/core@9.2.0)':
+  '@capawesome/capacitor-file-picker@9.0.0(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 
