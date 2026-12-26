@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { gzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
@@ -99,8 +99,8 @@ describe('Phase 10 Hangul utilities', () => {
     expect(isChoseongQuery('ㄳ')).toBe(false); // a final cluster is not an initial
   });
 
-  it('every syllable round-trips through decompose/compose (property)', () => {
-    expect(() =>
+  it('every syllable round-trips through decompose/compose (property)', async () => {
+    await expect(
       fc.assert(
         fc.property(fc.integer({ min: 0xac00, max: 0xd7a3 }), (cp) => {
           const ch = String.fromCharCode(cp);
@@ -108,12 +108,12 @@ describe('Phase 10 Hangul utilities', () => {
           return p !== undefined && composeHangulSyllable(p.l, p.v, p.t) === ch;
         }),
       ),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
   });
 
-  it('a typed prefix of a word always jamo-prefixes the word (property)', () => {
+  it('a typed prefix of a word always jamo-prefixes the word (property)', async () => {
     const syllable = fc.integer({ min: 0xac00, max: 0xd7a3 }).map((cp) => String.fromCharCode(cp));
-    expect(() =>
+    await expect(
       fc.assert(
         fc.property(fc.array(syllable, { minLength: 1, maxLength: 5 }), fc.nat(), (chars, n) => {
           const word = chars.join('');
@@ -126,7 +126,7 @@ describe('Phase 10 Hangul utilities', () => {
           );
         }),
       ),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
   });
 });
 
@@ -241,7 +241,7 @@ describe('Phase 10 Korean deinflection (validated against headwords)', () => {
     expect(deinflectKorean('가셨겠습니다만').length).toBeLessThanOrEqual(200);
   });
 
-  it('regular conjugations of generated consonant stems always deinflect (property)', () => {
+  it('regular conjugations of generated consonant stems always deinflect (property)', async () => {
     // Consonant-final stems whose final is not ㄷ/ㅂ/ㅅ/ㅎ/ㄹ (no irregular ambiguity needed).
     const stem = fc
       .tuple(
@@ -250,7 +250,7 @@ describe('Phase 10 Korean deinflection (validated against headwords)', () => {
         fc.constantFrom(1, 4, 16, 21, 22, 23),
       )
       .map(([l, v, t]) => composeHangulSyllable(l, v, t));
-    expect(() =>
+    await expect(
       fc.assert(
         fc.property(stem, (s) => {
           const lemma = `${s}다`;
@@ -268,7 +268,7 @@ describe('Phase 10 Korean deinflection (validated against headwords)', () => {
         }),
         { numRuns: 200 },
       ),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
   });
 });
 

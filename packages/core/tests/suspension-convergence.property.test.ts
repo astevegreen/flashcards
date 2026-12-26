@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
@@ -91,8 +91,8 @@ describe('CardSuspended / CardUnsuspended convergence (fast-check)', () => {
     }),
   );
 
-  it('converges under any interleaving, chunking, duplicates and snapshot hydration', () => {
-    fc.assert(
+  it('converges under any interleaving, chunking, duplicates and snapshot hydration', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 3, maxLength: 40 }),
         fc.integer({ min: 1, max: 100_000 }),
@@ -215,8 +215,8 @@ describe('CardSuspended / CardUnsuspended convergence (fast-check)', () => {
     );
   });
 
-  it('an older build (types unknown) never crashes and preserves the events for upgrade', () => {
-    fc.assert(
+  it('an older build (types unknown) never crashes and preserves the events for upgrade', async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

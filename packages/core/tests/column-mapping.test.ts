@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { applyEvents, createEmptyState, createEventFactory } from '../src/events/replay.ts';
 import { createHlcState } from '../src/hlc.ts';
@@ -323,8 +323,8 @@ describe('stored column maps', () => {
     ]);
   });
 
-  it('never throws and returns one target per column for any table', () => {
-    fc.assert(
+  it('never throws and returns one target per column for any table', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.array(fc.string({ maxLength: 12 }), { maxLength: 6 }), { maxLength: 8 }),
         fc.boolean(),

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
@@ -225,8 +225,8 @@ function applyOperation(st: CollectionState, op: TagOperation): CollectionState 
 }
 
 describe('Study Sets follow category rename / merge / delete (fast-check)', () => {
-  it('converges under any delivery order, chunking and snapshot hydration', () => {
-    fc.assert(
+  it('converges under any delivery order, chunking and snapshot hydration', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 2, maxLength: 30 }),
         fc.integer({ min: 1, max: 100_000 }),
@@ -252,8 +252,8 @@ describe('Study Sets follow category rename / merge / delete (fast-check)', () =
     );
   });
 
-  it('a background category rewrite never creates or brings back a deleted set', () => {
-    fc.assert(
+  it('a background category rewrite never creates or brings back a deleted set', async () => {
+    await fc.assert(
       fc.property(fc.array(actionArb, { minLength: 2, maxLength: 30 }), (actions) => {
         const events = buildLog(actions);
         const withoutRewrites = events.filter(
@@ -267,8 +267,8 @@ describe('Study Sets follow category rename / merge / delete (fast-check)', () =
     );
   });
 
-  it('renaming a top-level category to a fresh name keeps every set on the same notes', () => {
-    fc.assert(
+  it('renaming a top-level category to a fresh name keeps every set on the same notes', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 1, maxLength: 20 }),
         fc.constantFrom(...TOP),
@@ -289,8 +289,8 @@ describe('Study Sets follow category rename / merge / delete (fast-check)', () =
     );
   });
 
-  it('a delete never changes which notes a set matches, and planning again does nothing', () => {
-    fc.assert(
+  it('a delete never changes which notes a set matches, and planning again does nothing', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 1, maxLength: 20 }),
         fc.uniqueArray(fc.constantFrom(...POOL), { minLength: 1, maxLength: 2 }),
@@ -311,8 +311,8 @@ describe('Study Sets follow category rename / merge / delete (fast-check)', () =
     );
   });
 
-  it('merge and rename are idempotent on the resulting state', () => {
-    fc.assert(
+  it('merge and rename are idempotent on the resulting state', async () => {
+    await fc.assert(
       fc.property(fc.array(actionArb, { minLength: 1, maxLength: 20 }), tagOpArb, (actions, op) => {
         const st = replayChunked(buildLog(actions), 50);
         expect(planStudySetTagRewrites(applyOperation(st, op), op)).toEqual([]);

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
@@ -506,7 +506,7 @@ describe('property: edits beat seeds in any delivery order', () => {
     });
     const ids = ['dev-0', 'dev-a', 'dev-m'];
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(seederArb, { minLength: 1, maxLength: ids.length }),
         fc.uniqueArray(editArb, { maxLength: 4, selector: (e) => e.minute }),
         fc.integer({ min: 0, max: 1_000_000 }),

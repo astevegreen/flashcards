@@ -688,14 +688,14 @@ describe('@flash/core/sources — Family Library catalog & .flashpkg upgrade wit
 });
 
 describe('@flash/core/sources — fast-check property tests', () => {
-  it('arbitrary sheet edits, reorders, deletes, and restores preserve exact active notes and prior FSRS reviews', () => {
+  it('arbitrary sheet edits, reorders, deletes, and restores preserve exact active notes and prior FSRS reviews', async () => {
     const rowArb = fc.record({
       cardId: fc.constantFrom('k1', 'k2', 'k3', 'k4', 'k5'),
       word: fc.string({ minLength: 1, maxLength: 8 }).filter((s) => s.trim().length > 0),
       meaning: fc.string({ minLength: 1, maxLength: 12 }).filter((s) => s.trim().length > 0),
     });
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(
           fc.uniqueArray(rowArb, { selector: (r) => r.cardId, minLength: 0, maxLength: 5 }),
@@ -780,9 +780,9 @@ describe('@flash/core/sources — fast-check property tests', () => {
     );
   });
 
-  it('filterSafeWriteBackCells never approves writing to a row whose content or Card ID changed', () => {
+  it('filterSafeWriteBackCells never approves writing to a row whose content or Card ID changed', async () => {
     const wordArb = fc.string({ minLength: 1, maxLength: 6 }).filter((s) => s.trim().length > 0);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(wordArb, wordArb), { minLength: 1, maxLength: 6 }),
         fc.array(fc.tuple(wordArb, wordArb, fc.constantFrom('', 'raced-id')), {

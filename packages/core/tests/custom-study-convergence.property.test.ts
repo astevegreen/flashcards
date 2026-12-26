@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
@@ -282,8 +282,8 @@ function buildLog(actions: readonly Action[]): { events: FlashEvent[]; nowMs: nu
 const isPractice = (e: FlashEvent) => e.type === 'PracticeRecorded' || e.type === 'PracticeUndone';
 
 describe('Study Sets, practice and extra-new events converge (fast-check)', () => {
-  it('any interleaving, chunking, duplicates and snapshot hydration replay identically', () => {
-    fc.assert(
+  it('any interleaving, chunking, duplicates and snapshot hydration replay identically', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 3, maxLength: 40 }),
         fc.integer({ min: 1, max: 100_000 }),
@@ -318,8 +318,8 @@ describe('Study Sets, practice and extra-new events converge (fast-check)', () =
     );
   });
 
-  it('PracticeRecorded / PracticeUndone never change FSRS schedules or the scheduled queue', () => {
-    fc.assert(
+  it('PracticeRecorded / PracticeUndone never change FSRS schedules or the scheduled queue', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 3, maxLength: 40 }),
         fc.integer({ min: 1, max: 100_000 }),
@@ -345,8 +345,8 @@ describe('Study Sets, practice and extra-new events converge (fast-check)', () =
     );
   });
 
-  it('an older build keeps every new event in its snapshot, so an upgrade sees the same sets', () => {
-    fc.assert(
+  it('an older build keeps every new event in its snapshot, so an upgrade sees the same sets', async () => {
+    await fc.assert(
       fc.property(fc.array(actionArb, { minLength: 1, maxLength: 30 }), (actions) => {
         const { events, nowMs } = buildLog(actions);
         const current = replayChunked(events, 5);

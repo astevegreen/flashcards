@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { makeReviewFixture, type ReviewFixture } from './helpers/review-fixture.ts';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
@@ -61,8 +61,8 @@ describe('compareSeededRandom (seeded, reproducible shuffle)', () => {
     maxLength: 40,
   });
 
-  it('gives the same order whatever the input order (a total order per seed)', () => {
-    fc.assert(
+  it('gives the same order whatever the input order (a total order per seed)', async () => {
+    await fc.assert(
       fc.property(idsArb, fc.string(), fc.integer(), (cardIds, seed, rot) => {
         const a = fakeCards(cardIds).sort(compareSeededRandom(seed));
         const shift = cardIds.length === 0 ? 0 : Math.abs(rot) % cardIds.length;
@@ -74,8 +74,8 @@ describe('compareSeededRandom (seeded, reproducible shuffle)', () => {
     );
   });
 
-  it('never reorders the remaining cards when one is removed (stable mid-session)', () => {
-    fc.assert(
+  it('never reorders the remaining cards when one is removed (stable mid-session)', async () => {
+    await fc.assert(
       fc.property(idsArb, fc.string(), fc.nat(), (cardIds, seed, pick) => {
         fc.pre(cardIds.length > 1);
         const full = ids(fakeCards(cardIds).sort(compareSeededRandom(seed)));

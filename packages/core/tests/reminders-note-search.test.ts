@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createEventFactory, replayAllEvents, type CollectionState } from '../src/events/replay.ts';
 import type { KnownEvent } from '../src/events/types.ts';
@@ -91,8 +91,8 @@ describe('Phase 13 study reminders (core)', () => {
     expect(noon[0]?.atMs).toBe(NOW + DAY);
   });
 
-  it('property: occurrences are increasing, after now, one per day, at the local time', () => {
-    fc.assert(
+  it('property: occurrences are increasing, after now, one per day, at the local time', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: Date.UTC(2020, 0, 1), max: Date.UTC(2035, 0, 1) }),
         fc.integer({ min: 0, max: 23 }),
@@ -114,8 +114,8 @@ describe('Phase 13 study reminders (core)', () => {
     );
   });
 
-  it('property: honours a daylight-saving change between occurrences', () => {
-    fc.assert(
+  it('property: honours a daylight-saving change between occurrences', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 23 }),
         fc.integer({ min: 0, max: 59 }),
@@ -256,10 +256,10 @@ describe('Phase 13 search_notes core (Browse search rule)', () => {
     expect(res.notes.map((n) => n.id)).toEqual([koNote(1), koNote(2)]);
   });
 
-  it('property: searching never returns a note Browse would hide, and limit only truncates', () => {
+  it('property: searching never returns a note Browse would hide, and limit only truncates', async () => {
     const state = sampleState();
     const queries = ['', '학', '#', '#ko', 'a', 'school', '日', 'zzz'];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom(...queries),
         fc.integer({ min: 0, max: 50 }),
