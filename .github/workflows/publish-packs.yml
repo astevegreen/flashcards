@@ -187,6 +187,7 @@ jobs:
     needs: build-and-validate
     if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_PAGES_PROJECT != ''
     runs-on: ubuntu-latest
+    environment: deploy
     timeout-minutes: 15
     steps:
       - name: Download built static packs

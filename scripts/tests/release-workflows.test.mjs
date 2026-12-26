@@ -13,6 +13,8 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const load = (name) => parse(readFileSync(join(REPO_ROOT, '.github', 'workflows', name), 'utf8'));
 const android = load('release-android.yml');
 const desktop = load('release-desktop.yml');
+const deployWeb = load('deploy-web.yml');
+const publishPacks = load('publish-packs.yml');
 const WORKFLOWS = { 'release-android': android, 'release-desktop': desktop };
 
 const jobsOf = (wf) => Object.entries(wf.jobs);
@@ -91,6 +93,10 @@ describe.each(Object.entries(WORKFLOWS))('%s: triggers and permissions', (_name,
 
 describe('release-android', () => {
   const job = android.jobs.bundle;
+
+  it('runs inside the protected release environment', () => {
+    expect(job.environment).toBe('release');
+  });
 
   it('has one job with no write permission of its own', () => {
     expect(Object.keys(android.jobs)).toEqual(['bundle']);
@@ -189,15 +195,18 @@ describe('release-desktop', () => {
     }
   });
 
-  it('keeps every signing secret out of the workflow-wide env', () => {
-    const wide = sensitive(secretsIn(desktop.env));
-    expect(wide.filter((n) => !n.startsWith('VITE_'))).toEqual([
-      'AZURE_CLIENT_ID',
-      'WINDOWS_CERTIFICATE_PFX_BASE64',
-    ]);
-    // Both appear only as `!= ''` presence flags, never as values.
-    expect(desktop.env.HAS_AZURE_SIGNING).toBe("${{ secrets.AZURE_CLIENT_ID != '' }}");
-    expect(desktop.env.HAS_PFX).toBe("${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}");
+  it('keeps signing secrets out of workflow-level env so release-environment secrets resolve inside each job', () => {
+    expect(desktop.env).toBeUndefined();
+    for (const job of [direct, store]) {
+      const wide = sensitive(secretsIn(job.env));
+      expect(wide.filter((n) => !n.startsWith('VITE_'))).toEqual([
+        'AZURE_CLIENT_ID',
+        'WINDOWS_CERTIFICATE_PFX_BASE64',
+      ]);
+      // Both appear only as `!= ''` presence flags, never as values.
+      expect(job.env.HAS_AZURE_SIGNING).toBe("${{ secrets.AZURE_CLIENT_ID != '' }}");
+      expect(job.env.HAS_PFX).toBe("${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}");
+    }
   });
 
   it('hands the Azure secrets only to the config and build steps', () => {
@@ -213,12 +222,22 @@ describe('release-desktop', () => {
     }
   });
 
-  it('imports the PFX certificate only when there is one and Azure signing is off', () => {
+  it('imports the PFX certificate only when there is one and Azure signing is off, picks the private-key leaf, and cleans up in finally', () => {
     for (const job of [direct, store]) {
-      expect(stepNamed(job, 'Import the PFX signing certificate').if).toBe(
-        "env.HAS_PFX == 'true' && env.HAS_AZURE_SIGNING != 'true'",
-      );
+      expect(job.environment).toBe('release');
+      const step = stepNamed(job, 'Import the PFX signing certificate');
+      expect(step.if).toBe("env.HAS_PFX == 'true' && env.HAS_AZURE_SIGNING != 'true'");
+      expect(step.run).toContain('HasPrivateKey');
+      expect(step.run).toContain('finally');
+      expect(step.run).toContain('Remove-Item $pfx');
     }
+  });
+});
+
+describe('deploy workflows', () => {
+  it('gate live web and pack deploys behind the deploy environment', () => {
+    expect(deployWeb.jobs.deploy.environment).toBe('deploy');
+    expect(publishPacks.jobs['deploy-cloudflare-pages'].environment).toBe('deploy');
   });
 });
 
