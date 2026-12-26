@@ -449,16 +449,26 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
         >
           {syncState.errorMessage ??
-            'This sync store uses a newer format version. Sync writes are paused in read-only mode until you update the app.'}
+            'Your synced collection was updated by a newer version of this app. Update the app to keep syncing your changes.'}
         </div>
       )}
 
       {!syncState.readOnly && syncState.errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
         >
-          {syncState.errorMessage}
+          <span className="min-w-0 flex-1">{syncState.errorMessage}</span>
+          {isSyncConnected && syncState.status !== 'syncing' && (
+            <button
+              type="button"
+              data-testid="sync-error-retry-btn"
+              onClick={() => void syncNow()}
+              className="shrink-0 rounded-lg border border-rose-500/40 bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
+            >
+              Try again
+            </button>
+          )}
         </div>
       )}
 
@@ -483,7 +493,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </span>
         {isSyncConnected && (
           <span>
-            Pending local events:{' '}
+            Changes waiting to sync:{' '}
             <strong data-testid="sync-pending-count" className="text-[var(--fg)]">
               {syncState.pendingCount}
             </strong>
@@ -1156,7 +1166,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       <div>
         <h1 className="text-xl font-bold tracking-tight">Settings</h1>
         <p className="text-xs text-[var(--muted)]">
-          All settings are stored locally as events on this device.
+          Settings are saved on this device and sync across your devices when Cloud Sync is on.
         </p>
       </div>
 
@@ -1174,9 +1184,16 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 whitespace-pre-line text-sm text-rose-700 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 whitespace-pre-line text-sm text-rose-700 dark:text-rose-300"
         >
-          {error}
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="shrink-0 rounded-lg border border-rose-500/40 bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

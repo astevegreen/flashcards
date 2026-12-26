@@ -7,6 +7,7 @@ import {
 import type { HandwritingCandidate } from '@flash/platform';
 import { Suspense, useState } from 'react';
 import { lazyWithRetry } from '../../lazy/lazyWithRetry.tsx';
+import { languageName } from '../../library/languageName.ts';
 import { DrawLookupPanel } from '../../drawing/DrawLookupPanel.tsx';
 import { RevealedAnswer } from './AnswerShell.tsx';
 import { FrontFields } from './FrontFields.tsx';
@@ -82,8 +83,8 @@ function DrawModeView(props: Readonly<AnswerModeRenderProps>) {
       {/* Drawing Surface by per-language mode (§6.4): graded | lookup | off */}
       {drawingMode === 'off' ? (
         <p data-testid="draw-mode-off-notice" className="text-xs text-[var(--muted)]">
-          Drawing is set to Off for <strong>{answerLang}</strong> (change in Settings → Drawing).
-          Tap Show Answer to study as Flip.
+          Drawing is turned off for <strong>{languageName(answerLang)}</strong> (change in Settings
+          › Study). Tap Show Answer to study as Flip.
         </p>
       ) : drawableChars.length === 0 ? (
         <p className="text-xs text-[var(--muted)]">
@@ -92,7 +93,9 @@ function DrawModeView(props: Readonly<AnswerModeRenderProps>) {
         </p>
       ) : drawingMode === 'graded' ? (
         <Suspense
-          fallback={<div className="py-8 text-xs text-[var(--muted)]">Loading Hanzi Writer…</div>}
+          fallback={
+            <div className="py-8 text-xs text-[var(--muted)]">Loading stroke practice…</div>
+          }
         >
           <LazyDrawQuizPanel
             cardId={card.id}

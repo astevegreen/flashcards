@@ -211,7 +211,10 @@ export function parseThemeFile(text: string): ThemeImport {
   try {
     data = JSON.parse(text);
   } catch {
-    return { ok: false, error: 'That file is not valid JSON.' };
+    return {
+      ok: false,
+      error: "That file isn't a valid theme file. Choose a theme file exported from this app.",
+    };
   }
   const o = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
   if (o['format'] !== THEME_FILE_FORMAT || o['version'] !== 1)

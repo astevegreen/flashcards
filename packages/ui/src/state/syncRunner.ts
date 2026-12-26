@@ -19,6 +19,7 @@ import {
   type SyncCursorState,
 } from '@flash/core';
 import { createInitialSyncCursor, runSync } from '@flash/core/sync';
+import { describeSyncError } from '../sync/describeSyncError.ts';
 import type {
   DeviceMeta,
   PlatformServices,
@@ -341,7 +342,7 @@ export async function runSyncCycle(
         errorMessage:
           provider === 'local_folder'
             ? 'Select or reconnect your local sync folder in Settings.'
-            : 'Sync transport is unavailable.',
+            : "Couldn't connect to your sync service. Check your settings and try again.",
       }));
       return;
     }
@@ -455,7 +456,8 @@ export async function runSyncCycle(
         status: 'error',
         readOnly: true,
         errorMessage:
-          result.message ?? 'Sync store belongs to a different collection. Disconnect first.',
+          result.message ??
+          'This account already holds a different collection. Disconnect first if you want to switch.',
       }));
       return;
     }
@@ -650,21 +652,22 @@ export async function runSyncCycle(
     });
   } catch (err) {
     if (isStale()) return;
-    const msg = err instanceof Error ? err.message : String(err);
+    const online = isNavigatorOnline();
+    const msg = describeSyncError(err, online);
     let nextStatus: SyncUiStatus = 'error';
     if (isSyncTransportError(err)) {
       if (err.code === 'AUTH_REQUIRED' || err.code === 'PERMISSION_DENIED') {
         nextStatus = 'reconnect_required';
-      } else if (err.code === 'NETWORK' && !isNavigatorOnline()) {
+      } else if (err.code === 'NETWORK' && !online) {
         nextStatus = 'offline';
       }
-    } else if (!isNavigatorOnline()) {
+    } else if (!online) {
       nextStatus = 'offline';
     }
 
     ctx.setSyncState((prev) => ({
       ...prev,
-      isOnline: isNavigatorOnline(),
+      isOnline: online,
       status: nextStatus,
       pendingCount: Math.max(
         0,

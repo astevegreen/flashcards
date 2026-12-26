@@ -3,6 +3,7 @@ import type { PackCatalogEntry, PackInstallProgress } from '@flash/platform';
 import { useEffect, useState } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
+import { describePackError } from '../sync/describeSyncError.ts';
 
 function formatMegabytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -29,6 +30,7 @@ export function DictionaryQuickInstall({ onInstalled }: Readonly<{ onInstalled: 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [progress, setProgress] = useState<PackInstallProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failedEntry, setFailedEntry] = useState<PackCatalogEntry | null>(null);
 
   useEffect(() => {
     if (!platform.getPackManager) return undefined;
@@ -59,12 +61,14 @@ export function DictionaryQuickInstall({ onInstalled }: Readonly<{ onInstalled: 
     setBusyId(entry.id);
     setProgress(null);
     setError(null);
+    setFailedEntry(null);
     try {
       const mgr = await platform.getPackManager();
       await mgr.installPackFromCatalog(entry, setProgress);
       onInstalled();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
+      setFailedEntry(entry);
     } finally {
       setBusyId(null);
       setProgress(null);
@@ -97,9 +101,22 @@ export function DictionaryQuickInstall({ onInstalled }: Readonly<{ onInstalled: 
         </div>
       ))}
       {error && (
-        <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-300"
+        >
+          <span className="min-w-0 flex-1">{error}</span>
+          {failedEntry && (
+            <button
+              type="button"
+              disabled={busyId !== null}
+              onClick={() => void install(failedEntry)}
+              className="shrink-0 rounded-lg border border-rose-500/40 bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)] disabled:opacity-40"
+            >
+              Try again
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

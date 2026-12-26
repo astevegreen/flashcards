@@ -123,8 +123,8 @@ export function DrawLookupPanel({
           data-testid={`${testIdPrefix}-no-index`}
           className="max-w-sm rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-800 dark:text-amber-200"
         >
-          Install a stroke pack (<strong>Make Me a Hanzi</strong> or <strong>KanjiVG</strong>) in
-          Settings → Offline Packs to enable offline handwriting recognition.
+          Install a handwriting pack in <strong>Settings › Languages &amp; audio</strong> to
+          recognize drawn characters offline.
         </div>
       )}
 
@@ -148,7 +148,7 @@ export function DrawLookupPanel({
             {strokes.length === 0
               ? 'Draw a character above to see candidates…'
               : recognizerReady === false
-                ? 'No stroke index installed yet.'
+                ? 'Install a handwriting pack in Settings to match characters.'
                 : 'No matching candidates yet — keep drawing or clear.'}
           </span>
         ) : (

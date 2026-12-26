@@ -165,11 +165,20 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
     dismissedSeen !== null &&
     latestSeen > dismissedSeen;
 
+  const [historyDismissed, setHistoryDismissed] = useState(false);
+
   return (
     <>
-      {historyIncomplete && (
+      {historyIncomplete && !historyDismissed && (
         <div role="alert" data-testid="history-incomplete-notice" className={BANNER}>
           <span className="min-w-0 flex-1 basis-48 break-words">{HISTORY_INCOMPLETE_MESSAGE}</span>
+          <button
+            type="button"
+            onClick={() => setHistoryDismissed(true)}
+            className="min-h-11 rounded-md px-2 py-1 text-[var(--muted)] hover:bg-[var(--surface-2)]"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
