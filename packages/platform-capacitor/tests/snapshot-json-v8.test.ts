@@ -35,5 +35,15 @@ describe('Capacitor snapshotToJson / snapshotFromJson (format 8)', () => {
     const badHlcs = structuredClone(parsed);
     badHlcs.packedFieldHlcs.columns.hlcIdx = '';
     expect(() => snapshotFromJson(JSON.stringify(badHlcs))).toThrow(/fieldHlcs are not whole/);
+
+    // Half-packed v8 snapshots and v7 snapshots missing plain cards/fieldHlcs fail fast.
+    const halfPacked = structuredClone(parsed) as Record<string, unknown>;
+    delete halfPacked.packedFieldHlcs;
+    expect(() => snapshotFromJson(JSON.stringify(halfPacked))).toThrow(/incomplete/);
+
+    const missingPlain = structuredClone(parsed) as Record<string, unknown>;
+    delete missingPlain.packedCards;
+    delete missingPlain.packedFieldHlcs;
+    expect(() => snapshotFromJson(JSON.stringify(missingPlain))).toThrow(/v7 cards\/fieldHlcs/);
   });
 });

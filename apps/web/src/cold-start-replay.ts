@@ -41,7 +41,9 @@ function isWhole(state: LocalCollectionState): boolean {
       packedFieldHlcsIntact(state.packedFieldHlcs)
     );
   }
-  return true;
+  return (
+    Array.isArray(state.cards) && Boolean(state.fieldHlcs) && typeof state.fieldHlcs === 'object'
+  );
 }
 
 /**

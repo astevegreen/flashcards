@@ -85,7 +85,10 @@ export function snapshotFromJson(json: string): LocalCollectionState {
     'review',
   );
   if (!packedReviewsIntact(packedReviews)) throw new Error('its reviews are not whole');
-  if (isFullyPackedSnapshot(snapshot)) {
+  if ('packedCards' in snapshot || 'packedFieldHlcs' in snapshot) {
+    if (!isFullyPackedSnapshot(snapshot)) {
+      throw new Error('its packed cards/fieldHlcs are incomplete');
+    }
     snapshot.packedCards.columns = decodeColumns(
       snapshot.packedCards.columns,
       CARD_COLUMN_NAMES,
@@ -102,6 +105,12 @@ export function snapshotFromJson(json: string): LocalCollectionState {
     if (!packedFieldHlcsIntact(snapshot.packedFieldHlcs)) {
       throw new Error('its fieldHlcs are not whole');
     }
+  } else if (
+    !Array.isArray(snapshot.cards) ||
+    !snapshot.fieldHlcs ||
+    typeof snapshot.fieldHlcs !== 'object'
+  ) {
+    throw new Error('its v7 cards/fieldHlcs are missing');
   }
   return snapshot;
 }
