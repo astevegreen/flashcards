@@ -106,7 +106,7 @@ export function RevealedAnswer({
               <div
                 key={fieldKey}
                 data-testid={`back-field-${fieldKey}`}
-                className="flex flex-col gap-0.5"
+                className="flex flex-col gap-1"
               >
                 {meta?.label && (
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">

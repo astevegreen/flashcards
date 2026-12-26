@@ -41,7 +41,7 @@ function ListenModeView(props: Readonly<AnswerModeRenderProps>) {
             onClick={() => onSpeak?.(1.0)}
             className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
           >
-            Play Audio <span className="ml-1 text-xs opacity-80">(R)</span>
+            Play Audio <span className="ml-1 text-xs opacity-80 pointer-coarse:hidden">(R)</span>
           </button>
           <button
             type="button"
@@ -49,7 +49,7 @@ function ListenModeView(props: Readonly<AnswerModeRenderProps>) {
             onClick={() => onSpeak?.(0.75)}
             className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-sm font-medium hover:bg-[var(--surface-2)]"
           >
-            Slow 0.75× <span className="ml-1 text-xs opacity-70">(S)</span>
+            Slow 0.75× <span className="ml-1 text-xs opacity-70 pointer-coarse:hidden">(S)</span>
           </button>
         </div>
         {!audioAvailable && (
