@@ -28,13 +28,19 @@ describe('createCapacitorHaptics', () => {
     expect(notification).toHaveBeenNthCalledWith(3, { type: NotificationType.Success });
   });
 
-  it('swallows plugin rejections so haptics never disrupt the study loop', async () => {
-    const failingPlugin: CapacitorHapticsPlugin = {
-      impact: () => Promise.reject(new Error('no vibrator')),
-      notification: () => Promise.reject(new Error('no vibrator')),
-      selectionChanged: () => Promise.reject(new Error('no vibrator')),
-    };
-    const haptics = createCapacitorHaptics(failingPlugin);
+  const failing = {
+    rejects: () => Promise.reject(new Error('no vibrator')),
+    throws: () => {
+      throw new Error('no plugin');
+    },
+  };
+
+  it.each(['rejects', 'throws'] as const)('stays silent when the plugin %s', async (how) => {
+    const haptics = createCapacitorHaptics({
+      impact: failing[how],
+      notification: failing[how],
+      selectionChanged: failing[how],
+    });
 
     expect(() => {
       haptics.trigger('flip');

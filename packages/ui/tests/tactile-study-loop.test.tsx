@@ -114,14 +114,16 @@ describe('Phase 3A tactile study loop', () => {
       });
       await flush();
       expect(cues).toContain('rate');
+      // The card comes back in a few minutes, so the session isn't over yet.
+      expect(cues).not.toContain('session_complete');
 
-      // Graduate remaining intraday step so session completes cleanly
-      for (let step = 0; step < 8 && byTestId(mounted, 'reveal-button'); step += 1) {
-        await tap('reveal-button');
-        await tap('rate-easy');
-        for (let m = 0; m < 15; m += 1) await advance(60_000);
+      // Wait for the learning card to come back, then graduate it.
+      for (let m = 0; m < 15 && !byTestId(mounted, 'reveal-button'); m += 1) {
+        await advance(60_000);
         await flush();
       }
+      await tap('reveal-button');
+      await tap('rate-easy');
 
       await vi.waitFor(async () => {
         await flush(1);
@@ -139,7 +141,7 @@ describe('Phase 3A tactile study loop', () => {
       expect(byTestId(mounted, 'session-retention-pct')?.textContent).toBe('100%');
       expect(byTestId(mounted, 'session-heatmap-7d')).not.toBeNull();
       expect(byTestId(mounted, 'session-done-btn')?.textContent).toBe('Done');
-      expect(cues).toContain('session_complete');
+      expect(cues.filter((c) => c === 'session_complete')).toHaveLength(1);
 
       await tap('session-done-btn');
       expect(onDone).toHaveBeenCalledTimes(1);

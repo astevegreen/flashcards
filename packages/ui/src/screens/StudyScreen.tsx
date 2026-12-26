@@ -49,6 +49,7 @@ import {
   type StudySession,
 } from '../study/filterStore.ts';
 import { RatingBar } from '../study/RatingBar.tsx';
+import { EMPTY_SESSION_TALLY, tallyRating, tallyRedo, tallyUndo } from '../study/sessionTally.ts';
 import { StudyCard } from '../study/StudyCard.tsx';
 import {
   canVerticalSwipeFromScroll,
@@ -331,10 +332,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const cardShownAtRef = useRef(0);
   // Prevents rapid double-taps on a rating button from double-rating the same showing before React commits.
   const lastRatedShowingRef = useRef<string | null>(null);
-  // Session summary metrics for the lazy CaughtUpPanel (stacked so Undo restores exact counts).
-  const [sessionEntries, setSessionEntries] = useState<
-    ReadonlyArray<{ remembered: boolean; durationMs: number }>
-  >([]);
+  // Session summary metrics for the lazy CaughtUpPanel; Undo and Redo keep them exact.
+  const [sessionTally, setSessionTally] = useState(EMPTY_SESSION_TALLY);
+  const sessionAnswers = sessionTally.answers;
   // Counts card showings, so a card that comes straight back (rated Again with nothing else due,
   // or undone) is shown afresh: reveal, typed input and Listen auto-play reset as for a new card (C10).
   const [showing, setShowing] = useState(0);
@@ -695,10 +695,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       stopAudio();
       const elapsed = Math.max(0, Date.now() - cardShownAtRef.current);
       const typedAnswer = evaluation?.typedAnswer;
-      setSessionEntries((prev) => [
-        ...prev,
-        { remembered: rating >= 3, durationMs: Math.min(elapsed, 120_000) },
-      ]);
+      setSessionTally((prev) => tallyRating(prev, rating, elapsed));
       // The next showing resets the reveal state as it renders and is timed as it commits.
       setShowing((n) => n + 1);
       setRatedAs({ rating, showing: showing + 1 });
@@ -738,7 +735,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const handleUndo = useCallback(() => {
     stopAudio();
     if ((studyFilter?.session?.undo ?? undoLastReview)()) {
-      setSessionEntries((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
+      setSessionTally(tallyUndo);
       setShowing((n) => n + 1);
       stampQueue();
       return true;
@@ -752,6 +749,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     if (!canRedo) return;
     stopAudio();
     if (redoLastUndo()) {
+      setSessionTally(tallyRedo);
       setShowing((n) => n + 1);
       stampQueue();
     }
@@ -964,20 +962,22 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const sessionSummary = useMemo(() => {
     let remembered = 0;
     let totalDurationMs = 0;
-    for (const entry of sessionEntries) {
-      if (entry.remembered) remembered += 1;
-      totalDurationMs += entry.durationMs;
+    for (const answer of sessionAnswers) {
+      if (answer.remembered) remembered += 1;
+      totalDurationMs += answer.durationMs;
     }
-    return { reviewed: sessionEntries.length, remembered, totalDurationMs };
-  }, [sessionEntries]);
+    return { reviewed: sessionAnswers.length, remembered, totalDurationMs };
+  }, [sessionAnswers]);
 
-  const wasCaughtUpRef = useRef(caughtUp);
+  // Only the answer that finishes the queue is a success: not opening a deck with nothing due, nor
+  // a pause until a learning card comes back.
+  const sessionDone = caughtUp && nextLearningDueAt === undefined;
+  const answeredRef = useRef(0);
   useEffect(() => {
-    if (caughtUp && !wasCaughtUpRef.current && sessionEntries.length > 0) {
-      platform.haptics?.trigger('session_complete');
-    }
-    wasCaughtUpRef.current = caughtUp;
-  }, [caughtUp, platform.haptics, sessionEntries.length]);
+    const answered = sessionAnswers.length > answeredRef.current;
+    answeredRef.current = sessionAnswers.length;
+    if (answered && sessionDone) platform.haptics?.trigger('session_complete');
+  }, [platform.haptics, sessionAnswers.length, sessionDone]);
 
   // One ask per app session (`state/sessionAsks.ts`): the sync prompt first, then the swipe guide,
   // each holding the session only while it could still show. The sync prompt's slot decides its

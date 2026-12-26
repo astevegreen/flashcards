@@ -300,7 +300,7 @@ function shouldApplyLww(
  * without one. HLCs compare as strings (`compareHlc`), and no HLC is empty, so `''` is older than
  * any.
  */
-function deckDeletedAt(state: CollectionState, deckId: string): string {
+export function deckDeletedAt(state: CollectionState, deckId: string): string {
   return state.fieldHlcs.get(`deck:${deckId}:deleted`) ?? '';
 }
 

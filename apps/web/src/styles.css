@@ -160,9 +160,9 @@ rt {
 }
 
 /* Give ruby-annotated sentences and list rows generous vertical breathing room so furigana never
-   crowds section headings or row borders. */
-.card-extras-panel :has(ruby),
-[data-testid='browse-list'] :has(ruby) {
+   crowds section headings or row borders. On the line of text itself, not on everything that holds
+   a ruby: nested boxes would each add the padding and push the text off centre in its row. */
+.ruby-line:has(ruby) {
   line-height: 1.9;
   padding-top: 0.2em;
 }

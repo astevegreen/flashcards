@@ -67,7 +67,7 @@ export function DictionaryQuickInstall({ onInstalled }: Readonly<{ onInstalled: 
       await mgr.installPackFromCatalog(entry, setProgress);
       onInstalled();
     } catch (err) {
-      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
+      setError(describePackError(err));
       setFailedEntry(entry);
     } finally {
       setBusyId(null);

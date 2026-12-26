@@ -1,58 +1,121 @@
 import { isSyncTransportError } from '@flash/core';
+import type { SyncProviderKind } from '@flash/platform';
+import { isNavigatorOnline, isNetworkSyncProvider } from '../state/syncShell.ts';
+
+export interface SyncFailure {
+  status: 'offline' | 'reconnect_required' | 'error';
+  message: string;
+}
+
+const OFFLINE_MESSAGE =
+  "You're offline. Your cards are saved on this device and will sync once you're back online.";
+
+/** What the browsers say when a request never got through ("Load failed" is Safari's, not "Upload failed"). */
+const CONNECTION_PROBLEM = /failed to fetch|network|\bload failed|abort|internet connection/i;
+const TIMED_OUT = /timed?[\s-]*out/i;
+
+/** Access is gone until the learner acts; what they have to do depends on where the sync lives. */
+function reconnectMessage(provider: SyncProviderKind, refused: boolean): string {
+  if (provider === 'local_folder') {
+    return 'The app needs your permission to open the sync folder again. Tap Reconnect Folder.';
+  }
+  if (provider === 'icloud') {
+    return "iCloud Drive isn't available. Sign in to iCloud and turn on iCloud Drive for this app in your device's settings, then try again.";
+  }
+  // A full Google Drive answers with the same "forbidden" as a lost permission.
+  return refused
+    ? "Your sync service refused access. Check that its storage isn't full, then tap Reconnect."
+    : 'Your sign-in expired. Tap Reconnect to resume syncing.';
+}
+
+function connectionMessage(raw: string): string {
+  return TIMED_OUT.test(raw)
+    ? 'Sync timed out. Check your connection and try again.'
+    : "Couldn't reach your sync service. Check your connection and try again.";
+}
+
+function otherSyncErrorMessage(err: unknown, raw: string): string {
+  if (/format v\d+/i.test(raw)) return raw;
+  // Trying again never gets past this one: every later change waits behind the change it names.
+  if (err instanceof Error && err.name === 'SyncEventTooLargeError') {
+    return 'One change on this device is too big to sync, so it and every change after it stay on this device only. Export a backup to keep them safe.';
+  }
+  if (/insufficient_space|quota|HTTP 507/i.test(raw)) {
+    return 'Your sync storage is full. Free up some space there, then try again.';
+  }
+  if (/token helper|oauth|pkce|state verification|\bHTTP 40[13]\b/i.test(raw)) {
+    return 'Sign-in could not be completed. Tap Reconnect or try again in a moment.';
+  }
+  if (TIMED_OUT.test(raw) || CONNECTION_PROBLEM.test(raw)) return connectionMessage(raw);
+  return "Sync couldn't finish right now. Your cards are safe on this device — try again in a moment.";
+}
 
 /**
- * Turns a raw sync, OAuth, or network error into calm, learner-facing language without exposing
- * protocol jargon (`OAuth state`, `token helper`, `HTTP 401`, `Failed to fetch`).
- * Preserves intentional human messages like format-version upgrade notices.
+ * What a failed sync shows: its status and its message, decided together so the two never
+ * disagree. The message is calm, learner-facing language without protocol jargon (`OAuth state`,
+ * `token helper`, `HTTP 401`, `Failed to fetch`), except notices written for the learner, like the
+ * one about a newer format version.
+ *
+ * Offline explains a failure only where the sync needs the internet, not for a folder on this
+ * device or iCloud Drive's local copy.
  */
-export function describeSyncError(err: unknown, isOnline = true): string {
-  if (!isOnline) {
-    return "You're offline. Your cards are saved on this device and will sync once you're back online.";
+export function describeSyncFailure(
+  err: unknown,
+  provider: SyncProviderKind,
+  isOnline = isNavigatorOnline(),
+): SyncFailure {
+  if (!isOnline && isNetworkSyncProvider(provider)) {
+    return { status: 'offline', message: OFFLINE_MESSAGE };
   }
   const raw = err instanceof Error ? err.message : String(err);
   if (isSyncTransportError(err)) {
     switch (err.code) {
       case 'AUTH_REQUIRED':
       case 'PERMISSION_DENIED':
-        return 'Your sign-in expired. Tap Reconnect to resume syncing.';
+        return {
+          status: 'reconnect_required',
+          message: reconnectMessage(provider, err.code === 'PERMISSION_DENIED'),
+        };
       case 'RATE_LIMITED':
-        return 'Your sync service is busy right now. Try again in a few minutes.';
+        return {
+          status: 'error',
+          message: 'Your sync service is busy right now. Try again in a few minutes.',
+        };
       case 'NETWORK':
-        if (/timed?\s*out/i.test(raw)) {
-          return 'Sync timed out. Check your connection and try again.';
-        }
-        return "Couldn't reach your sync service. Check your connection and try again.";
+        return isOnline
+          ? { status: 'error', message: connectionMessage(raw) }
+          : { status: 'offline', message: OFFLINE_MESSAGE };
       default:
         break;
     }
   }
-  if (/format v\d+/i.test(raw)) return raw;
-  if (/token helper|oauth|pkce|state verification|401|403/i.test(raw)) {
-    return 'Sign-in could not be completed. Tap Reconnect or try again in a moment.';
-  }
-  if (/timed?\s*out/i.test(raw)) {
-    return 'Sync timed out. Check your connection and try again.';
-  }
-  if (/failed to fetch|network|load failed|abort/i.test(raw)) {
-    return "Couldn't reach your sync service. Check your connection and try again.";
-  }
-  return "Sync couldn't finish right now. Your cards are safe on this device — try again in a moment.";
+  return { status: 'error', message: otherSyncErrorMessage(err, raw) };
 }
 
-/** Plain-English error messages for offline dictionary and stroke pack downloads. */
-export function describePackError(err: unknown, isOnline = true): string {
-  if (!isOnline) {
-    return "You're offline. Connect to the internet to download this dictionary.";
-  }
+/**
+ * Plain-English error messages for dictionary and stroke packs: downloading one, importing one
+ * from a file, or removing one. Offline explains only a failed download.
+ */
+export function describePackError(err: unknown, isOnline = isNavigatorOnline()): string {
   const raw = err instanceof Error ? err.message : String(err);
-  if (/quota|storage|disk|space/i.test(raw)) {
+  if (/quota|storage full|not enough (?:free )?(?:space|storage)|disk is full/i.test(raw)) {
     return 'Not enough free storage on this device for this dictionary.';
   }
-  if (/sha-?256|checksum|integrity|hash|schema|corrupt|invalid json/i.test(raw)) {
+  if (/sha-?256|checksum|integrity|corrupt/i.test(raw)) {
     return "That dictionary file couldn't be verified. Try downloading it again.";
   }
-  if (/failed to fetch|network|load failed|timeout|http\s*5\d\d|http\s*404/i.test(raw)) {
-    return "Couldn't download the dictionary right now. Check your connection and try again.";
+  if (err instanceof Error && err.name === 'PackValidationError') {
+    if (/invalid pack url/i.test(raw)) {
+      return "That address can't be used. Enter one that starts with https://.";
+    }
+    return /catalog|packs\.json/i.test(raw)
+      ? "That address doesn't have a dictionary list this app can read."
+      : "That file isn't a dictionary this app can read. Try downloading it again.";
+  }
+  if (CONNECTION_PROBLEM.test(raw) || TIMED_OUT.test(raw) || /\bHTTP [45]\d\d\b/.test(raw)) {
+    return isOnline
+      ? "Couldn't download the dictionary right now. Check your connection and try again."
+      : "You're offline. Connect to the internet to download this dictionary.";
   }
   return raw || "Couldn't finish installing this dictionary. Try again in a moment.";
 }

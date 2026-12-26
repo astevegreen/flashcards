@@ -236,6 +236,17 @@ describe('packedReviewsIntact', () => {
     },
   );
 
+  // The first value past each dictionary: hydrating it would give reviews without a mode or device.
+  it.each(['modes', 'devices'] as const)(
+    'is false when a row points past the last of %s',
+    (part) => {
+      const whole = packed();
+      expect(whole[part].length).toBeGreaterThan(0);
+      expect(packedReviewsIntact({ ...whole, [part]: whole[part].slice(0, -1) })).toBe(false);
+      expect(packedReviewsIntact({ ...whole, [part]: [] })).toBe(false);
+    },
+  );
+
   // Each list adds up to the two rows the columns hold.
   it.each([[[-1, 3]], [[0.5, 1.5]], [['', 2]], [[null, 2]]])(
     'is false when the row counts are %j',

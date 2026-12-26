@@ -241,7 +241,7 @@ export function RatingBar({
           onClick={onRevealNext}
           className={showRevealButton ? REVEAL_BUTTON_CLASS : 'sr-only'}
         >
-          Show Answer <span className="ml-1 text-xs opacity-80">(Space)</span>
+          Show Answer <span className="ml-1 text-xs opacity-80 pointer-coarse:hidden">(Space)</span>
         </button>
       ) : (
         <>
@@ -271,8 +271,8 @@ export function RatingBar({
               }}
               className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-2)]"
             >
-              {turn ? 'Next side' : 'Reveal more'} ({revealStep + side}/{totalRevealSteps + side}) ·
-              Space
+              {turn ? 'Next side' : 'Reveal more'} ({revealStep + side}/{totalRevealSteps + side})
+              <span className="pointer-coarse:hidden"> · Space</span>
             </button>
           )}
           <RevealMoreHint
@@ -335,7 +335,8 @@ export function RatingBar({
                       {suggested ? ' ★' : ''}
                     </span>
                     <span className="text-xs">
-                      {intervals?.[b.rating].label ?? ''} · {b.shortcut}
+                      {intervals?.[b.rating].label ?? ''}
+                      <span className="pointer-coarse:hidden"> · {b.shortcut}</span>
                     </span>
                   </button>
                 );

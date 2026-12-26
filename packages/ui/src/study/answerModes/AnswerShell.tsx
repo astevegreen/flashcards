@@ -114,7 +114,7 @@ export function RevealedAnswer({
                   </span>
                 )}
                 <div
-                  className={`whitespace-pre-wrap text-[var(--fg)] ${cardTextFitClass(value, 'detail', rubyDisplay)}`}
+                  className={`ruby-line whitespace-pre-wrap text-[var(--fg)] ${cardTextFitClass(value, 'detail', rubyDisplay)}`}
                 >
                   <CardFieldValue
                     fieldKey={fieldKey}

@@ -113,9 +113,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
             setError(null);
             return { catalog: cat, installed: list, failed: false };
           } catch (err) {
-            setError(
-              describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine),
-            );
+            setError(describePackError(err));
             return { catalog: null, installed: list, failed: true };
           } finally {
             setLoadingCatalog(false);
@@ -164,7 +162,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         setStatus(formatCatalogStatusMessage(res.catalog, res.installed, shown, showAllLanguages));
       }
     } catch (err) {
-      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
+      setError(describePackError(err));
     }
   };
 
@@ -182,7 +180,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         `Installed ${info.name} (${info.entryCount.toLocaleString()} entries, offline ready).`,
       );
     } catch (err) {
-      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
+      setError(describePackError(err));
       // A failed reinstall leaves the pack not installed (D15): show that, not the old row.
       void refreshState(false).catch(() => {});
     } finally {
@@ -204,7 +202,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
       await refreshState(false);
       setStatus(`${name} is fully on this device.`);
     } catch (err) {
-      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
+      setError(describePackError(err));
     } finally {
       setBusyPackId(null);
       setProgress(null);
@@ -222,7 +220,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
       await refreshState(false);
       setStatus(`Removed ${name} from local storage.`);
     } catch (err) {
-      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
+      setError(describePackError(err));
     } finally {
       setBusyPackId(null);
     }
@@ -254,7 +252,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         `Imported local pack "${info.name}" (${info.entryCount.toLocaleString()} entries).`,
       );
     } catch (err) {
-      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
+      setError(describePackError(err));
       void refreshState(false).catch(() => {});
     } finally {
       setBusyPackId(null);

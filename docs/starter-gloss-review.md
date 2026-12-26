@@ -1,6 +1,6 @@
 # Starter-deck gloss review
 
-Status: **for owner review.** Nothing in `packages/core/src/starters/generated/` or `scripts/build-starter-decks.mjs` was changed. This answers the "Gloss quality" item in `docs/follow-ups.md`.
+Status: **decided and applied** (PR #28): the accepted fixes are in `content/starters/gloss-overrides.json`, and a native speaker has not checked them. The review below is kept as written on 2026-11-23, when no generated deck had been changed.
 
 ## Scope and method
 
@@ -156,7 +156,7 @@ Considered and rejected: Wiktionary, CC-CEDICT, JMdict and the 한국어기초�
 2. Disambiguate homonyms on the card front, e.g. `일 (一)` vs `일 (work)`?
 3. Should particles get a usage example in the empty `example` field, or stay as terse single-sense text?
 
-If an override table is added, rebuild with `node scripts/fetch-starter-sources.mjs && node scripts/build-starter-decks.mjs`, then run it with `--check`, as `docs/follow-ups.md` notes.
+If an override table is added, rebuild with `node scripts/fetch-starter-sources.mjs && node scripts/build-starter-decks.mjs`, then run it with `--check` (see `content/starters/README.md`).
 
 ## Unverified
 

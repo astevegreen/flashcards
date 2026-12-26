@@ -67,6 +67,18 @@ export function formatPackedHlc(wall: number, counter: number, device: string): 
 export const isInt = (value: unknown, min: number, max: number): boolean =>
   Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 
+/**
+ * Whether every index in `column` names one of a dictionary's `size` values. A row kept in `raw`
+ * leaves its index at 0, so an empty dictionary is right only when all rows are (`rawRows`).
+ */
+export function indexesFit(column: ArrayLike<number>, size: number, rawRows = 0): boolean {
+  if (size === 0) return column.length === rawRows;
+  for (let i = 0; i < column.length; i++) {
+    if ((column[i] ?? 0) >= size) return false;
+  }
+  return true;
+}
+
 /** Sorts `items` in place only when an adjacent pair is out of order (O(N) when already sorted). */
 export function sortIfNeeded<T>(items: T[], compare: (a: T, b: T) => number): T[] {
   for (let i = 1; i < items.length; i++) {
