@@ -37,7 +37,11 @@ export {
   type PendingDeckPatch,
   type PendingPagePatch,
 } from './events/replay.ts';
-export type { AppliedEventOrigins } from './events/applied-events.ts';
+export {
+  compactAppliedEvents,
+  type AppliedEventOrigins,
+  type CompactableAppliedEventsState,
+} from './events/applied-events.ts';
 export { ReviewLog, type ReviewCardIndex } from './events/review-log.ts';
 export * from './events/snapshot.ts';
 export * from './events/patch.ts';

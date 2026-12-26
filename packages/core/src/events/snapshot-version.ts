@@ -34,14 +34,18 @@ export const SERIALIZED_STATE_FORMAT_VERSION = 6;
  * Version of the snapshot a device stores for itself, which names its key (`localSnapshotKeys`).
  * Up to 6 it was `SERIALIZED_STATE_FORMAT_VERSION`, and the record was that plain JSON state.
  *
- * 7: the reviews are packed (`PackedCollectionState`, `review-pack.ts`). The rest, and what its
+ * 7: the reviews are packed (`PackedCollectionStateV7`, `review-pack.ts`). The rest, and what its
  * `formatVersion` says about the state's meaning, are as in the JSON state, which cloud snapshots
  * and backups keep using.
+ *
+ * 8: cards and `fieldHlcs` are packed alongside reviews (`PackedCollectionState`, `card-pack.ts`,
+ * `field-hlc-pack.ts`). Stored under `latest-v8`, leaving `latest-v7` and `latest` intact so a
+ * rolled-back build still boots from its own snapshot.
  *
  * Raise it whenever `SERIALIZED_STATE_FORMAT_VERSION` is raised too: an older build must never
  * find a state it can't read under a key it knows.
  */
-export const LOCAL_SNAPSHOT_FORMAT_VERSION = 7;
+export const LOCAL_SNAPSHOT_FORMAT_VERSION = 8;
 
 /** The last format whose local snapshot is stored under the unversioned key `latest`. */
 const LAST_UNVERSIONED_FORMAT = 6;
@@ -49,11 +53,25 @@ const LAST_UNVERSIONED_FORMAT = 6;
 /** The key of a plain JSON state (format 6 and older), which every earlier build reads. */
 const PLAIN_SNAPSHOT_KEY = 'latest';
 
-/** Whether a stored snapshot has its reviews packed (local format 7), not as plain JSON. */
+/** Whether a stored snapshot has its reviews packed (local format 7 or 8), not as plain JSON. */
 export function isPackedSnapshot<P extends { packedReviews: unknown }>(
   snapshot: P | { reviewsByCard: unknown },
 ): snapshot is P {
   return 'packedReviews' in snapshot;
+}
+
+/** Whether a stored snapshot packs reviews, cards and `fieldHlcs` (local format 8). */
+export function isFullyPackedSnapshot<
+  P extends { packedReviews: unknown; packedCards: unknown; packedFieldHlcs: unknown },
+>(snapshot: P | { packedReviews?: unknown; reviewsByCard?: unknown }): snapshot is P {
+  return (
+    'packedReviews' in snapshot &&
+    snapshot.packedReviews !== undefined &&
+    'packedCards' in snapshot &&
+    snapshot.packedCards !== undefined &&
+    'packedFieldHlcs' in snapshot &&
+    snapshot.packedFieldHlcs !== undefined
+  );
 }
 
 /**
@@ -76,9 +94,13 @@ export function localSnapshotKeys(formatVersion = LOCAL_SNAPSHOT_FORMAT_VERSION)
   return keys;
 }
 
-/** The key `snapshot` is stored under: this build's for a packed one, `latest` for a plain one. */
+/** The key `snapshot` is stored under: `latest-v8` when fully packed, `latest-v7` for v7, else `latest`. */
 export function localSnapshotKeyOf(
-  snapshot: { packedReviews: unknown } | { reviewsByCard: unknown },
+  snapshot:
+    | { packedReviews: unknown; packedCards?: unknown; packedFieldHlcs?: unknown }
+    | { reviewsByCard: unknown },
 ): string {
-  return (isPackedSnapshot(snapshot) && localSnapshotKeys()[0]) || PLAIN_SNAPSHOT_KEY;
+  if (isFullyPackedSnapshot(snapshot)) return localSnapshotKeys()[0] ?? PLAIN_SNAPSHOT_KEY;
+  if (isPackedSnapshot(snapshot)) return 'latest-v7';
+  return PLAIN_SNAPSHOT_KEY;
 }

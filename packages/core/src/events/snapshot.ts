@@ -18,6 +18,9 @@ import {
   type PendingPagePatch,
 } from './replay.ts';
 import { forEachAppliedEvent, markEventApplied } from './applied-events.ts';
+import { forEachUnpackedCard, packCards, type PackedCards } from './card-pack.ts';
+import { forEachUnpackedFieldHlc, packFieldHlcs, type PackedFieldHlcs } from './field-hlc-pack.ts';
+import { sortIfNeeded } from './pack-util.ts';
 import { RegisterMap } from './register-map.ts';
 import { ReviewLog } from './review-log.ts';
 import {
@@ -39,11 +42,27 @@ import {
   restoreDeckCreateSettingsRecords,
 } from './snapshot-upgrade.ts';
 import { compareHlc } from '../hlc.ts';
-import { isPackedSnapshot, SERIALIZED_STATE_FORMAT_VERSION } from './snapshot-format.ts';
+import {
+  isFullyPackedSnapshot,
+  isPackedSnapshot,
+  SERIALIZED_STATE_FORMAT_VERSION,
+} from './snapshot-format.ts';
 import type { UnknownEvent } from './types.ts';
 import { compareCodeUnits } from '../compare.ts';
 import { addToMapSet } from '../map-set.ts';
 
+export {
+  CARD_COLUMN_NAMES,
+  CARD_COLUMNS,
+  packedCardsIntact,
+  type PackedCards,
+} from './card-pack.ts';
+export {
+  FIELD_HLC_COLUMN_NAMES,
+  FIELD_HLC_COLUMNS,
+  packedFieldHlcsIntact,
+  type PackedFieldHlcs,
+} from './field-hlc-pack.ts';
 export {
   packedReviewsIntact,
   REVIEW_COLUMN_NAMES,
@@ -51,6 +70,7 @@ export {
   type PackedReviews,
 } from './review-pack.ts';
 export {
+  isFullyPackedSnapshot,
   isPackedSnapshot,
   LOCAL_SNAPSHOT_FORMAT_VERSION,
   localSnapshotKeyOf,
@@ -119,21 +139,33 @@ function restoreMediaFieldRecords(state: CollectionState): void {
  * the initial bundle budget (§8).
  */
 export interface SerializedCollectionState extends SerializedStateBase {
+  cards: Card[];
+  fieldHlcs: Record<string, string>;
   reviewsByCard: Record<string, ReviewRecord[]>;
 }
 
-/**
- * The snapshot a device stores for itself and hands its replay worker: the same state with its
- * reviews packed (`review-pack.ts`). Structured-cloneable, not JSON-safe: it holds typed arrays.
- */
-export interface PackedCollectionState extends SerializedStateBase {
+/** Format 7 local snapshot (reviews packed, cards and `fieldHlcs` plain). */
+export interface PackedCollectionStateV7 extends SerializedStateBase {
+  cards: Card[];
+  fieldHlcs: Record<string, string>;
   packedReviews: PackedReviews;
 }
 
-/** What a device's snapshot may hold: this build's packed form, or an older build's plain one. */
-export type LocalCollectionState = PackedCollectionState | SerializedCollectionState;
+/**
+ * Format 8 local snapshot: reviews, cards and `fieldHlcs` packed into typed-array columns
+ * (`review-pack.ts`, `card-pack.ts`, `field-hlc-pack.ts`). Structured-cloneable, not JSON-safe.
+ */
+export interface PackedCollectionState extends SerializedStateBase {
+  packedReviews: PackedReviews;
+  packedCards: PackedCards;
+  packedFieldHlcs: PackedFieldHlcs;
+}
 
-/** All of a serialized state but its reviews. */
+/** What a device's snapshot may hold: format 8 fully packed, format 7 reviews-packed, or plain. */
+export type LocalCollectionState =
+  PackedCollectionState | PackedCollectionStateV7 | SerializedCollectionState;
+
+/** All of a serialized state except its cards, `fieldHlcs`, and reviews. */
 export interface SerializedStateBase {
   formatVersion: number;
   totalEvents: number;
@@ -145,7 +177,6 @@ export interface SerializedStateBase {
   /** Decks and notes a deck delete hides (format 6; absent before). */
   deletedDecks?: Deck[];
   deletedNotes?: Note[];
-  cards: Card[];
   undoneReviewIds: string[];
   deckFsrsParams: Record<string, DeckFSRSParamsVersion[]>;
   pages: Page[];
@@ -155,7 +186,6 @@ export interface SerializedStateBase {
   ttsMediaByLangKey?: Record<string, string>;
   preferences: CollectionPreferences;
   unknownEvents: UnknownEvent[];
-  fieldHlcs: Record<string, string>;
   noteArchivedState: Record<string, boolean>;
   pendingDeckPatches: Record<string, PendingDeckPatch>;
   pendingPagePatches: Record<string, PendingPagePatch>;
@@ -206,7 +236,7 @@ function cloneJsonValue<T>(value: T): T {
 }
 
 function sortedById<T extends { id: string }>(map: ReadonlyMap<string, T>): T[] {
-  return [...map.values()].sort((a, b) => compareCodeUnits(a.id, b.id));
+  return sortIfNeeded([...map.values()], (a, b) => compareCodeUnits(a.id, b.id));
 }
 
 function cloneDeck(d: Deck): Deck {
@@ -231,6 +261,15 @@ function mapById<T extends { id: string }>(items: readonly T[], clone: (item: T)
   return new Map(items.map((item) => [item.id, clone(item)]));
 }
 
+export interface SerializeOptions {
+  seenEvents?: boolean;
+  /**
+   * Skip defensive shallow copies of review records (P6) when the caller only passes the returned
+   * object to `JSON.stringify` and never mutates or retains it.
+   */
+  shallow?: boolean;
+}
+
 /**
  * Deterministically serializes `CollectionState` into a plain JSON-safe object.
  * Merges `state.snapshotWatermarks` with `watermarks` (taking max per device).
@@ -242,31 +281,43 @@ function mapById<T extends { id: string }>(items: readonly T[], clone: (item: T)
 export function serializeCollectionState(
   state: CollectionState,
   watermarks: Record<string, number> = {},
-  options: { seenEvents?: boolean } = {},
+  options: SerializeOptions = {},
 ): SerializedCollectionState {
   const reviewsByCard: Record<string, ReviewRecord[]> = {};
-  for (const cardId of [...state.reviewsByCard.keys()].sort(compareCodeUnits)) {
-    const list = state.reviewsByCard.copyOf(cardId);
+  const reviewCardIds = sortIfNeeded([...state.reviewsByCard.keys()], compareCodeUnits);
+  for (const cardId of reviewCardIds) {
+    const list = options.shallow
+      ? state.reviewsByCard.peek(cardId)
+      : state.reviewsByCard.copyOf(cardId);
     if (list && list.length > 0) {
       reviewsByCard[cardId] = list;
     }
   }
-  return serializeWithReviews(state, watermarks, options, { reviewsByCard });
+  const cards = sortedById(state.cards).map((c) =>
+    options.shallow ? c : { ...c, schedule: { ...c.schedule } },
+  );
+  const fieldHlcs = sortedRecord(state.fieldHlcs);
+  return serializeBase(state, watermarks, options, { cards, fieldHlcs, reviewsByCard });
 }
 
 /**
- * `serializeCollectionState` with the reviews packed: what this device stores as its local
- * snapshot. Reviews of cards nothing read since hydration are copied as packed, not encoded.
+ * `serializeCollectionState` with reviews, cards and `fieldHlcs` packed (local snapshot format 8):
+ * what this device stores as its local snapshot. Reviews of cards nothing read since hydration are
+ * copied as packed, not re-encoded.
  */
 export function serializeLocalSnapshot(
   state: CollectionState,
   watermarks: Record<string, number> = {},
 ): PackedCollectionState {
-  return serializeWithReviews(
+  return serializeBase(
     state,
     watermarks,
     {},
-    { packedReviews: packReviews(state.reviewsByCard) },
+    {
+      packedReviews: packReviews(state.reviewsByCard),
+      packedCards: packCards(state.cards),
+      packedFieldHlcs: packFieldHlcs(state.fieldHlcs),
+    },
   );
 }
 
@@ -276,7 +327,7 @@ function sortedRecord<V, R = V>(
   copy: (value: V) => R | undefined = (value) => value as unknown as R,
 ): Record<string, R> {
   const out: Record<string, R> = {};
-  for (const key of [...map.keys()].sort(compareCodeUnits)) {
+  for (const key of sortIfNeeded([...map.keys()], compareCodeUnits)) {
     const value = map.get(key);
     const copied = value === undefined ? undefined : copy(value);
     if (copied !== undefined) out[key] = copied;
@@ -336,64 +387,53 @@ function clonePendingPagePatch(patch: PendingPagePatch): PendingPagePatch {
   return { ...patch, ...(patch.source !== undefined ? { source: { ...patch.source } } : {}) };
 }
 
-function serializeWithReviews<R extends object>(
+function serializeBase<R extends object>(
   state: CollectionState,
   watermarks: Record<string, number>,
-  options: { seenEvents?: boolean },
-  reviews: R,
+  options: SerializeOptions,
+  payload: R,
 ): SerializedStateBase & R {
   const sortedWatermarks = mergeWatermarks(state.snapshotWatermarks, watermarks);
 
-  const noteTypes = [...state.noteTypes.values()]
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
-    .map((nt) => ({ ...nt, fields: nt.fields.map((f) => ({ ...f })) }));
+  const noteTypes = sortedById(state.noteTypes).map((nt) => ({
+    ...nt,
+    fields: nt.fields.map((f) => ({ ...f })),
+  }));
 
-  const layouts = [...state.layouts.values()]
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
-    .map((l) => ({
-      ...l,
-      front_fields: [...l.front_fields],
-      reveal_steps: l.reveal_steps.map((s) => [...s]),
-    }));
+  const layouts = sortedById(state.layouts).map((l) => ({
+    ...l,
+    front_fields: [...l.front_fields],
+    reveal_steps: l.reveal_steps.map((s) => [...s]),
+  }));
 
   const decks = sortedById(state.decks).map(cloneDeck);
-  const notes = sortedById(state.notes).map(cloneNote);
+  const notes = sortedById(state.notes).map((n) => (options.shallow ? n : cloneNote(n)));
   const deletedDecks = sortedById(state.deletedDecks).map(cloneDeck);
-  const deletedNotes = sortedById(state.deletedNotes).map(cloneNote);
+  const deletedNotes = sortedById(state.deletedNotes).map((n) =>
+    options.shallow ? n : cloneNote(n),
+  );
 
-  const cards = [...state.cards.values()]
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
-    .map((c) => ({
-      ...c,
-      schedule: { ...c.schedule },
-    }));
-
-  const undoneReviewIds = [...state.undoneReviewIds].sort(compareCodeUnits);
+  const undoneReviewIds = sortIfNeeded([...state.undoneReviewIds], compareCodeUnits);
 
   const deckFsrsParams = sortedRecord(state.deckFsrsParams, cloneFsrsVersions);
 
-  const pages = [...state.pages.values()]
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
-    .map((p) => ({
-      ...p,
-      tags: [...p.tags],
-      ...(p.source !== undefined ? { source: { ...p.source } } : {}),
-    }));
+  const pages = sortedById(state.pages).map((p) => ({
+    ...p,
+    tags: [...p.tags],
+    ...(p.source !== undefined ? { source: { ...p.source } } : {}),
+  }));
 
-  const courses = [...state.courses.values()]
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
-    .map((c) => ({
-      ...c,
-      items: c.items.map((item) => ({ ...item })),
-    }));
+  const courses = sortedById(state.courses).map((c) => ({
+    ...c,
+    items: c.items.map((item) => ({ ...item })),
+  }));
 
-  const media = [...state.media.values()]
-    .sort((a, b) => compareCodeUnits(a.hash, b.hash))
-    .map((m) => ({ ...m }));
+  const media = sortIfNeeded([...state.media.values()], (a, b) =>
+    compareCodeUnits(a.hash, b.hash),
+  ).map((m) => ({ ...m }));
 
   const ttsMediaByKey = sortedRecord(state.ttsMediaByKey);
   const ttsMediaByLangKey = sortedRecord(state.ttsMediaByLangKey);
-  const fieldHlcs = sortedRecord(state.fieldHlcs);
   const noteArchivedState = sortedRecord(state.noteArchivedState);
   const pendingDeckPatches = sortedRecord(state.pendingDeckPatches, clonePendingDeckPatch);
   const pendingPagePatches = sortedRecord(state.pendingPagePatches, clonePendingPagePatch);
@@ -412,8 +452,7 @@ function serializeWithReviews<R extends object>(
     notes,
     ...(deletedDecks.length > 0 ? { deletedDecks } : {}),
     ...(deletedNotes.length > 0 ? { deletedNotes } : {}),
-    cards,
-    ...reviews,
+    ...payload,
     undoneReviewIds,
     deckFsrsParams,
     pages,
@@ -428,7 +467,6 @@ function serializeWithReviews<R extends object>(
       ...(languages ? { languages: sortedFields(languages, (v) => v === true) } : {}),
     },
     unknownEvents: state.unknownEvents.map((ev) => cloneJsonValue(ev)),
-    fieldHlcs,
     noteArchivedState,
     pendingDeckPatches,
     pendingPagePatches,
@@ -508,10 +546,17 @@ export function deserializeCollectionState(
   const cards = new Map<string, Card>();
   const cardIdsByNote = new Map<string, Set<string>>();
   const cardIdsByDeck = new Map<string, Set<string>>();
-  for (const c of serialized.cards) {
-    cards.set(c.id, owned ? c : { ...c, schedule: { ...c.schedule } });
-    addToMapSet(cardIdsByNote, c.note_id, c.id);
-    addToMapSet(cardIdsByDeck, c.deck_id, c.id);
+  const addCard = (card: Card) => {
+    cards.set(card.id, card);
+    addToMapSet(cardIdsByNote, card.note_id, card.id);
+    addToMapSet(cardIdsByDeck, card.deck_id, card.id);
+  };
+  if (isFullyPackedSnapshot(serialized)) {
+    forEachUnpackedCard(serialized.packedCards, owned, addCard);
+  } else {
+    for (const c of serialized.cards) {
+      addCard(owned ? c : { ...c, schedule: { ...c.schedule } });
+    }
   }
 
   const { reviewsByCard, reviewIdToCardId } = hydrateReviews(serialized, owned);
@@ -578,14 +623,20 @@ export function deserializeCollectionState(
   // tuple array (100k+ entries on a 20k-card collection).
   const fieldHlcs = new RegisterMap();
   const prebuiltTagAdds = new Map<string, Set<string>>();
-  const rawFieldHlcs = serialized.fieldHlcs;
-  for (const k in rawFieldHlcs) {
-    if (!Object.hasOwn(rawFieldHlcs, k)) continue;
-    const v = rawFieldHlcs[k];
-    if (v === undefined) continue;
+  const addFieldHlc = (k: string, v: string) => {
     fieldHlcs.set(k, v);
     const parsedTagAdd = parseTagAddKey(k);
     if (parsedTagAdd) addToMapSet(prebuiltTagAdds, parsedTagAdd.noteId, parsedTagAdd.tag);
+  };
+  if (isFullyPackedSnapshot(serialized)) {
+    forEachUnpackedFieldHlc(serialized.packedFieldHlcs, addFieldHlc);
+  } else {
+    const rawFieldHlcs = serialized.fieldHlcs;
+    for (const k in rawFieldHlcs) {
+      if (!Object.hasOwn(rawFieldHlcs, k)) continue;
+      const v = rawFieldHlcs[k];
+      if (v !== undefined) addFieldHlc(k, v);
+    }
   }
   // Snapshots from builds that predate card suspension carry those events as unknown. The folds
   // only read them; the ones still unknown afterwards are copied below (once, after every fold).
