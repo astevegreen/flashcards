@@ -40,7 +40,7 @@ export function filterBrowseNoteIds(
  */
 function foldSearchText(text: string): string {
   for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
+    const code = text.codePointAt(i) ?? 0;
     if (code < 0x20 || code > 0x7e) {
       return text.normalize('NFKC').toLowerCase();
     }
@@ -59,8 +59,10 @@ function buildNoteFieldHaystack(note: Note): string {
     parts.push(foldSearchText(value));
     if (value.includes('[') || value.includes('{')) {
       const plain = stripCloze(value);
-      parts.push(foldSearchText(stripRuby(plain, 'bases')));
-      parts.push(foldSearchText(stripRuby(plain, 'readings')));
+      parts.push(
+        foldSearchText(stripRuby(plain, 'bases')),
+        foldSearchText(stripRuby(plain, 'readings')),
+      );
     }
   }
   return parts.join('\0');

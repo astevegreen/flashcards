@@ -25,6 +25,49 @@ async function openBringMyCardsPanel(page: Page): Promise<void> {
   await expect(page.getByTestId('bring-my-cards-panel')).toBeVisible();
 }
 
+async function dispatchComposingEnter(
+  input: ReturnType<Page['getByTestId']>,
+  partial: string,
+  includeIsComposing: boolean,
+): Promise<void> {
+  await input.evaluate(
+    (el, { data, sendFlag }) => {
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data }));
+      if (sendFlag) {
+        el.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+            isComposing: true,
+          }),
+        );
+      }
+      const evt229 = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(evt229, 'keyCode', { value: 229 });
+      el.dispatchEvent(evt229);
+    },
+    { data: partial, sendFlag: includeIsComposing },
+  );
+}
+
+async function finishCompositionAndSubmit(
+  input: ReturnType<Page['getByTestId']>,
+  finalText: string,
+): Promise<void> {
+  await input.evaluate((el, data) => {
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data }));
+  }, finalText);
+  await input.fill(finalText);
+  await input.press('Enter');
+}
+
 async function pickSyntheticFile(
   page: Page,
   name: string,
@@ -137,37 +180,13 @@ test.describe('Phase 3D chaos & edge-case hardening', () => {
     await typedInput.focus();
 
     // Simulate active IME composition + Enter (both isComposing: true and keyCode: 229).
-    await typedInput.evaluate((el) => {
-      const input = el as HTMLInputElement;
-      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '학' }));
-      input.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          code: 'Enter',
-          bubbles: true,
-          cancelable: true,
-          isComposing: true,
-        }),
-      );
-      const evt229 = new KeyboardEvent('keydown', {
-        key: 'Enter',
-        code: 'Enter',
-        bubbles: true,
-        cancelable: true,
-      });
-      Object.defineProperty(evt229, 'keyCode', { value: 229 });
-      input.dispatchEvent(evt229);
-    });
+    await dispatchComposingEnter(typedInput, '학', true);
 
     await expect(page.getByTestId('typed-answer-feedback')).toHaveCount(0);
     await expect(page.getByTestId('rate-good')).toHaveCount(0);
 
     // End composition and press real Enter -> evaluates and reveals.
-    await typedInput.evaluate((el) => {
-      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '학교' }));
-    });
-    await typedInput.fill('학교');
-    await typedInput.press('Enter');
+    await finishCompositionAndSubmit(typedInput, '학교');
     await expect(page.getByTestId('typed-answer-feedback')).toBeVisible();
 
     // 2. Cloze-typed mode (Japanese Particles Cloze deck)
@@ -179,26 +198,12 @@ test.describe('Phase 3D chaos & edge-case hardening', () => {
     await expect(clozeInput).toBeVisible();
     await clozeInput.focus();
 
-    await clozeInput.evaluate((el) => {
-      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: 'わ' }));
-      const evt229 = new KeyboardEvent('keydown', {
-        key: 'Enter',
-        code: 'Enter',
-        bubbles: true,
-        cancelable: true,
-      });
-      Object.defineProperty(evt229, 'keyCode', { value: 229 });
-      el.dispatchEvent(evt229);
-    });
+    await dispatchComposingEnter(clozeInput, 'わ', false);
 
     await expect(page.getByTestId('typed-answer-feedback')).toHaveCount(0);
     await expect(page.getByTestId('cloze-blank-c1')).toBeVisible();
 
-    await clozeInput.evaluate((el) => {
-      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'は' }));
-    });
-    await clozeInput.fill('は');
-    await clozeInput.press('Enter');
+    await finishCompositionAndSubmit(clozeInput, 'は');
     await expect(page.getByTestId('typed-answer-feedback')).toBeVisible();
   });
 
@@ -279,49 +284,23 @@ test.describe('Phase 3D chaos & edge-case hardening', () => {
 
     const panel = page.getByTestId('bring-my-cards-panel');
     const feedback = panel.getByRole('status').or(panel.getByRole('alert')).first();
-    const resetIfRouted = async () => {
-      const btn = page.getByTestId('bring-start-over-btn');
-      if (await btn.isVisible()) await btn.click();
-    };
+    const malformedFixtures = [
+      ['corrupt.apkg', 'application/octet-stream', 'not-a-valid-anki-zip'],
+      [
+        'corrupt.xlsx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'PK\x03\x04truncated-broken-xlsx',
+      ],
+      ['corrupt.flashpkg', 'application/octet-stream', 'PK\x03\x04broken-flashpkg-archive'],
+      ['broken.csv', 'text/csv', '"unterminated quote only'],
+    ] as const;
 
-    // 1. Corrupt .apkg (invalid bytes and truncated zip header)
-    await pickSyntheticFile(
-      page,
-      'corrupt.apkg',
-      'application/octet-stream',
-      Buffer.from('not-a-valid-anki-zip'),
-    );
-    await expect(feedback).toBeVisible({ timeout: 15_000 });
-    await resetIfRouted();
-
-    // 2. Corrupt .xlsx
-    await pickSyntheticFile(
-      page,
-      'corrupt.xlsx',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      Buffer.from('PK\x03\x04truncated-broken-xlsx'),
-    );
-    await expect(feedback).toBeVisible({ timeout: 15_000 });
-    await resetIfRouted();
-
-    // 3. Corrupt .flashpkg
-    await pickSyntheticFile(
-      page,
-      'corrupt.flashpkg',
-      'application/octet-stream',
-      Buffer.from('PK\x03\x04broken-flashpkg-archive'),
-    );
-    await expect(feedback).toBeVisible({ timeout: 15_000 });
-    await resetIfRouted();
-
-    // 4. Broken CSV (unterminated quote / single cell)
-    await pickSyntheticFile(
-      page,
-      'broken.csv',
-      'text/csv',
-      Buffer.from('"unterminated quote only'),
-    );
-    await expect(feedback).toBeVisible({ timeout: 15_000 });
+    for (const [name, mimeType, body] of malformedFixtures) {
+      await pickSyntheticFile(page, name, mimeType, Buffer.from(body));
+      await expect(feedback).toBeVisible({ timeout: 15_000 });
+      const resetBtn = page.getByTestId('bring-start-over-btn');
+      if (await resetBtn.isVisible()) await resetBtn.click();
+    }
 
     // App remains completely responsive and navigates cleanly back to Study.
     await page.getByRole('button', { name: 'Study' }).first().click();
