@@ -549,7 +549,7 @@ function takeNewCards(
   selection: QueueSelection,
   into: Card[],
 ): void {
-  if (candidates.length === 0) return;
+  if (candidates.length === 0 || (quota.baseQuota <= 0 && !hasOpenPool(quota.pools))) return;
   const tie = seed === undefined ? compareSourceOrder(state) : compareSeededRandom(seed);
   const heap = buildNewCardHeap(state, candidates, seed, tie);
   let size = heap.length;

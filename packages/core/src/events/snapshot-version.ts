@@ -60,17 +60,21 @@ export function isPackedSnapshot<P extends { packedReviews: unknown }>(
   return 'packedReviews' in snapshot;
 }
 
+function isRecordObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 /** Whether a stored snapshot packs reviews, cards and `fieldHlcs` (local format 8). */
 export function isFullyPackedSnapshot<
   P extends { packedReviews: unknown; packedCards: unknown; packedFieldHlcs: unknown },
 >(snapshot: P | { packedReviews?: unknown; reviewsByCard?: unknown }): snapshot is P {
   return (
     'packedReviews' in snapshot &&
-    snapshot.packedReviews !== undefined &&
+    isRecordObject(snapshot.packedReviews) &&
     'packedCards' in snapshot &&
-    snapshot.packedCards !== undefined &&
+    isRecordObject(snapshot.packedCards) &&
     'packedFieldHlcs' in snapshot &&
-    snapshot.packedFieldHlcs !== undefined
+    isRecordObject(snapshot.packedFieldHlcs)
   );
 }
 
@@ -100,7 +104,7 @@ export function localSnapshotKeyOf(
     | { packedReviews: unknown; packedCards?: unknown; packedFieldHlcs?: unknown }
     | { reviewsByCard: unknown },
 ): string {
-  if (isFullyPackedSnapshot(snapshot)) return localSnapshotKeys()[0] ?? PLAIN_SNAPSHOT_KEY;
+  if (isFullyPackedSnapshot(snapshot)) return 'latest-v8';
   if (isPackedSnapshot(snapshot)) return 'latest-v7';
   return PLAIN_SNAPSHOT_KEY;
 }

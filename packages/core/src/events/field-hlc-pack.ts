@@ -82,6 +82,7 @@ export function packFieldHlcs(fieldHlcs: ReadonlyMap<string, string>): PackedFie
   const hlcIdx = new Uint32Array(count);
 
   let lastPrefix = '';
+  let currentGroupLen = 0;
   for (let i = 0; i < count; i++) {
     const key = keys[i] as string;
     const hlc = fieldHlcs.get(key) as string;
@@ -89,15 +90,17 @@ export function packFieldHlcs(fieldHlcs: ReadonlyMap<string, string>): PackedFie
     const secondColon = firstColon < 0 ? -1 : key.indexOf(':', firstColon + 1);
     const prefix = secondColon < 0 ? key : key.slice(0, secondColon);
     if (prefixes.length === 0 || prefix !== lastPrefix) {
+      if (prefixes.length > 0) groupLens.push(currentGroupLen);
       prefixes.push(prefix);
-      groupLens.push(1);
+      currentGroupLen = 1;
       lastPrefix = prefix;
     } else {
-      groupLens[groupLens.length - 1] = (groupLens[groupLens.length - 1] ?? 0) + 1;
+      currentGroupLen += 1;
     }
     suffixIdx[i] = secondColon < 0 ? NO_SUFFIX : suffixes.indexOf(key.slice(secondColon + 1)) + 1;
     hlcIdx[i] = hlcs.indexOf(hlc);
   }
+  if (prefixes.length > 0) groupLens.push(currentGroupLen);
 
   const { devices, rawHlcs, hlcWall, hlcCounter, hlcDevice } = packHlcDictionary(hlcs.values);
 
@@ -137,7 +140,7 @@ export function packedFieldHlcsIntact(packed: PackedFieldHlcs): boolean {
   const entryCount = columns.suffixIdx.length;
   if (columns.hlcIdx.length !== entryCount) return false;
   let sum = 0;
-  for (let i = 0; i < columns.groupLen.length; i++) sum += columns.groupLen[i] ?? 0;
+  for (const len of columns.groupLen) sum += len;
   if (sum !== entryCount) return false;
   const uniqueCount = columns.hlcWall.length;
   if (columns.hlcCounter.length !== uniqueCount || columns.hlcDevice.length !== uniqueCount) {

@@ -352,4 +352,22 @@ describe('compactAppliedEvents (P7)', () => {
     expect([...state.appliedEventIds]).toEqual(['e0']);
     expect(getTotalAppliedEventCount(state)).toBe(5);
   });
+
+  it('preserves total event count when compacting hydrated seenEvents (snapshotSeenEventCount > 0)', () => {
+    const base = createEmptyState();
+    markEventApplied(base, 'e1', 'dev-a', 1);
+    markEventApplied(base, 'e3', 'dev-a', 3);
+    const snap = serializeCollectionState(base, { 'dev-a': 1 });
+    const hydrated = deserializeCollectionState(structuredClone(snap));
+    expect(hydrated.snapshotSeenEventCount).toBe(1);
+    expect(getTotalAppliedEventCount(hydrated)).toBe(2);
+
+    // Arrival of gap-filling seq 2 lets compactAppliedEvents fold both 2 and 3 into watermarks.
+    markEventApplied(hydrated, 'e2', 'dev-a', 2);
+    expect(compactAppliedEvents(hydrated)).toBe(2);
+    expect(hydrated.snapshotWatermarks.get('dev-a')).toBe(3);
+    expect(hydrated.snapshotSeenEventCount).toBe(0);
+    expect(hydrated.snapshotEventCount).toBe(3);
+    expect(getTotalAppliedEventCount(hydrated)).toBe(3);
+  });
 });
