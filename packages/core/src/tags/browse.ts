@@ -36,13 +36,111 @@ export function filterBrowseNoteIds(
 /**
  * Search text folded for comparison (the Browse search box normalization): NFKC, so full-width
  * IME input (`＃`, `ＡＢＣ`) and half-width katakana compare as their plain forms, then lowercased.
+ * Pure printable ASCII is already NFKC-normalized, so skip the ICU normalize call for it.
  */
 function foldSearchText(text: string): string {
-  return text.normalize('NFKC').toLowerCase();
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) {
+      return text.normalize('NFKC').toLowerCase();
+    }
+  }
+  return text.toLowerCase();
 }
 
 function normalizeSearchText(text: string): string {
   return foldSearchText(text).trim();
+}
+
+/** Pre-folded search haystack for a single note's fields, preserving field boundaries via `\0`. */
+function buildNoteFieldHaystack(note: Note): string {
+  const parts: string[] = [];
+  for (const value of Object.values(note.fields)) {
+    parts.push(foldSearchText(value));
+    if (value.includes('[') || value.includes('{')) {
+      const plain = stripCloze(value);
+      parts.push(foldSearchText(stripRuby(plain, 'bases')));
+      parts.push(foldSearchText(stripRuby(plain, 'readings')));
+    }
+  }
+  return parts.join('\0');
+}
+
+/**
+ * Reusable search index over a fixed list of notes for responsive typing on 20k+ note collections.
+ * Lazy: does zero normalization work until the first non-empty query, then answers subsequent
+ * keystrokes with plain substring checks while matching {@link noteMatchesSearchText} identically.
+ */
+export interface NoteSearchIndex {
+  filter(query: string): Note[];
+}
+
+function filterIndexedNotesByTag(
+  notes: readonly Note[],
+  tagsList: readonly (readonly string[] | null)[],
+  tag: string,
+): Note[] {
+  const out: Note[] = [];
+  if (tag === '') return out;
+  const criterion = { mode: 'any', tags: [tag] } as const;
+  for (let i = 0; i < notes.length; i++) {
+    const tags = tagsList[i];
+    const note = notes[i];
+    if (note && tags && matchesCategoryCriterion(tags, criterion)) {
+      out.push(note);
+    }
+  }
+  return out;
+}
+
+function filterIndexedNotesByText(
+  notes: readonly Note[],
+  fields: readonly string[],
+  tagsList: readonly (readonly string[] | null)[],
+  needle: string,
+): Note[] {
+  const out: Note[] = [];
+  for (let i = 0; i < notes.length; i++) {
+    const note = notes[i];
+    if (!note) continue;
+    if (fields[i]?.includes(needle) || tagsList[i]?.some((tag) => tag.includes(needle))) {
+      out.push(note);
+    }
+  }
+  return out;
+}
+
+export function createNoteSearchIndex(notes: readonly Note[]): NoteSearchIndex {
+  let haystacks: string[] | null = null;
+  let normalizedTags: Array<readonly string[] | null> | null = null;
+
+  const ensureIndex = () => {
+    if (haystacks !== null && normalizedTags !== null) return;
+    haystacks = new Array<string>(notes.length);
+    normalizedTags = new Array<readonly string[] | null>(notes.length);
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      if (!note) continue;
+      haystacks[i] = buildNoteFieldHaystack(note);
+      normalizedTags[i] = note.tags.length > 0 ? note.tags.map(normalizeSearchText) : null;
+    }
+  };
+
+  return {
+    filter(query: string): Note[] {
+      const q = normalizeSearchText(query);
+      if (q === '') return notes as Note[];
+      if (q.includes('\0')) {
+        return notes.filter((note) => noteMatchesSearchText(note, query));
+      }
+      ensureIndex();
+      const fields = haystacks as string[];
+      const tagsList = normalizedTags as Array<readonly string[] | null>;
+      return q.startsWith('#')
+        ? filterIndexedNotesByTag(notes, tagsList, q.slice(1))
+        : filterIndexedNotesByText(notes, fields, tagsList, q);
+    },
+  };
 }
 
 /**
