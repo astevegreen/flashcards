@@ -499,7 +499,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
             onClick={() => void refreshState(true)}
             className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)] disabled:opacity-40"
           >
-            Reload catalog
+            Check again
           </button>
         </div>
       )}
