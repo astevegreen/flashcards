@@ -153,8 +153,18 @@ ruby {
 rt {
   font-size: 0.45em;
   font-weight: 500;
+  line-height: 1.15;
+  padding-bottom: 0.1em;
   color: var(--muted);
   user-select: none;
+}
+
+/* Give ruby-annotated sentences and list rows generous vertical breathing room so furigana never
+   crowds section headings or row borders. */
+.card-extras-panel :has(ruby),
+[data-testid='browse-list'] :has(ruby) {
+  line-height: 1.9;
+  padding-top: 0.2em;
 }
 
 /* Field rich-text colour palette (`{red:...}` etc., packages/core/src/parsers/rich-text.ts) */
