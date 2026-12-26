@@ -81,3 +81,31 @@ Before (`main` at 275bbab) and after, one run after the other on the same 4-core
 | `reads` → `state`                   | 486 (449–635)       | 294 (267–329)   |
 
 Snapshot save: 1,605 → 993 ms from key press to stored, longest task 1,230 → 647 ms. The full boot replays the log either way, and its medians (5,945 and 6,223 ms) sit inside each other's range. The first launch after the update still reads the plain snapshot, then saves it packed.
+
+### Deeper packed snapshot v8 + core perf P5–P7 (perf plan item 6), 26 Dec 2026
+
+Packing `cards` (typed-array columns) and `fieldHlcs` (prefix-grouped + HLC dictionary) alongside `packedReviews` as local snapshot format 8 (`latest-v8`, preserving `latest-v7` and `latest` for rollback), plus P5 (min-heap partial new-card sort in `queue.ts`), P6 (avoid redundant sort/copy during snapshot serialization), and P7 (`compactAppliedEvents` after replay).
+
+Measured back-to-back on the same Windows 11 desktop (Playwright Chromium, CPU 4x), before (`main` at `c9bf1888`) and after:
+
+**5,000 cards / 50,000 reviews (55,005 events, 5 runs):**
+
+| Snapshot boot (ms since navigation) | Before          | After         |
+| ----------------------------------- | --------------- | ------------- |
+| `reads`                             | 457 (426–650)   | 381 (309–423) |
+| `state`                             | 763 (677–895)   | 622 (533–698) |
+| `ready`                             | 935 (825–1,000) | 889 (724–924) |
+| `reads` → `state`                   | 270 (245–324)   | 241 (225–275) |
+
+Snapshot save (rating 503): **1,064 → 290 ms** from key press to stored (**3.7× faster**), long tasks **984 → 205 ms**, longest single task **622 → 142 ms**. Full boot `ready`: 4,730 (4,415–5,141) → 5,078 (3,835–5,389) ms.
+
+**20,000 cards / 200,000 reviews (220,005 events, 3 runs):**
+
+| Snapshot boot (ms since navigation) | Before              | After             |
+| ----------------------------------- | ------------------- | ----------------- |
+| `reads`                             | 1,097 (919–1,806)   | 289 (259–791)     |
+| `state`                             | 2,618 (2,033–2,947) | 901 (798–1,288)   |
+| `ready`                             | 2,963 (2,373–3,270) | 1,093 (996–1,569) |
+| `reads` → `state`                   | 1,141 (1,114–1,521) | 538 (498–613)     |
+
+Snapshot save (rating 2001): **2,405 → 1,100 ms** from key press to stored (**2.2× faster**), long tasks **2,328 → 1,033 ms**, longest single task **1,793 → 698 ms**. Full boot `ready`: **19,930 (18,934–21,249) → 13,121 (12,688–13,243) ms**. First launch after upgrading reads `latest-v7` (or `latest`), re-saves under `latest-v8`, and leaves the older keys untouched for rollback safety.

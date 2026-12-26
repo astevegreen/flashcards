@@ -2,6 +2,7 @@ import {
   createEmptyState,
   deserializeCollectionState,
   serializeCollectionState,
+  localSnapshotKeys,
   serializeLocalSnapshot,
 } from '@flash/core';
 import { LocalSnapshotUnreadableError, type StoredBackupInfo } from '@flash/platform';
@@ -403,7 +404,9 @@ describe('CapacitorSqliteStorage with a damaged packed snapshot', () => {
       localSeq: 2,
       savedAt: 2,
     });
-    const gen = (await storage.getKv<{ gen: string }>('__local_snapshot_meta:latest-v7'))?.gen;
+    const gen = (
+      await storage.getKv<{ gen: string }>(`__local_snapshot_meta:${localSnapshotKeys()[0]}`)
+    )?.gen;
     const [row] = await driver.query<{ chunk: string }>(
       `SELECT chunk FROM local_snapshot_chunks WHERE gen = ? AND idx = ?`,
       [gen, 0],
