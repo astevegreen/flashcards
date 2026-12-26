@@ -300,7 +300,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   // redo). Read from the clock outside render; see `queueNowMs` below.
   const [queueStampMs, setQueueStampMs] = useState(0);
   const stampQueue = useCallback(() => setQueueStampMs(eventTimeMs()), []);
-  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  // 'more' = opened by "Study more": the custom study choices without the filters.
+  const [showFilterPanel, setShowFilterPanel] = useState<boolean | 'more'>(false);
   const storedStudyFilter = useStudyFilter();
   // A filter only applies to the deck selection it was started under and while its decks exist;
   // switching deck elsewhere (Library "Study", archive) or resetting the collection drops it.
@@ -310,7 +311,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       : undefined;
   // The open filter panel owns the screen: the card it would squish below it is not mounted, so
   // a drag never lands on the card's swipe area (touch-action: none) and the panel can scroll.
-  const filterPanelOpen = showFilterPanel && !studyFilter;
+  const filterPanelOpen = showFilterPanel !== false && !studyFilter;
   useEffect(() => {
     if (storedStudyFilter && !studyFilter) setStudyFilter(undefined);
   }, [storedStudyFilter, studyFilter]);
@@ -1087,8 +1088,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
             <button
               type="button"
               data-testid="study-filter-btn"
-              aria-expanded={showFilterPanel}
-              onClick={() => setShowFilterPanel((v) => !v)}
+              aria-expanded={showFilterPanel === true}
+              onClick={() => setShowFilterPanel((v) => v !== true)}
               title="Filter, study sets, custom study"
               className="min-w-0 flex-auto truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
             >
@@ -1212,6 +1213,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         >
           <LazyStudyFilterPanel
             deckId={activeDeckId}
+            onShowFilters={showFilterPanel === 'more' ? () => setShowFilterPanel(true) : undefined}
             onStart={(active) => {
               audio.stop();
               setStudyFilter({ ...active, scope: { deckId: activeDeckId } });
@@ -1292,7 +1294,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               buriedCount={queueResult.buriedNoteIds.size}
               canStudyAll={activeDeckId !== undefined}
               onStudyAll={() => setActiveDeckId(undefined)}
-              onStudyMore={() => setShowFilterPanel(true)}
+              onStudyMore={() => setShowFilterPanel('more')}
               onOpenLibrary={onOpenLibrary}
             />
           </Suspense>

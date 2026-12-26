@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // "All caught up for today!" offers Study more, which opens custom study (extra new cards today,
-// review ahead, practice) instead of leaving it behind the small Filter button.
+// review ahead, practice) on its own, not at the bottom of the full Filter panel.
 import {
   BUILTIN_NOTE_TYPE_IDS,
   createEventFactory,
@@ -97,5 +97,32 @@ describe('caught-up Study more', () => {
       await flush(1);
       expect(m.container.querySelector('[aria-label="Extra new cards today"]')).not.toBeNull();
     });
+    expect(byTestId(m, 'study-more-scope')?.textContent).toBe('More');
+    expect(byTestId(m, 'study-filter-panel')).toBeNull();
+
+    // Closing goes back to the caught-up panel.
+    await pressId(m, 'study-more-close');
+    expect(byTestId(m, 'study-more-panel')).toBeNull();
+    await pressId(m, 'study-more-btn');
+
+    // The full filter is one tap away, and replaces the short panel.
+    await pressId(m, 'study-more-filters');
+    expect(byTestId(m, 'study-filter-panel')).not.toBeNull();
+    expect(byTestId(m, 'study-more-panel')).toBeNull();
+    await pressId(m, 'study-filter-close');
+
+    // The header's Filter button opens the full panel, also from the short one.
+    await pressId(m, 'study-more-btn');
+    await pressId(m, 'study-filter-btn');
+    expect(byTestId(m, 'study-filter-panel')).not.toBeNull();
+    expect(byTestId(m, 'study-more-panel')).toBeNull();
+    await pressId(m, 'study-filter-btn');
+    expect(byTestId(m, 'study-filter-panel')).toBeNull();
+
+    // Adding extra new cards closes the panel.
+    await pressId(m, 'study-more-btn');
+    await pressId(m, 'custom-extra-new-apply');
+    expect(byTestId(m, 'study-more-panel')).toBeNull();
+    expect(byTestId(m, 'study-more-btn')).not.toBeNull();
   }, 30_000);
 });
