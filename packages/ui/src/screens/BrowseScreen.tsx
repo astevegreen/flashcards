@@ -590,8 +590,26 @@ export function BrowseScreen({
             className="h-[calc(100dvh-13rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] @3xl:w-[calc(60%-0.375rem)]"
           >
             {filteredNotes.length === 0 ? (
-              <div className="flex h-full items-center justify-center p-8 text-sm text-[var(--muted)]">
-                No matching notes found.
+              <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-sm text-[var(--muted)]">
+                <p>No matching notes found.</p>
+                {(query.trim() !== '' ||
+                  deckFilter !== '' ||
+                  categoryFilter !== undefined ||
+                  browseFilterValue !== '') && (
+                  <button
+                    type="button"
+                    data-testid="browse-clear-filters-btn"
+                    onClick={() => {
+                      setQuery('');
+                      setDeckFilter('');
+                      setCategoryFilter(undefined);
+                      setBrowseFilterValue('');
+                    }}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-1.5 text-xs font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
+                  >
+                    Clear filters
+                  </button>
+                )}
               </div>
             ) : (
               <div

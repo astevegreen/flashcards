@@ -28,8 +28,8 @@ export function MediaAudioPlayer({
         className={`rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300 ${className}`.trim()}
       >
         {trimmed.startsWith('https://')
-          ? 'External audio not cached locally. Upload the audio clip or re-import with CORS enabled for offline playback.'
-          : 'Blocked unsafe audio reference.'}
+          ? "This audio link wasn't saved for offline use. Edit the card to upload the file directly."
+          : 'This audio link cannot be played.'}
       </div>
     );
   }
@@ -72,7 +72,7 @@ export function MediaAudioPlayer({
       <span className="text-[11px] text-[var(--muted)]">
         {entry
           ? `${entry.ext.toUpperCase()} · ${Math.max(1, Math.round(entry.size / 1024))} KB`
-          : `Clip (${hash.slice(0, 8)}…)`}
+          : 'Audio clip'}
       </span>
     </div>
   );

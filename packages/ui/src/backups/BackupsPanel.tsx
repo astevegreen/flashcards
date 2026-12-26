@@ -247,7 +247,7 @@ export function BackupsPanel() {
         await preview(picked.name, picked.bytes);
       } catch (err) {
         throw new Error(
-          `${err instanceof Error ? err.message : String(err)} A .flashpkg without review history can still be imported with "Restore .flashpkg".`,
+          `${err instanceof Error ? err.message : String(err)} A .flashpkg deck without review history can still be imported from Decks › Import / Export.`,
           { cause: err },
         );
       }
@@ -342,8 +342,8 @@ export function BackupsPanel() {
         <div className="min-w-0">
           <h4 className="text-sm font-semibold">Automatic backups</h4>
           <p className="text-xs text-[var(--muted)]">
-            A snapshot of your collection is saved on this device about once a day you use the app.
-            The newest 14 are kept; one a week also holds your images and audio.
+            A backup copy of your collection is saved on this device about once a day you use the
+            app. The newest 14 are kept; one a week also holds your images and audio.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -367,12 +367,20 @@ export function BackupsPanel() {
       </div>
 
       {lastError && (
-        <p
+        <div
           data-testid="backup-last-error"
-          className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
         >
-          The last backup was not saved. {lastError}
-        </p>
+          <span className="min-w-0 flex-1">The last backup was not saved. {lastError}</span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void backUpNow()}
+            className="shrink-0 rounded-lg border border-amber-500/40 bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)] disabled:opacity-40"
+          >
+            Try again
+          </button>
+        </div>
       )}
       {mediaNotice && (
         <p

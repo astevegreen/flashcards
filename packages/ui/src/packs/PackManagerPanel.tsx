@@ -11,6 +11,7 @@ import { tooLargeMessage } from '../components/pickedFileLimit.ts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
+import { describePackError } from '../sync/describeSyncError.ts';
 import { ShowAllLanguagesSwitch, useShowAllLanguages } from './ShowAllLanguagesSwitch.tsx';
 
 function formatBytes(bytes: number): string {
@@ -31,7 +32,7 @@ function formatProgressLabel(progress: PackInstallProgress | null): string {
     }
     return `Downloading (${formatBytes(progress.loadedBytes ?? 0)})…`;
   }
-  if (progress.phase === 'verifying') return 'Verifying SHA-256 & schema…';
+  if (progress.phase === 'verifying') return 'Checking download…';
   if (progress.phase === 'indexing') {
     return `Indexing ${progress.indexedEntries ?? 0}/${progress.totalEntries ?? '?'}…`;
   }
@@ -112,7 +113,9 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
             setError(null);
             return { catalog: cat, installed: list, failed: false };
           } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            setError(
+              describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine),
+            );
             return { catalog: null, installed: list, failed: true };
           } finally {
             setLoadingCatalog(false);
@@ -161,7 +164,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         setStatus(formatCatalogStatusMessage(res.catalog, res.installed, shown, showAllLanguages));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
     }
   };
 
@@ -179,7 +182,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         `Installed ${info.name} (${info.entryCount.toLocaleString()} entries, offline ready).`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
       // A failed reinstall leaves the pack not installed (D15): show that, not the old row.
       void refreshState(false).catch(() => {});
     } finally {
@@ -201,7 +204,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
       await refreshState(false);
       setStatus(`${name} is fully on this device.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
     } finally {
       setBusyPackId(null);
       setProgress(null);
@@ -219,7 +222,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
       await refreshState(false);
       setStatus(`Removed ${name} from local storage.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
     } finally {
       setBusyPackId(null);
     }
@@ -251,7 +254,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         `Imported local pack "${info.name}" (${info.entryCount.toLocaleString()} entries).`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(describePackError(err, typeof navigator === 'undefined' ? true : navigator.onLine));
       void refreshState(false).catch(() => {});
     } finally {
       setBusyPackId(null);
@@ -268,8 +271,8 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         <div>
           <h3 className="text-sm font-semibold">Offline Dictionaries &amp; Stroke Packs</h3>
           <p className="text-xs text-[var(--muted)]">
-            Downloaded once and cached locally in IndexedDB. Japanese (KanjiVG) and Chinese/Hanja
-            (Make Me a Hanzi) stroke data stay separate with full upstream license attribution.
+            Downloaded once and saved on this device for offline lookup and stroke practice. Data
+            credits are listed in About &amp; legal.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -301,9 +304,16 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         <div
           role="alert"
           data-testid="pack-manager-error"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
         >
-          {error}
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="shrink-0 rounded-lg border border-rose-500/40 bg-[var(--surface)] px-2 py-0.5 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -478,11 +488,20 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
         </div>
       )}
       {!catalog && installed.length === 0 && (
-        <p className="text-xs text-[var(--muted)]">
-          Configure <code>VITE_PACK_CATALOG_URL</code> (pointing to a static <code>packs.json</code>{' '}
-          manifest) or use <strong>Import Local Pack</strong> to install offline dictionaries and
-          stroke data.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+          <p className="min-w-0 flex-1">
+            No offline dictionaries are set up yet. Check your connection and reload the catalog, or
+            use <strong>Import Local Pack</strong> to install a dictionary file from this device.
+          </p>
+          <button
+            type="button"
+            disabled={loadingCatalog || busyPackId !== null}
+            onClick={() => void refreshState(true)}
+            className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)] disabled:opacity-40"
+          >
+            Reload catalog
+          </button>
+        </div>
       )}
     </div>
   );
