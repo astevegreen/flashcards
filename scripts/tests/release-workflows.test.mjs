@@ -195,15 +195,18 @@ describe('release-desktop', () => {
     }
   });
 
-  it('keeps every signing secret out of the workflow-wide env', () => {
-    const wide = sensitive(secretsIn(desktop.env));
-    expect(wide.filter((n) => !n.startsWith('VITE_'))).toEqual([
-      'AZURE_CLIENT_ID',
-      'WINDOWS_CERTIFICATE_PFX_BASE64',
-    ]);
-    // Both appear only as `!= ''` presence flags, never as values.
-    expect(desktop.env.HAS_AZURE_SIGNING).toBe("${{ secrets.AZURE_CLIENT_ID != '' }}");
-    expect(desktop.env.HAS_PFX).toBe("${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}");
+  it('keeps signing secrets out of workflow-level env so release-environment secrets resolve inside each job', () => {
+    expect(desktop.env).toBeUndefined();
+    for (const job of [direct, store]) {
+      const wide = sensitive(secretsIn(job.env));
+      expect(wide.filter((n) => !n.startsWith('VITE_'))).toEqual([
+        'AZURE_CLIENT_ID',
+        'WINDOWS_CERTIFICATE_PFX_BASE64',
+      ]);
+      // Both appear only as `!= ''` presence flags, never as values.
+      expect(job.env.HAS_AZURE_SIGNING).toBe("${{ secrets.AZURE_CLIENT_ID != '' }}");
+      expect(job.env.HAS_PFX).toBe("${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}");
+    }
   });
 
   it('hands the Azure secrets only to the config and build steps', () => {

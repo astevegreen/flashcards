@@ -30,27 +30,8 @@ concurrency:
 
 # Third-party actions are pinned to a full commit SHA (SonarCloud githubactions:S7637); the comment
 # names the release. GitHub's own actions/* keep their major tag, like ci.yml.
-
-env:
-  # Public client config baked into the bundle (as deploy-web.yml); an unset secret is '', which
-  # the app treats as unset and scripts/check-release-env.mjs reports.
-  VITE_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_ID }}
-  VITE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_SECRET }}
-  VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
-  VITE_PICKER_PAGE_URL: ${{ secrets.VITE_PICKER_PAGE_URL }}
-  VITE_DROPBOX_APP_KEY: ${{ secrets.VITE_DROPBOX_APP_KEY }}
-  VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
-  VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
-  VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
-  VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
-  # Code signing settings (variables, not secrets). The AZURE_* secrets go only to the two steps
-  # that need them: the release config (which checks they are all set) and the build
-  # (artifact-signing-cli reads them when Tauri calls it). The HAS_* flags are booleans, not secrets.
-  AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-  AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-  AZURE_SIGNING_CERT_PROFILE: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
-  HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
-  HAS_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}
+# Environment-scoped secrets (`environment: release`) are only visible inside jobs, never at
+# workflow-level `env:`, so every secret reference lives at job or step level below.
 
 jobs:
   direct:
@@ -58,6 +39,25 @@ jobs:
     runs-on: windows-latest
     environment: release
     timeout-minutes: 75
+    env:
+      # Public client config baked into the bundle (as deploy-web.yml); an unset secret is '',
+      # which the app treats as unset and scripts/check-release-env.mjs reports.
+      VITE_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_ID }}
+      VITE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_SECRET }}
+      VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
+      VITE_PICKER_PAGE_URL: ${{ secrets.VITE_PICKER_PAGE_URL }}
+      VITE_DROPBOX_APP_KEY: ${{ secrets.VITE_DROPBOX_APP_KEY }}
+      VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
+      VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
+      VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
+      VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
+      # Code signing settings (variables, not secrets). The AZURE_* secrets go only to the two
+      # steps that need them; the HAS_* flags are booleans, not secrets.
+      AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+      AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+      AZURE_SIGNING_CERT_PROFILE: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
+      HAS_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}
     # The only job that writes: it drafts the GitHub Release and uploads to it.
     permissions:
       contents: write
@@ -111,9 +111,11 @@ jobs:
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
             $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
             $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
-            $cert = $imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
-            if (-not $cert) { throw 'Imported PFX did not contain a certificate with a private key.' }
-            "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+            $certs = @($imported | Where-Object { $_.HasPrivateKey })
+            if ($certs.Count -ne 1) {
+              throw "Expected exactly 1 certificate with a private key in PFX, found $($certs.Count)."
+            }
+            "WINDOWS_CERTIFICATE_THUMBPRINT=$($certs[0].Thumbprint)" >> $env:GITHUB_ENV
           } finally {
             Remove-Item $pfx -ErrorAction SilentlyContinue
           }
@@ -173,6 +175,21 @@ jobs:
     runs-on: windows-latest
     environment: release
     timeout-minutes: 75
+    env:
+      VITE_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_ID }}
+      VITE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_SECRET }}
+      VITE_GOOGLE_API_KEY: ${{ secrets.VITE_GOOGLE_API_KEY }}
+      VITE_PICKER_PAGE_URL: ${{ secrets.VITE_PICKER_PAGE_URL }}
+      VITE_DROPBOX_APP_KEY: ${{ secrets.VITE_DROPBOX_APP_KEY }}
+      VITE_MS_CLIENT_ID: ${{ secrets.VITE_MS_CLIENT_ID }}
+      VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
+      VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
+      VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
+      AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+      AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+      AZURE_SIGNING_CERT_PROFILE: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
+      HAS_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -209,9 +226,11 @@ jobs:
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
             $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
             $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
-            $cert = $imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
-            if (-not $cert) { throw 'Imported PFX did not contain a certificate with a private key.' }
-            "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+            $certs = @($imported | Where-Object { $_.HasPrivateKey })
+            if ($certs.Count -ne 1) {
+              throw "Expected exactly 1 certificate with a private key in PFX, found $($certs.Count)."
+            }
+            "WINDOWS_CERTIFICATE_THUMBPRINT=$($certs[0].Thumbprint)" >> $env:GITHUB_ENV
           } finally {
             Remove-Item $pfx -ErrorAction SilentlyContinue
           }

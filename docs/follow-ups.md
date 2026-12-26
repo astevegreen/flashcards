@@ -1,6 +1,6 @@
 # Follow-ups
 
-Active owner decisions, launch blockers, and remaining backlog/real-device verification items. Completed historical batches (Phase 1–14, Dec 2026 release week, perf plan items 1–8, and 1.0 launch polish PRs) have been pruned; full history remains in `git log`. For the step-by-step owner release sequence, see [`docs/launch-runbook.md`](./launch-runbook.md).
+Active owner decisions, launch blockers, and remaining backlog/real-device verification items. Completed historical batches (Phase 1–14, Dec 2026 release week, Capacitor 9 upgrade `#363`, local snapshot v8 + P5/P6/P7/`#277` `#368`, and 1.0 launch polish PRs) have been pruned; full history remains in `git log`. For the step-by-step owner release sequence, see [`docs/launch-runbook.md`](./launch-runbook.md).
 
 ---
 
@@ -36,6 +36,7 @@ Active owner decisions, launch blockers, and remaining backlog/real-device verif
 - [ ] **Workbook zip entries starting with `/`:** Currently refused under §13 zip safety (`#299`); revisit only if a real spreadsheet exporter emits leading slashes.
 - [ ] **Sonar & lint suppression burn-down:** 595 baselined entries remain in `eslint-suppressions.json`; tighten incrementally (always use `compareCodeUnits`, never `localeCompare`, per `AGENTS.md`).
 - [ ] **Optional / low-priority refactors:** Lazy-load audio stack (~6.7 KB gz, only if bundle headroom tightens — currently ~136 KB / 160 KB); Kotlin/Swift CodeQL in `native.yml`; R8 FSRS-loop & shared SQLite package split; confirm `cap add` on `tar@8` by hand.
+- [ ] **Remaining 320 px overflow checks:** Dialogs requiring linked files, an archive, or a cloud sign-in (unlink-decks dialog, archive preview, Drive/Dropbox/OneDrive pickers, Drive file-link panel, Anki import panel, and post-session "Sync my devices" prompt) are not yet checked at 320 px.
 - [ ] **Monitor occasional CI flakes:** `apps/web/tests/writer-handoff.test.ts` under heavy local parallel load; `phase4` Markdown e2e under heavy parallel load; rare iOS `xcodebuild` transient failure.
 
 ---
