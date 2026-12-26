@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { escapeCsvCell } from '../src/export/anki/select.ts';
 import { escapeDelimitedCell } from '../src/import/csv-cell.ts';

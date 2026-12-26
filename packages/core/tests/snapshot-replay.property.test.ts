@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { compareCodeUnits } from '../src/compare.ts';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';

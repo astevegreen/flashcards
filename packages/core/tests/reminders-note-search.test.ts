@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createEventFactory, replayAllEvents, type CollectionState } from '../src/events/replay.ts';
 import type { KnownEvent } from '../src/events/types.ts';

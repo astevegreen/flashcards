@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import { applyEvents, createEventFactory, type CollectionState } from '../src/events/replay.ts';

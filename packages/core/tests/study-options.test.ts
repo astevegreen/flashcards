@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { makeReviewFixture, type ReviewFixture } from './helpers/review-fixture.ts';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
