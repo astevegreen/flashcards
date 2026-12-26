@@ -1135,6 +1135,15 @@ export interface StudyReminderScheduler {
   cancelAll(): Promise<void>;
 }
 
+/** Tactile feedback cues fired during mobile study interactions. */
+export type HapticFeedbackKind =
+  'flip' | 'rate' | 'swipe_detent' | 'correct' | 'wrong' | 'session_complete';
+
+/** Optional native haptic feedback bridge (Capacitor Android/iOS; omitted on web/desktop). */
+export interface HapticsFeedback {
+  trigger(kind: HapticFeedbackKind): void;
+}
+
 export interface PlatformServices {
   readonly deviceId: string;
   readonly deviceLabel: string;
@@ -1145,6 +1154,7 @@ export interface PlatformServices {
   readonly syncTransport: SyncTransport;
   readonly audioPlayer?: AudioPlayer;
   readonly deviceSpeech?: DeviceSpeechPlayer;
+  readonly haptics?: HapticsFeedback;
   readonly googleOAuthConfigured: boolean;
   readonly googlePickerConfigured: boolean;
   readonly supportsLocalFolderSync: boolean;

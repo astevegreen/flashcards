@@ -307,6 +307,38 @@ html[data-scheme='dark'] .pinyin-tone-4 {
   animation: study-card-bounce-right 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Tactile study card transitions: instant 1:1 finger tracking while dragging, physics spring
+   snap-back on release (with ease-out fallback for browsers without linear()), and compositor-only
+   entrances guarded by prefers-reduced-motion. */
+.study-card {
+  transition:
+    border-color 140ms ease-out,
+    box-shadow 140ms ease-out;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .study-card[data-dragging='false'] {
+    transition:
+      transform 220ms ease-out,
+      border-color 140ms ease-out,
+      box-shadow 140ms ease-out;
+    transition-timing-function: linear(0, 0.48 22%, 1.05 56%, 0.99 82%, 1), ease-out, ease-out;
+  }
+  @keyframes swipe-badge-detent {
+    0% {
+      transform: scale(0.92);
+    }
+    60% {
+      transform: scale(1.06);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  .swipe-badge-detent {
+    animation: swipe-badge-detent 180ms ease-out;
+  }
+}
+
 /* Auto-fit card text tiers (chosen from visible text length in packages/ui/src/study/fitText.ts).
    Sizes are rem-clamped so the OS / browser text size still scales them. */
 .card-fit {

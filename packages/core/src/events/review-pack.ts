@@ -14,6 +14,16 @@
  */
 import { compareCodeUnits } from '../compare.ts';
 import type { AnswerMode, ReviewRating, ReviewRecord } from '../model/types.ts';
+import {
+  ID_BYTES,
+  StringDict,
+  formatPackedHlc,
+  isInt,
+  parseCanonicalHlc,
+  readUuid,
+  sortIfNeeded,
+  writeUuid,
+} from './pack-util.ts';
 import type { PackedReviewSource, ReviewLog } from './review-log.ts';
 
 /** Each column's array type. All hold one element per review, except `ids` (16 bytes). */
@@ -37,7 +47,6 @@ export type ReviewColumns = {
 
 export const REVIEW_COLUMN_NAMES = Object.keys(REVIEW_COLUMNS) as (keyof ReviewColumns)[];
 
-const ID_BYTES = 16;
 const widthOf = (name: keyof ReviewColumns) => (name === 'ids' ? ID_BYTES : 1);
 
 /** Structured-cloneable. Never changed once built: hydrated logs share it. */
@@ -55,46 +64,6 @@ export interface PackedReviews {
   typedAnswers: string[];
   /** `[index in cardIds, list]` of each card kept as plain records. */
   raw: [card: number, list: ReviewRecord[]][];
-}
-
-const HEX_VALUE = new Uint8Array(128).fill(255);
-for (let i = 0; i < 16; i++) HEX_VALUE[i.toString(16).codePointAt(0) ?? 0] = i;
-const HEX_BYTE = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
-
-/** The lowercase hex digits of `text` from `start` to `end`, or -1 when one isn't. */
-function parseHex(text: string, start: number, end: number): number {
-  let value = 0;
-  for (let i = start; i < end; i++) {
-    const digit = HEX_VALUE[text.codePointAt(i) ?? 255] ?? 255;
-    if (digit > 15) return -1;
-    value = value * 16 + digit;
-  }
-  return value;
-}
-
-/** Where each byte of a uuid starts in its text. */
-const UUID_BYTE_AT = [0, 2, 4, 6, 9, 11, 14, 16, 19, 21, 24, 26, 28, 30, 32, 34] as const;
-
-/** Writes a lowercase uuid's bytes at `offset`; false when `id` isn't one. */
-function writeUuid(id: string, out: Uint8Array, offset: number): boolean {
-  if (typeof id !== 'string' || id.length !== 36) return false;
-  if (id[8] !== '-' || id[13] !== '-' || id[18] !== '-' || id[23] !== '-') return false;
-  for (let i = 0; i < ID_BYTES; i++) {
-    const at = UUID_BYTE_AT[i] ?? 0;
-    const byte = parseHex(id, at, at + 2);
-    if (byte < 0) return false;
-    out[offset + i] = byte;
-  }
-  return true;
-}
-
-function readUuid(ids: Uint8Array, offset: number): string {
-  let id = '';
-  for (let i = 0; i < ID_BYTES; i++) {
-    if (i === 4 || i === 6 || i === 8 || i === 10) id += '-';
-    id += HEX_BYTE[ids[offset + i] ?? 0] ?? '';
-  }
-  return id;
 }
 
 /** The first index in ascending `rows` that is not below `row`. */
@@ -115,36 +84,10 @@ function createColumns(rows: number): ReviewColumns {
   ) as unknown as ReviewColumns;
 }
 
-const isInt = (value: unknown, min: number, max: number) =>
-  Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
-
-/** Strings by index, up to what the column that holds the index can count. */
-class Dictionary {
-  readonly values: string[];
-  private readonly indexes: Map<string, number>;
-  private readonly limit: number;
-
-  constructor(values: readonly string[], limit: number) {
-    this.values = [...values];
-    this.indexes = new Map(values.map((v, i) => [v, i]));
-    this.limit = limit;
-  }
-
-  /** The value's index, or -1 when it isn't a string or there is no room for it. */
-  indexOf(value: unknown): number {
-    if (typeof value !== 'string') return -1;
-    const known = this.indexes.get(value);
-    if (known !== undefined) return known;
-    if (this.values.length >= this.limit) return -1;
-    this.indexes.set(value, this.values.length);
-    return this.values.push(value) - 1;
-  }
-}
-
 class ReviewPacker {
   private readonly columns: ReviewColumns;
-  private readonly modes: Dictionary;
-  private readonly devices: Dictionary;
+  private readonly modes: StringDict;
+  private readonly devices: StringDict;
   private readonly typedRows: number[] = [];
   private readonly typedAnswers: string[] = [];
   private rows = 0;
@@ -152,8 +95,8 @@ class ReviewPacker {
   /** Starts from the dictionaries of `source`, so rows copied from it keep their indexes. */
   constructor(rows: number, source: PackedReviews | undefined) {
     this.columns = createColumns(rows);
-    this.modes = new Dictionary(source?.modes ?? [], 1 << 8);
-    this.devices = new Dictionary(source?.devices ?? [], 1 << 16);
+    this.modes = new StringDict(source?.modes ?? [], 1 << 8);
+    this.devices = new StringDict(source?.devices ?? [], 1 << 16);
   }
 
   /** Copies the rows `from` up to `to` of `source` as they are. */
@@ -197,23 +140,21 @@ class ReviewPacker {
     if (!isInt(r.rating, 0, 0xff) || !isInt(r.tz_offset, -0x8000, 0x7fff)) return false;
     if (!isInt(r.duration_ms, 0, 0xffffffff)) return false;
     if (!isInt(r.fsrs_params_version, 0, 0xffff)) return false;
-    if (typeof r.hlc !== 'string' || r.hlc[12] !== '-' || r.hlc[17] !== '-') return false;
-    const wall = parseHex(r.hlc, 0, 12);
-    const counter = parseHex(r.hlc, 13, 17);
-    if (wall < 0 || counter < 0 || !writeUuid(r.review_id, c.ids, row * ID_BYTES)) return false;
+    const parsedHlc = parseCanonicalHlc(r.hlc);
+    if (!parsedHlc || !writeUuid(r.review_id, c.ids, row * ID_BYTES)) return false;
     const mode = this.modes.indexOf(r.answer_mode);
-    const device = this.devices.indexOf(r.hlc.slice(18));
+    const device = this.devices.indexOf(parsedHlc.device);
     if (mode < 0 || device < 0) return false;
     c.rating[row] = r.rating;
     c.mode[row] = mode;
     c.tzOffset[row] = r.tz_offset;
     c.paramsVersion[row] = r.fsrs_params_version;
-    c.hlcCounter[row] = counter;
+    c.hlcCounter[row] = parsedHlc.counter;
     c.hlcDevice[row] = device;
     c.durationMs[row] = r.duration_ms;
     c.reviewedAt[row] = r.reviewed_at;
     c.dueAt[row] = r.resulting_due_at;
-    c.hlcWall[row] = wall;
+    c.hlcWall[row] = parsedHlc.wall;
     if (r.typed_answer !== undefined) {
       this.typedRows.push(row);
       this.typedAnswers.push(r.typed_answer);
@@ -256,7 +197,7 @@ function cardsToPack(log: ReviewLog, source: PackedReviewRows | undefined) {
     cards.push([cardId, held]);
     total += count;
   }
-  cards.sort((a, b) => compareCodeUnits(a[0], b[0]));
+  sortIfNeeded(cards, (a, b) => compareCodeUnits(a[0], b[0]));
   return { cards, total };
 }
 
@@ -374,9 +315,6 @@ export class PackedReviewRows implements PackedReviewSource {
     let typed = lowerBound(typedRows, start);
     const list: ReviewRecord[] = [];
     for (let row = start; row < end; row++) {
-      const wall = (c.hlcWall[row] ?? 0).toString(16).padStart(12, '0');
-      const counter = (c.hlcCounter[row] ?? 0).toString(16).padStart(4, '0');
-      // Keys in the order `applyReviewRecorded` writes them.
       const record: ReviewRecord = {
         review_id: readUuid(c.ids, row * ID_BYTES),
         card_id: cardId,
@@ -387,7 +325,11 @@ export class PackedReviewRows implements PackedReviewSource {
         answer_mode: (modes[c.mode[row] ?? 0] ?? 'flip') as AnswerMode,
         fsrs_params_version: c.paramsVersion[row] ?? 0,
         resulting_due_at: c.dueAt[row] ?? 0,
-        hlc: `${wall}-${counter}-${devices[c.hlcDevice[row] ?? 0] ?? ''}`,
+        hlc: formatPackedHlc(
+          c.hlcWall[row] ?? 0,
+          c.hlcCounter[row] ?? 0,
+          devices[c.hlcDevice[row] ?? 0] ?? '',
+        ),
       };
       if (typedRows[typed] === row) record.typed_answer = typedAnswers[typed++] ?? '';
       list.push(record);
