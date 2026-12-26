@@ -61,22 +61,15 @@ jobs:
           VITE_MS_TENANT: ${{ secrets.VITE_MS_TENANT }}
           VITE_PACK_CATALOG_URL: ${{ secrets.VITE_PACK_CATALOG_URL }}
           VITE_STARTER_CATALOG_URL: ${{ secrets.VITE_STARTER_CATALOG_URL }}
-          VITE_ENABLE_LICENSE_GATE: ${{ secrets.VITE_ENABLE_LICENSE_GATE }}
-          VITE_LICENSE_PUBLIC_KEY: ${{ secrets.VITE_LICENSE_PUBLIC_KEY }}
+          # The hosted web app is the free demo (owner, 13 Dec 2026): always gated, and no licence keys.
+          VITE_ENABLE_LICENSE_GATE: 'true'
           VITE_PICKER_PAGE_URL: ${{ secrets.VITE_PICKER_PAGE_URL }}
           VITE_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DESKTOP_CLIENT_ID }}
           VITE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.VITE_GOOGLE_IOS_CLIENT_ID }}
-          VITE_STORE_LICENSE_KEYS: ${{ secrets.VITE_STORE_LICENSE_KEYS }}
-        # A build that will be deployed must carry its release settings first (scripts/check-release-env.mjs):
-        # the licence key too when the licence gate is on. Without the token nothing deploys, so it still builds.
+        # A build that will be deployed must carry its release settings first (scripts/check-release-env.mjs).
+        # Without the token nothing deploys, so it still builds.
         run: |
-          if [ "$HAS_TOKEN" = "true" ]; then
-            if [ "$VITE_ENABLE_LICENSE_GATE" = "true" ]; then
-              node scripts/check-release-env.mjs --target web
-            else
-              node scripts/check-release-env.mjs --target web --personal
-            fi
-          fi
+          if [ "$HAS_TOKEN" = "true" ]; then node scripts/check-release-env.mjs --target web; fi
           pnpm --filter "@flash/web..." build
 
       - name: Check the build carries the repo's picker

@@ -7,7 +7,7 @@ Active owner decisions, launch blockers, and remaining backlog/real-device verif
 ## Owner Decisions Open
 
 - [ ] **Store publisher name for the MSIX (`tauri.microsoftstore.conf.json`) (#292).** Needs the Microsoft Partner Center publisher identity.
-- [ ] **Make the live website the limited demo (`PR #335`, `held`).** Owner, 15 Dec: wait until the desktop app is downloadable. Demo wording in the PR description still needs owner approval before merging (recommend the wording as written).
+- [ ] **Cloud sync that a visitor connected before the web app became the demo keeps running on its own (#335).** `useSyncController` never checks the entitlement; only Sync now and connecting do. Recommend keep: turning it off could strand reviews that had not been uploaded.
 - [ ] **App name / package ID / production domain:** `glōssa` is live in app manifests and store copy; `app.flashcards.localfirst` and the production domain stay unchanged until finalized.
 - [ ] **A device whose saved history is partly unreadable still lets you study and sync (W03).** Shows a dismissible banner, writes no local snapshot, and offers no rebuild until history is whole. Recommend keep: blocking study would not restore the missing history.
 - [ ] **CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to `-`, `=`, `+`, `@` (breaking cards like `-ing` or `= equals`). Recommend keep off by default; stays available under "For other apps".
