@@ -319,7 +319,8 @@ describe('new reviews continue a card schedule', () => {
       ),
       { numRuns: 300 },
     );
-  });
+    // CPU-bound: 0.8 s alone, 6 s beside the pre-push hook's type checks and lint.
+  }, 30_000);
 
   it('continues from the stored schedule rather than replaying the history', () => {
     const { setup, log } = buildLog([review(1), review(48), review(48)]);
