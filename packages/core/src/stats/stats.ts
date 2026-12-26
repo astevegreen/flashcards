@@ -1,7 +1,9 @@
 import {
+  deckDeletedAt,
   getActiveReviews,
   getActiveFsrsParamsVersion,
   isCardSuspended,
+  isReviewActive,
   resolveDeckFsrsConfig,
   type CollectionState,
 } from '../events/replay.ts';
@@ -519,7 +521,7 @@ function longestStudyStreak(studiedDays: ReadonlySet<number>): number {
 function buildHeatmap(
   heatCounts: readonly number[],
   studiedDays: ReadonlySet<number>,
-  calendar: StatsCalendar,
+  calendar: Pick<StatsCalendar, 'today' | 'heatmapStart'>,
   heatmapDays: number,
 ): HeatmapStats {
   const { today, heatmapStart } = calendar;
@@ -544,6 +546,54 @@ function buildHeatmap(
     studiedToday,
     totalDaysStudied: studiedDays.size,
   };
+}
+
+/**
+ * The `heatmap` part of `computeCollectionStats` alone, for the end of a study session. It counts
+ * reviews that are still packed from their columns: the full statistics decode every review the
+ * collection has, which stalls the screen on a large one, and leave them decoded, so the next
+ * snapshot save has to pack them all again.
+ */
+export function computeStudyActivity(
+  state: CollectionState,
+  options: Pick<
+    CollectionStatsOptions,
+    'nowMs' | 'tzOffsetMinutes' | 'dayStartHour' | 'heatmapDays'
+  >,
+): HeatmapStats {
+  const heatmapDays = clampWindow(options.heatmapDays, DEFAULT_STATS_HEATMAP_DAYS);
+  const { decks, cards } = resolveStatsScope(state);
+  const dayStart = resolveAggregateDayStart(
+    decks,
+    options.dayStartHour ?? state.preferences.day_start_hour,
+  );
+  const today = getStudyDayIndex(options.nowMs, options.tzOffsetMinutes, dayStart);
+  const heatmapStart = today - heatmapDays + 1;
+
+  const heatCounts = new Array<number>(heatmapDays).fill(0);
+  const studiedDays = new Set<number>();
+  const addReview = (reviewedAt: number, tzOffset: number) => {
+    const day = Math.min(today, getStudyDayIndex(reviewedAt, tzOffset, dayStart));
+    studiedDays.add(day);
+    const slot = day - heatmapStart;
+    if (slot >= 0) heatCounts[slot] = (heatCounts[slot] ?? 0) + 1;
+  };
+
+  const undoneCardIds = new Set<string | undefined>();
+  for (const reviewId of state.undoneReviewIds) {
+    undoneCardIds.add(state.reviewIdToCardId.get(reviewId));
+  }
+  for (const { id, deck_id: deckId } of cards) {
+    // Only these can hold a review that doesn't count, which takes the whole record to tell.
+    if (undoneCardIds.has(id) || deckDeletedAt(state, deckId) !== '') {
+      for (const r of state.reviewsByCard.peek(id) ?? []) {
+        if (isReviewActive(state, r, deckId)) addReview(r.reviewed_at, r.tz_offset);
+      }
+    } else {
+      state.reviewsByCard.eachTime(id, addReview);
+    }
+  }
+  return buildHeatmap(heatCounts, studiedDays, { today, heatmapStart }, heatmapDays);
 }
 
 /**

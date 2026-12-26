@@ -433,7 +433,7 @@ It runs on pull requests and pushes to `main` that touch `apps/mobile/`,
 changes), and on demand from the Actions tab (**Run workflow**). On a pull request it is part of CI's
 required `verify` check, so a Capacitor or Gradle update can't merge until both shells build. It
 proves that the native code compiles and links, and that the iOS app carries its privacy manifests.
-It does not run it: the Keychain/Keystore round trip, the OneDrive redirect and the rest of `docs/follow-ups.md` "Not verified on real devices" still need a device.
+It does not run it: the Keychain/Keystore round trip, the OneDrive redirect and the rest of `docs/follow-ups.md` "Real-Device, Store & External-Service Verification" still need a device.
 
 ## Desktop (Tauri 2): Windows, macOS or Linux
 

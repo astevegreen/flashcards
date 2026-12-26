@@ -712,7 +712,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         <div>
           <div className="font-medium">Study day starts at</div>
           <div className="text-xs text-[var(--muted)]">
-            Local hour when daily queues and buried siblings roll over.
+            The hour a new study day begins, with new due cards and fresh daily limits.
           </div>
         </div>
         <select

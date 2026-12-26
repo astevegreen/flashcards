@@ -264,8 +264,9 @@ function mapById<T extends { id: string }>(items: readonly T[], clone: (item: T)
 export interface SerializeOptions {
   seenEvents?: boolean;
   /**
-   * Skip defensive shallow copies of review records (P6) when the caller only passes the returned
-   * object to `JSON.stringify` and never mutates or retains it.
+   * Lends the state's own notes, cards and reviews instead of copying them (P6), for a caller that
+   * reads the result at once and neither changes nor keeps it: `JSON.stringify`, or
+   * `deserializeCollectionState` without `owned`, which copies them itself.
    */
   shallow?: boolean;
 }

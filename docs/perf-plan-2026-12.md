@@ -2,12 +2,12 @@
 
 A research pass on `origin/main` 4884000, with no product change. It ranks ten build items plus
 some smaller ones, with the measurements that justify each, so a build session can start without
-redoing the baseline. The follow-ups live in `docs/follow-ups.md` under "Performance plan (8 Dec
-2026)", one entry per item, and they point here for the evidence. The scripts that produced the
-numbers are in `docs/perf-plan-2026-12-scripts.md`.
+redoing the baseline. What is still open is in `docs/follow-ups.md` under "Open Engineering & Perf
+Follow-ups". The scripts that produced the numbers are in `docs/perf-plan-2026-12-scripts.md`.
 
-**Status, per item:** none of these is built yet. When one lands, tick its follow-up entry and add
-the PR number to its heading here.
+**Status (26 Dec 2026):** items 1 to 8 are built (1 in #280 and #357, 2 in #271, 6 in #368, 7 in
+#282; item 5's stall is reduced by the packed snapshot, not gone). Item 9 waits until the bundle
+runs short of room, and item 10 is not planned. The text below is the plan as written on 8 Dec.
 
 **How to read the numbers.**
 

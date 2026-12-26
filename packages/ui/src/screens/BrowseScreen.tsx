@@ -693,7 +693,7 @@ export function BrowseScreen({
                         className="flex h-full min-w-0 flex-1 items-center justify-between gap-4 text-left hover:opacity-80"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-base font-medium">
+                          <div className="ruby-line truncate text-base font-medium">
                             <RichText
                               text={stripCloze(noteField(note, primaryKey) ?? '(empty)')}
                               lang={primaryLang}
@@ -701,7 +701,7 @@ export function BrowseScreen({
                               pinyinToneColors={state.preferences.pinyin_tone_colors}
                             />
                           </div>
-                          <div className="truncate text-xs text-[var(--muted)]">
+                          <div className="ruby-line truncate text-xs text-[var(--muted)]">
                             <RichText
                               text={stripCloze(noteField(note, secondaryKey) ?? '')}
                               lang={secondaryMeta?.lang ?? 'en'}

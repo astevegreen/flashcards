@@ -7,7 +7,15 @@
  */
 import { compareCodeUnits } from '../compare.ts';
 import type { Card, CardLearningState, CardScheduleState } from '../model/types.ts';
-import { ID_BYTES, StringDict, isInt, readUuid, sortIfNeeded, writeUuid } from './pack-util.ts';
+import {
+  ID_BYTES,
+  StringDict,
+  indexesFit,
+  isInt,
+  readUuid,
+  sortIfNeeded,
+  writeUuid,
+} from './pack-util.ts';
 
 const SCHEDULE_STRIDE = 8;
 
@@ -196,10 +204,14 @@ export function packedCardsIntact(packed: PackedCards): boolean {
     }
     prevRaw = entry[0];
   }
-  return CARD_COLUMN_NAMES.every(
-    (name) =>
-      columns[name] instanceof CARD_COLUMNS[name] &&
-      columns[name].length === count * cardColumnWidth(name),
+  return (
+    CARD_COLUMN_NAMES.every(
+      (name) =>
+        columns[name] instanceof CARD_COLUMNS[name] &&
+        columns[name].length === count * cardColumnWidth(name),
+    ) &&
+    indexesFit(columns.deck, decks.length, raw.length) &&
+    indexesFit(columns.layout, layouts.length, raw.length)
   );
 }
 

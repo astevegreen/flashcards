@@ -119,6 +119,16 @@ describe('buildCloudSnapshotState', () => {
     expect(note.fields).not.toBe(live.notes.get(note.id)?.fields);
   });
 
+  it('leaves the live records as they were when pulled events change the snapshot', () => {
+    const before = structuredClone(serializeCollectionState(live, watermarks));
+    const built = buildCloudSnapshotState(live, watermarks, remote.slice(3));
+    expect(built.totalEvents).toBeGreaterThan(getTotalAppliedEventCount(live));
+    expect(serializeCollectionState(live, watermarks)).toEqual(before);
+    for (const card of built.state.cards) {
+      expect(card.schedule).not.toBe(live.cards.get(card.id)?.schedule);
+    }
+  });
+
   it('with pulled events, or a hydrated snapshot, builds as before', () => {
     const pulled = remote.slice(3);
     expect(buildCloudSnapshotState(live, watermarks, pulled)).toEqual(

@@ -1,5 +1,5 @@
 import { formatIntervalLabel, type CollectionState } from '@flash/core';
-import { computeCollectionStats, type HeatmapDay } from '@flash/core/stats';
+import { computeStudyActivity } from '@flash/core/stats';
 import { useMemo } from 'react';
 import { setStudyFilter, type ActiveStudyFilter } from './filterStore.ts';
 
@@ -21,7 +21,10 @@ function caughtUpMessage(
   }
   if (studyFilter) return `No cards in "${studyFilter.label}" are due right now.`;
   if (buriedCount > 0) {
-    return `${buriedCount} sibling card(s) are buried until tomorrow's study day.`;
+    // Counts notes: a note studied today keeps its other cards back until the next study day.
+    const notes = buriedCount === 1 ? '1 note has' : `${buriedCount} notes have`;
+    const waiting = `${notes} another card waiting for tomorrow, so today's answers don't give it away.`;
+    return reviewed > 0 ? `Nice work. ${waiting}` : waiting;
   }
   if (reviewed > 0) {
     return 'Nice work — every scheduled card in this selection is done for now.';
@@ -45,7 +48,7 @@ const WEEKDAY_INITIAL = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 function heatLevelClass(count: number, maxCount: number): string {
   if (count <= 0) return 'bg-[var(--surface-2)] text-[var(--muted)]';
   const ratio = maxCount > 0 ? count / maxCount : 1;
-  if (ratio >= 0.75) return 'bg-emerald-500 text-white';
+  if (ratio >= 0.75) return 'bg-emerald-500 text-emerald-950';
   if (ratio >= 0.4) return 'bg-emerald-500/60 text-emerald-950 dark:text-emerald-50';
   return 'bg-emerald-500/25 text-emerald-900 dark:text-emerald-200';
 }
@@ -96,19 +99,7 @@ export function CaughtUpPanel({
 
   const activity = useMemo(() => {
     if (!state || reviewed <= 0) return null;
-    const stats = computeCollectionStats(state, {
-      nowMs,
-      tzOffsetMinutes,
-      heatmapDays: 7,
-      historyDays: 7,
-      forecastDays: 1,
-      retentionWindowDays: 1,
-    });
-    return {
-      streak: stats.heatmap.currentStreak,
-      days: stats.heatmap.days,
-      maxCount: stats.heatmap.maxCount,
-    };
+    return computeStudyActivity(state, { nowMs, tzOffsetMinutes, heatmapDays: 7 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, stateVersion, nowMs, tzOffsetMinutes, reviewed]);
 
@@ -134,7 +125,7 @@ export function CaughtUpPanel({
                 {reviewed}
               </div>
               <div className="text-[11px] font-medium text-[var(--muted)]">
-                {reviewed === 1 ? 'Card studied' : 'Cards studied'}
+                {reviewed === 1 ? 'Review' : 'Reviews'}
               </div>
             </div>
             <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
@@ -164,29 +155,34 @@ export function CaughtUpPanel({
             >
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[var(--fg)]">
-                  {activity.streak > 0 ? `${activity.streak}-day streak` : 'Session complete'}
+                  {activity.currentStreak > 0
+                    ? `${activity.currentStreak}-day streak`
+                    : 'Session complete'}
                 </span>
                 <span className="font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
                   +{reviewed} this session
                 </span>
               </div>
-              <div className="grid grid-cols-7 gap-1.5" aria-label="Last 7 study days">
-                {activity.days.map((day: HeatmapDay, idx: number) => {
+              <ol className="grid grid-cols-7 gap-1.5" aria-label="Last 7 study days">
+                {activity.days.map((day, idx) => {
                   const isToday = idx === activity.days.length - 1;
+                  const label = `${day.date}: ${day.count} ${day.count === 1 ? 'review' : 'reviews'}`;
                   return (
-                    <div
+                    <li
                       key={day.date}
-                      title={`${day.date}: ${day.count} ${day.count === 1 ? 'review' : 'reviews'}`}
-                      className={`flex flex-col items-center justify-center rounded-lg py-1 text-[11px] font-semibold tabular-nums ${heatLevelClass(
+                      title={label}
+                      aria-current={isToday ? 'date' : undefined}
+                      className={`relative flex flex-col items-center justify-center rounded-lg py-1 text-[11px] font-semibold tabular-nums ${heatLevelClass(
                         day.count,
                         activity.maxCount,
                       )} ${isToday ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--bg)]' : ''}`}
                     >
-                      <span>{WEEKDAY_INITIAL[day.weekday]}</span>
-                    </div>
+                      <span aria-hidden="true">{WEEKDAY_INITIAL[day.weekday]}</span>
+                      <span className="sr-only">{label}</span>
+                    </li>
                   );
                 })}
-              </div>
+              </ol>
             </div>
           )}
         </div>

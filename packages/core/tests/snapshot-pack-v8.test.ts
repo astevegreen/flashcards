@@ -144,6 +144,15 @@ describe('packCards (local snapshot format 8)', () => {
     const [r0, r1] = packed.raw;
     expect(r0 && r1 ? packedCardsIntact({ ...packed, raw: [r1, r0] }) : true).toBe(false);
   });
+
+  it.each(['deck', 'layout'] as const)('rejects a %s index that names no value', (column) => {
+    const packed = packCards(new Map([0, 1].map((n) => [makeCard(n).id, makeCard(n)])));
+    expect(packedCardsIntact(packed)).toBe(true);
+    const past = { ...packed.columns, [column]: Uint16Array.from([0, 9]) };
+    expect(packedCardsIntact({ ...packed, columns: past })).toBe(false);
+    const dictionary = column === 'deck' ? 'decks' : 'layouts';
+    expect(packedCardsIntact({ ...packed, [dictionary]: [] })).toBe(false);
+  });
 });
 
 describe('packFieldHlcs (local snapshot format 8)', () => {
@@ -199,6 +208,21 @@ describe('packFieldHlcs (local snapshot format 8)', () => {
     ).toBe(false);
     const [h0, h1] = packed.rawHlcs;
     expect(h0 && h1 ? packedFieldHlcsIntact({ ...packed, rawHlcs: [h1, h0] }) : true).toBe(false);
+  });
+
+  it('rejects a suffix, HLC or device index that names no value', () => {
+    const packed = packFieldHlcs(new Map([['note:n1:tags', '0199abcdef00-0000-dev-a']]));
+    expect(packedFieldHlcsIntact(packed)).toBe(true);
+    const damaged = [
+      { suffixIdx: Uint32Array.of(2) },
+      { hlcIdx: Uint32Array.of(1) },
+      { hlcDevice: Uint16Array.of(1) },
+    ];
+    for (const column of damaged) {
+      const columns = { ...packed.columns, ...column };
+      expect(packedFieldHlcsIntact({ ...packed, columns })).toBe(false);
+    }
+    expect(packedFieldHlcsIntact({ ...packed, devices: [] })).toBe(false);
   });
 });
 

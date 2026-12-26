@@ -10,6 +10,7 @@ import { compareCodeUnits } from '../compare.ts';
 import {
   StringDict,
   formatPackedHlc,
+  indexesFit,
   isInt,
   parseCanonicalHlc,
   sortIfNeeded,
@@ -157,7 +158,12 @@ export function packedFieldHlcsIntact(packed: PackedFieldHlcs): boolean {
     }
     prevRaw = entry[0];
   }
-  return true;
+  return (
+    // Suffixes are numbered from 1 (`NO_SUFFIX` is 0).
+    indexesFit(columns.suffixIdx, suffixes.length + 1) &&
+    indexesFit(columns.hlcIdx, uniqueCount) &&
+    indexesFit(columns.hlcDevice, devices.length, rawHlcs.length)
+  );
 }
 
 /** Streams unpacked `[key, hlc]` pairs in sorted key order to `visit` (zero intermediate Record). */

@@ -8,6 +8,22 @@ export interface CapacitorHapticsPlugin {
   selectionChanged(): Promise<void>;
 }
 
+/** Async, so a plugin that throws at once rejects like one that fails later. */
+async function play(plugin: CapacitorHapticsPlugin, kind: HapticFeedbackKind): Promise<void> {
+  switch (kind) {
+    case 'flip':
+    case 'rate':
+      return plugin.impact({ style: ImpactStyle.Light });
+    case 'swipe_detent':
+      return plugin.selectionChanged();
+    case 'correct':
+    case 'session_complete':
+      return plugin.notification({ type: NotificationType.Success });
+    case 'wrong':
+      return plugin.notification({ type: NotificationType.Warning });
+  }
+}
+
 /**
  * Tasteful native mobile haptics over `@capacitor/haptics`.
  *
@@ -17,24 +33,7 @@ export interface CapacitorHapticsPlugin {
 export function createCapacitorHaptics(plugin: CapacitorHapticsPlugin = Haptics): HapticsFeedback {
   return {
     trigger(kind: HapticFeedbackKind): void {
-      let pending: Promise<void>;
-      switch (kind) {
-        case 'flip':
-        case 'rate':
-          pending = plugin.impact({ style: ImpactStyle.Light });
-          break;
-        case 'swipe_detent':
-          pending = plugin.selectionChanged();
-          break;
-        case 'correct':
-        case 'session_complete':
-          pending = plugin.notification({ type: NotificationType.Success });
-          break;
-        case 'wrong':
-          pending = plugin.notification({ type: NotificationType.Warning });
-          break;
-      }
-      void pending.catch(() => undefined);
+      play(plugin, kind).catch(() => undefined);
     },
   };
 }
