@@ -222,7 +222,6 @@ export function StudyCard({
       <div className="flex shrink-0 items-start justify-between gap-2 px-4 pt-3 text-xs text-[var(--muted)] sm:px-5 sm:pt-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="truncate font-medium">{deckName}</span>
-          <span aria-hidden="true">·</span>
           <span className="rounded-md bg-[var(--surface-2)] px-1.5 py-0.5">{layoutLabel}</span>
         </div>
         {swipeIntent ? (
