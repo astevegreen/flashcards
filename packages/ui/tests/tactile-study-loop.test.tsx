@@ -4,11 +4,10 @@ import {
   createEventFactory,
   createHlcState,
   deriveNoteId,
-  type FlashEvent,
 } from '@flash/core';
 import type { HapticFeedbackKind } from '@flash/platform';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { StudyScreen } from '../src/screens/StudyScreen.tsx';
 import {
   advance,
@@ -16,147 +15,137 @@ import {
   createTestPlatform,
   flush,
   mountWithApp,
-  type Mounted,
 } from './helpers/app-harness.tsx';
 import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
 
-const T0 = Date.UTC(2026, 11, 4, 9, 0, 0);
-const DECK = 'deck-tactile-loop';
-
-function oneCardEvents(): FlashEvent[] {
-  const f = createEventFactory('dev-a', 0, createHlcState('dev-a', T0));
-  return [
-    f.create(
-      'DeckCreated',
-      {
-        deck_id: DECK,
-        name: 'Tactile',
-        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
-        language: 'ko',
-        created_at: T0,
-      },
-      T0,
-    ),
-    f.create(
-      'NoteUpserted',
-      {
-        note_id: deriveNoteId(DECK, 'n0'),
-        deck_id: DECK,
-        source_key: 'n0',
-        fields: { word: '바다', meaning: 'sea' },
-        tags: [],
-        created_order: 0,
-      },
-      T0 + 1,
-    ),
-  ];
-}
-
-function pointerEvt(
-  type: 'pointerdown' | 'pointermove' | 'pointerup',
-  clientX: number,
-  clientY: number,
+function touchPointer(
+  kind: 'pointerdown' | 'pointermove' | 'pointerup',
+  x: number,
+  y: number,
 ): PointerEvent {
-  return new PointerEvent(type, {
+  return new PointerEvent(kind, {
     bubbles: true,
-    pointerId: 1,
+    pointerId: 7,
     pointerType: 'touch',
     button: 0,
-    clientX,
-    clientY,
+    clientX: x,
+    clientY: y,
   });
 }
 
-let mounted: Mounted | undefined;
-beforeEach(() => {
-  vi.useFakeTimers({
-    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
-  });
-  vi.setSystemTime(T0 + 60 * 60 * 1000);
-});
-afterEach(async () => {
-  mounted = await teardownMounted(mounted);
-  vi.useRealTimers();
-});
-
-async function pressId(m: Mounted, id: string): Promise<void> {
-  const el = byTestId(m, id);
-  if (!el) throw new Error(`no ${id}`);
-  await click(el);
-  await flush();
-}
-
-describe('Phase 3A tactile study loop (haptics, swipe detent, session-complete summary)', () => {
-  it('fires flip, swipe_detent, rate, and session_complete haptics and renders the session summary', async () => {
-    const triggered: HapticFeedbackKind[] = [];
-    const onOpenLibrary = vi.fn();
-    mounted = await mountWithApp(<StudyScreen onOpenLibrary={onOpenLibrary} />, {
-      initialEvents: oneCardEvents(),
-      platform: createTestPlatform(createMemoryStorage(), {
-        haptics: {
-          trigger: (kind) => triggered.push(kind),
+describe('Phase 3A tactile study loop', () => {
+  it('fires flip, swipe_detent, rate, and session_complete haptics and shows the session summary', async () => {
+    const startMs = Date.UTC(2026, 11, 5, 10, 0, 0);
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
+    vi.setSystemTime(startMs + 1_800_000);
+    const factory = createEventFactory('dev-tactile', 0, createHlcState('dev-tactile', startMs));
+    const deckId = 'deck-tactile-loop';
+    const seed = [
+      factory.create(
+        'DeckCreated',
+        {
+          deck_id: deckId,
+          name: 'Tactile Deck',
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+          created_at: startMs,
         },
+        startMs,
+      ),
+      factory.create(
+        'NoteUpserted',
+        {
+          note_id: deriveNoteId(deckId, 'item-0'),
+          deck_id: deckId,
+          source_key: 'item-0',
+          fields: { word: '바다', meaning: 'sea' },
+          tags: ['nature'],
+          created_order: 0,
+        },
+        startMs + 5,
+      ),
+    ];
+
+    const cues: HapticFeedbackKind[] = [];
+    const onDone = vi.fn();
+    const mounted = await mountWithApp(<StudyScreen onOpenLibrary={onDone} />, {
+      initialEvents: seed,
+      platform: createTestPlatform(createMemoryStorage(), {
+        haptics: { trigger: (cue) => cues.push(cue) },
       }),
     });
-    const m = mounted;
-    await act(async () => m.app().setActiveDeckId(DECK));
-    await flush();
 
-    // 1. Reveal card -> fires 'flip'
-    await pressId(m, 'reveal-button');
-    expect(triggered).toContain('flip');
-
-    // 2. Drag left past commit threshold (72 px) -> shows swipe-ready detent and fires swipe_detent once
-    const card = byTestId(m, 'study-card');
-    if (!card) throw new Error('missing study-card');
-    await act(async () => {
-      card.dispatchEvent(pointerEvt('pointerdown', 200, 200));
-      card.dispatchEvent(pointerEvt('pointermove', 145, 200));
-    });
-    expect(card.dataset['swipeIntent']).toBe('good');
-    expect(card.dataset['swipeReady']).toBeUndefined();
-    expect(triggered.filter((k) => k === 'swipe_detent')).toHaveLength(0);
-
-    await act(async () => {
-      card.dispatchEvent(pointerEvt('pointermove', 120, 200));
-      card.dispatchEvent(pointerEvt('pointermove', 110, 200));
-    });
-    expect(card.dataset['swipeReady']).toBe('true');
-    expect(byTestId(m, 'swipe-progress-bar')).not.toBeNull();
-    expect(triggered.filter((k) => k === 'swipe_detent')).toHaveLength(1);
-
-    // 3. Release -> rates Easy/Good via swipe, then finish any remaining intraday step
-    await act(async () => {
-      card.dispatchEvent(pointerEvt('pointerup', 110, 200));
-    });
-    await flush();
-    expect(triggered).toContain('rate');
-
-    for (let i = 0; i < 10 && byTestId(m, 'reveal-button'); i += 1) {
-      await pressId(m, 'reveal-button');
-      await pressId(m, 'rate-easy');
-      for (let s = 0; s < 15; s += 1) await advance(60_000);
+    try {
+      await act(async () => mounted.app().setActiveDeckId(deckId));
       await flush();
+
+      const tap = async (testId: string) => {
+        const node = byTestId(mounted, testId);
+        if (!node) throw new Error(`missing testId: ${testId}`);
+        await click(node);
+        await flush();
+      };
+
+      await tap('reveal-button');
+      expect(cues).toContain('flip');
+
+      const cardEl = byTestId(mounted, 'study-card');
+      if (!cardEl) throw new Error('missing study-card');
+      await act(async () => {
+        cardEl.dispatchEvent(touchPointer('pointerdown', 220, 200));
+        cardEl.dispatchEvent(touchPointer('pointermove', 165, 200));
+      });
+      expect(cardEl.dataset['swipeIntent']).toBe('good');
+      expect(cardEl.dataset['swipeReady']).toBeUndefined();
+      expect(cues.filter((c) => c === 'swipe_detent')).toHaveLength(0);
+
+      await act(async () => {
+        cardEl.dispatchEvent(touchPointer('pointermove', 140, 200));
+        cardEl.dispatchEvent(touchPointer('pointermove', 130, 200));
+      });
+      expect(cardEl.dataset['swipeReady']).toBe('true');
+      expect(byTestId(mounted, 'swipe-progress-bar')).not.toBeNull();
+      expect(cues.filter((c) => c === 'swipe_detent')).toHaveLength(1);
+
+      await act(async () => {
+        cardEl.dispatchEvent(touchPointer('pointerup', 130, 200));
+      });
+      await flush();
+      expect(cues).toContain('rate');
+
+      // Graduate remaining intraday step so session completes cleanly
+      for (let step = 0; step < 8 && byTestId(mounted, 'reveal-button'); step += 1) {
+        await tap('reveal-button');
+        await tap('rate-easy');
+        for (let m = 0; m < 15; m += 1) await advance(60_000);
+        await flush();
+      }
+
+      await vi.waitFor(async () => {
+        await flush(1);
+        expect(byTestId(mounted, 'onboarding-sync-prompt')).not.toBeNull();
+      });
+      await tap('onboarding-sync-dismiss');
+
+      await vi.waitFor(async () => {
+        await flush(1);
+        expect(byTestId(mounted, 'session-summary')).not.toBeNull();
+      });
+      expect(
+        Number(byTestId(mounted, 'session-reviewed-count')?.textContent),
+      ).toBeGreaterThanOrEqual(1);
+      expect(byTestId(mounted, 'session-retention-pct')?.textContent).toBe('100%');
+      expect(byTestId(mounted, 'session-heatmap-7d')).not.toBeNull();
+      expect(byTestId(mounted, 'session-done-btn')?.textContent).toBe('Done');
+      expect(cues).toContain('session_complete');
+
+      await tap('session-done-btn');
+      expect(onDone).toHaveBeenCalledTimes(1);
+    } finally {
+      await teardownMounted(mounted);
+      vi.useRealTimers();
     }
-
-    // Dismiss the one-time sync prompt so the upgraded session-complete summary appears
-    await vi.waitFor(async () => {
-      await flush(1);
-      expect(byTestId(m, 'onboarding-sync-prompt')).not.toBeNull();
-    });
-    await pressId(m, 'onboarding-sync-dismiss');
-
-    await vi.waitFor(async () => {
-      await flush(1);
-      expect(byTestId(m, 'session-summary')).not.toBeNull();
-    });
-    expect(Number(byTestId(m, 'session-reviewed-count')?.textContent)).toBeGreaterThanOrEqual(1);
-    expect(byTestId(m, 'session-retention-pct')?.textContent).toBe('100%');
-    expect(byTestId(m, 'session-heatmap-7d')).not.toBeNull();
-    expect(byTestId(m, 'session-done-btn')?.textContent).toBe('Done');
-    expect(triggered).toContain('session_complete');
-
-    await pressId(m, 'session-done-btn');
-    expect(onOpenLibrary).toHaveBeenCalledTimes(1);
   }, 30_000);
 });
