@@ -135,8 +135,8 @@ describe('Hybrid Logical Clock (HLC)', () => {
     expect(receiveHlc(createHlcState('dev-a', now), issued[4] ?? '', now).wallMs).toBe(farWall);
   });
 
-  it('never moves backwards and stays deterministic when capping (property)', () => {
-    fc.assert(
+  it('never moves backwards and stays deterministic when capping (property)', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 2 ** 44 }),
         fc.integer({ min: 0, max: 0xffff }),
@@ -162,9 +162,9 @@ describe('Hybrid Logical Clock (HLC)', () => {
 });
 
 describe('encodeUtf8', () => {
-  it('matches TextEncoder on well-formed text and keeps the old bytes for lone surrogates', () => {
+  it('matches TextEncoder on well-formed text and keeps the old bytes for lone surrogates', async () => {
     const encoder = new TextEncoder();
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 64 }), (text) => {
         expect([...encodeUtf8(text)]).toEqual([...encoder.encode(text)]);
       }),

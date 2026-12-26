@@ -34,8 +34,8 @@ describe('uuidv5 and deriveCardId give the ids of the allocating implementation'
     expect(all.map((c) => c.run())).toEqual(all.map((c) => c.id));
   });
 
-  it('matches in any interleaved order (cached names, reused and growing scratch buffer)', () => {
-    fc.assert(
+  it('matches in any interleaved order (cached names, reused and growing scratch buffer)', async () => {
+    await fc.assert(
       fc.property(fc.shuffledSubarray(all, { minLength: 1 }), (cases) => {
         expect(cases.map((c) => c.run())).toEqual(cases.map((c) => c.id));
       }),

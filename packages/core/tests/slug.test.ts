@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ankiExportSlug } from '../src/export/anki/csv.ts';
 import { asciiSlug } from '../src/slug.ts';
@@ -19,9 +19,9 @@ describe('asciiSlug', () => {
     expect(ankiExportSlug('한국어')).toBe('deck');
   });
 
-  it('matches the `.flashpkg` slug it replaced on any name', () => {
+  it('matches the `.flashpkg` slug it replaced on any name', async () => {
     const name = fc.string({ unit: fc.constantFrom('a', 'Z', '9', '-', ' ', '.', '한', '_') });
-    fc.assert(
+    await fc.assert(
       fc.property(name, (n) => {
         expect(asciiSlug(n, 'x')).toBe(oldSafeSlug(n, 'x'));
       }),

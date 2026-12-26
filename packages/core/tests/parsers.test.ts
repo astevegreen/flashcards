@@ -23,7 +23,7 @@ describe('Anki furigana conversion (§6.2)', () => {
     expect(convertAnkiRuby('no brackets here')).toBe('no brackets here');
   });
 
-  it('matches the earlier regular-expression rule on any mix of spaces, brackets and scripts', () => {
+  it('matches the earlier regular-expression rule on any mix of spaces, brackets and scripts', async () => {
     // The rule as it was written before the linear scan, kept here only as the reference.
     const ideographicSpace = String.fromCodePoint(0x3000);
     const isKana = (cp: number) => (cp >= 0x3040 && cp <= 0x309f) || (cp >= 0x30a0 && cp <= 0x30ff);
@@ -60,7 +60,7 @@ describe('Anki furigana conversion (§6.2)', () => {
       'ー',
       '학',
     ];
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.constantFrom(...alphabet), { maxLength: 24 }), (chars) => {
         const input = chars.join('');
         expect(convertAnkiRuby(input)).toBe(reference(input));

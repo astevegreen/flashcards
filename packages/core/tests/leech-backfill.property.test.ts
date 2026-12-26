@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import {
@@ -428,7 +428,7 @@ describe('leech backfill (NoteTagsAdded)', () => {
     {
       timeout: 20_000,
     },
-    () => {
+    async () => {
       const tagArb = fc.constantFrom('topik-1', 'daily', 'leech', 'Leech', 'grammar::verbs');
       const actionArb: fc.Arbitrary<ScenarioAction> = fc.oneof(
         fc.record({
@@ -445,7 +445,7 @@ describe('leech backfill (NoteTagsAdded)', () => {
           dt: fc.integer({ min: -5_000, max: 60_000 }),
         }),
       );
-      fc.assert(
+      await fc.assert(
         fc.property(
           fc.array(fc.integer({ min: 0, max: LEECH_LAPSE_THRESHOLD + 2 }), {
             minLength: 3,

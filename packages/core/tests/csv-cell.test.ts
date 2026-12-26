@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { escapeCsvCell } from '../src/export/anki/select.ts';
 import { escapeDelimitedCell } from '../src/import/csv-cell.ts';
@@ -71,8 +71,8 @@ describe('escapeDelimitedCell', () => {
     expect(escapeDelimitedCell('a#', ',', { quoteLeadingHash: true })).toBe('a#');
   });
 
-  it('gives every former caller byte-identical output', () => {
-    fc.assert(
+  it('gives every former caller byte-identical output', async () => {
+    await fc.assert(
       fc.property(cell, delimiter, (value, d) => {
         expect(escapeDelimitedCell(value, d, { quoteOuterSpace: true })).toBe(
           before.csvExport(value, d),
