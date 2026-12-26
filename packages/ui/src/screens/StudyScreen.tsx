@@ -68,7 +68,7 @@ import { hasRatingSwipe, readHideRatingButtons } from '../study/hideRatingButton
 import { readRevealMoreHintDone, storeRevealMoreHintDone } from '../study/revealMoreHint.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
 import { putAskFirst, useAskWanted, useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
-import { isFirstStudySession } from '../study/firstStudySession.ts';
+import { commitFirstStudySession, peekFirstStudySession } from '../study/firstStudySession.ts';
 
 const LazySwipeGuideBanner = lazyWithRetry(() =>
   import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.SwipeGuideBanner })),
@@ -980,11 +980,14 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const syncAskPending =
     hasDecks && syncProvider === 'none' && !deferredSyncPrompt.mod && !deferredSyncPrompt.failed;
   // A phone's very first study session puts the swipe guide first; the sync prompt then waits for
-  // a later session (owner, 9 Dec 2026).
-  const firstSession = showSwipeGuide && hasDecks && isFirstStudySession(platform.storage, state);
+  // a later session (owner, 9 Dec 2026). Read purely during render and latch in the layout effect (#277).
+  const firstSession = showSwipeGuide && hasDecks && peekFirstStudySession(platform.storage, state);
   useLayoutEffect(() => {
+    if (showSwipeGuide && hasDecks) {
+      commitFirstStudySession(platform.storage, firstSession);
+    }
     if (firstSession) putAskFirst(platform.storage, 'swipe');
-  }, [firstSession, platform.storage]);
+  }, [firstSession, hasDecks, platform.storage, showSwipeGuide]);
   useAskWanted(platform.storage, 'sync', deferredSyncPrompt.mod ? undefined : syncAskPending);
   useAskWanted(platform.storage, 'swipe', showSwipeGuide && !caughtUp);
   const swipeAskFree =

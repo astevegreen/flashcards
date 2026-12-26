@@ -125,6 +125,16 @@ export class ReviewLog implements Iterable<[string, ReviewRecord[]]> {
     return held?.map((r) => ({ ...r }));
   }
 
+  /**
+   * Read-only view of the card's list for immediate JSON serialization (P6): avoids shallow-copying
+   * every review record when the caller never mutates or retains the returned array.
+   */
+  peek(cardId: string): ReviewRecord[] | undefined {
+    const held = this.lists.get(cardId);
+    if (typeof held === 'number') return this.packed?.read(held);
+    return held;
+  }
+
   /** Stores a copy of `list` (each record shallow-copied) for the card and returns that copy. */
   setCopy(cardId: string, list: readonly ReviewRecord[]): ReviewRecord[] {
     const copy = list.map((r) => ({ ...r }));

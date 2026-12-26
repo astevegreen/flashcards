@@ -1,6 +1,11 @@
 import { createEventFactory, createHlcState, type FlashEvent } from '@flash/core';
 import { buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS } from '@flash/core/samples';
-import { isPackedSnapshot, SERIALIZED_STATE_FORMAT_VERSION } from '@flash/core/snapshot';
+import {
+  isFullyPackedSnapshot,
+  isPackedSnapshot,
+  SERIALIZED_STATE_FORMAT_VERSION,
+  type PackedCollectionStateV7,
+} from '@flash/core/snapshot';
 import type { LocalSnapshotRecord } from '@flash/platform';
 import { describe, expect, it, vi } from 'vitest';
 import { planColdStart } from '../src/cold-start-replay.ts';
@@ -24,6 +29,7 @@ describe('planColdStart (cold-start hydration in main.tsx)', () => {
   it('an old-format snapshot whose log is complete is dropped for a replay of that log', async () => {
     const log = deviceLog();
     const record = snapshotOf(log, 2);
+    if (!('fieldHlcs' in record.snapshot)) throw new Error('expected plain format 2 snapshot');
     expect(Object.keys(record.snapshot.fieldHlcs).some((k) => k.includes(':settings:'))).toBe(true);
     const getAllEvents = vi.fn(async () => log);
     const plan = await planColdStart(record, getAllEvents);
@@ -88,6 +94,49 @@ describe('planColdStart (cold-start hydration in main.tsx)', () => {
       historyIncomplete: false,
     });
     expect(getAllEvents).not.toHaveBeenCalled();
+  });
+
+  it('a format 7 (reviews-only packed) snapshot is hydrated and marked for resave in format 8', async () => {
+    const log = deviceLog();
+    const v8 = snapshotOf(log);
+    const plain = snapshotOf(log, SERIALIZED_STATE_FORMAT_VERSION);
+    if (!isFullyPackedSnapshot(v8.snapshot) || isPackedSnapshot(plain.snapshot)) {
+      throw new Error('unexpected fixture shapes');
+    }
+    const v7Snapshot: PackedCollectionStateV7 = {
+      ...plain.snapshot,
+      packedReviews: v8.snapshot.packedReviews,
+    };
+    delete (v7Snapshot as unknown as { reviewsByCard?: unknown }).reviewsByCard;
+    const v7Record: LocalSnapshotRecord = { ...v8, snapshot: v7Snapshot };
+    const getAllEvents = vi.fn(async () => log);
+    expect(await planColdStart(v7Record, getAllEvents)).toEqual({
+      snapshot: v7Record,
+      replayedLog: undefined,
+      resave: true,
+      historyIncomplete: false,
+    });
+    expect(getAllEvents).not.toHaveBeenCalled();
+  });
+
+  it('a format 8 snapshot with damaged packedCards or packedFieldHlcs counts as unreadable', async () => {
+    const log = deviceLog();
+    const pulled = { [DEVICE]: log.length };
+    const badCards = snapshotOf(log);
+    if (!isFullyPackedSnapshot(badCards.snapshot)) throw new Error('not v8');
+    badCards.snapshot.packedCards.columns = {
+      ...badCards.snapshot.packedCards.columns,
+      flags: new Uint8Array(999),
+    };
+    expect((await planColdStart(badCards, async () => log, pulled)).snapshot).toBeUndefined();
+
+    const badHlcs = snapshotOf(log);
+    if (!isFullyPackedSnapshot(badHlcs.snapshot)) throw new Error('not v8');
+    badHlcs.snapshot.packedFieldHlcs.columns = {
+      ...badHlcs.snapshot.packedFieldHlcs.columns,
+      hlcIdx: new Uint32Array(999),
+    };
+    expect((await planColdStart(badHlcs, async () => log, pulled)).snapshot).toBeUndefined();
   });
 });
 

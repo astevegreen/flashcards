@@ -31,7 +31,7 @@ describe('localSnapshotKeyOf', () => {
     const [own, ...older] = localSnapshotKeys();
     expect(localSnapshotKeyOf(serializeLocalSnapshot(state))).toBe(own);
     expect(localSnapshotKeyOf(serializeCollectionState(state))).toBe('latest');
-    expect(older).toEqual(['latest']);
+    expect(older).toEqual(['latest-v7', 'latest']);
   });
 
   it('the local format is always ahead of the state format it stores', () => {

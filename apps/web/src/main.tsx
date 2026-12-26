@@ -1,6 +1,7 @@
 import {
   applyEvents,
   applyEventsWithDiff,
+  compactAppliedEvents,
   createEmptyState,
   createEventFactory,
   createHlcState,
@@ -282,6 +283,7 @@ async function boot(): Promise<void> {
       applyEventsWithDiff(initialState, delta.events);
     }
     if (resaveSnapshot) {
+      compactAppliedEvents(initialState);
       storage
         .setLocalSnapshot({
           snapshot: serializeLocalSnapshot(initialState, {
@@ -319,6 +321,9 @@ async function boot(): Promise<void> {
     }
 
     initialState = applyEvents(createEmptyState(), events);
+    if (events.length >= 200 || resaveSnapshot || historyIncomplete) {
+      compactAppliedEvents(initialState);
+    }
 
     // Save a local snapshot so later cold starts replay only the events after it
     if (events.length > 0 && !historyIncomplete) {
