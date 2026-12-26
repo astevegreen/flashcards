@@ -329,6 +329,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   } | null>(null);
   // Set when each showing commits (the layout effect below), before any rating can read it.
   const cardShownAtRef = useRef(0);
+  // Prevents rapid double-taps on a rating button from double-rating the same showing before React commits.
+  const lastRatedShowingRef = useRef<string | null>(null);
   // Session summary metrics for the lazy CaughtUpPanel (stacked so Undo restores exact counts).
   const [sessionEntries, setSessionEntries] = useState<
     ReadonlyArray<{ remembered: boolean; durationMs: number }>
@@ -686,6 +688,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     (rating: ReviewRating, options?: { allowUnrevealed?: boolean }) => {
       if (!currentCard) return;
       if (!canRate && !options?.allowUnrevealed) return;
+      if (lastRatedShowingRef.current === showingKey) return;
+      lastRatedShowingRef.current = showingKey;
       platform.haptics?.trigger('rate');
       unlockAudio();
       stopAudio();
@@ -717,6 +721,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       platform.haptics,
       rateCard,
       showing,
+      showingKey,
       stopAudio,
       stampQueue,
       studyFilter,

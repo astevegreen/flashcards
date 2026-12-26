@@ -1,5 +1,6 @@
 import {
   compareCodeUnits,
+  createNoteSearchIndex,
   filterBrowseNoteIds,
   isCardSuspended,
   isLeechCard,
@@ -8,7 +9,6 @@ import {
   listCategories,
   normalizeCardFilter,
   normalizeTagList,
-  noteMatchesSearchText,
   stripCloze,
   type CardStateKind,
   type CategoryCriterion,
@@ -226,7 +226,7 @@ export function BrowseScreen({
   const filtersOnClock = stateFilter === 'due';
   const filterNowMs = filtersOnClock ? clock.nowMs : 0;
   const filterTzOffsetMinutes = filtersOnClock ? clock.tzOffsetMinutes : 0;
-  const filteredNotes = useMemo(() => {
+  const baseFilteredNotes = useMemo(() => {
     // "Due today" leaves suspended cards out, like Study (Phase 9).
     const matchingNoteIds = filterBrowseNoteIds(
       state,
@@ -238,8 +238,6 @@ export function BrowseScreen({
     for (const note of state.notes.values()) {
       if (!matchingNoteIds.has(note.id)) continue;
       if (needsReviewOnly && !isUnreviewedAiNote(note)) continue;
-      // One search rule with MCP `search_notes` (core `noteMatchesSearchText`).
-      if (!noteMatchesSearchText(note, deferredQuery)) continue;
       list.push(note);
     }
     list.sort((a, b) => a.created_order - b.created_order || (a.id < b.id ? -1 : 1));
@@ -250,11 +248,21 @@ export function BrowseScreen({
     stateVersion,
     filterNowMs,
     filterTzOffsetMinutes,
-    deferredQuery,
     cardFilter,
     needsReviewOnly,
     showArchivedOnly,
   ]);
+
+  const noteSearchIndex = useMemo(
+    () => createNoteSearchIndex(baseFilteredNotes),
+    [baseFilteredNotes],
+  );
+  // One search rule with MCP `search_notes` (core `noteMatchesSearchText`), indexed once per
+  // filter/state change so typing into a 20k-card Library stays fast without re-sorting.
+  const filteredNotes = useMemo(
+    () => noteSearchIndex.filter(deferredQuery),
+    [noteSearchIndex, deferredQuery],
+  );
 
   const selectedVisible = useMemo(
     () => filteredNotes.filter((n) => selected.has(n.id)).map((n) => n.id),
