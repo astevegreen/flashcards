@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { compareCodeUnits } from '../src/compare.ts';
 import {
@@ -225,9 +225,9 @@ describe('hydrating a snapshot from before #146 (deck create settings)', () => {
 
   const actionArb = deckSettingsActionArb(DEVICES.length);
 
-  it('hydrating a pre-#146 snapshot of a prefix and applying the tail equals a full replay', () => {
+  it('hydrating a pre-#146 snapshot of a prefix and applying the tail equals a full replay', async () => {
     let exactRuns = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 1, maxLength: 20 }),
         fc.integer({ min: 0, max: DEVICES.length - 1 }),

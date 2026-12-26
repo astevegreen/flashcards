@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   buildDeckFolderSavedPayload,
@@ -466,8 +466,8 @@ const valueFor = (field: keyof DeckPresetSettingsShape) =>
 const edit = settingsField.chain((field) => valueFor(field).map((value) => ({ field, value })));
 
 describe('presets across devices', () => {
-  it('two devices’ concurrent edits reach every member deck, in any delivery order', () => {
-    fc.assert(
+  it('two devices’ concurrent edits reach every member deck, in any delivery order', async () => {
+    await fc.assert(
       fc.property(
         edit,
         edit,

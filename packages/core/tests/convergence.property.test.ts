@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
@@ -62,7 +62,7 @@ function canonicalSnapshot(state: CollectionState) {
 }
 
 describe('Multi-device CRDT/event-log convergence (fast-check property test)', () => {
-  it('converges to identical decks, notes, cards, and FSRS schedules under arbitrary event interleaving & duplicates, deck archives, re-created decks and note moves', () => {
+  it('converges to identical decks, notes, cards, and FSRS schedules under arbitrary event interleaving & duplicates, deck archives, re-created decks and note moves', async () => {
     const deckId = 'deck-prop-1';
     const deckIds = [deckId, 'deck-prop-2'] as const;
     const noteKeys = ['n1', 'n2', 'n3'];
@@ -151,7 +151,7 @@ describe('Multi-device CRDT/event-log convergence (fast-check property test)', (
       }),
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 5, maxLength: 30 }),
         fc.integer({ min: 1, max: 10_000 }),

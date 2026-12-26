@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import { applyEvents, createEventFactory, type CollectionState } from '../src/events/replay.ts';
@@ -99,7 +99,7 @@ describe('MediaAdded / MediaRemoved converge in any delivery order (D20)', () =>
     expect(hydrated.media.get(hash)?.tts_key).toBe('k-new');
   });
 
-  it('replay, snapshots and worker patches all agree under any interleaving', () => {
+  it('replay, snapshots and worker patches all agree under any interleaving', async () => {
     const opArb = fc.record({
       remove: fc.boolean(),
       hash: fc.integer({ min: 0, max: 1 }),
@@ -110,7 +110,7 @@ describe('MediaAdded / MediaRemoved converge in any delivery order (D20)', () =>
       langKey: fc.option(fc.constantFrom('l1', 'l2'), { nil: undefined }),
       dt: fc.integer({ min: -2_000, max: 30_000 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(opArb, { minLength: 1, maxLength: 18 }),
         fc.integer({ min: 1, max: 1_000_000 }),

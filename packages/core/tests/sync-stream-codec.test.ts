@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { gzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
@@ -128,7 +128,7 @@ function eventsFrom(rows: ReadonlyArray<{ word: string; meaning: string; extra?:
 describe('streamed sync decode matches the whole-file decode byte for byte', () => {
   it('safeGunzipStream returns the same bytes as safeGunzip for any chunking', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.uint8Array({ maxLength: 60_000 }),
         fc.integer({ min: 0, max: 9 }),
         cutsArb,
@@ -146,7 +146,7 @@ describe('streamed sync decode matches the whole-file decode byte for byte', () 
 
   it('decodeEventsSegmentStream gives the same events as decodeEventsSegment', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.array(eventArb, { maxLength: 60 }), cutsArb, async (rows, cuts) => {
+      fc.property(fc.array(eventArb, { maxLength: 60 }), cutsArb, async (rows, cuts) => {
         const events = eventsFrom(rows);
         const segment = encodeEventsSegment(events);
         const whole = decodeEventsSegment(segment);
@@ -161,7 +161,7 @@ describe('streamed sync decode matches the whole-file decode byte for byte', () 
 
   it('decodeSyncSnapshotStream gives the same snapshot as decodeSyncSnapshot', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.array(eventArb, { maxLength: 40 }), cutsArb, async (rows, cuts) => {
+      fc.property(fc.array(eventArb, { maxLength: 40 }), cutsArb, async (rows, cuts) => {
         const events = eventsFrom(rows);
         const state = applyEvents(createEmptyState(), events);
         const snapshot: SyncSnapshot = {
@@ -188,7 +188,7 @@ describe('streamed sync decode matches the whole-file decode byte for byte', () 
 
   it('refuses exactly the payloads the whole-file decode refuses (corrupt or truncated gzip)', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(eventArb, { minLength: 1, maxLength: 10 }),
         fc.nat(),
         fc.nat({ max: 255 }),

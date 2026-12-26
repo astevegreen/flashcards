@@ -192,8 +192,8 @@ describe('Multi-variant Cloze card derivation, sibling burying & convergence', (
     expect(state.cards.get(c3Id)?.variant).toBe(3);
   });
 
-  it('converges identically across arbitrary permutations of cloze edits & reviews (fast-check)', () => {
-    fc.assert(
+  it('converges identically across arbitrary permutations of cloze edits & reviews (fast-check)', async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

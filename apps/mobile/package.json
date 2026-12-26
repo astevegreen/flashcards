@@ -14,18 +14,18 @@
     "open:ios": "cap open ios"
   },
   "dependencies": {
-    "@capacitor-community/sqlite": "^8.1.1",
-    "@capacitor-mlkit/digital-ink-recognition": "^8.2.2",
+    "@capacitor-community/sqlite": "^9.0.0",
+    "@capacitor-mlkit/digital-ink-recognition": "^9.0.0",
     "@capacitor/android": "^9.2.0",
     "@capacitor/app": "^9.0.2",
     "@capacitor/browser": "^9.0.2",
     "@capacitor/core": "^9.2.0",
     "@capacitor/filesystem": "^9.0.0",
     "@capacitor/ios": "^9.2.0",
-    "@capacitor/local-notifications": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/share": "^9.0.2",
-    "@capawesome/capacitor-file-picker": "^8.1.1",
-    "@capgo/capacitor-social-login": "^9.0.2",
+    "@capawesome/capacitor-file-picker": "^9.0.0",
+    "@capgo/capacitor-social-login": "^9.0.3",
     "@capgo/native-purchases": "^9.0.1",
     "@flash/capacitor-secure-storage": "workspace:*"
   },
