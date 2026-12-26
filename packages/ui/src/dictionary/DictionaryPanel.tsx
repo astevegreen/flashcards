@@ -1281,7 +1281,7 @@ export function DictionaryPanel({
             placeholder={
               direction === 'from-english'
                 ? 'Type an English word: eat, school, blue…'
-                : 'Search 한국어, ㅎㄱ, hanguk, Hanja, Kanji, Pinyin, or English…'
+                : 'Search 한국어, Hanja, Kanji, Pinyin…'
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
