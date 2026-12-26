@@ -32,11 +32,9 @@ interface StoreTarget {
 }
 
 const ALL_TARGETS: readonly StoreTarget[] = [
-  // Google Play: phone (1081x1921, 9:16), 7" tablet (1200x1920), 10" tablet (1600x2560)
   { store: 'google-play', device: 'phone', width: 412, height: 732, scale: 2.625, touch: true },
   { store: 'google-play', device: 'tablet-7in', width: 600, height: 960, scale: 2, touch: true },
   { store: 'google-play', device: 'tablet-10in', width: 800, height: 1280, scale: 2, touch: true },
-  // Apple App Store: 6.7" iPhone (1290x2796 @3x), 12.9" iPad (2048x2732 @2x)
   {
     store: 'apple-app-store',
     device: 'iphone-6.7in',
@@ -53,7 +51,6 @@ const ALL_TARGETS: readonly StoreTarget[] = [
     scale: 2,
     touch: true,
   },
-  // Microsoft Store: desktop 1920x1080 and 1366x768
   {
     store: 'microsoft-store',
     device: 'desktop-1920x1080',
@@ -73,6 +70,130 @@ const ALL_TARGETS: readonly StoreTarget[] = [
 ];
 
 type ThemeKind = 'light' | 'dark';
+type ShowcaseDeck = {
+  id: string;
+  name: string;
+  noteTypeId: string;
+  language: string;
+  layoutId: string;
+  rows: ReadonlyArray<
+    readonly [string, string, string, string, string, readonly string[], string?]
+  >;
+};
+
+const SHOWCASE_DECKS: readonly ShowcaseDeck[] = [
+  {
+    id: 'showcase-ko-hanja',
+    name: 'Korean Core + Hanja',
+    noteTypeId: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+    language: 'ko',
+    layoutId: 'layout:vocab-ko:recognition',
+    rows: [
+      [
+        'ko-1',
+        '약속 (約束)',
+        'yak-sok',
+        'promise; appointment',
+        '내일 오후 세 시에 친구와 약속이 있어요.',
+        ['TOPIK::1', 'daily'],
+        '約 (맺을 약) + 束 (묶을 속)',
+      ],
+      [
+        'ko-2',
+        '도서관 (圖書館)',
+        'do-seo-gwan',
+        'library',
+        '주말마다 조용한 도서관에서 한국어를 공부해요.',
+        ['TOPIK::1', 'places'],
+        '圖 (그림 도) + 書 (글 서) + 館 (집 관)',
+      ],
+      [
+        'ko-3',
+        '경험 (經驗)',
+        'gyeong-heom',
+        'experience',
+        '혼자 여행한 것은 정말 값진 경험이었어요.',
+        ['TOPIK::2', 'life'],
+        '經 (지날 경) + 驗 (시험 험)',
+      ],
+      [
+        'ko-4',
+        '준비 (準備)',
+        'jun-bi',
+        'preparation; getting ready',
+        '발표 준비를 미리 끝내서 마음이 편해요.',
+        ['TOPIK::1', 'daily'],
+        '準 (준할 준) + 備 (갖출 비)',
+      ],
+    ],
+  },
+  {
+    id: 'showcase-ja-furigana',
+    name: 'Japanese Essentials (JA)',
+    noteTypeId: BUILTIN_NOTE_TYPE_IDS.VOCAB_JA,
+    language: 'ja',
+    layoutId: 'layout:vocab-ja:recognition',
+    rows: [
+      [
+        'ja-1',
+        '図書館[としょかん]',
+        'としょかん',
+        'library',
+        '毎日[まいにち]図書館[としょかん]で日本語[にほんご]を勉強[べんきょう]します。',
+        ['JLPT::N5', 'places'],
+      ],
+      [
+        'ja-2',
+        '経験[けいけん]',
+        'けいけん',
+        'experience',
+        '日本[にほん]での留学[りゅうがく]は大切[たいせつ]な経験[けいけん]になりました。',
+        ['JLPT::N4', 'life'],
+      ],
+      [
+        'ja-3',
+        '季節[きせつ]',
+        'きせつ',
+        'season (of the year)',
+        '私[わたし]の一番[いちばん]好[す]きな季節[きせつ]は秋[あき]です。',
+        ['JLPT::N4', 'nature'],
+      ],
+    ],
+  },
+  {
+    id: 'showcase-zh-pinyin',
+    name: 'Mandarin Basics (ZH)',
+    noteTypeId: BUILTIN_NOTE_TYPE_IDS.VOCAB_ZH,
+    language: 'zh-Hans',
+    layoutId: 'layout:vocab-zh:recognition',
+    rows: [
+      [
+        'zh-1',
+        '旅行',
+        'lǚ xíng',
+        'to travel; journey',
+        '我[wǒ] 下[xià] 个[ge] 月[yuè] 想[xiǎng] 去[qù] 台北[tái běi] 旅行[lǚ xíng]。',
+        ['HSK::2', 'travel'],
+      ],
+      [
+        'zh-2',
+        '图书馆',
+        'tú shū guǎn',
+        'library',
+        '这[zhè] 家[jiā] 图书馆[tú shū guǎn] 非常[fēi cháng] 安静[ān jìng]。',
+        ['HSK::3', 'places'],
+      ],
+      [
+        'zh-3',
+        '习惯',
+        'xí guàn',
+        'habit; to be accustomed to',
+        '每天[měi tiān] 复习[fù xí] 十分钟[shí fēn zhōng] 是[shì] 好[hǎo] 习惯[xí guàn]。',
+        ['HSK::3', 'daily'],
+      ],
+    ],
+  },
+];
 
 const selectedStores = process.env['STORE_TARGETS']
   ? new Set(process.env['STORE_TARGETS'].split(',').map((s) => s.trim()))
@@ -95,194 +216,47 @@ function buildShowcaseSnapshot() {
   const baseMs = now - 15 * 86_400_000;
   const state = createEmptyState();
   const factory = createEventFactory('store-seed', 0, createHlcState('store-seed', baseMs));
-
-  const koDeckId = 'showcase-ko-hanja';
-  const jaDeckId = 'showcase-ja-furigana';
-  const zhDeckId = 'showcase-zh-pinyin';
-
-  const events = [
-    factory.create(
-      'DeckCreated',
-      {
-        deck_id: koDeckId,
-        name: 'Korean Core + Hanja',
-        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
-        language: 'ko',
-        created_at: baseMs,
-      },
-      baseMs,
-    ),
-    factory.create(
-      'DeckCreated',
-      {
-        deck_id: jaDeckId,
-        name: 'Japanese Essentials (JA)',
-        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_JA,
-        language: 'ja',
-        created_at: baseMs + 1,
-      },
-      baseMs + 1,
-    ),
-    factory.create(
-      'DeckCreated',
-      {
-        deck_id: zhDeckId,
-        name: 'Mandarin Basics (ZH)',
-        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_ZH,
-        language: 'zh-Hans',
-        created_at: baseMs + 2,
-      },
-      baseMs + 2,
-    ),
-  ];
-
-  const koNotes = [
-    {
-      key: 'ko-1',
-      fields: {
-        word: '약속 (約束)',
-        reading: 'yak-sok',
-        meaning: 'promise; appointment',
-        example: '내일 오후 세 시에 친구와 약속이 있어요.',
-        notes: '約 (맺을 약) + 束 (묶을 속)',
-      },
-      tags: ['TOPIK::1', 'daily'],
-    },
-    {
-      key: 'ko-2',
-      fields: {
-        word: '도서관 (圖書館)',
-        reading: 'do-seo-gwan',
-        meaning: 'library',
-        example: '주말마다 조용한 도서관에서 한국어를 공부해요.',
-        notes: '圖 (그림 도) + 書 (글 서) + 館 (집 관)',
-      },
-      tags: ['TOPIK::1', 'places'],
-    },
-    {
-      key: 'ko-3',
-      fields: {
-        word: '경험 (經驗)',
-        reading: 'gyeong-heom',
-        meaning: 'experience',
-        example: '혼자 여행한 것은 정말 값진 경험이었어요.',
-        notes: '經 (지날 경) + 驗 (시험 험)',
-      },
-      tags: ['TOPIK::2', 'life'],
-    },
-    {
-      key: 'ko-4',
-      fields: {
-        word: '준비 (準備)',
-        reading: 'jun-bi',
-        meaning: 'preparation; getting ready',
-        example: '발표 준비를 미리 끝내서 마음이 편해요.',
-        notes: '準 (준할 준) + 備 (갖출 비)',
-      },
-      tags: ['TOPIK::1', 'daily'],
-    },
-  ];
-
-  const jaNotes = [
-    {
-      key: 'ja-1',
-      fields: {
-        word: '図書館[としょかん]',
-        reading: 'としょかん',
-        meaning: 'library',
-        example: '毎日[まいにち]図書館[としょかん]で日本語[にほんご]を勉強[べんきょう]します。',
-      },
-      tags: ['JLPT::N5', 'places'],
-    },
-    {
-      key: 'ja-2',
-      fields: {
-        word: '経験[けいけん]',
-        reading: 'けいけん',
-        meaning: 'experience',
-        example: '日本[にほん]での留学[りゅうがく]は大切[たいせつ]な経験[けいけん]になりました。',
-      },
-      tags: ['JLPT::N4', 'life'],
-    },
-    {
-      key: 'ja-3',
-      fields: {
-        word: '季節[きせつ]',
-        reading: 'きせつ',
-        meaning: 'season (of the year)',
-        example: '私[わたし]の一番[いちばん]好[す]きな季節[きせつ]は秋[あき]です。',
-      },
-      tags: ['JLPT::N4', 'nature'],
-    },
-  ];
-
-  const zhNotes = [
-    {
-      key: 'zh-1',
-      fields: {
-        word: '旅行',
-        reading: 'lǚ xíng',
-        meaning: 'to travel; journey',
-        example: '我[wǒ] 下[xià] 个[ge] 月[yuè] 想[xiǎng] 去[qù] 台北[tái běi] 旅行[lǚ xíng]。',
-      },
-      tags: ['HSK::2', 'travel'],
-    },
-    {
-      key: 'zh-2',
-      fields: {
-        word: '图书馆',
-        reading: 'tú shū guǎn',
-        meaning: 'library',
-        example: '这[zhè] 家[jiā] 图书馆[tú shū guǎn] 非常[fēi cháng] 安静[ān jìng]。',
-      },
-      tags: ['HSK::3', 'places'],
-    },
-    {
-      key: 'zh-3',
-      fields: {
-        word: '习惯',
-        reading: 'xí guàn',
-        meaning: 'habit; to be accustomed to',
-        example: '每天[měi tiān] 复习[fù xí] 十分钟[shí fēn zhōng] 是[shì] 好[hǎo] 习惯[xí guàn]。',
-      },
-      tags: ['HSK::3', 'daily'],
-    },
-  ];
-
-  let ts = baseMs + 100;
+  const events = [];
   const reviewCardIds: string[] = [];
-  const addDeckNotes = (
-    deckId: string,
-    layoutId: string,
-    items: readonly { key: string; fields: Record<string, string>; tags: string[] }[],
-  ) => {
-    items.forEach((item, idx) => {
-      const noteId = deriveNoteId(deckId, item.key);
+  let ts = baseMs;
+
+  for (const deck of SHOWCASE_DECKS) {
+    events.push(
+      factory.create(
+        'DeckCreated',
+        {
+          deck_id: deck.id,
+          name: deck.name,
+          note_type_id: deck.noteTypeId,
+          language: deck.language,
+          created_at: ts,
+        },
+        ts++,
+      ),
+    );
+    deck.rows.forEach(([key, word, reading, meaning, example, tags, notes], idx) => {
+      const noteId = deriveNoteId(deck.id, key);
+      const fields: Record<string, string> = { word, reading, meaning, example };
+      if (notes) fields['notes'] = notes;
       events.push(
         factory.create(
           'NoteUpserted',
           {
             note_id: noteId,
-            deck_id: deckId,
-            source_key: item.key,
-            fields: item.fields,
-            tags: item.tags,
+            deck_id: deck.id,
+            source_key: key,
+            fields,
+            tags: [...tags],
             provenance: { source: 'user', reviewed: true },
             created_order: idx,
           },
           ts++,
         ),
       );
-      // Keep the first note in each deck fresh/new for Study front shots; review the rest for Stats.
-      if (idx > 0) reviewCardIds.push(deriveCardId(noteId, layoutId, 0));
+      if (idx > 0) reviewCardIds.push(deriveCardId(noteId, deck.layoutId, 0));
     });
-  };
+  }
 
-  addDeckNotes(koDeckId, 'layout:vocab-ko:recognition', koNotes);
-  addDeckNotes(jaDeckId, 'layout:vocab-ja:recognition', jaNotes);
-  addDeckNotes(zhDeckId, 'layout:vocab-zh:recognition', zhNotes);
-
-  // Seed 14 consecutive days of realistic reviews so Stats & heatmap look genuinely active.
   const dailyCounts = [8, 12, 10, 15, 9, 18, 14, 11, 20, 16, 13, 22, 17, 14];
   const ratings: readonly ReviewRating[] = [3, 3, 4, 3, 3, 2, 3, 4, 3, 1, 3, 3];
   let revSeq = 0;
@@ -291,7 +265,6 @@ function buildShowcaseSnapshot() {
     const count = dailyCounts[13 - dayOffset] ?? 10;
     for (let j = 0; j < count; j++) {
       const cardId = reviewCardIds[(revSeq + j) % reviewCardIds.length] ?? reviewCardIds[0] ?? '';
-      const rating = ratings[revSeq % ratings.length] ?? 3;
       const revAt = dayStart + j * 45_000;
       revSeq += 1;
       events.push(
@@ -300,7 +273,7 @@ function buildShowcaseSnapshot() {
           {
             review_id: `store-rev-${revSeq}`,
             card_id: cardId,
-            rating,
+            rating: ratings[revSeq % ratings.length] ?? 3,
             reviewed_at: revAt,
             tz_offset: 0,
             duration_ms: 2_800 + (revSeq % 7) * 650,
@@ -318,7 +291,33 @@ function buildShowcaseSnapshot() {
   return serializeCollectionState(state);
 }
 
-async function shot(
+async function seedSnapshot(page: Page, dbName: string, snap: unknown): Promise<void> {
+  await page.evaluate(
+    async ({ name, payload }) => {
+      const openReq = indexedDB.open(name);
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        openReq.onsuccess = () => resolve(openReq.result);
+        openReq.onerror = () => reject(openReq.error);
+      });
+      const tx = db.transaction(['events', 'snapshots', 'kv'], 'readwrite');
+      tx.objectStore('events').clear();
+      tx.objectStore('snapshots').clear();
+      tx.objectStore('snapshots').put({
+        key: 'latest',
+        value: { snapshot: payload, localSeq: 0, savedAt: Date.now() },
+      });
+      tx.objectStore('kv').put({ key: 'local_seq_counter', value: 0 });
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    },
+    { name: dbName, payload: snap },
+  );
+}
+
+async function capture(
   page: Page,
   target: StoreTarget,
   theme: ThemeKind,
@@ -336,15 +335,28 @@ async function shot(
   });
 }
 
+async function revealDeckFullAnswer(
+  page: Page,
+  deckLabel: string,
+  target: StoreTarget,
+  theme: ThemeKind,
+  index: number,
+  slug: string,
+): Promise<void> {
+  await page.getByLabel('Select deck to study').selectOption({ label: deckLabel });
+  await expect(page.getByTestId('study-card')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('card-back')).toBeVisible();
+  await page.keyboard.press('Space');
+  await capture(page, target, theme, index, slug);
+}
+
 const showcaseSnapshot = buildShowcaseSnapshot();
 
 TARGETS.forEach((target, targetIdx) => {
   for (const theme of selectedThemes) {
     test(`store screenshots: ${target.store}/${target.device} (${theme})`, async ({ browser }) => {
-      const dir = `${OUT}/${target.store}/${target.device}/${theme}`;
-      mkdirSync(dir, { recursive: true });
-
-      // `?device=` accepts up to 32 alphanumeric chars; keep tags short and unique per target/theme.
+      mkdirSync(`${OUT}/${target.store}/${target.device}/${theme}`, { recursive: true });
       const deviceTag = `store${targetIdx}${theme}`;
       const context = await browser.newContext({
         viewport: { width: target.width, height: target.height },
@@ -356,37 +368,12 @@ TARGETS.forEach((target, targetIdx) => {
       await keepSettingsOpen(context);
       const page = await context.newPage();
 
-      // Boot once to initialize IndexedDB schema, seed the curated showcase collection, then reload.
       await page.goto(`/?device=${deviceTag}`);
       await expect(page.getByTestId('study-card')).toBeVisible({ timeout: 15_000 });
-      await page.evaluate(
-        async ({ dbName, snap }) => {
-          const db = await new Promise<IDBDatabase>((resolve, reject) => {
-            const req = indexedDB.open(dbName);
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-          });
-          await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction(['events', 'snapshots', 'kv'], 'readwrite');
-            tx.objectStore('events').clear();
-            tx.objectStore('snapshots').clear();
-            tx.objectStore('snapshots').put({
-              key: 'latest',
-              value: { snapshot: snap, localSeq: 0, savedAt: Date.now() },
-            });
-            tx.objectStore('kv').put({ key: 'local_seq_counter', value: 0 });
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-          });
-          db.close();
-        },
-        { dbName: `flashcards-db-${deviceTag}`, snap: showcaseSnapshot },
-      );
-
+      await seedSnapshot(page, `flashcards-db-${deviceTag}`, showcaseSnapshot);
       await page.reload();
       await expect(page.getByTestId('study-card')).toBeVisible({ timeout: 15_000 });
 
-      // Dismiss one-time first-launch banners/hints once async storage checks finish.
       for (const label of ['Dismiss', 'Got it']) {
         const btn = page.getByRole('button', { name: label, exact: true }).first();
         await btn
@@ -395,39 +382,32 @@ TARGETS.forEach((target, targetIdx) => {
           .catch(() => {});
       }
 
-      // 1-2. Korean + Hanja Study: front and full revealed answer (meaning + example + Hanja note)
+      // 1-2. Korean + Hanja Study (front & full answer)
       await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
       await expect(page.getByTestId('study-card')).toContainText('약속');
-      await shot(page, target, theme, 1, 'study-ko-front');
+      await capture(page, target, theme, 1, 'study-ko-front');
       await page.keyboard.press('Space');
       await expect(page.getByTestId('card-back')).toBeVisible();
       await page.keyboard.press('Space');
-      await shot(page, target, theme, 2, 'study-ko-answer');
+      await capture(page, target, theme, 2, 'study-ko-answer');
 
-      // 3. Japanese with furigana ruby + example revealed
-      await page
-        .getByLabel('Select deck to study')
-        .selectOption({ label: 'Japanese Essentials (JA)' });
-      await expect(page.getByTestId('study-card')).toBeVisible();
-      await page.keyboard.press('Space');
-      await expect(page.getByTestId('card-back')).toBeVisible();
-      await page.keyboard.press('Space');
-      await shot(page, target, theme, 3, 'study-ja-furigana');
+      // 3-4. Japanese (furigana) & Mandarin (tone-colored pinyin)
+      await revealDeckFullAnswer(
+        page,
+        'Japanese Essentials (JA)',
+        target,
+        theme,
+        3,
+        'study-ja-furigana',
+      );
+      await revealDeckFullAnswer(page, 'Mandarin Basics (ZH)', target, theme, 4, 'study-zh-pinyin');
 
-      // 4. Mandarin with tone-colored pinyin + example revealed
-      await page.getByLabel('Select deck to study').selectOption({ label: 'Mandarin Basics (ZH)' });
-      await expect(page.getByTestId('study-card')).toBeVisible();
-      await page.keyboard.press('Space');
-      await expect(page.getByTestId('card-back')).toBeVisible();
-      await page.keyboard.press('Space');
-      await shot(page, target, theme, 4, 'study-zh-pinyin');
-
-      // 5. Decks screen
+      // 5. Decks overview
       await page.getByRole('button', { name: 'Decks' }).first().click();
       await expect(page.getByTestId('import-export-btn')).toBeVisible();
-      await shot(page, target, theme, 5, 'decks');
+      await capture(page, target, theme, 5, 'decks');
 
-      // 6. Install starter Korean & Hanja packs -> Offline Dictionary screen
+      // 6. Install starter Korean & Hanja packs -> Offline Dictionary
       await page.getByRole('button', { name: 'Settings' }).first().click();
       for (const id of ['dict-krdict', 'dict-hanja-unihan']) {
         await expect(page.getByTestId(`pack-row-${id}`)).toBeVisible({ timeout: 15_000 });
@@ -438,16 +418,15 @@ TARGETS.forEach((target, targetIdx) => {
       }
       await page.getByRole('button', { name: 'Library', exact: true }).first().click();
       await page.getByTestId('browse-tab-dictionary').click();
-      await expect(page.getByTestId('dictionary-panel')).toBeVisible();
       await expect(page.getByTestId('dictionary-home')).toBeVisible({ timeout: 10_000 });
-      await shot(page, target, theme, 6, 'dictionary');
+      await capture(page, target, theme, 6, 'dictionary');
 
       // 7. Stats & 14-day heatmap
       await page.getByRole('button', { name: 'Stats' }).first().click();
       await expect(page.getByRole('heading', { name: /Stats|Statistics/i }).first()).toBeVisible({
         timeout: 10_000,
       });
-      await shot(page, target, theme, 7, 'stats');
+      await capture(page, target, theme, 7, 'stats');
 
       await context.close();
     });
