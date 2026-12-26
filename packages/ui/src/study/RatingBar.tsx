@@ -87,7 +87,7 @@ function isSuggested(
 }
 
 const REVEAL_BUTTON_CLASS =
-  'w-full rounded-2xl bg-[var(--accent)] py-3.5 text-base font-semibold text-white shadow-sm hover:opacity-90 active:scale-[0.99] short:py-5';
+  'min-h-[3.75rem] w-full rounded-2xl bg-[var(--accent)] py-3 text-base font-semibold text-white shadow-sm transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] short:py-5';
 
 const ARROW_STEP: Record<string, number> = {
   ArrowLeft: -1,
@@ -326,7 +326,7 @@ export function RatingBar({
                       isFullyRevealed && b.rating === defaultRating ? '' : undefined
                     }
                     onClick={() => onRate(b.rating)}
-                    className={`flex min-w-0 flex-col items-center justify-center rounded-2xl border py-3 transition-colors active:scale-[0.98] short:py-2 ${b.tone} ${
+                    className={`flex min-h-[3.75rem] min-w-0 flex-col items-center justify-center rounded-2xl border py-2.5 transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] short:min-h-0 short:py-2 ${b.tone} ${
                       suggested ? b.suggested : b.normal
                     }`}
                   >
