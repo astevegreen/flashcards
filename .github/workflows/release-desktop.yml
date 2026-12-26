@@ -56,6 +56,7 @@ jobs:
   direct:
     name: Windows direct download (NSIS + MSI, draft release)
     runs-on: windows-latest
+    environment: release
     timeout-minutes: 75
     # The only job that writes: it drafts the GitHub Release and uploads to it.
     permissions:
@@ -106,11 +107,16 @@ jobs:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
-          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
-          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
-          Remove-Item $pfx
-          "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
+            $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
+            $cert = $imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+            if (-not $cert) { throw 'Imported PFX did not contain a certificate with a private key.' }
+            "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          } finally {
+            Remove-Item $pfx -ErrorAction SilentlyContinue
+          }
 
       - name: Install artifact-signing-cli
         if: env.HAS_AZURE_SIGNING == 'true'
@@ -165,6 +171,7 @@ jobs:
   store:
     name: Microsoft Store (MSI, offline WebView2, artifact only)
     runs-on: windows-latest
+    environment: release
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
@@ -198,11 +205,16 @@ jobs:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
-          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
-          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
-          Remove-Item $pfx
-          "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64))
+            $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
+            $cert = $imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+            if (-not $cert) { throw 'Imported PFX did not contain a certificate with a private key.' }
+            "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          } finally {
+            Remove-Item $pfx -ErrorAction SilentlyContinue
+          }
 
       - name: Install artifact-signing-cli
         if: env.HAS_AZURE_SIGNING == 'true'
