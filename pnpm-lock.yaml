@@ -261,6 +261,9 @@ importers:
       '@capacitor/filesystem':
         specifier: ^9.0.0
         version: 9.0.0(@capacitor/core@9.2.0)
+      '@capacitor/haptics':
+        specifier: 9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
       '@capacitor/ios':
         specifier: ^9.2.0
         version: 9.2.0(@capacitor/core@9.2.0)
@@ -423,6 +426,9 @@ importers:
         version: 9.2.0
       '@capacitor/filesystem':
         specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
+      '@capacitor/haptics':
+        specifier: 9.0.0
         version: 9.0.0(@capacitor/core@9.2.0)
       '@capacitor/local-notifications':
         specifier: ^9.0.1
@@ -1183,6 +1189,11 @@ packages:
 
   '@capacitor/filesystem@9.0.0':
     resolution: {integrity: sha512-+vyUuzuWFpBAhzOUF1AbfX4BqnUhRZBRrIDyYsBMjwoW9Y9PgJ/4RXDVQTm8pADasdvpGV6qF9jMJgSV+/GXCg==}
+    peerDependencies:
+      '@capacitor/core': '>=9.0.0'
+
+  '@capacitor/haptics@9.0.0':
+    resolution: {integrity: sha512-WQCYaUm8Mq84JeB7vhfnChZuNjSZsTMa8hYRNhsEVwPKCuToMx3kKe3E2l6p21PjA1eeaEpbG2WXIf3uXjhIbw==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
@@ -5295,6 +5306,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.2.0
       '@capacitor/synapse': 1.0.4
+
+  '@capacitor/haptics@9.0.0(@capacitor/core@9.2.0)':
+    dependencies:
+      '@capacitor/core': 9.2.0
 
   '@capacitor/ios@9.2.0(@capacitor/core@9.2.0)':
     dependencies:

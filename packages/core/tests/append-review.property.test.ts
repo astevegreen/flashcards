@@ -336,15 +336,14 @@ describe('new reviews continue a card schedule', () => {
     const { setup, log } = buildLog([review(1), review(48), review(48)]);
     const whole = applyEvents(createEmptyState(), [...setup, ...log]);
     for (const version of [undefined, SCHEDULE_VERSION - 1, SCHEDULE_VERSION + 1]) {
-      const snapshot = structuredClone(
-        serializeLocalSnapshot(applyEvents(createEmptyState(), [...setup, ...log.slice(0, 2)])),
-      );
-      for (const card of snapshot.cards) {
+      const prior = applyEvents(createEmptyState(), [...setup, ...log.slice(0, 2)]);
+      for (const card of prior.cards.values()) {
         if (card.schedule.reps === 0) continue;
         card.schedule.stability += 5;
         if (version === undefined) delete card.schedule.version;
         else card.schedule.version = version;
       }
+      const snapshot = structuredClone(serializeLocalSnapshot(prior));
       const state = applyEvents(deserializeCollectionState(snapshot), log.slice(2));
       expect(state.cards).toEqual(whole.cards);
     }

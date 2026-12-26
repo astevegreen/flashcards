@@ -1,6 +1,9 @@
 import { checkLogCoverage } from '@flash/core/check';
 import {
+  isFullyPackedSnapshot,
   isPackedSnapshot,
+  packedCardsIntact,
+  packedFieldHlcsIntact,
   packedReviewsIntact,
   snapshotIsNewerThanBuild,
   snapshotNeedsLogReplay,
@@ -28,8 +31,20 @@ export interface ColdStartPlan {
 const covers = (log: readonly FlashEvent[], watermarks: Readonly<Record<string, number>>) =>
   checkLogCoverage(log, new Map(Object.entries(watermarks))).complete;
 
-const isWhole = (state: LocalCollectionState) =>
-  !isPackedSnapshot(state) || packedReviewsIntact(state.packedReviews);
+function isWhole(state: LocalCollectionState): boolean {
+  if (!isPackedSnapshot(state)) return true;
+  if (!packedReviewsIntact(state.packedReviews)) return false;
+  if ('packedCards' in state || 'packedFieldHlcs' in state) {
+    return (
+      isFullyPackedSnapshot(state) &&
+      packedCardsIntact(state.packedCards) &&
+      packedFieldHlcsIntact(state.packedFieldHlcs)
+    );
+  }
+  return (
+    Array.isArray(state.cards) && Boolean(state.fieldHlcs) && typeof state.fieldHlcs === 'object'
+  );
+}
 
 /**
  * Whether `log` holds every event of `pulled` that a snapshot at `watermarks` doesn't. Counts each
@@ -95,7 +110,7 @@ export async function planColdStart(
   };
   if (snapshot) {
     const newer = snapshotIsNewerThanBuild(snapshot.snapshot);
-    const resave = !isPackedSnapshot(snapshot.snapshot);
+    const resave = !isFullyPackedSnapshot(snapshot.snapshot);
     const current = !newer && !snapshotNeedsLogReplay(snapshot.snapshot);
     if (current && !snapshot.newerUnreadable) return { ...plan, resave };
     const all = await getAllEvents();

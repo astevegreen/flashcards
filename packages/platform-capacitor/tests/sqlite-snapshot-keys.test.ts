@@ -22,14 +22,15 @@ const FORMAT_KEYS: Record<number, string[]> = {
   8: ['latest-v8', 'latest-v7', 'latest'],
 };
 
-/** The reviews of a packed snapshot, as formats after 6 have. */
-const { packedReviews } = serializeLocalSnapshot(createEmptyState());
+/** The packed columns of an empty local snapshot, as formats 7+ have. */
+const { packedReviews, packedCards, packedFieldHlcs } = serializeLocalSnapshot(createEmptyState());
 
 /** A snapshot as a build of `format` saves it. */
-const snapshotOf = (format: number) =>
-  format > 6
-    ? { formatVersion: format, packedReviews }
-    : { formatVersion: format, reviewsByCard: {} };
+const snapshotOf = (format: number) => {
+  if (format >= 8) return { formatVersion: format, packedReviews, packedCards, packedFieldHlcs };
+  if (format === 7) return { formatVersion: format, packedReviews, cards: [], fieldHlcs: {} };
+  return { formatVersion: format, reviewsByCard: {} };
+};
 
 const record = (format: number): LocalSnapshotRecord => ({
   snapshot: snapshotOf(format) as never,
