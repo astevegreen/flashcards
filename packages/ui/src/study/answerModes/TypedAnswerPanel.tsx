@@ -39,6 +39,7 @@ export default function TypedAnswerPanel({
   const [liveRomaji, setLiveRomaji] = useState(isJa);
   const [result, setResult] = useState<AnswerMatchResult | null>(null);
   const composingRef = useRef(false);
+  const submittedRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const jaKanaEquivalent = state.preferences.ja_kana_equivalent ?? true;
@@ -55,8 +56,13 @@ export default function TypedAnswerPanel({
   }
   useEffect(() => {
     composingRef.current = false;
+    submittedRef.current = false;
     inputRef.current?.focus();
   }, [cardId, isJa]);
+
+  useEffect(() => {
+    if (!isRevealed) submittedRef.current = false;
+  }, [isRevealed]);
 
   // Re-evaluate live if user flips ja_kana_equivalent / zh_ignore_tones toggle after revealing.
   // `value` and `result` here are still this render's (the reset above only queued ''/null), so a
@@ -82,7 +88,8 @@ export default function TypedAnswerPanel({
   }
 
   const submitAnswer = () => {
-    if (isRevealed) return;
+    if (isRevealed || submittedRef.current) return;
+    submittedRef.current = true;
     const evaluated = matchTypedAnswer(value, expectedRaw, {
       lang,
       jaKanaEquivalent,
@@ -107,9 +114,12 @@ export default function TypedAnswerPanel({
         nativeEvt.keyCode === 229 ||
         e.keyCode === 229
       ) {
+        e.preventDefault();
+        e.stopPropagation();
         return;
       }
       e.preventDefault();
+      e.stopPropagation();
       submitAnswer();
     }
   };
