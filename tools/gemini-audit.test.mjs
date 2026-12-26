@@ -4,39 +4,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import {
-  BATCH_TITLE,
-  REPO,
-  auditPr,
-  batchAudit,
-  batchMarker,
-  parseOwed,
-  readBatch,
-  report,
-  signedIn,
-  standardDiff,
-  trustedAuthor,
-} from './gemini-audit.mjs';
+import { REPO, auditPr, report, signedIn, trustedAuthor } from './gemini-audit.mjs';
 import { ORDERS, buildPrompt } from './gemini/agy.mjs';
 import { NO_API, apiPrompt } from './gemini/gemini-api.mjs';
 import { readVerdict, verdictMarker } from './gemini/rails.mjs';
-
-const readVerdictOf = (body) => readVerdict(body);
 
 const SCRIPT = path.join(import.meta.dirname, 'gemini-audit.mjs');
 const run = (...args) =>
   spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', windowsHide: true });
 
-test('the usage names the pr <n> merge gate and the batch, and every other mode is refused', () => {
+test('the usage names the pr <n> merge gate, and every other mode is refused, the old batch included', () => {
   for (const args of [
     [],
     ['weekly'],
     ['specs', '3'],
     ['prs'],
-    ['batch', '3'],
-    ['batch', '--asked', 'x'],
-    ['batch', '--owed'],
-    ['batch', '--owed', '3,x'],
+    ['batch'],
+    ['batch', '--if-due'],
+    ['batch', '--owed', '3'],
     ['pr', '3', '--owed', '4'],
   ]) {
     const r = run(...args);
@@ -79,7 +64,8 @@ const restComments = (comments) =>
     .join('\n');
 
 // answers: the reply to each prompt, or an Error when agy can't answer it. issues: the REST answer for each issue.
-// The default diff touches a high-risk path, so agy reads it before it merges (the risk tiers).
+// The default diff touches a high-risk path, and the default gauge is full, so agy reads it before it merges. left: the
+// share of Gemini's week the gauge gives, null when it can't be read.
 const DEEP_FILE = 'packages/core/src/sync/x.ts';
 // compare: GitHub's compare answer for an earlier commit, { status, merges, diff }, or an Error.
 function compared(compare, args) {
@@ -99,9 +85,14 @@ function fake({
   permissions = {},
   ledger = [],
   compare,
+  left = 1,
 } = {}) {
-  const calls = { ask: [], post: [], me: 0, gh: [], ledger: [] };
+  const calls = { ask: [], post: [], me: 0, gauge: 0, gh: [], ledger: [] };
   const io = {
+    gauge: () => {
+      calls.gauge++;
+      return left;
+    },
     gh: (...args) => {
       calls.gh.push(args);
       if (args[0] === 'pr' && args[1] === 'view')
@@ -178,6 +169,7 @@ test('auditPr never reuses a retry, a merge (a pasted marker could forge one), o
   for (const c of [
     marked(ME, { verdict: 'retry' }),
     marked(ME, { verdict: 'merge' }),
+    marked(ME, { verdict: 'second-review' }),
     marked(ME, { verdict: 'hold' }, 'older'),
   ]) {
     const { io, calls } = fake({ comments: [c] });
@@ -261,32 +253,71 @@ test("the owner's words reach the rail question only on a rail change, and none 
   assert.doesNotMatch(plain.calls.ask[0].material, /What the owner asked for/);
 });
 
-test("auditPr: agy's review can't run on a change that touches no rail, so it retries, owed: it merges on the rest", () => {
-  const { io, calls } = fake({ answers: { 'pr-audit': new Error('agy is not installed') } });
-  const r = auditPr(7, io);
-  assert.equal(r.verdict, 'retry', 'never a merge agy did not give');
-  assert.equal(r.owed, true);
-  assert.match(r.why, /could not run \(agy is not installed\); it touches no rail/);
-  assert.match(r.why, /#7 goes on the agy audit owed list/);
-  assert.doesNotMatch(r.why, /retries by itself/);
-  assert.equal(calls.ask.length, 1, 'no rail, no rail audit');
-  assert.match(calls.post[0].body, /Gemini audit skipped: agy is not installed/);
+// Owner, 22 Dec 2026: "High-risk code while over 40% of the Gemini week is left (below that, a second fresh Opus 5.6
+// review instead); rails always; ordinary changes get no agy".
+test('auditPr: agy failing on a high-risk change off the rails gives second-review, with the reason', () => {
+  for (const [answer, why] of [
+    [
+      new Error('no model answered: all out'),
+      /could not run \(no model answered: all out\); a second/,
+    ],
+    ['Looks fine to me.', /can't be read; a second/],
+  ]) {
+    const { io, calls } = fake({ answers: { 'pr-audit': answer } });
+    const r = auditPr(7, io);
+    assert.equal(r.verdict, 'second-review', 'never a merge agy did not give');
+    assert.match(r.why, why);
+    assert.match(r.why, /a second, fresh `reviewer` agent on Opus reads it instead$/);
+    assert.doesNotMatch(r.why, /retries by itself/);
+    assert.equal(calls.ask.length, 1);
+    assert.match(calls.post[0].body, /\*\*Verdict: second-review\*\*/);
+    assert.deepEqual([calls.ledger[0].mode, calls.ledger[0].verdict], ['full', 'second-review']);
+  }
 });
 
-test('auditPr: a rail change whose audit cannot run is never owed: it waits for agy', () => {
-  const { io } = fake({
-    diff: diffOf('.github/workflows/ci.yml'),
+test('a high-risk change is read by agy above 40% of the week, or when the gauge is unreadable; at 40% it is not', () => {
+  for (const left of [0.41, null]) {
+    const { io, calls } = fake({ left });
+    assert.equal(auditPr(7, io).verdict, 'merge', String(left));
+    assert.deepEqual([calls.gauge, calls.ask.length], [1, 1], String(left));
+  }
+  for (const left of [0.4, 0]) {
+    const { io, calls } = fake({ left });
+    const r = auditPr(7, io);
+    assert.equal(r.verdict, 'second-review', String(left));
+    assert.equal(calls.ask.length, 0, String(left));
+    assert.match(r.why, new RegExp(`^Gemini's week has ${left * 100}% left.+above 40%; a second`));
+    assert.equal(readVerdict(calls.post[0].body).verdict, 'second-review');
+    assert.deepEqual([calls.ledger[0].mode, calls.ledger[0].verdict], ['gauge', 'second-review']);
+  }
+});
+
+test('a rail ignores the gauge and never gets second-review, even when it also touches a high-risk path', () => {
+  const diff = diffOf('.github/workflows/ci.yml') + diffOf(DEEP_FILE);
+  const clean = fake({
+    diff,
+    left: 0,
+    answers: { 'pr-audit': 'LOOSENS: no\nx\nFindings:\nNo findings.' },
+  });
+  assert.equal(auditPr(7, clean.io).verdict, 'merge');
+  assert.deepEqual([clean.calls.gauge, clean.calls.ask.length], [0, 1]);
+  const down = fake({ diff, left: 0, answers: { 'pr-audit': new Error('no model answered') } });
+  assert.equal(auditPr(7, down.io).verdict, 'retry');
+});
+
+test("a rail pull request's delta off the rails is still a rail's: no gauge, the rail order, and retry when agy is out", () => {
+  const { io, calls } = fake({
+    diff: diffOf('.github/workflows/ci.yml') + diffOf(DEEP_FILE),
+    comments: [marked(ME, { verdict: 'fix', blockers: ['a.ts:1 wrong'] }, OLD)],
+    ledger: ledgered('fix'),
+    compare: { status: 'ahead', diff: diffOf(DEEP_FILE) },
+    left: 0,
     answers: { 'pr-audit': new Error('no model answered') },
   });
-  const r = auditPr(7, io);
-  assert.equal(r.verdict, 'retry');
-  assert.equal(r.owed, undefined);
-});
-
-test('parseOwed reads comma-separated numbers, [] without the flag, null for anything else', () => {
-  assert.deepEqual(parseOwed(null), []);
-  assert.deepEqual(parseOwed('12,34'), [12, 34]);
-  for (const bad of ['', '12,', 'x', '1 2', '--dry-run']) assert.equal(parseOwed(bad), null, bad);
+  assert.equal(auditPr(7, io).verdict, 'retry');
+  assert.deepEqual([calls.gauge, calls.ledger[0].mode], [0, 'delta']);
+  assert.equal(calls.ask[0].opts.order, 'rail');
+  assert.equal(calls.ask[0].opts.also, undefined, 'the rail question was answered before');
 });
 
 test('auditPr reads the pull request, its comments and its linked task spec through REST, never GraphQL', () => {
@@ -431,19 +462,22 @@ test('signedIn asks gh auth status, never gh api user, and reads no login as emp
   assert.equal(signedIn(ghRun('\n')), '');
 });
 
-// --- risk tiers, skips, carry-over, delta reviews and the ledger (owner, 28 Nov 2026) ----------------------------
+// --- risk tiers, carry-over, delta reviews and the ledger (owner, 28 Nov and 22 Dec 2026) ------------------------
 
 const OLD = 'old999';
 const bigDiff = (file, n) =>
   `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1,${n} @@\n${'+x\n'.repeat(n)}`;
 
-test('a standard-risk pull request is not read by agy before it merges: a comment says so, and the ledger a skip', () => {
+test('an ordinary pull request is never read by agy, whatever its size: a comment says so, and the ledger a skip', () => {
   const { io, calls } = fake({ diff: bigDiff('packages/ui/src/x.ts', 400) });
   const r = auditPr(7, io);
   assert.equal(r.verdict, 'merge');
-  assert.equal(calls.ask.length, 0);
-  assert.match(calls.post[0].body, /agy skipped: it touches no high-risk path and no rail.+batch/);
-  assert.equal(readVerdictOf(calls.post[0].body).skipped, true);
+  assert.deepEqual([calls.gauge, calls.ask.length], [0, 0]);
+  assert.match(
+    calls.post[0].body,
+    /agy skipped: it touches no high-risk path and no rail; the reviewer, CI and Sonar decide/,
+  );
+  assert.equal(readVerdict(calls.post[0].body).skipped, true);
   assert.deepEqual(
     [calls.ledger[0].mode, calls.ledger[0].verdict, calls.ledger[0].repo],
     ['skip', 'merge', REPO],
@@ -565,203 +599,4 @@ test(`a carried merge builds on the commit agy read, so carry-overs never add up
   auditPr(7, io);
   const compared = calls.gh.find((a) => String(a[1]).includes('/compare/'));
   assert.ok(compared[1].endsWith(`compare/${OLD}...${SHA}`), compared[1]);
-});
-
-// --- batch: the daily audit of what merged on the standard-risk tier ----------------------------------------------
-
-const HEAD = 'head777';
-const BATCH_NO = 50;
-function batchFake({
-  issues = [{ number: BATCH_NO, title: BATCH_TITLE, user: 'astevegreen' }],
-  comments = [],
-  ledger = [],
-  diff = diffOf('packages/ui/src/x.ts'),
-  answer = 'No findings.',
-  head = HEAD,
-  dayAgo = 'day111',
-  now = Date.parse('2026-11-29T09:00:00Z'),
-} = {}) {
-  const calls = { git: [], ask: [], post: [], created: [], ledger: [] };
-  const io = {
-    gh: (...args) => {
-      if (args[1] === `repos/${REPO}/issues?state=open&per_page=100`) return JSON.stringify(issues);
-      if (args[2] === `repos/${REPO}/issues/${BATCH_NO}/comments?per_page=100`)
-        return restComments(comments);
-      if (args[0] === 'pr' && args[1] === 'diff' && args[4] === REPO)
-        return diffOf(`${DEEP_FILE}.owed${args[2]}`);
-      throw new Error(`unexpected gh ${args.join(' ')}`);
-    },
-    git: (...args) => {
-      calls.git.push(args);
-      if (args[0] === 'rev-parse') return `${head}\n`;
-      if (args[0] === 'rev-list') return `${dayAgo}\n`;
-      if (args[0] === 'diff') return diff;
-      if (args[0] === 'log') return 'abc1234 a commit\n';
-      return '';
-    },
-    ask: (prompt, material, what) => {
-      calls.ask.push({ prompt, material, what });
-      if (answer instanceof Error) throw answer;
-      return { model: 'm', response: answer, passed: [], depth: 'standard', why: 'x' };
-    },
-    post: (n, body) => calls.post.push({ n, body }),
-    me: () => ME,
-    createIssue: (title, body) => {
-      calls.created.push({ title, body });
-      return 100 + calls.created.length;
-    },
-    ledger: { read: () => ledger, append: (line) => calls.ledger.push(line) },
-    now: () => now,
-  };
-  return { io, calls };
-}
-const batchComment = (v) => ({ author: { login: ME }, body: `${batchMarker(v)}\n\nBatch x` });
-
-test('the first batch reads the last day of main, standard-risk files only, and files an issue per blocker', () => {
-  const diff = [
-    diffOf('packages/ui/src/x.ts'),
-    diffOf(DEEP_FILE),
-    diffOf('.github/workflows/ci.yml'),
-    diffOf('pnpm-lock.yaml'),
-    diffOf('docs/follow-ups.md'),
-  ].join('');
-  const { io, calls } = batchFake({
-    diff,
-    answer: '[blocker] packages/ui/src/x.ts:1 wrong\n[note] a risk',
-  });
-  const r = batchAudit(io);
-  assert.equal(r.verdict, 'fix');
-  assert.deepEqual([r.from, r.to, r.filed], ['day111', HEAD, [101]]);
-  assert.deepEqual(
-    calls.git.find((a) => a[0] === 'rev-list'),
-    ['rev-list', '-1', '--before=24 hours ago', 'origin/main'],
-  );
-  const { material } = calls.ask[0];
-  assert.match(material, /packages\/ui\/src\/x\.ts/);
-  for (const left of [
-    DEEP_FILE,
-    '.github/workflows/ci.yml',
-    'pnpm-lock.yaml',
-    'docs/follow-ups.md',
-  ])
-    assert.ok(!material.includes(`b/${left}`), left);
-  assert.match(calls.created[0].title, /^agy batch: packages\/ui\/src\/x\.ts:1 wrong/);
-  assert.equal(calls.post[0].n, BATCH_NO);
-  assert.match(calls.post[0].body, /Filed: #101\./);
-  assert.deepEqual(readBatch(calls.post[0].body), {
-    from: 'day111',
-    to: HEAD,
-    at: '2026-11-29T09:00:00.000Z',
-    verdict: 'fix',
-  });
-  assert.deepEqual(
-    [calls.ledger[0].mode, calls.ledger[0].sha, calls.ledger[0].from],
-    ['batch', HEAD, 'day111'],
-  );
-});
-
-test('the next batch starts where the last recorded one ended; an unrecorded marker falls back to the last day', () => {
-  const last = { from: 'a', to: 'last222', at: '2026-11-28T08:00:00Z', verdict: 'merge' };
-  const recorded = batchFake({
-    comments: [batchComment(last)],
-    ledger: [{ repo: REPO, mode: 'batch', sha: 'last222' }],
-  });
-  assert.equal(batchAudit(recorded.io).from, 'last222');
-  const pasted = batchFake({ comments: [batchComment(last)] });
-  assert.equal(batchAudit(pasted.io).from, 'day111');
-});
-
-test('--if-due runs nothing within 20 hours of the last batch, and nothing new posts nothing', () => {
-  const last = { from: 'a', to: HEAD, at: '2026-11-29T01:00:00Z', verdict: 'merge' };
-  const ledger = [{ repo: REPO, mode: 'batch', sha: HEAD }];
-  const soon = batchFake({ comments: [batchComment(last)], ledger });
-  assert.equal(batchAudit(soon.io, { ifDue: true }).due, false);
-  assert.equal(soon.calls.git.length, 0);
-  const same = batchFake({ comments: [batchComment(last)], ledger });
-  assert.match(batchAudit(same.io).why, /nothing merged since/);
-  assert.deepEqual([same.calls.ask.length, same.calls.post.length], [0, 0]);
-});
-
-test('a batch with only gated files posts its marker and asks nothing; one agy cannot answer posts no marker', () => {
-  const gated = batchFake({ diff: diffOf(DEEP_FILE) });
-  assert.equal(batchAudit(gated.io).verdict, 'merge');
-  assert.equal(gated.calls.ask.length, 0);
-  assert.ok(readBatch(gated.calls.post[0].body));
-  const down = batchFake({ answer: new Error('no model answered: all out') });
-  const r = batchAudit(down.io);
-  assert.equal(r.verdict, 'retry');
-  assert.equal(readBatch(down.calls.post[0].body), null);
-  assert.equal(down.calls.created.length, 0);
-});
-
-test('owed pull requests are read whole in the same call, high-risk files too, and listed as read', () => {
-  const { io, calls } = batchFake({ answer: '[note] fine' });
-  const r = batchAudit(io, { owed: [12, 34] });
-  assert.equal(r.verdict, 'merge');
-  assert.deepEqual(r.owed, [12, 34]);
-  assert.equal(calls.ask.length, 1, 'one call for the commits and the owed pull requests');
-  const { material } = calls.ask[0];
-  assert.match(material, /packages\/ui\/src\/x\.ts/);
-  assert.match(material, /# Owed pull requests, read whole/);
-  assert.match(material, /## Pull request #12\n[\s\S]*sync\/x\.ts\.owed12/);
-  assert.match(material, /sync\/x\.ts\.owed34/);
-  assert.match(calls.post[0].body, /Owed pull requests read: #12, #34\./);
-  assert.deepEqual(readBatch(calls.post[0].body).owed, [12, 34]);
-});
-
-test('owed pull requests run when no batch is due and nothing new merged; agy down leaves them owed', () => {
-  const last = { from: 'a', to: HEAD, at: '2026-11-29T08:00:00Z', verdict: 'merge' };
-  const ledger = [{ repo: REPO, mode: 'batch', sha: HEAD }];
-  const quiet = batchFake({ comments: [batchComment(last)], ledger });
-  const r = batchAudit(quiet.io, { ifDue: true, owed: [12] });
-  assert.deepEqual(r.owed, [12]);
-  assert.equal(quiet.calls.ask.length, 1);
-  assert.doesNotMatch(quiet.calls.ask[0].material, /# Commits/);
-  assert.equal(
-    quiet.calls.git.some((a) => a[0] === 'diff'),
-    false,
-  );
-  assert.equal(readBatch(quiet.calls.post[0].body).to, HEAD);
-  const down = batchFake({ answer: new Error('no model answered: all out') });
-  const d = batchAudit(down.io, { owed: [12] });
-  assert.equal(d.verdict, 'retry');
-  assert.deepEqual(d.owed, []);
-});
-
-test('an owed pull request past the cut is not counted as read: it stays owed', () => {
-  const { io, calls } = batchFake();
-  const inner = io.gh;
-  io.gh = (...args) =>
-    args[0] === 'pr' && args[2] === '13'
-      ? diffOf('packages/ui/src/big.ts') + 'x'.repeat(250_000)
-      : inner(...args);
-  const r = batchAudit(io, { owed: [12, 13, 14] });
-  assert.deepEqual(r.owed, [12]);
-  assert.match(calls.post[0].body, /Owed pull requests read: #12\./);
-  assert.match(calls.post[0].body, /past the cut, still owed: #13, #14\./);
-  assert.deepEqual(readBatch(calls.post[0].body).owed, [12]);
-});
-
-test("the batch issue is a collaborator's: a stranger's issue of the same title is passed over", () => {
-  const { io, calls } = batchFake({
-    issues: [{ number: 9, title: BATCH_TITLE, user: 'stranger' }],
-  });
-  io.gh = (
-    (inner) =>
-    (...args) => {
-      if (String(args[1]).endsWith('/collaborators/stranger/permission'))
-        throw new Error('HTTP 404');
-      if (args[2] === `repos/${REPO}/issues/101/comments?per_page=100`) return '';
-      return inner(...args);
-    }
-  )(io.gh);
-  batchAudit(io);
-  assert.equal(calls.created[0].title, BATCH_TITLE);
-});
-
-test('standardDiff keeps both sides of a rename in view: a rail moved out of its folder is left out', () => {
-  const moved =
-    'diff --git a/.githooks/pre-push b/docs/pre-push\nrename from .githooks/pre-push\nrename to docs/pre-push\n';
-  assert.equal(standardDiff(moved), '');
-  assert.equal(standardDiff(diffOf('packages/ui/a.ts')), diffOf('packages/ui/a.ts'));
 });

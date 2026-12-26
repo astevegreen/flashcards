@@ -473,59 +473,98 @@ function selectNewCards(
     const newCardOrder =
       ctx.order === undefined ? deck.settings.new_card_order : studyOrderToNewCardOrder(ctx.order);
     const seed = newCardOrder === 'random' ? String(todayIndex) : undefined;
-    takeNewCards(
-      ctx,
-      sortNewCards(state, candidates, seed),
-      { baseQuota, pools },
-      selection,
-      finalNew,
-    );
+    takeNewCards(ctx, state, candidates, seed, { baseQuota, pools }, selection, finalNew);
   }
   return finalNew;
 }
 
-/**
- * New-card candidates in `compareSourceOrder`'s order, or `compareSeededRandom(seed)`'s with a
- * seed (`card-order.ts`), with each card's first key (note `created_order`, or the seeded hash)
- * read once (decorate-sort-undecorate) instead of two `notes` lookups or two hashes per
- * comparison. Only cards whose first keys tie (siblings of one note) fall back to the full
- * comparator, whose first step then ties too: the same total order, so an identical result.
- */
-function sortNewCards(
+type DecoratedCard = [key: number, card: Card];
+
+function compareDecorated(
+  a: DecoratedCard,
+  b: DecoratedCard,
+  tie: (x: Card, y: Card) => number,
+): number {
+  return a[0] - b[0] || tie(a[1], b[1]);
+}
+
+/** Restores the binary min-heap property downward from `index` in `heap[0..size)`. */
+function siftDown(
+  heap: DecoratedCard[],
+  index: number,
+  size: number,
+  tie: (x: Card, y: Card) => number,
+): void {
+  let i = index;
+  const item = heap[i] as DecoratedCard;
+  for (;;) {
+    const left = (i << 1) + 1;
+    if (left >= size) break;
+    const right = left + 1;
+    let smallest = left;
+    if (
+      right < size &&
+      compareDecorated(heap[right] as DecoratedCard, heap[left] as DecoratedCard, tie) < 0
+    ) {
+      smallest = right;
+    }
+    if (compareDecorated(item, heap[smallest] as DecoratedCard, tie) <= 0) break;
+    heap[i] = heap[smallest] as DecoratedCard;
+    i = smallest;
+  }
+  heap[i] = item;
+}
+
+function buildNewCardHeap(
   state: CollectionState,
   candidates: readonly Card[],
   seed: string | undefined,
-): Card[] {
-  const tie = seed === undefined ? compareSourceOrder(state) : compareSeededRandom(seed);
-  return candidates
-    .map((card): [number, Card] => [
-      seed === undefined
-        ? (state.notes.get(card.note_id)?.created_order ?? 0)
-        : hashString32(`${seed}:${card.id}`),
-      card,
-    ])
-    .sort((x, y) => x[0] - y[0] || tie(x[1], y[1]))
-    .map((x) => x[1]);
+  tie: (a: Card, b: Card) => number,
+): DecoratedCard[] {
+  const heap: DecoratedCard[] = candidates.map((card) => [
+    seed === undefined
+      ? (state.notes.get(card.note_id)?.created_order ?? 0)
+      : hashString32(`${seed}:${card.id}`),
+    card,
+  ]);
+  for (let i = (heap.length >> 1) - 1; i >= 0; i--) {
+    siftDown(heap, i, heap.length, tie);
+  }
+  return heap;
 }
 
 /**
- * Queues sorted candidates in order: first within the deck's own remaining quota, then while a
- * matching extra-new-card pool has room (siblings get buried).
+ * Queues new-card candidates in `compareSourceOrder` / `compareSeededRandom(seed)` order without
+ * sorting the full deck (optimization review P5): builds a decorated min-heap in O(N) and pops
+ * only the cards needed to fill `baseQuota` and any open raise pools (`O(k log N)`). Because every
+ * popped card is the exact minimum remaining under the total order, sibling burying and pool
+ * spending are bit-for-bit identical to sorting all candidates first.
  */
 function takeNewCards(
   ctx: QueueContext,
+  state: CollectionState,
   candidates: readonly Card[],
+  seed: string | undefined,
   quota: { baseQuota: number; pools: readonly RaisePool[] },
   selection: QueueSelection,
   into: Card[],
 ): void {
+  if (candidates.length === 0 || (quota.baseQuota <= 0 && !hasOpenPool(quota.pools))) return;
+  const tie = seed === undefined ? compareSourceOrder(state) : compareSeededRandom(seed);
+  const heap = buildNewCardHeap(state, candidates, seed, tie);
+  let size = heap.length;
   let baseLeft = quota.baseQuota;
-  for (const card of candidates) {
+  while (size > 0 && (baseLeft > 0 || hasOpenPool(quota.pools))) {
+    const card = (heap[0] as DecoratedCard)[1];
+    size -= 1;
+    if (size > 0) {
+      heap[0] = heap[size] as DecoratedCard;
+      siftDown(heap, 0, size, tie);
+    }
     if (baseLeft > 0) {
       if (tryQueue(selection, card, into)) baseLeft -= 1;
       continue;
     }
-    if (!hasOpenPool(quota.pools)) break;
     const pool = findRaisePool(ctx, quota.pools, card);
     if (pool && tryQueue(selection, card, into)) pool.left -= 1;
   }

@@ -45,9 +45,9 @@ describe('CSV/TSV quotes that do not close (C1)', () => {
     expect(parseDelimitedText('a,b\n1,"\n').rows).toEqual([['1', '"']]);
   });
 
-  it('round-trips any cells the exporter quotes', () => {
+  it('round-trips any cells the exporter quotes', async () => {
     const cell = fc.string({ unit: fc.constantFrom('a', '"', '”', ',', '\t', '\n', ' ', '가') });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.array(cell, { minLength: 2, maxLength: 2 }), { minLength: 1, maxLength: 5 }),
         (rows) => {

@@ -769,7 +769,7 @@ describe('SyncEngine & Codec unit tests (§4.2 & §13)', () => {
 
     expect(hydrated.notes.size).toBe(10_000);
     expect(hydrated.cards.size).toBe(10_000);
-    expect(hydrated.reviewIdToCardId.size).toBe(50_000);
+    expect(hydrated.reviewIdToCardId).toHaveProperty('size', 50_000);
     expect(hydrateMs).toBeLessThan(1500);
 
     // Incremental single-card review + ReviewUndone on a 10k-note / 50k-review state must be O(affected) (< 50 ms)

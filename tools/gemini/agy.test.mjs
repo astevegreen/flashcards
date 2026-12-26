@@ -73,6 +73,7 @@ const reply = (json, status = 0) => ({ status, stdout: JSON.stringify(json), std
 
 test("a model's name is read from its id", () => {
   assert.equal(modelName('gemini-4-hydrogen-high'), 'Gemini 4 Hydrogen (high)');
+  assert.equal(modelName('gemini-helium-high'), 'Gemini Helium (high)');
   assert.equal(modelName(FLASH), 'Gemini 3.8 Flash (high)');
   assert.equal(modelName(ARGON), 'Gemini 4 Argon (high)');
   assert.equal(modelName(SONNET), 'Claude Sonnet 5.5 (high)');
@@ -484,6 +485,8 @@ test('newerFirst orders versions number by number, newest first, with no locale'
   assert.deepEqual(['3.8', '10', '4', '4.5', '9'].sort(newerFirst), ['10', '9', '4.5', '4', '3.8']);
   assert.deepEqual(['5-5', '6', '5-10', '5'].sort(newerFirst), ['6', '5-10', '5-5', '5']);
   assert.equal(newerFirst('4', '4'), 0);
+  assert.ok(newerFirst('0.1', undefined) < 0, 'any version is newer than none');
+  assert.equal(newerFirst(undefined, undefined), 0);
   assert.ok(!/\.localeCompare\(/.test(readFileSync(new URL('./agy.mjs', import.meta.url), 'utf8')));
 });
 

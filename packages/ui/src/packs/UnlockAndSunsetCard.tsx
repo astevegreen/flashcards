@@ -131,6 +131,11 @@ export function UnlockAndSunsetCard() {
   const [keysOffMessage, setKeysOffMessage] = useState<string | undefined>(undefined);
   /** App Store / Play builds only: the in-app checkout. */
   const [storeCheckout, setStoreCheckout] = useState<StoreCheckout | undefined>(undefined);
+  /**
+   * `getPurchase()` has answered (or there is none), so the card knows whether this build takes
+   * licence keys: the key field waits for it, so a build that refuses keys never flashes it.
+   */
+  const [purchaseKnown, setPurchaseKnown] = useState(!platform.getPurchase);
 
   useEffect(() => {
     void refreshEntitlement();
@@ -145,7 +150,10 @@ export function UnlockAndSunsetCard() {
         setKeysOffMessage(purchase.licenseKeysOffMessage);
         setStoreCheckout(purchase.storeCheckout);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (live) setPurchaseKnown(true);
+      });
     return () => {
       live = false;
     };
@@ -179,7 +187,12 @@ export function UnlockAndSunsetCard() {
         );
         setKeyInput('');
       } else {
-        setError(res.reason ?? 'Invalid license key.');
+        const raw = res.reason ?? '';
+        setError(
+          /base64|ed25519|signature|payload|canonical|byte/i.test(raw)
+            ? "That license key isn't valid. Check that you pasted the full key starting with FLASH1."
+            : raw || "That license key isn't valid.",
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -262,7 +275,7 @@ export function UnlockAndSunsetCard() {
           {entitlement.unlocked ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
-                Active key/entitlement: <strong>{entitlement.keyId ?? 'Lifetime Unlock'}</strong>
+                Active license: <strong>{entitlement.keyId ?? 'Lifetime Unlock'}</strong>
                 {entitlement.holder ? ` · ${entitlement.holder}` : ''}
               </span>
               {entitlement.source === 'license_key' && (
@@ -293,13 +306,13 @@ export function UnlockAndSunsetCard() {
                 </p>
               )}
               <form onSubmit={(e) => void handleActivateKey(e)} className="flex flex-wrap gap-2">
-                {!keysOffMessage && (
+                {purchaseKnown && !keysOffMessage && (
                   <>
                     <input
                       type="text"
                       data-testid="license-key-input"
-                      aria-label="Ed25519 license key"
-                      placeholder="FLASH1.<payload>.<signature>"
+                      aria-label="License key"
+                      placeholder="Paste your FLASH1… license key"
                       value={keyInput}
                       onChange={(e) => setKeyInput(e.target.value)}
                       className="min-w-[12rem] flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-mono text-xs text-[var(--fg)]"

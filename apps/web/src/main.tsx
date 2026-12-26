@@ -1,6 +1,7 @@
 import {
   applyEvents,
   applyEventsWithDiff,
+  compactAppliedEvents,
   createEmptyState,
   createEventFactory,
   createHlcState,
@@ -274,7 +275,7 @@ async function boot(): Promise<void> {
   if (localSnapshot) {
     // Overlap the storage delta read with snapshot deserialization on the main thread.
     const deltaPromise = storage.getEventsAfterLocalSeq(localSnapshot.localSeq);
-    const [, { deserializeCollectionState, serializeCollectionState }] = await coldStartChunks;
+    const [, { deserializeCollectionState, serializeLocalSnapshot }] = await coldStartChunks;
     // A fresh read from storage that nothing else holds: hydrate it without copying.
     initialState = deserializeCollectionState(localSnapshot.snapshot, { owned: true });
     const delta = await deltaPromise;
@@ -282,14 +283,18 @@ async function boot(): Promise<void> {
       applyEventsWithDiff(initialState, delta.events);
     }
     if (resaveSnapshot) {
-      void storage.setLocalSnapshot({
-        snapshot: serializeCollectionState(initialState, {
-          [meta.deviceId]: meta.seq,
-          ...(syncCursor?.remoteWatermarks ?? {}),
-        }),
-        localSeq: Math.max(localSnapshot.localSeq, delta.maxLocalSeq),
-        savedAt: Date.now(),
-      });
+      compactAppliedEvents(initialState);
+      storage
+        .setLocalSnapshot({
+          snapshot: serializeLocalSnapshot(initialState, {
+            [meta.deviceId]: meta.seq,
+            ...(syncCursor?.remoteWatermarks ?? {}),
+          }),
+          localSeq: Math.max(localSnapshot.localSeq, delta.maxLocalSeq),
+          savedAt: Date.now(),
+        })
+        // The old record still boots, so a full disk only costs the faster start.
+        .catch((err: unknown) => console.warn('Could not resave the local snapshot', err));
     }
   } else {
     let events = replayedLog ?? (await storage.getAllEvents());
@@ -316,24 +321,25 @@ async function boot(): Promise<void> {
     }
 
     initialState = applyEvents(createEmptyState(), events);
+    if (events.length >= 200 || resaveSnapshot || historyIncomplete) {
+      compactAppliedEvents(initialState);
+    }
 
     // Save a local snapshot so later cold starts replay only the events after it
     if (events.length > 0 && !historyIncomplete) {
       if (events.length >= 200 || resaveSnapshot) {
         // Capture maxLocalSeq synchronously before rendering so post-render mutations cannot race ahead
-        const [maxLocalSeq, [, { serializeCollectionState }]] = await Promise.all([
+        const [maxLocalSeq, [, { serializeLocalSnapshot }]] = await Promise.all([
           storage.getMaxLocalSeq(),
           coldStartChunks,
         ]);
-        const snapPayload = serializeCollectionState(initialState, {
+        const snapPayload = serializeLocalSnapshot(initialState, {
           [meta.deviceId]: meta.seq,
           ...(syncCursor?.remoteWatermarks ?? {}),
         });
-        void storage.setLocalSnapshot({
-          snapshot: snapPayload,
-          localSeq: maxLocalSeq,
-          savedAt: Date.now(),
-        });
+        storage
+          .setLocalSnapshot({ snapshot: snapPayload, localSeq: maxLocalSeq, savedAt: Date.now() })
+          .catch((err: unknown) => console.warn('Could not save the local snapshot', err));
       }
     }
   }

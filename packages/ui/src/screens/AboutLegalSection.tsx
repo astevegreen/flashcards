@@ -52,7 +52,7 @@ export function AboutLegalSection({
           <code data-testid="device-id-value" className="font-mono text-[var(--fg)]">
             {meta?.deviceId ?? platform.deviceId}
           </code>{' '}
-          · Events stored:{' '}
+          · Saved changes:{' '}
           <strong className="text-[var(--fg)]">{getTotalAppliedEventCount(state)}</strong>
         </div>
       </div>

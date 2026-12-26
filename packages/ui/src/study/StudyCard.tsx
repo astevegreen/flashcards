@@ -23,6 +23,8 @@ interface StudyCardSwipe {
 
 export interface StudyCardProps {
   answerMode: string;
+  /** Changes when advancing to a new card showing; plays a light compositor-only enter transition. */
+  cardKey?: string | undefined;
   /** The layout's ruby flag, applied to every field rendered inside the card. */
   rubyDisplay?: RubyDisplay | undefined;
   deckName: string;
@@ -46,6 +48,10 @@ export interface StudyCardProps {
   hint: string | null;
   swipe: StudyCardSwipe;
   swipeIntent: SwipeIntent;
+  /** True once the drag has crossed the commit threshold (72 px X / 80 px Y). */
+  swipeReady?: boolean;
+  /** Normalized progress (0..1) toward the swipe commit threshold during an active drag. */
+  swipeProgress?: number;
   showSpeaker: boolean;
   onSpeak: (rate?: number) => void;
   needsAiReview: boolean;
@@ -66,7 +72,48 @@ const INTENT_BORDER: Record<Exclude<SwipeIntent, null>, string> = {
   back: 'border-violet-500 ring-2 ring-violet-500/30',
 };
 
+const INTENT_BADGE_READY: Record<Exclude<SwipeIntent, null>, string> = {
+  again: 'bg-rose-500 text-white shadow-sm',
+  hard: 'bg-amber-500 text-white shadow-sm',
+  good: 'bg-emerald-500 text-white shadow-sm',
+  easy: 'bg-sky-500 text-white shadow-sm',
+  back: 'bg-violet-500 text-white shadow-sm',
+};
+
+const INTENT_BAR_COLOR: Record<Exclude<SwipeIntent, null>, string> = {
+  again: 'bg-rose-500',
+  hard: 'bg-amber-500',
+  good: 'bg-emerald-500',
+  easy: 'bg-sky-500',
+  back: 'bg-violet-500',
+};
+
 const BACK_DISABLED_BORDER = 'border-slate-400 ring-2 ring-slate-400/20';
+
+function getSwipeVisuals(swipeIntent: SwipeIntent, swipeReady: boolean, canUndo: boolean) {
+  const disabledBack = swipeIntent === 'back' && !canUndo;
+  let borderClass = 'border-[var(--border)]';
+  let progressBarColor = 'bg-[var(--accent)]';
+  if (disabledBack) {
+    borderClass = BACK_DISABLED_BORDER;
+    progressBarColor = 'bg-slate-400';
+  } else if (swipeIntent) {
+    borderClass = INTENT_BORDER[swipeIntent];
+    progressBarColor = INTENT_BAR_COLOR[swipeIntent];
+  }
+  const readyAndValid = swipeReady && swipeIntent !== null && !disabledBack;
+  const badgeClass = readyAndValid
+    ? `${INTENT_BADGE_READY[swipeIntent]} swipe-badge-detent`
+    : 'bg-[var(--surface-2)] text-[var(--fg)]';
+  return { borderClass, progressBarColor, readyAndValid, badgeClass };
+}
+
+function dragTransform(swipe: StudyCardSwipe): string {
+  const tx = Math.max(-90, Math.min(90, swipe.dx * 0.45));
+  const ty = Math.max(-60, Math.min(60, swipe.dy * 0.4));
+  const rot = Math.max(-3, Math.min(3, swipe.dx * 0.025));
+  return `translate3d(${tx}px, ${ty}px, 0) rotate(${rot}deg)`;
+}
 
 /**
  * The swipeable / tappable study card (Phase 13 adaptive layout).
@@ -83,6 +130,7 @@ const BACK_DISABLED_BORDER = 'border-slate-400 ring-2 ring-slate-400/20';
  */
 export function StudyCard({
   answerMode,
+  cardKey,
   rubyDisplay,
   deckName,
   layoutLabel,
@@ -98,6 +146,8 @@ export function StudyCard({
   hint,
   swipe,
   swipeIntent,
+  swipeReady = false,
+  swipeProgress = 0,
   showSpeaker,
   onSpeak,
   needsAiReview,
@@ -108,10 +158,26 @@ export function StudyCard({
   onPointerCancel,
   children,
 }: Readonly<StudyCardProps>) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const internalScrollRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = scrollRef ?? internalScrollRef;
   const [bodyOverflows, setBodyOverflows] = useState(false);
+  const mountedCardKeyRef = useRef<string | undefined>(cardKey);
+
+  // Subtle compositor-only entrance when advancing to a new card (skipped on initial mount and reduced motion).
+  useLayoutEffect(() => {
+    if (cardKey === undefined || cardKey === mountedCardKeyRef.current) return;
+    mountedCardKeyRef.current = cardKey;
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    cardRef.current?.animate?.(
+      [
+        { opacity: 0.45, transform: 'translate3d(0, 8px, 0) scale(0.988)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  }, [cardKey]);
 
   // A light turn as the new side appears. The side is already painted (the swap never waits on
   // it, §8), and reduced motion skips it.
@@ -193,15 +259,21 @@ export function StudyCard({
     };
   }, [bodyOverflows, bodyRef, canSwipe]);
 
-  let borderClass = 'border-[var(--border)]';
-  if (swipeIntent === 'back' && !canUndo) borderClass = BACK_DISABLED_BORDER;
-  else if (swipeIntent) borderClass = INTENT_BORDER[swipeIntent];
+  const isDragging = swipe.active && canSwipe;
+  const { borderClass, progressBarColor, readyAndValid, badgeClass } = getSwipeVisuals(
+    swipeIntent,
+    swipeReady,
+    canUndo,
+  );
 
   return (
     <div
+      ref={cardRef}
       data-testid="study-card"
       data-answer-mode={answerMode}
+      data-dragging={isDragging ? 'true' : 'false'}
       data-swipe-intent={swipeIntent ?? undefined}
+      data-swipe-ready={readyAndValid ? 'true' : undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -209,26 +281,34 @@ export function StudyCard({
       onAnimationEnd={bounceBack ? onBounceEnd : undefined}
       style={{
         touchAction: 'none',
-        transform:
-          swipe.active && canSwipe
-            ? `translate3d(${Math.max(-90, Math.min(90, swipe.dx * 0.45))}px, ${Math.max(-60, Math.min(60, swipe.dy * 0.4))}px, 0)`
-            : undefined,
+        transform: isDragging ? dragTransform(swipe) : undefined,
       }}
-      className={`study-card relative flex min-h-[7rem] min-w-0 flex-1 select-none flex-col rounded-3xl border bg-[var(--surface)] shadow-sm transition-transform duration-100 sm:min-h-[9rem] ${
+      className={`study-card relative flex min-h-[7rem] min-w-0 flex-1 select-none flex-col overflow-hidden rounded-3xl border bg-[var(--surface)] shadow-sm sm:min-h-[9rem] ${
         !isRevealed && capturesFront ? '' : 'cursor-pointer'
       } ${bounceBack ? 'study-card-bounce-right' : ''} ${borderClass}`}
     >
+      {/* Compositor-only swipe threshold progress bar (zero layout impact) */}
+      {isDragging && swipeProgress > 0.12 && (
+        <div
+          aria-hidden="true"
+          data-testid="swipe-progress-bar"
+          className={`pointer-events-none absolute inset-x-0 top-0 h-1 origin-center ${progressBarColor}`}
+          style={{
+            transform: `scaleX(${Math.min(1, swipeProgress)})`,
+            opacity: readyAndValid ? 1 : 0.45 + swipeProgress * 0.4,
+          }}
+        />
+      )}
       {/* Deck & layout pill + card controls (SpeakerButton, AI provenance badge, §7.2, §10.3) */}
       <div className="flex shrink-0 items-start justify-between gap-2 px-4 pt-3 text-xs text-[var(--muted)] sm:px-5 sm:pt-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="truncate font-medium">{deckName}</span>
-          <span aria-hidden="true">·</span>
           <span className="rounded-md bg-[var(--surface-2)] px-1.5 py-0.5">{layoutLabel}</span>
         </div>
         {swipeIntent ? (
           <div
             data-testid="swipe-intent-badge"
-            className="pointer-events-none rounded-full bg-[var(--surface-2)] px-3 py-1 text-xs font-bold tracking-wide text-[var(--fg)]"
+            className={`pointer-events-none rounded-full px-3 py-1 text-xs font-bold tracking-wide transition-colors duration-150 ${badgeClass}`}
           >
             {SWIPE_INTENT_LABEL[swipeIntent]}
           </div>

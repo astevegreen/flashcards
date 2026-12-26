@@ -407,6 +407,36 @@ describe('boot() never trusts a snapshot the log may not back (CS-02, CS-04)', (
     return { setLocalSnapshot, props: handed };
   }
 
+  it.each<[string, (log: FlashEvent[]) => LocalSnapshotRecord]>([
+    [
+      'a plain snapshot saved again packed',
+      (log) => snapshotOf(log, SERIALIZED_STATE_FORMAT_VERSION),
+    ],
+    ['the snapshot of a replayed log', (log) => snapshotOf(log, 2)],
+  ])('boots when storage refuses %s, and logs why', async (_name, stored) => {
+    const log = deviceLog();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const full = new Error('disk full');
+    let handed: AppProps | undefined;
+    const setLocalSnapshot = vi.fn(() => Promise.reject(full));
+    control.storage = storage({
+      getLocalSnapshot: async () => stored(log),
+      getAllEvents: async () => log,
+      getEventsAfterLocalSeq: async () => ({ events: [], maxLocalSeq: 42 }),
+      getMaxLocalSeq: async () => 42,
+      setLocalSnapshot,
+    });
+    control.App = (props) => {
+      handed = props;
+      return null;
+    };
+    await startMain();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.any(String), full));
+    expect(setLocalSnapshot).toHaveBeenCalledTimes(1);
+    expect(changedNewCardsPerDay(handed?.initialState)).toEqual([5]);
+    warn.mockRestore();
+  });
+
   it('a newer build snapshot ahead of the log: replays the log, saves nothing, says so', async () => {
     const log = deviceLog();
     const record = snapshotOf(log, SERIALIZED_STATE_FORMAT_VERSION + 1);

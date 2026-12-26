@@ -449,16 +449,26 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
         >
           {syncState.errorMessage ??
-            'This sync store uses a newer format version. Sync writes are paused in read-only mode until you update the app.'}
+            'Your synced collection was updated by a newer version of this app. Update the app to keep syncing your changes.'}
         </div>
       )}
 
       {!syncState.readOnly && syncState.errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
         >
-          {syncState.errorMessage}
+          <span className="min-w-0 flex-1">{syncState.errorMessage}</span>
+          {isSyncConnected && syncState.status !== 'syncing' && (
+            <button
+              type="button"
+              data-testid="sync-error-retry-btn"
+              onClick={() => void syncNow()}
+              className="shrink-0 rounded-lg border border-rose-500/40 bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
+            >
+              Try again
+            </button>
+          )}
         </div>
       )}
 
@@ -483,7 +493,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </span>
         {isSyncConnected && (
           <span>
-            Pending local events:{' '}
+            Changes waiting to sync:{' '}
             <strong data-testid="sync-pending-count" className="text-[var(--fg)]">
               {syncState.pendingCount}
             </strong>
@@ -669,7 +679,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
 
       <StudyDefaultsSettings />
 
-      <label className="flex items-center justify-between gap-4 text-sm">
+      <label className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="min-w-0">
           <div className="font-medium">Rating buttons</div>
           <div className="text-xs text-[var(--muted)]">
@@ -682,7 +692,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           onChange={(e) =>
             updatePreferences({ rating_button_mode: e.target.value as RatingButtonMode })
           }
-          className="min-w-0 max-w-[55%] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm"
+          className="min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm sm:w-auto sm:max-w-[55%]"
         >
           <option value="2">2 buttons (Again / Good)</option>
           <option value="3">3 buttons (Again / Good / Easy)</option>
@@ -1006,7 +1016,10 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       {drawingLanguages.map(({ key, label, defaultMode }) => {
         const currentMode = state.preferences.drawing_modes?.[key] ?? defaultMode;
         return (
-          <label key={key} className="flex items-center justify-between gap-4 text-sm">
+          <label
+            key={key}
+            className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+          >
             <span className="min-w-0 font-medium">{label}</span>
             <select
               aria-label={`Drawing mode for ${label}`}
@@ -1017,7 +1030,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
                   drawing_modes: { [key]: e.target.value as DrawingMode },
                 })
               }
-              className="min-w-0 max-w-[55%] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm"
+              className="min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-sm sm:w-auto sm:max-w-[55%]"
             >
               <option value="graded">Graded (Stroke Quiz)</option>
               <option value="lookup">Lookup (Handwriting Match)</option>
@@ -1153,7 +1166,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       <div>
         <h1 className="text-xl font-bold tracking-tight">Settings</h1>
         <p className="text-xs text-[var(--muted)]">
-          All settings are stored locally as events on this device.
+          Settings are saved on this device and sync across your devices when Cloud Sync is on.
         </p>
       </div>
 
@@ -1171,9 +1184,16 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 whitespace-pre-line text-sm text-rose-700 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 whitespace-pre-line text-sm text-rose-700 dark:text-rose-300"
         >
-          {error}
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="shrink-0 rounded-lg border border-rose-500/40 bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)]"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

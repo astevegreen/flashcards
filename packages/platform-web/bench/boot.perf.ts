@@ -9,7 +9,7 @@ import {
   deriveCardId,
   deriveNoteId,
   deserializeCollectionState,
-  serializeCollectionState,
+  serializeLocalSnapshot,
   type FlashEvent,
   type ReviewRating,
 } from '@flash/core';
@@ -75,7 +75,7 @@ function buildEvents(): FlashEvent[] {
         factory.create(
           'ReviewRecorded',
           {
-            review_id: `rev-${i}-${r}`,
+            review_id: deriveCardId(cardId, 'review', r),
             card_id: cardId,
             rating: (((i + r) % 4) + 1) as ReviewRating,
             reviewed_at: at + i,
@@ -121,7 +121,7 @@ async function deltaReplayMs(events: readonly FlashEvent[], size: number): Promi
   const before = events.slice(0, events.length - size);
   await storage.appendEvents(before);
   const snapLocalSeq = await storage.getMaxLocalSeq();
-  const snap = serializeCollectionState(applyEvents(createEmptyState(), before), {
+  const snap = serializeLocalSnapshot(applyEvents(createEmptyState(), before), {
     'dev-a': before.length,
   });
   await storage.appendEvents(events.slice(events.length - size));
@@ -165,7 +165,7 @@ describe('cold boot, 50k reviews over 5,000 cards (P5)', () => {
     // The usual boot: snapshot plus the events appended after it.
     const localSeq = await storage.getMaxLocalSeq();
     await storage.setLocalSnapshot({
-      snapshot: serializeCollectionState(state, { 'dev-a': head.length }),
+      snapshot: serializeLocalSnapshot(state, { 'dev-a': head.length }),
       localSeq,
       savedAt: Date.now(),
     });

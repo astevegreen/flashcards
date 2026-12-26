@@ -1,10 +1,10 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { base64ToBytes, bytesToBase64 } from '../src/base64.ts';
 
 describe('bytesToBase64 / base64ToBytes', () => {
-  it('round-trips any bytes, including inputs past one 32 KB chunk', () => {
-    fc.assert(
+  it('round-trips any bytes, including inputs past one 32 KB chunk', async () => {
+    await fc.assert(
       fc.property(fc.uint8Array({ maxLength: 70_000 }), (bytes) => {
         expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
       }),
@@ -12,8 +12,8 @@ describe('bytesToBase64 / base64ToBytes', () => {
     );
   });
 
-  it('writes padded standard base64, as the per-byte versions it replaced did', () => {
-    fc.assert(
+  it('writes padded standard base64, as the per-byte versions it replaced did', async () => {
+    await fc.assert(
       fc.property(fc.uint8Array({ maxLength: 300 }), (bytes) => {
         let bin = '';
         for (const b of bytes) bin += String.fromCharCode(b);

@@ -1281,7 +1281,7 @@ export function DictionaryPanel({
             placeholder={
               direction === 'from-english'
                 ? 'Type an English word: eat, school, blue…'
-                : 'Search 한국어, ㅎㄱ, hanguk, Hanja, Kanji, Pinyin, or English…'
+                : 'Search 한국어, Hanja, Kanji, Pinyin…'
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -1443,9 +1443,9 @@ export function DictionaryPanel({
         >
           <h2 className="text-base font-semibold">No Offline Dictionaries Installed</h2>
           <p className="max-w-md text-xs text-[var(--muted)]">
-            Download standalone offline dictionaries (KRDict Korean, Hanja / Unihan, KANJIDIC2,
-            CC-CEDICT, JMdict) once to look up any word or character offline—even terms not in your
-            decks—and add them to your study decks in one tap.
+            Download offline dictionaries for Korean, Hanja, Japanese, or Chinese once to look up
+            any word or character without internet—even terms not in your decks—and add them in one
+            tap.
           </p>
           <DictionaryQuickInstall onInstalled={() => setPacksVersion((v) => v + 1)} />
           {onOpenSettings && (
@@ -1498,9 +1498,31 @@ export function DictionaryPanel({
               {!(typed && searching) && listEntries.length === 0 && (
                 <div
                   data-testid="dict-no-results"
-                  className="py-8 text-center text-xs text-[var(--muted)]"
+                  className="flex flex-col items-center gap-2.5 py-8 text-center text-xs text-[var(--muted)]"
                 >
-                  {emptyListMessage(typed, query, browseLoading)}
+                  <p>{emptyListMessage(typed, query, browseLoading)}</p>
+                  {typed && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="dict-clear-search-btn"
+                        onClick={() => setQuery('')}
+                        className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1 font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
+                      >
+                        Clear search
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="dict-flip-direction-btn"
+                        onClick={() =>
+                          setDirection((d) => (d === 'to-english' ? 'from-english' : 'to-english'))
+                        }
+                        className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1 font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
+                      >
+                        Switch direction
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               {!(typed && searching) &&

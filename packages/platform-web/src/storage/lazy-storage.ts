@@ -77,8 +77,9 @@ export const STORAGE_OPEN_TIMEOUT = 'StorageOpenTimeoutError';
 
 /**
  * `read`, or a `STORAGE_OPEN_TIMEOUT` error when no boot read has settled `openTimeoutMs` after it
- * was issued. The read itself goes on: a retry waits on the same open (the reader and Dexie each
- * open once), and a read that answers late marks the database open for every read after it. The
+ * was issued. The read itself goes on: a retry waits on the same opens (the reader and Dexie each
+ * open once, and the reader gives up on its own before this deadline, leaving the read to Dexie),
+ * and a read that answers late marks the database open for every read after it. The
  * timer is left to run out: once a read has settled it does nothing.
  *
  * Nor does it while Dexie upgrades the schema: an old, big collection can take longer than the
@@ -201,8 +202,15 @@ export class LazyWebStorage implements Storage {
     const openMs = options.openTimeoutMs ?? BOOT_OPEN_TIMEOUT_MS;
     this.state = startState(
       deviceSlug,
-      // The database list gets a fifth of the open's time, so the open itself has the rest.
-      createBootReader(options.idb ?? globalThis.indexedDB, this.dbName, openMs / 5),
+      // The database list gets a fifth of the deadline and the reader's open two fifths; past
+      // those the reader gives up, so Dexie still has two fifths to answer (and the writes, which
+      // wait for the boot reads, are not held by a reader that never opens).
+      createBootReader(
+        options.idb ?? globalThis.indexedDB,
+        this.dbName,
+        openMs / 5,
+        (openMs * 2) / 5,
+      ),
       options.loadDexie ?? (() => import('./dexie-storage.ts')),
       openMs,
       options.onUpgrade,

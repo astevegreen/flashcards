@@ -136,7 +136,8 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
   test('Filter panel: Browse categories, Failed this week and Trouble cards presets', async ({
     page,
   }) => {
-    await page.clock.install();
+    // Midday: a card failed just before the 04:00 rollover is due on the next study day.
+    await page.clock.install({ time: new Date(2026, 11, 1, 12) });
     await page.goto('/?device=p9study');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });

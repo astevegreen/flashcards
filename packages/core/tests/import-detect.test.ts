@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { encodeUtf8 } from '../src/ids.ts';
@@ -155,8 +155,8 @@ describe('detectImportFile (magic bytes + zip entry names + header row)', () => 
     expect(d.message).not.toContain('named like');
   });
 
-  it('never throws and never reports a format for random bytes it cannot place', () => {
-    fc.assert(
+  it('never throws and never reports a format for random bytes it cannot place', async () => {
+    await fc.assert(
       fc.property(fc.uint8Array({ maxLength: 512 }), fc.string(), (bytes, name) => {
         const d = detectImportFile(bytes, name);
         if (d.kind === 'anki' || d.kind === 'flashpkg') {
@@ -186,10 +186,10 @@ describe('listZipEntryNames', () => {
     expect(listZipEntryNames(encodeUtf8('Word,Meaning'))).toBeUndefined();
   });
 
-  it('stops at the entry cap and survives hostile central directories', () => {
+  it('stops at the entry cap and survives hostile central directories', async () => {
     const many = zip(Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`f${i}`, 'x'])));
     expect(listZipEntryNames(many, 5)).toHaveLength(5);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.uint8Array({ minLength: 1, maxLength: 200 }), fc.nat(400), (junk, at) => {
         const bytes = new Uint8Array(many);
         bytes.set(junk.subarray(0, Math.max(0, bytes.length - at)), Math.min(at, bytes.length));
@@ -235,8 +235,8 @@ describe('detectImportText (pasted links and rows)', () => {
     ).toEqual({ spreadsheetId: ID, url: `https://docs.google.com/spreadsheets/d/${ID}/edit` });
   });
 
-  it('only ever accepts docs.google.com ids made of URL-safe characters (property)', () => {
-    fc.assert(
+  it('only ever accepts docs.google.com ids made of URL-safe characters (property)', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 120 }), (text) => {
         const parsed = parseGoogleSheetsUrl(text);
         if (!parsed) return;
@@ -244,7 +244,7 @@ describe('detectImportText (pasted links and rows)', () => {
         expect(parsed.url.startsWith('https://docs.google.com/spreadsheets/d/')).toBe(true);
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.stringMatching(/^[\w-]{10,60}$/),
         fc.constantFrom('/edit', '', '/view#gid=3'),

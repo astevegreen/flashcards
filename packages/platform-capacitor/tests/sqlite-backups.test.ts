@@ -1,8 +1,40 @@
+import {
+  createEmptyState,
+  deserializeCollectionState,
+  serializeCollectionState,
+  localSnapshotKeys,
+  serializeLocalSnapshot,
+} from '@flash/core';
 import { LocalSnapshotUnreadableError, type StoredBackupInfo } from '@flash/platform';
 import { describe, expect, it } from 'vitest';
 import { CapacitorSqliteStorage, type SqliteDriver } from '../src/storage/sqlite-storage.ts';
 import { InMemorySqliteDriver } from './support/in-memory-sqlite-driver.ts';
 import { sqlJsDriver } from './support/sql-js-driver.ts';
+
+/** A state with reviews the columns hold, a typed answer, and one they don't (`rev-odd`). */
+function reviewedState() {
+  const state = createEmptyState();
+  const review = (cardId: string, id: string, typed?: string) => ({
+    review_id: id,
+    card_id: cardId,
+    rating: 3 as const,
+    reviewed_at: 1_760_000_000_000,
+    tz_offset: -540,
+    duration_ms: 1200,
+    answer_mode: 'typed' as const,
+    fsrs_params_version: 0,
+    resulting_due_at: 1_760_086_400_000,
+    hlc: '0199c82cc000-0001-dev-a',
+    ...(typed === undefined ? {} : { typed_answer: typed }),
+  });
+  state.reviewsByCard.set('c1', [
+    review('c1', '01990000-0000-7000-8000-000000000001', '학교'),
+    review('c1', '01990000-0000-7000-8000-000000000002'),
+  ]);
+  state.reviewsByCard.set('c2', [review('c2', 'rev-odd')]);
+  state.reviewsByCard.set('c3', [review('c3', '01990000-0000-7000-8000-000000000003')]);
+  return state;
+}
 
 /** Mirrors `SNAPSHOT_CHUNK_CHARS` in sqlite-storage.ts. */
 const SNAPSHOT_CHUNK_CHARS = 512 * 1024;
@@ -110,6 +142,27 @@ describe.each([
     const snapshot = { version: 2, t } as never;
     await storage.setLocalSnapshot({ snapshot, localSeq: 1, savedAt: 1 });
     expect(await storage.getLocalSnapshot()).toEqual({ snapshot, localSeq: 1, savedAt: 1 });
+  });
+
+  it('gives a packed snapshot back with its columns, over what a plain one keeps', async () => {
+    const storage = await make();
+    const state = reviewedState();
+    const plain = { snapshot: serializeCollectionState(state), localSeq: 1, savedAt: 1 };
+    const legacy = { snapshot: { version: 2 }, localSeq: 0, savedAt: 0 };
+    const record = { snapshot: serializeLocalSnapshot(state), localSeq: 2, savedAt: 2 };
+    await storage.setKv('__local_snapshot', legacy);
+    await storage.setLocalSnapshot(record);
+    // Still there for a build that knows nothing of packed snapshots.
+    expect(await storage.getKv('__local_snapshot')).toEqual(legacy);
+    expect(await storage.getLocalSnapshot()).toEqual(record);
+
+    await storage.setLocalSnapshot(plain);
+    expect(await storage.getKv('__local_snapshot')).toBeUndefined();
+    const read = await storage.getLocalSnapshot();
+    expect(read).toEqual(record);
+    if (!read) throw new Error('no snapshot');
+    const hydrated = deserializeCollectionState(read.snapshot, { owned: true });
+    expect(serializeCollectionState(hydrated)).toEqual(plain.snapshot);
   });
 
   it('runs overlapping snapshot writes one at a time, so the last one wins whole', async () => {
@@ -331,5 +384,46 @@ describe('the unread card cache (P5)', () => {
       `SELECT name FROM sqlite_master WHERE name IN ('cards_cache', 'idx_cards_deck_due')`,
     );
     expect(tables).toEqual([]);
+  });
+});
+
+describe('CapacitorSqliteStorage with a damaged packed snapshot', () => {
+  it.each<[string, (json: string) => string]>([
+    ['a review column is cut short', (json) => json.replace(/"dueAt":"[^"]{12}/, '"dueAt":"')],
+    ['a review column is not base64', (json) => json.replace('"dueAt":"', '"dueAt":"*')],
+    // atob reads the number 1234 as text: three bytes, as many as the ratings it replaces.
+    ['a review column is a number', (json) => json.replace(/"rating":"[^"]+"/, '"rating":1234')],
+    ['a review column is missing', (json) => json.replace('"dueAt"', '"other"')],
+    ['the packed reviews are missing a part', (json) => json.replace('"counts"', '"other"')],
+  ])('rejects a packed snapshot when %s, or falls back marked', async (_label, damage) => {
+    const driver = new InMemorySqliteDriver();
+    const storage = new CapacitorSqliteStorage(driver);
+    const state = reviewedState();
+    await storage.setLocalSnapshot({
+      snapshot: serializeLocalSnapshot(state),
+      localSeq: 2,
+      savedAt: 2,
+    });
+    const gen = (
+      await storage.getKv<{ gen: string }>(`__local_snapshot_meta:${localSnapshotKeys()[0]}`)
+    )?.gen;
+    const [row] = await driver.query<{ chunk: string }>(
+      `SELECT chunk FROM local_snapshot_chunks WHERE gen = ? AND idx = ?`,
+      [gen, 0],
+    );
+    if (!row) throw new Error('no chunk');
+    const chunk = damage(row.chunk);
+    expect(chunk).not.toBe(row.chunk);
+    await driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen = ?`, [gen]);
+    await driver.execute(`INSERT INTO local_snapshot_chunks (gen, idx, chunk) VALUES (?, ?, ?)`, [
+      gen,
+      0,
+      chunk,
+    ]);
+    await expect(storage.getLocalSnapshot()).rejects.toBeInstanceOf(LocalSnapshotUnreadableError);
+
+    const legacy = { snapshot: { version: 2 }, localSeq: 7, savedAt: 99 };
+    await storage.setKv('__local_snapshot', legacy);
+    expect(await storage.getLocalSnapshot()).toEqual({ ...legacy, newerUnreadable: true });
   });
 });

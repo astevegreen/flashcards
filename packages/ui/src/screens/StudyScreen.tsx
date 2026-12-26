@@ -68,7 +68,7 @@ import { hasRatingSwipe, readHideRatingButtons } from '../study/hideRatingButton
 import { readRevealMoreHintDone, storeRevealMoreHintDone } from '../study/revealMoreHint.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
 import { putAskFirst, useAskWanted, useMarkAskShown, useMayShowAsk } from '../state/sessionAsks.ts';
-import { isFirstStudySession } from '../study/firstStudySession.ts';
+import { commitFirstStudySession, peekFirstStudySession } from '../study/firstStudySession.ts';
 
 const LazySwipeGuideBanner = lazyWithRetry(() =>
   import('../study/SwipeGuideBanner.tsx').then((m) => ({ default: m.SwipeGuideBanner })),
@@ -324,9 +324,17 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     scrolled: boolean;
     /** The showing the gesture began on: a different one by pointer-up drops it. */
     showingKey: string;
+    /** Last commit-threshold intent that fired a detent haptic during this drag. */
+    detentIntent: string | null;
   } | null>(null);
   // Set when each showing commits (the layout effect below), before any rating can read it.
   const cardShownAtRef = useRef(0);
+  // Prevents rapid double-taps on a rating button from double-rating the same showing before React commits.
+  const lastRatedShowingRef = useRef<string | null>(null);
+  // Session summary metrics for the lazy CaughtUpPanel (stacked so Undo restores exact counts).
+  const [sessionEntries, setSessionEntries] = useState<
+    ReadonlyArray<{ remembered: boolean; durationMs: number }>
+  >([]);
   // Counts card showings, so a card that comes straight back (rated Again with nothing else due,
   // or undone) is shown afresh: reveal, typed input and Listen auto-play reset as for a new card (C10).
   const [showing, setShowing] = useState(0);
@@ -545,6 +553,12 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const isFullyRevealed = revealStep >= totalRevealSteps;
   /** Rating is open: the answer is on screen now, or was before the learner flipped back. */
   const canRate = isRevealed || answerSeen;
+  // The speaker shows only when the side on screen has something to speak: a cloze front whose
+  // whole speakable text sits inside the deletion has nothing, though its back does.
+  const shownAudioTarget = isRevealed ? currentAudioTarget : frontAudioTarget;
+  const showSpeaker = Boolean(
+    shownAudioTarget?.attachedMediaHash || shownAudioTarget?.normalizedText,
+  );
 
   // Reset local card reveal state whenever the active card changes or is shown again (a rating, an
   // undo or a redo bumps `showing`), in the render that sees it, so a card that changes without a
@@ -633,6 +647,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const revealMoreShown = revealStep > 0 && !isFullyRevealed;
   const handleRevealNext = useCallback(() => {
     if (!currentCard) return;
+    platform.haptics?.trigger('flip');
     speakOnFirstReveal();
     if (revealMoreShown && !revealMoreHintDone) dismissRevealMoreHint();
     if (totalRevealSteps > 0) setAnswerSeen(true);
@@ -641,6 +656,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     capturesFront,
     currentCard,
     dismissRevealMoreHint,
+    platform.haptics,
     revealMoreHintDone,
     revealMoreShown,
     speakOnFirstReveal,
@@ -649,33 +665,40 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
   const handleEvaluateAndReveal = useCallback(
     (evalResult: AnswerEvaluation) => {
+      platform.haptics?.trigger(evalResult.correct ? 'correct' : 'wrong');
       speakOnFirstReveal();
       setEvaluation(evalResult);
       if (totalRevealSteps > 0) setAnswerSeen(true);
       setRevealStep((prev) => Math.max(1, Math.min(totalRevealSteps, prev + 1)));
     },
-    [speakOnFirstReveal, totalRevealSteps],
+    [platform.haptics, speakOnFirstReveal, totalRevealSteps],
   );
 
   // The speaker button speaks the side on screen: a cloze front never speaks its answer.
   const handleSpeak = useCallback(
     (rate = 1.0) => {
-      const target = isRevealed ? currentAudioTarget : frontAudioTarget;
-      if (!currentCard || !target) return;
+      if (!currentCard || !shownAudioTarget) return;
       unlockAudio();
-      void speakAudioTarget(target, rate);
+      void speakAudioTarget(shownAudioTarget, rate);
     },
-    [currentAudioTarget, currentCard, frontAudioTarget, isRevealed, speakAudioTarget, unlockAudio],
+    [currentCard, shownAudioTarget, speakAudioTarget, unlockAudio],
   );
 
   const handleRate = useCallback(
     (rating: ReviewRating, options?: { allowUnrevealed?: boolean }) => {
       if (!currentCard) return;
       if (!canRate && !options?.allowUnrevealed) return;
+      if (lastRatedShowingRef.current === showingKey) return;
+      lastRatedShowingRef.current = showingKey;
+      platform.haptics?.trigger('rate');
       unlockAudio();
       stopAudio();
-      const elapsed = Date.now() - cardShownAtRef.current;
+      const elapsed = Math.max(0, Date.now() - cardShownAtRef.current);
       const typedAnswer = evaluation?.typedAnswer;
+      setSessionEntries((prev) => [
+        ...prev,
+        { remembered: rating >= 3, durationMs: Math.min(elapsed, 120_000) },
+      ]);
       // The next showing resets the reveal state as it renders and is timed as it commits.
       setShowing((n) => n + 1);
       setRatedAs({ rating, showing: showing + 1 });
@@ -695,8 +718,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       canRate,
       currentCard,
       evaluation?.typedAnswer,
+      platform.haptics,
       rateCard,
       showing,
+      showingKey,
       stopAudio,
       stampQueue,
       studyFilter,
@@ -713,6 +738,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const handleUndo = useCallback(() => {
     stopAudio();
     if ((studyFilter?.session?.undo ?? undoLastReview)()) {
+      setSessionEntries((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
       setShowing((n) => n + 1);
       stampQueue();
       return true;
@@ -818,6 +844,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       startScrollTop: scrollEl?.scrollTop ?? 0,
       scrolled: false,
       showingKey,
+      detentIntent: null,
     };
     setSwipe({ ...NO_SWIPE, active: true });
   };
@@ -852,6 +879,12 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         setSwipe(NO_SWIPE);
         return;
       }
+    }
+    const commitIntent = classifySwipe(dx, dy, ratingMode, 72, 80, swipeMapping);
+    const validCommit = commitIntent === 'back' && !undoAvailable ? null : commitIntent;
+    if (validCommit !== start.detentIntent) {
+      start.detentIntent = validCommit;
+      if (validCommit !== null) platform.haptics?.trigger('swipe_detent');
     }
     setSwipe({ dx, dy, active: true });
   };
@@ -913,6 +946,14 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     swipe.active && canSwipeCard
       ? classifySwipe(swipe.dx, swipe.dy, ratingMode, 48, 56, swipeMapping)
       : null;
+  const swipeReady =
+    swipe.active &&
+    canSwipeCard &&
+    classifySwipe(swipe.dx, swipe.dy, ratingMode, 72, 80, swipeMapping) !== null;
+  const swipeProgress =
+    swipe.active && canSwipeCard
+      ? Math.min(1, Math.max(Math.abs(swipe.dx) / 72, Math.abs(swipe.dy) / 80))
+      : 0;
 
   const suggestedRating = evaluation?.suggestedRating;
   const needsAiReview = currentNote?.provenance.source === 'ai' && !currentNote.provenance.reviewed;
@@ -920,17 +961,38 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
   const caughtUp = !currentCard || !currentNote || !currentLayout || !currentDeck;
 
+  const sessionSummary = useMemo(() => {
+    let remembered = 0;
+    let totalDurationMs = 0;
+    for (const entry of sessionEntries) {
+      if (entry.remembered) remembered += 1;
+      totalDurationMs += entry.durationMs;
+    }
+    return { reviewed: sessionEntries.length, remembered, totalDurationMs };
+  }, [sessionEntries]);
+
+  const wasCaughtUpRef = useRef(caughtUp);
+  useEffect(() => {
+    if (caughtUp && !wasCaughtUpRef.current && sessionEntries.length > 0) {
+      platform.haptics?.trigger('session_complete');
+    }
+    wasCaughtUpRef.current = caughtUp;
+  }, [caughtUp, platform.haptics, sessionEntries.length]);
+
   // One ask per app session (`state/sessionAsks.ts`): the sync prompt first, then the swipe guide,
   // each holding the session only while it could still show. The sync prompt's slot decides its
   // own claim once its module is in; while the module loads, the prompt counts as wanted.
   const syncAskPending =
     hasDecks && syncProvider === 'none' && !deferredSyncPrompt.mod && !deferredSyncPrompt.failed;
   // A phone's very first study session puts the swipe guide first; the sync prompt then waits for
-  // a later session (owner, 9 Dec 2026).
-  const firstSession = showSwipeGuide && hasDecks && isFirstStudySession(platform.storage, state);
+  // a later session (owner, 9 Dec 2026). Read purely during render and latch in the layout effect (#277).
+  const firstSession = showSwipeGuide && hasDecks && peekFirstStudySession(platform.storage, state);
   useLayoutEffect(() => {
+    if (showSwipeGuide && hasDecks) {
+      commitFirstStudySession(platform.storage, firstSession);
+    }
     if (firstSession) putAskFirst(platform.storage, 'swipe');
-  }, [firstSession, platform.storage]);
+  }, [firstSession, hasDecks, platform.storage, showSwipeGuide]);
   useAskWanted(platform.storage, 'sync', deferredSyncPrompt.mod ? undefined : syncAskPending);
   useAskWanted(platform.storage, 'swipe', showSwipeGuide && !caughtUp);
   const swipeAskFree =
@@ -1213,6 +1275,10 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
             <LazyCaughtUpPanel
               nextLearningDueAt={nextLearningDueAt}
               nowMs={nowMs}
+              tzOffsetMinutes={tzOffsetMinutes}
+              state={state}
+              stateVersion={stateVersion}
+              sessionSummary={sessionSummary}
               studyFilter={studyFilter}
               buriedCount={queueResult.buriedNoteIds.size}
               canStudyAll={activeDeckId !== undefined}
@@ -1228,6 +1294,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
           >
             <StudyCard
               answerMode={currentLayout.answer_mode}
+              cardKey={showingKey}
               rubyDisplay={currentLayout.ruby_display}
               deckName={currentDeck.name}
               layoutLabel={layoutLabelFor(currentLayout, currentCard)}
@@ -1250,9 +1317,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               )}
               swipe={swipe}
               swipeIntent={swipeIntent}
-              showSpeaker={Boolean(
-                currentAudioTarget?.attachedMediaHash || currentAudioTarget?.normalizedText,
-              )}
+              swipeReady={swipeReady}
+              swipeProgress={swipeProgress}
+              showSpeaker={showSpeaker}
               onSpeak={handleSpeak}
               needsAiReview={needsAiReview}
               onMarkReviewed={() => markNoteReviewed(currentNote)}

@@ -241,8 +241,8 @@ function plain(nodes: readonly RichTextNode[]): string {
 }
 
 describe('rich-text property tests', () => {
-  it('parsing is lossless for any string', () => {
-    fc.assert(
+  it('parsing is lossless for any string', async () => {
+    await fc.assert(
       fc.property(fc.oneof(markupishArb, fc.string(), fc.string({ unit: 'grapheme' })), (s) => {
         expect(serializeRichText(parseRichText(s))).toBe(s);
       }),
@@ -250,8 +250,8 @@ describe('rich-text property tests', () => {
     );
   });
 
-  it('parse never throws, never makes empty spans and respects the depth limit', () => {
-    fc.assert(
+  it('parse never throws, never makes empty spans and respects the depth limit', async () => {
+    await fc.assert(
       fc.property(markupishArb, (s) => {
         const nodes = parseRichText(s);
         expect(depth(nodes)).toBeLessThanOrEqual(MAX_RICH_TEXT_DEPTH);
@@ -270,8 +270,8 @@ describe('rich-text property tests', () => {
     );
   });
 
-  it('generated trees round-trip through serialize and parse', () => {
-    fc.assert(
+  it('generated trees round-trip through serialize and parse', async () => {
+    await fc.assert(
       fc.property(treeArb, (tree) => {
         fc.pre(depth(tree) <= MAX_RICH_TEXT_DEPTH);
         expect(parseRichText(serializeRichText(tree))).toEqual(tree);
@@ -281,8 +281,8 @@ describe('rich-text property tests', () => {
     );
   });
 
-  it('text with no span opener is untouched by parse and strip', () => {
-    fc.assert(
+  it('text with no span opener is untouched by parse and strip', async () => {
+    await fc.assert(
       fc.property(fc.string(), (s) => {
         fc.pre(!/\{(?:b|i|red|orange|green|blue|purple):/.test(s));
         expect(parseRichText(s)).toEqual(s ? [{ type: 'text', value: s }] : []);
@@ -292,8 +292,8 @@ describe('rich-text property tests', () => {
     );
   });
 
-  it('strip is idempotent', () => {
-    fc.assert(
+  it('strip is idempotent', async () => {
+    await fc.assert(
       fc.property(markupishArb, (s) => {
         // Stripping can expose a new span (`{b:{b:x}` -> ...); stripping until stable terminates.
         let cur = s;
@@ -304,8 +304,8 @@ describe('rich-text property tests', () => {
     );
   });
 
-  it('toggling a mark twice restores the text', () => {
-    fc.assert(
+  it('toggling a mark twice restores the text', async () => {
+    await fc.assert(
       fc.property(
         fc.string({ unit: fc.constantFrom('a', ' ', '日', 'x', '.'), maxLength: 20 }),
         fc.nat(),

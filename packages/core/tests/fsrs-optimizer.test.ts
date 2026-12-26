@@ -12,6 +12,7 @@ import {
 import type { FlashEvent } from '../src/events/types.ts';
 import {
   DEFAULT_FSRS_CONFIG,
+  SCHEDULE_VERSION,
   applyReviewToSchedule,
   createInitialSchedule,
 } from '../src/fsrs/scheduler.ts';
@@ -346,9 +347,10 @@ describe('buildOptimizedParamsPayload', () => {
       const f = createEventFactory('dev-b', 0, createHlcState('dev-b', nowMs));
       applyEvents(state, [f.create('DeckFSRSParamsChanged', payload, nowMs)]);
       for (const i of [0, 1]) {
-        expect(state.cards.get(cardIdFor(i))?.schedule).toEqual(
-          replayWith(i, reschedule ? weights : undefined),
-        );
+        expect(state.cards.get(cardIdFor(i))?.schedule).toEqual({
+          ...replayWith(i, reschedule ? weights : undefined),
+          version: SCHEDULE_VERSION,
+        });
       }
       expect(getCurrentDeckWeights(state, DECK, nowMs + 1)).toEqual(weights);
     }

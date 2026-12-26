@@ -247,6 +247,49 @@ describe('checkContinuity', () => {
     ).rejects.toThrow(/ECONNRESET/);
   });
 
+  describe('a 522 from a Pages project', () => {
+    const DEPLOYS =
+      'https://api.cloudflare.com/client/v4/accounts/acct/pages/projects/p/deployments';
+    const cloudflare = { accountId: 'acct', apiToken: 'tok' };
+    const blank = () => new Response('', { status: 522 });
+    const run = (routes, cf = cloudflare) => {
+      const stub = stubFetch({ [LIVE]: blank, ...routes });
+      const result = checkContinuity({
+        next,
+        liveUrl: LIVE,
+        fetchImpl: stub.fetchImpl,
+        log: quiet,
+        cloudflare: cf,
+      });
+      return { result, calls: stub.calls };
+    };
+
+    it('passes when the project has never been deployed', async () => {
+      const { result, calls } = run({ [DEPLOYS]: json({ success: true, result: [] }) });
+      await expect(result).resolves.toBeUndefined();
+      expect(calls.at(-1).init.headers.Authorization).toBe('Bearer tok');
+    });
+
+    it('refuses when the project has deployments (an outage)', async () => {
+      const { result } = run({ [DEPLOYS]: json({ success: true, result: [{ id: 'd1' }] }) });
+      await expect(result).rejects.toThrow(/HTTP 522.*1 deployment/);
+    });
+
+    it('refuses when the deployments lookup fails', async () => {
+      for (const route of [
+        new Response('', { status: 403 }),
+        netError('ECONNRESET'),
+        json({ success: false, result: null }),
+      ]) {
+        await expect(run({ [DEPLOYS]: route }).result).rejects.toThrow(/HTTP 522/);
+      }
+    });
+
+    it('refuses without Cloudflare credentials', async () => {
+      await expect(run({}, {}).result).rejects.toThrow(/HTTP 522.*no Cloudflare/);
+    });
+  });
+
   it('a server error fails the check', async () => {
     const { fetchImpl } = stubFetch({ [LIVE]: new Response('', { status: 503 }) });
     await expect(checkContinuity({ next, liveUrl: LIVE, fetchImpl, log: quiet })).rejects.toThrow(

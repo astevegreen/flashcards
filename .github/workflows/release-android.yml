@@ -38,6 +38,7 @@ jobs:
   bundle:
     name: Android release bundle (AAB)
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 40
     env:
       PERSONAL: ${{ github.event_name == 'workflow_dispatch' && inputs.personal }}

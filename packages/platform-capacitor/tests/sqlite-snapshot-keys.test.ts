@@ -1,6 +1,7 @@
 // One local snapshot per format (`localSnapshotKeys`, CS-04): builds of three formats share one
 // database here, each with its own key list, as after an update and a rollback.
 import type * as Core from '@flash/core';
+import { createEmptyState, serializeLocalSnapshot } from '@flash/core';
 import { LocalSnapshotUnreadableError, type LocalSnapshotRecord } from '@flash/platform';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CapacitorSqliteStorage, type SqliteDriver } from '../src/storage/sqlite-storage.ts';
@@ -11,6 +12,7 @@ const build = vi.hoisted(() => ({ keys: ['latest'] }));
 vi.mock('@flash/core', async (importOriginal) => ({
   ...(await importOriginal<typeof Core>()),
   localSnapshotKeys: () => build.keys,
+  localSnapshotKeyOf: (s: object) => ('packedReviews' in s && build.keys[0]) || 'latest',
 }));
 
 /** What `localSnapshotKeys` gives a build of each format. */
@@ -20,8 +22,18 @@ const FORMAT_KEYS: Record<number, string[]> = {
   8: ['latest-v8', 'latest-v7', 'latest'],
 };
 
+/** The packed columns of an empty local snapshot, as formats 7+ have. */
+const { packedReviews, packedCards, packedFieldHlcs } = serializeLocalSnapshot(createEmptyState());
+
+/** A snapshot as a build of `format` saves it. */
+const snapshotOf = (format: number) => {
+  if (format >= 8) return { formatVersion: format, packedReviews, packedCards, packedFieldHlcs };
+  if (format === 7) return { formatVersion: format, packedReviews, cards: [], fieldHlcs: {} };
+  return { formatVersion: format, reviewsByCard: {} };
+};
+
 const record = (format: number): LocalSnapshotRecord => ({
-  snapshot: { formatVersion: format } as never,
+  snapshot: snapshotOf(format) as never,
   localSeq: format,
   savedAt: format,
 });
@@ -95,7 +107,11 @@ describe.each([
     await driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen = ?`, [
       await genOf(driver, '__local_snapshot_meta:latest-v8'),
     ]);
-    expect(await asBuild(driver, 8, (s) => s.getLocalSnapshot())).toEqual(record(6));
+    // Marked, so boot checks that no history is missing with it.
+    expect(await asBuild(driver, 8, (s) => s.getLocalSnapshot())).toEqual({
+      ...record(6),
+      newerUnreadable: true,
+    });
 
     await driver.execute(`DELETE FROM local_snapshot_chunks WHERE gen = ?`, [
       await genOf(driver, '__local_snapshot_meta'),

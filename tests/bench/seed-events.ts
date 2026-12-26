@@ -49,7 +49,7 @@ export function buildBenchEvents(cards: number, reviewsPerCard: number): FlashEv
     const at = T0 + (r + 1) * DAY;
     cardIds.forEach((cardId, i) => {
       const review = {
-        review_id: `rev-${i}-${r}`,
+        review_id: deriveCardId(cardId, 'review', r),
         card_id: cardId,
         rating: (((i + r) % 4) + 1) as ReviewRating,
         reviewed_at: at + i,

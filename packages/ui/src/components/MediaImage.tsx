@@ -170,8 +170,8 @@ export function MediaImage({ src, alt = '', className = '' }: Readonly<MediaImag
         className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
       >
         {trimmed.startsWith('https://')
-          ? 'External image not cached locally. Upload the image or re-import with CORS enabled for offline display.'
-          : 'Blocked unsafe image reference.'}
+          ? "This image link wasn't saved for offline use. Edit the card to upload the image directly."
+          : 'This image link cannot be shown.'}
       </div>
     );
   }
@@ -181,7 +181,7 @@ export function MediaImage({ src, alt = '', className = '' }: Readonly<MediaImag
       data-testid="media-image-missing"
       className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--muted)]"
     >
-      Image pending sync ({hash?.slice(0, 8)}…)
+      Image waiting to sync…
     </div>
   );
 }

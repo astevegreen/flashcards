@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   createEventFactory,
@@ -573,8 +573,8 @@ describe('Phase 11 stats: properties', () => {
     undo: fc.boolean(),
   });
 
-  it('is order-independent and internally consistent', () => {
-    fc.assert(
+  it('is order-independent and internally consistent', async () => {
+    await fc.assert(
       fc.property(
         fc.array(reviewArb, { maxLength: 25 }),
         fc.integer({ min: 0, max: 1000 }),

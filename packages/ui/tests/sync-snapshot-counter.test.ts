@@ -245,7 +245,11 @@ describe('the sync path moves the shared snapshot counter when it decides (R10)'
     // A local edit queued behind the hydrate write decides its own snapshot…
     counter.current = hydratedTotal + LOCAL_SNAPSHOT_EVERY_EVENTS;
     expect(await drain()).toEqual([]);
-    expect(snapshots).toHaveLength(1);
+    // The plain one an older build would read after a rollback, then this build's packed one.
+    expect(snapshots).toMatchObject([
+      { snapshot: { reviewsByCard: {} } },
+      { snapshot: { packedReviews: {} } },
+    ]);
     // …and the hydrate write leaves that alone, so the edit after it isn't due a second one.
     expect(counter.current).toBe(hydratedTotal + LOCAL_SNAPSHOT_EVERY_EVENTS);
     expect(localSnapshotDue(counter, hydratedTotal + LOCAL_SNAPSHOT_EVERY_EVENTS + 1, 0)).toBe(

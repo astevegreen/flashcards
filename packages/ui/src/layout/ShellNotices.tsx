@@ -36,12 +36,7 @@ function backupReminderDue(
   if (dismissedAt !== undefined && now - dismissedAt < SEVEN_DAYS_MS) return false;
   if (meta?.lastBackupAt !== undefined) return now - meta.lastBackupAt > SEVEN_DAYS_MS;
   // Never backed up: shown once the user has recorded at least 5 reviews.
-  let reviewCount = 0;
-  for (const list of state.reviewsByCard.values()) {
-    reviewCount += list.length;
-    if (reviewCount >= 5) return true;
-  }
-  return false;
+  return state.reviewsByCard.hasAtLeast(5);
 }
 
 /**
@@ -68,21 +63,12 @@ const HOUR_MS = 60 * 60 * 1000;
 /** The latest seen time whose clock notice the learner dismissed (CS-06). */
 const CLOCK_NOTICE_DISMISSED_KV_KEY = 'clock-notice-dismissed-seen';
 
-/** The newest review time in the collection: O(all reviews), so only run off the render path. */
-function latestReviewMs(state: CollectionState): number {
-  let latest = 0;
-  for (const list of state.reviewsByCard.values()) {
-    for (const review of list) if (review.reviewed_at > latest) latest = review.reviewed_at;
-  }
-  return latest;
-}
-
 /**
  * The secure-keys-lost notice and the weekly backup reminder, at the top of the main viewport.
  * Both are rare, so AppShell loads this lazily, outside the initial chunk (§8).
  */
 export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavTab) => void }>) {
-  const { platform, state, meta, dismissBackupBanner, historyIncomplete } = useApp();
+  const { platform, state, meta, undoStack, dismissBackupBanner, historyIncomplete } = useApp();
   const syncState = useSyncState();
   const storage = platform.storage;
 
@@ -125,16 +111,23 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
   // The clock notice (CS-06): shown when the latest time this device has seen is more than a day
   // after its own clock (its clock is behind, or a synced device's is ahead). The latest time is
   // this device's HLC wall (O(1); its own ratings move it) and the newest review time, which is
-  // scanned only at mount and after each sync, in a timer, never per rating or render.
+  // scanned only at mount, after each sync and when the collection is replaced, in a timer, never
+  // per rating or render. Appends keep `state`'s identity, so a new one is a reset or hydrate; a
+  // backup restore appends its events but clears the undo history, and an emptied undo stack is a
+  // new array (an undo back to empty rescans too, which also catches a review it took away).
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  const emptiedUndo = undoStack.length === 0 ? undoStack : undefined;
   const [latestReview, setLatestReview] = useState(0);
   useEffect(() => {
-    const timer = setTimeout(() => setLatestReview(latestReviewMs(stateRef.current)));
+    const timer = setTimeout(() =>
+      // O(all reviews), so off the render path.
+      setLatestReview(stateRef.current.reviewsByCard.latestReviewMs()),
+    );
     return () => clearTimeout(timer);
-  }, [syncState.lastSyncedAt]);
+  }, [syncState.lastSyncedAt, state, emptiedUndo]);
   const latestSeen = Math.max(meta?.hlc.wallMs ?? 0, latestReview);
   // A dismissed notice stays away until a still later time is seen, so a far-future review that
   // was already shown once does not bring it back every session after the clock is fixed.
@@ -172,11 +165,20 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
     dismissedSeen !== null &&
     latestSeen > dismissedSeen;
 
+  const [historyDismissed, setHistoryDismissed] = useState(false);
+
   return (
     <>
-      {historyIncomplete && (
+      {historyIncomplete && !historyDismissed && (
         <div role="alert" data-testid="history-incomplete-notice" className={BANNER}>
           <span className="min-w-0 flex-1 basis-48 break-words">{HISTORY_INCOMPLETE_MESSAGE}</span>
+          <button
+            type="button"
+            onClick={() => setHistoryDismissed(true)}
+            className="min-h-11 rounded-md px-2 py-1 text-[var(--muted)] hover:bg-[var(--surface-2)]"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

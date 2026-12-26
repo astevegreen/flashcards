@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
@@ -335,8 +335,8 @@ function expectSameQueues(state: CollectionState, options: Omit<StudyQueueOption
 }
 
 describe('study queue equals the pre-P2 algorithm', () => {
-  it('for random collections, filters, suspensions, burying, limits and orders', () => {
-    fc.assert(
+  it('for random collections, filters, suspensions, burying, limits and orders', async () => {
+    await fc.assert(
       fc.property(scenarioArb, optionsArb, (scenario, options) => {
         const state = applyEvents(createEmptyState(), scenarioEvents(scenario));
         expectSameQueues(state, options);
@@ -345,8 +345,8 @@ describe('study queue equals the pre-P2 algorithm', () => {
     );
   });
 
-  it('stays equal while events land between builds (suspended-set cache in step)', () => {
-    fc.assert(
+  it('stays equal while events land between builds (suspended-set cache in step)', async () => {
+    await fc.assert(
       fc.property(
         scenarioArb,
         optionsArb,

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyEvents,
@@ -105,8 +105,8 @@ const actionArb = fc.oneof(
 );
 
 describe('Optimized DeckFSRSParamsChanged + reschedule convergence (fast-check)', () => {
-  it('replays to identical schedules, params and optimizer datasets in any delivery order', () => {
-    fc.assert(
+  it('replays to identical schedules, params and optimizer datasets in any delivery order', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 3, maxLength: 36 }),
         fc.integer({ min: 1, max: 100_000 }),
@@ -226,8 +226,8 @@ describe('Optimized DeckFSRSParamsChanged + reschedule convergence (fast-check)'
     );
   });
 
-  it('applying an optimizer result twice (re-delivery) is idempotent', () => {
-    fc.assert(
+  it('applying an optimizer result twice (re-delivery) is idempotent', async () => {
+    await fc.assert(
       fc.property(weightsArb, fc.boolean(), (weights, reschedule) => {
         if (!weights) return;
         const base = Date.UTC(2026, 4, 1);

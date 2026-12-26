@@ -10,7 +10,7 @@ import {
   type CollectionComparison,
   type MediaCheckReport,
 } from '@flash/core/check';
-import { deserializeCollectionState, serializeCollectionState } from '@flash/core/snapshot';
+import { deserializeCollectionState, serializeLocalSnapshot } from '@flash/core/snapshot';
 import { applyEvents, createEmptyState } from '@flash/core';
 import type { PlatformServices } from '@flash/platform';
 import { openBackupStore } from '../backups/backupRunner.ts';
@@ -229,7 +229,7 @@ export async function saveRebuiltCollection(
   const savedAt = Date.now();
   await storage.setKv(COLLECTION_REBUILT_KV_KEY, savedAt);
   await storage.setLocalSnapshot({
-    snapshot: serializeCollectionState(rebuilt.state, rebuilt.watermarks),
+    snapshot: serializeLocalSnapshot(rebuilt.state, rebuilt.watermarks),
     localSeq: rebuilt.localSeq,
     savedAt,
   });

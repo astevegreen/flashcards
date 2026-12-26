@@ -80,10 +80,9 @@ export const DEEP_PATHS = [
   'apps/token-helper/',
 ];
 
-// The models that audit a rail, in order: Opus, then Gemini's fast models, newest first (agy.mjs, ORDERS.rail;
-// tools/gemini-audit.mjs asks for that order). It is the owner's 28 Oct 2026 order (Argon, Opus, then Flash) without
-// Argon, whose usage is too small (owner, 19 Nov 2026). Never Sonnet: the Claude reviewer already covers that family.
-// When none of them is available the audit can't run, and the pull request retries (P2).
+// The models that audit a rail, in order: Gemini's fast models, newest first, then agy's Opus (agy.mjs, ORDERS.rail;
+// tools/gemini-audit.mjs asks for that order; owner, 22 Dec 2026). When none of them is available the audit can't
+// run, and the pull request retries (P2): a second Claude review never stands in for a rail audit.
 
 // Each file a unified diff changes, with its added and removed lines (without the leading + or -). A rename or copy
 // also carries `from`, the old path: from its `rename from` / `copy from` line, else the `a/` path of the header.
@@ -239,7 +238,7 @@ const reviewed = (review) => {
 //   hold:  the rail audit says the change loosens a rail, or gave no clear answer: held for the owner
 //   retry: agy's review or the rail audit could not run, or the review can't be read (no tagged line and not
 //          "No findings."); the pull request waits for it and retries by itself, never for the owner (P2), and
-//          never merges unaudited
+//          never merges unaudited. Off the rails, tools/gemini-audit.mjs turns it into `second-review`.
 export function decide({ review, rail = null, hits = [] }) {
   const { said, blockers, notes, untaggedBlockers } = reviewed(review);
   const where = hits.map((h) => h.file).join(', ');
@@ -318,8 +317,8 @@ export function readVerdict(body) {
 // The verdict a second `pr <n>` may reuse instead of asking agy again: the newest one for this commit, in a comment
 // the audit's own account posted. `me` is the login gh is signed in as. A marker in anyone else's comment is
 // ignored. Only a verdict that stops the merge (fix, hold) is reused: the agents post comments as that same login,
-// so a pasted `merge` marker could otherwise merge a pull request agy never saw. A merge or a retry is never reused:
-// the audit runs again. comments: { author: { login }, body }, oldest first.
+// so a pasted `merge` marker could otherwise merge a pull request agy never saw. A merge, a retry or a
+// second-review is never reused: the audit runs again. comments: { author: { login }, body }, oldest first.
 export function reusableVerdict(comments, sha, me) {
   if (!me) return null;
   const mine = (c) => String(c.author?.login ?? '').toLowerCase() === me.toLowerCase();
@@ -328,8 +327,9 @@ export function reusableVerdict(comments, sha, me) {
     .map((c) => readVerdict(c.body))
     .filter((x) => x?.sha === sha)
     .at(-1);
-  return v && v.verdict !== 'retry' && v.verdict !== 'merge' ? v : null;
+  return v && stops(v) ? v : null;
 }
+const stops = (v) => v.verdict === 'fix' || v.verdict === 'hold';
 
 // The verdicts this script's account posted, oldest first. `me` is the login gh is signed in as.
 const ownVerdicts = (comments, me) =>
@@ -341,14 +341,19 @@ const ownVerdicts = (comments, me) =>
     : [];
 
 // The earlier verdict a new commit's review may build on (gemini-audit.mjs, carry-over and delta reviews): the newest
-// one this script's account posted for another commit, other than a retry (which reviewed nothing) or a skip (agy
-// never read it). A carried-over merge builds on the commit agy last read (`from`), so carry-overs never add up past
+// one this script's account posted for another commit, other than a retry or a second-review (agy reviewed
+// nothing) or a skip (agy never read it). A carried-over merge builds on the commit agy last read (`from`), so carry-overs never add up past
 // agy.mjs's CARRY. The account is the agents' own login too, so a marker alone is never enough: the verdict counts
 // only when this PC's quota ledger recorded it, for this repository, pull request and commit. Else null, and the
 // review is a full one. Terminal Dusk's rails.mjs has the same function.
 export function priorVerdict(comments, sha, me, ledger, { repo, pr }) {
   const v = ownVerdicts(comments, me).findLast(
-    (x) => x.sha && x.sha !== sha && x.verdict !== 'retry' && !x.skipped,
+    (x) =>
+      x.sha &&
+      x.sha !== sha &&
+      x.verdict !== 'retry' &&
+      x.verdict !== 'second-review' &&
+      !x.skipped,
   );
   if (!v) return null;
   const base = v.from ?? v.sha;
@@ -365,5 +370,4 @@ export function priorVerdict(comments, sha, me, ledger, { repo, pr }) {
 
 // Whether agy ever stopped this pull request (fix or hold): such a pull request is never skipped afterwards, even
 // when a fix push leaves it small or off the rails, so the fix is read (Terminal Dusk's agy fix round, 28 Nov 2026).
-export const everStopped = (comments, me) =>
-  ownVerdicts(comments, me).some((v) => v.verdict === 'fix' || v.verdict === 'hold');
+export const everStopped = (comments, me) => ownVerdicts(comments, me).some(stops);

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { createEventFactory } from '../../src/events/replay.ts';
 import type { EventPayloadMap, FlashEvent } from '../../src/events/types.ts';
 import type { DeckSettings, NewCardOrder } from '../../src/model/types.ts';

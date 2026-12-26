@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import {
@@ -162,8 +162,8 @@ function expectOneDeckQueuesMatch(main: CollectionState, direct: CollectionState
 }
 
 describe('one-deck queue after Worker patches', () => {
-  it('equals the full-scan queue under moves, deletes, archives, suspends and reviews', () => {
-    fc.assert(
+  it('equals the full-scan queue under moves, deletes, archives, suspends and reviews', async () => {
+    await fc.assert(
       fc.property(
         fc.array(opArb, { minLength: 1, maxLength: 30 }),
         fc.integer({ min: 1, max: 6 }),

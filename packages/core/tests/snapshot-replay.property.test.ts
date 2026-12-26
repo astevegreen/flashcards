@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { compareCodeUnits } from '../src/compare.ts';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
@@ -14,6 +14,7 @@ import {
 import {
   deserializeCollectionState,
   serializeCollectionState,
+  serializeLocalSnapshot,
   type SerializedCollectionState,
 } from '../src/events/snapshot.ts';
 import type { FlashEvent } from '../src/events/types.ts';
@@ -34,6 +35,10 @@ const T0 = Date.UTC(2026, 0, 1, 10, 0, 0);
 const DECKS = ['deck-a', 'deck-b'] as const;
 const NOTE_KEYS = ['n1', 'n2', 'n3'] as const;
 const LAYOUT_ID = 'layout:vocab-ko:recognition';
+
+/** App ids (uuids, which a local snapshot packs) and others, as an import makes (which it doesn't). */
+const reviewIdOf = (n: number) =>
+  n % 4 === 3 ? `rev-${n}` : `01990000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
 const device = fc.integer({ min: 0, max: 2 });
 const dt = fc.integer({ min: 1, max: 200_000 });
@@ -122,7 +127,7 @@ function buildLog(actions: Action[]): FlashEvent[] {
     const f = factories[act.dev] ?? f0;
     switch (act.kind) {
       case 'review': {
-        const reviewId = `rev-${events.length}`;
+        const reviewId = reviewIdOf(events.length);
         reviewIds.push(reviewId);
         events.push(
           f.create(
@@ -248,8 +253,9 @@ function withDuplicatesAt(events: FlashEvent[], seed: number, at: number, count:
 }
 
 /**
- * Replays each delivery order of `actions` through a snapshot taken `cutAt` of the way in, on both
- * hydration paths: copied, which must leave the snapshot object as it was, and owned (boot's path).
+ * Replays each delivery order of `actions` through a snapshot taken `cutAt` of the way in, plain
+ * and with its reviews packed (what a device stores), on both hydration paths: copied, which must
+ * leave the snapshot object as it was, and owned (boot's path).
  */
 function expectRoundTrip(actions: Action[], seed: number, cutAt: number, chunk: number): void {
   const log = buildLog(actions);
@@ -268,8 +274,12 @@ function expectRoundTrip(actions: Action[], seed: number, cutAt: number, chunk: 
 
     const before = replayInChunks(createEmptyState(), order.slice(0, cut), chunk);
     const stored = json(before);
-    for (const owned of [false, true]) {
-      const read = JSON.parse(stored) as SerializedCollectionState;
+    const packed = serializeLocalSnapshot(before);
+    const cases = [false, true].flatMap((owned) => [
+      { owned, read: JSON.parse(stored) as SerializedCollectionState },
+      { owned, read: structuredClone(packed) },
+    ]);
+    for (const { owned, read } of cases) {
       const hydrated = deserializeCollectionState(read, { owned });
       // A snapshot re-serializes byte for byte.
       expect(json(hydrated)).toBe(stored);
@@ -277,7 +287,7 @@ function expectRoundTrip(actions: Action[], seed: number, cutAt: number, chunk: 
 
       expect(canonicalJson(after)).toBe(canonicalJson(direct));
       expect(converged(after)).toEqual(reference);
-      if (!owned) expect(JSON.stringify(read)).toBe(stored);
+      if (!owned) expect(read).toEqual('packedReviews' in read ? packed : JSON.parse(stored));
     }
   }
 }
@@ -350,8 +360,8 @@ describe('an event a snapshot holds, delivered again after it', () => {
 });
 
 describe('snapshot round trip mid-stream (fast-check)', () => {
-  it('serialize → deserialize → replay on equals replaying straight through, in any delivery order', () => {
-    fc.assert(
+  it('serialize → deserialize → replay on equals replaying straight through, in any delivery order', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 1, maxLength: 30 }),
         fc.integer({ min: 1, max: 1_000_000 }),

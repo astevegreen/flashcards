@@ -267,9 +267,20 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
             {filterText.trim() === '' ? '' : filterCountText}
           </p>
           {visibleTags.length === 0 && (
-            <p data-testid="tag-manager-filter-empty" className="text-sm text-[var(--muted)]">
-              No tags match.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p data-testid="tag-manager-filter-empty" className="text-sm text-[var(--muted)]">
+                No tags match.
+              </p>
+              {filterText.trim() !== '' && (
+                <button
+                  type="button"
+                  onClick={() => setFilterText('')}
+                  className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
+                >
+                  Clear filter
+                </button>
+              )}
+            </div>
           )}
           <ul
             className="flex max-h-[50dvh] flex-col overflow-y-auto"

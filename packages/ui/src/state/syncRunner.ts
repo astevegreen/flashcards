@@ -8,15 +8,18 @@ import {
   mergeStatePatch,
   receiveHlc,
   serializeCollectionState,
+  serializeLocalSnapshot,
   SyncTransportError,
   type CollectionState,
   type CollectionStatePatch,
   type EventFactory,
   type FlashEvent,
+  type LocalCollectionState,
   type SerializedCollectionState,
   type SyncCursorState,
 } from '@flash/core';
 import { createInitialSyncCursor, runSync } from '@flash/core/sync';
+import { describeSyncError } from '../sync/describeSyncError.ts';
 import type {
   DeviceMeta,
   PlatformServices,
@@ -77,7 +80,7 @@ export async function applyEventsViaWorkerWithConcurrentCatchup(options: {
   worker: ReplayWorkerClient;
   state: CollectionState;
   remoteEvents: readonly FlashEvent[];
-  hydrateSnapshot?: () => SerializedCollectionState;
+  hydrateSnapshot?: () => LocalCollectionState;
   onHydrated?: () => void;
   drainPendingLocalEvents: () => FlashEvent[];
 }): Promise<{ changedCardIds: string[]; removedCardIds: string[] }> {
@@ -195,7 +198,7 @@ export async function applyRemoteEventsOffMainThread(
         ...(needsHydrate
           ? {
               hydrateSnapshot: () => {
-                const snapshot = serializeCollectionState(
+                const snapshot = serializeLocalSnapshot(
                   ctx.stateRef.current,
                   buildWatermarks(
                     ctx.metaRef.current.deviceId,
@@ -339,7 +342,7 @@ export async function runSyncCycle(
         errorMessage:
           provider === 'local_folder'
             ? 'Select or reconnect your local sync folder in Settings.'
-            : 'Sync transport is unavailable.',
+            : "Couldn't connect to your sync service. Check your settings and try again.",
       }));
       return;
     }
@@ -453,7 +456,8 @@ export async function runSyncCycle(
         status: 'error',
         readOnly: true,
         errorMessage:
-          result.message ?? 'Sync store belongs to a different collection. Disconnect first.',
+          result.message ??
+          'This account already holds a different collection. Disconnect first if you want to switch.',
       }));
       return;
     }
@@ -528,7 +532,10 @@ export async function runSyncCycle(
       ctx.onReplaceState(hydrated, nextMeta);
 
       const snapWatermarks = buildWatermarks(deviceId, nextMeta.seq, result.cursor);
-      const localSnapPayload = serializeCollectionState(hydrated, snapWatermarks);
+      const localSnapPayload = serializeLocalSnapshot(hydrated, snapWatermarks);
+      // The same state for a build from before packed snapshots: after a rollback, its own older
+      // one would open without the history this device now holds only in a snapshot.
+      const plainSnapPayload = serializeCollectionState(hydrated, snapWatermarks);
       // Moved now, when the snapshot is decided, not after its queued write: an edit queued
       // meanwhile may take its own snapshot, and the write must not move the counter back below it
       // (R10). Not given back on failure: the hydrated state reaches storage only through this
@@ -546,11 +553,12 @@ export async function runSyncCycle(
         // cursor that claims nothing the device doesn't hold, so the next sync bootstraps or pulls
         // the history again instead of skipping it for good.
         const maxLocalSeq = await ctx.platform.storage.getMaxLocalSeq();
-        await ctx.platform.storage.setLocalSnapshot({
-          snapshot: localSnapPayload,
-          localSeq: maxLocalSeq,
-          savedAt: Date.now(),
-        });
+        const saved = { localSeq: maxLocalSeq, savedAt: Date.now() };
+        // Only a rollback reads it, so a full disk must not stop the snapshot this build needs.
+        await ctx.platform.storage
+          .setLocalSnapshot({ snapshot: plainSnapPayload, ...saved })
+          .catch((err: unknown) => console.warn('No snapshot saved for older builds:', err));
+        await ctx.platform.storage.setLocalSnapshot({ snapshot: localSnapPayload, ...saved });
         await ctx.platform.storage.setDeviceMeta(nextMeta);
         await ctx.platform.storage.setSyncCursor(result.cursor);
       });
@@ -572,7 +580,7 @@ export async function runSyncCycle(
         (localSnapshotDue(ctx.lastLocalSnapshotCountRef, totalNow, cardCount) ||
           result.pulledEvents.length >= syncPullSnapshotEvents(cardCount));
       const localSnapPayload = shouldSaveLocalSnapshot
-        ? serializeCollectionState(
+        ? serializeLocalSnapshot(
             ctx.stateRef.current,
             buildWatermarks(deviceId, nextMeta.seq, result.cursor),
           )
@@ -644,21 +652,22 @@ export async function runSyncCycle(
     });
   } catch (err) {
     if (isStale()) return;
-    const msg = err instanceof Error ? err.message : String(err);
+    const online = isNavigatorOnline();
+    const msg = describeSyncError(err, online);
     let nextStatus: SyncUiStatus = 'error';
     if (isSyncTransportError(err)) {
       if (err.code === 'AUTH_REQUIRED' || err.code === 'PERMISSION_DENIED') {
         nextStatus = 'reconnect_required';
-      } else if (err.code === 'NETWORK' && !isNavigatorOnline()) {
+      } else if (err.code === 'NETWORK' && !online) {
         nextStatus = 'offline';
       }
-    } else if (!isNavigatorOnline()) {
+    } else if (!online) {
       nextStatus = 'offline';
     }
 
     ctx.setSyncState((prev) => ({
       ...prev,
-      isOnline: isNavigatorOnline(),
+      isOnline: online,
       status: nextStatus,
       pendingCount: Math.max(
         0,

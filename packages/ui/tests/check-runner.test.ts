@@ -8,6 +8,7 @@ import {
   type KnownEvent,
 } from '@flash/core';
 import { buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS } from '@flash/core/samples';
+import { deserializeCollectionState } from '@flash/core/snapshot';
 import type { PlatformServices } from '@flash/platform';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DexieStorage } from '../../platform-web/src/storage/dexie-storage.ts';
@@ -178,7 +179,7 @@ describe('check database on a device', () => {
     expect(await snapshotWriteAllowed(storage, Date.now() + 1)).toBe(true);
     expect(await snapshotWriteAllowed(storage, undefined)).toBe(true);
     const saved = await storage.getLocalSnapshot();
-    expect(saved?.snapshot.cards.some((c) => c.id === card.id)).toBe(true);
+    expect(saved && deserializeCollectionState(saved.snapshot).cards.has(card.id)).toBe(true);
   });
 
   it('never saves a rebuild while the history is incomplete (cold-start-replay.ts)', async () => {
