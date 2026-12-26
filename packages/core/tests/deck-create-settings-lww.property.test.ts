@@ -122,8 +122,8 @@ describe('DeckCreated settings lose to DeckSettingsChanged (#136)', () => {
     );
   });
 
-  it('converges on the rule over concurrent device logs, any order, chunking, duplicates and snapshots', () => {
-    fc.assert(
+  it('converges on the rule over concurrent device logs, any order, chunking, duplicates and snapshots', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 1, maxLength: 24 }),
         fc.integer({ min: 0, max: DEVICES.length - 1 }),

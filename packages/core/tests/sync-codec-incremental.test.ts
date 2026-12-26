@@ -104,7 +104,7 @@ describe('snapshots parse as they decompress', () => {
 
   it('round-trips any state through encodeSyncSnapshot', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.dictionary(fc.string({ unit: 'binary', maxLength: 8 }), fc.jsonValue({ maxDepth: 3 })),
         fc.integer({ min: 1, max: 97 }),
         async (state, step) => {
@@ -196,7 +196,7 @@ describe('segments parse a line at a time as they decompress', () => {
 
   it('match the old decode for any events, line endings and read sizes', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(
           fc.record({
             word: fc.string({ unit: 'binary', maxLength: 30 }),

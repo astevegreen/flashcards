@@ -252,7 +252,7 @@ const review = (at: number, extra: Partial<Extract<Action, { kind: 'review' }>> 
 });
 
 describe('a schedule can be continued', () => {
-  it('each review adds one rep, and depends only on the schedule, rating, time and params', () => {
+  it('each review adds one rep, and depends only on the schedule, rating, time and params', async () => {
     // Replay sorts by review time, so a review is never older than the one before it.
     const step = fc.record({
       rating: fc.constantFrom<ReviewRating>(1, 2, 3, 4),
@@ -263,7 +263,7 @@ describe('a schedule can be continued', () => {
         enable_fuzz: fc.boolean(),
       }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(step, { minLength: 1, maxLength: 20 }), (steps) => {
         let schedule = createInitialSchedule(0);
         let at = T0;
@@ -284,8 +284,8 @@ describe('a schedule can be continued', () => {
 });
 
 describe('new reviews continue a card schedule', () => {
-  it('equals a full replay after every batch, in any delivery order', () => {
-    fc.assert(
+  it('equals a full replay after every batch, in any delivery order', async () => {
+    await fc.assert(
       fc.property(
         fc
           .array(actionArb, { minLength: 2, maxLength: 24 })

@@ -360,8 +360,8 @@ describe('an event a snapshot holds, delivered again after it', () => {
 });
 
 describe('snapshot round trip mid-stream (fast-check)', () => {
-  it('serialize → deserialize → replay on equals replaying straight through, in any delivery order', () => {
-    fc.assert(
+  it('serialize → deserialize → replay on equals replaying straight through, in any delivery order', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 1, maxLength: 30 }),
         fc.integer({ min: 1, max: 1_000_000 }),

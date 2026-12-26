@@ -266,8 +266,8 @@ function buildEvents(
 }
 
 describe('optional cards convergence (fast-check)', () => {
-  it('converges with rule, layout, archive and review edits on two devices', () => {
-    fc.assert(
+  it('converges with rule, layout, archive and review edits on two devices', async () => {
+    await fc.assert(
       fc.property(
         fc.array(actionArb, { minLength: 3, maxLength: 40 }),
         fc.integer({ min: 1, max: 100_000 }),

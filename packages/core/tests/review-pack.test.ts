@@ -103,13 +103,13 @@ describe('packReviews', () => {
     expect(packReviews(new ReviewLog()).cardIds).toEqual([]);
   });
 
-  it('packs a hydrated log the same as the plain one, whatever was read or changed since', () => {
+  it('packs a hydrated log the same as the plain one, whatever was read or changed since', async () => {
     const cardIds = Array.from({ length: 12 }, (_, i) => `c${String(i).padStart(2, '0')}`);
     const change = fc.record({
       card: fc.nat({ max: 13 }),
       kind: fc.constantFrom('read', 'add', 'odd', 'delete'),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.nat({ max: 4 }), { minLength: 12, maxLength: 12 }),
         fc.array(change, { maxLength: 8 }),

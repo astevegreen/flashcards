@@ -51,8 +51,8 @@ describe('choseongSyllableRange', () => {
     expect(choseongSyllableRange('ㄱㄴ')).toBeUndefined();
   });
 
-  it('puts every Hangul syllable under exactly one jump-bar consonant', () => {
-    fc.assert(
+  it('puts every Hangul syllable under exactly one jump-bar consonant', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0xac00, max: 0xd7a3 }), (cp) => {
         const ch = String.fromCharCode(cp);
         const hits = CHOSEONG_JUMP_JAMO.filter((j) => {

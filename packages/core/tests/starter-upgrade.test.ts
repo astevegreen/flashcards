@@ -701,7 +701,7 @@ describe('starter-deck upgrade vs an unsynced edit', () => {
       // Minutes after the seed; the upgrade is at minute 10.
       minute: fc.integer({ min: 1, max: 20 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.uniqueArray(editArb, { minLength: 1, maxLength: 4, selector: (e) => e.minute }),
         fc.integer({ min: 0, max: 1_000_000 }),
@@ -827,7 +827,7 @@ describe('starter-deck upgrade vs another device’s seed (HLC tie)', () => {
       minute: fc.integer({ min: 1, max: 20 }),
     });
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         // Devices that seed before syncing, and which of them upgrade (each seeing only its seed).
         fc.subarray(ids, { minLength: 2 }),
         fc.array(fc.boolean(), { minLength: ids.length, maxLength: ids.length }),
@@ -1151,7 +1151,7 @@ describe('seed markers order a seed by release, not by the device clock', () => 
       minute: fc.integer({ min: 100, max: 140 }),
     });
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(seederArb, { minLength: 2, maxLength: ids.length }),
         fc.uniqueArray(editArb, { maxLength: 3, selector: (e) => e.minute }),
         fc.integer({ min: 0, max: 1_000_000 }),

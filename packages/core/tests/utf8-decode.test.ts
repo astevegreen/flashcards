@@ -48,16 +48,16 @@ describe('decodeUtf8 (D20)', () => {
     expect(decodeUtf8(big)).toBe(reference.decode(big));
   });
 
-  it('round-trips any string', () => {
-    fc.assert(
+  it('round-trips any string', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 64 }), (s) => {
         expect(decodeUtf8(encodeUtf8(s))).toBe(reference.decode(encodeUtf8(s)));
       }),
     );
   });
 
-  it('matches TextDecoder on arbitrary bytes', () => {
-    fc.assert(
+  it('matches TextDecoder on arbitrary bytes', async () => {
+    await fc.assert(
       fc.property(fc.uint8Array({ maxLength: 48 }), (bytes) => {
         expect(decodeUtf8(bytes)).toBe(reference.decode(bytes));
       }),

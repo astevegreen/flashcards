@@ -28,8 +28,8 @@ describe('auto-fit card text (Phase 13)', () => {
     expect(cardTextFitClass('note', 'detail')).toBe('card-fit card-fit-d');
   });
 
-  it('never picks a larger tier for longer text (property)', () => {
-    fc.assert(
+  it('never picks a larger tier for longer text (property)', async () => {
+    await fc.assert(
       fc.property(
         // Markup-free text (ruby / cloze syntax would legitimately shorten the visible text).
         textOf(['a', 'Z', '학', '學', 'は', ' ', '\n'], 0),

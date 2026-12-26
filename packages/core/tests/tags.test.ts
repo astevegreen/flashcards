@@ -333,8 +333,8 @@ function inSubtree(key: string, root: string): boolean {
 }
 
 describe('Phase 9 tag manager — properties', () => {
-  it('every operation is idempotent; rename then merge settles in one pass', () => {
-    fc.assert(
+  it('every operation is idempotent; rename then merge settles in one pass', async () => {
+    await fc.assert(
       fc.property(notesArb, opArb, opArb, (notes, first, second) => {
         const world = makeWorld(notes);
         for (const op of [first, second]) {
@@ -348,8 +348,8 @@ describe('Phase 9 tag manager — properties', () => {
     );
   });
 
-  it('NFD and NFC spellings give the same categories and the same results', () => {
-    fc.assert(
+  it('NFD and NFC spellings give the same categories and the same results', async () => {
+    await fc.assert(
       fc.property(notesArb, opArb, (notes, op) => {
         const nfc = makeWorld(
           notes.map((n) => ({ ...n, tags: n.tags.map((t) => t.normalize('NFC')) })),
@@ -379,8 +379,8 @@ describe('Phase 9 tag manager — properties', () => {
     );
   });
 
-  it('delete removes the category from every note and nothing else', () => {
-    fc.assert(
+  it('delete removes the category from every note and nothing else', async () => {
+    await fc.assert(
       fc.property(notesArb, fc.array(tagArb, { minLength: 1, maxLength: 2 }), (notes, doomed) => {
         const world = makeWorld(notes);
         const before = world.state();

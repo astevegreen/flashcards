@@ -242,7 +242,7 @@ describe('Phase 2 Sync Engine & State Patch Property Tests (fast-check)', () => 
     );
 
     await fc.assert(
-      fc.asyncProperty(fc.array(stepArb, { minLength: 10, maxLength: 35 }), async (steps) => {
+      fc.property(fc.array(stepArb, { minLength: 10, maxLength: 35 }), async (steps) => {
         const baseTime = Date.UTC(2026, 2, 1, 10, 0, 0);
         const store = new TestMemorySyncStore();
         const devA = createSimDevice('dev-a', baseTime);
@@ -443,7 +443,7 @@ describe('Phase 2 Sync Engine & State Patch Property Tests (fast-check)', () => 
     );
   });
 
-  it('computeStatePatch + mergeStatePatch produces bit-for-bit identical CollectionState to direct applyEvents', () => {
+  it('computeStatePatch + mergeStatePatch produces bit-for-bit identical CollectionState to direct applyEvents', async () => {
     const deckId = 'deck-patch-1';
     const noteKeys = ['p1', 'p2', 'p3'];
     const layoutId = 'layout:vocab-ko:recognition';
@@ -487,7 +487,7 @@ describe('Phase 2 Sync Engine & State Patch Property Tests (fast-check)', () => 
       }),
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(opArb, { minLength: 5, maxLength: 30 }),
         fc.integer({ min: 1, max: 8 }),

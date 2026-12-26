@@ -333,8 +333,8 @@ function expectNothingBeforeDelete(state: CollectionState, id: string): void {
 }
 
 describe('DeckDeleted convergence (fast-check property test)', () => {
-  it('reaches the same state under any delivery order, chunking and duplication', () => {
-    fc.assert(
+  it('reaches the same state under any delivery order, chunking and duplication', async () => {
+    await fc.assert(
       fc.property(
         actionsArb,
         fc.nat(),
@@ -362,8 +362,8 @@ describe('DeckDeleted convergence (fast-check property test)', () => {
     );
   }, 60_000);
 
-  it('shows nothing of a deleted deck written before its delete', () => {
-    fc.assert(
+  it('shows nothing of a deleted deck written before its delete', async () => {
+    await fc.assert(
       fc.property(actionsArb, fc.nat(), (actions, at) => {
         const events = buildEvents(withDelete(actions, at, 0));
         const state = replayChunked(events, 4);

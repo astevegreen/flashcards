@@ -471,7 +471,7 @@ describe('Phase 13 MCP: get_weak_cards with the Phase 9 filter', () => {
     expect(all.every((c) => c.schedule.reps > 0)).toBe(true);
   });
 
-  it('agrees with computeHardestCards for any filter, deck and limit (property)', () => {
+  it('agrees with computeHardestCards for any filter, deck and limit (property)', async () => {
     const state = reviewedState();
     const tag = fc.constantFrom('vocab', 'grammar', 'topik', 'topik::1', 'topik::2', 'leech');
     const filterArb = fc.record(
@@ -489,7 +489,7 @@ describe('Phase 13 MCP: get_weak_cards with the Phase 9 filter', () => {
       { requiredKeys: [] },
     );
     const deckArb = fc.option(fc.constantFrom(DECK_ID, OTHER_DECK), { nil: undefined });
-    fc.assert(
+    await fc.assert(
       fc.property(filterArb, deckArb, fc.integer({ min: 1, max: 8 }), (filter, deckId, limit) => {
         const args = { filter, limit, ...(deckId === undefined ? {} : { deckId }) };
         const own = normalizeCardFilter(filter).deckIds;

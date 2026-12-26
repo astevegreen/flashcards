@@ -61,8 +61,8 @@ function everySplit(bytes: Uint8Array): number[][] {
 const cutsArb = fc.array(fc.nat({ max: 400 }), { maxLength: 30 });
 
 describe('createJsonStreamParser gives what JSON.parse(decodeUtf8(bytes)) gives', () => {
-  it('for any JSON value, written compact or indented, cut anywhere', () => {
-    fc.assert(
+  it('for any JSON value, written compact or indented, cut anywhere', async () => {
+    await fc.assert(
       fc.property(
         fc.jsonValue({ maxDepth: 4 }),
         fc.constantFrom(undefined, 2, '\t'),
@@ -76,8 +76,8 @@ describe('createJsonStreamParser gives what JSON.parse(decodeUtf8(bytes)) gives'
     );
   });
 
-  it('for any string, including lone surrogates and control characters', () => {
-    fc.assert(
+  it('for any string, including lone surrogates and control characters', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 60 }), cutsArb, (text, cuts) => {
         const bytes = encodeUtf8(JSON.stringify({ [text]: [text] }));
         expectSame(streamed(bytes, cuts), reference(bytes));
@@ -86,7 +86,7 @@ describe('createJsonStreamParser gives what JSON.parse(decodeUtf8(bytes)) gives'
     );
   });
 
-  it('refuses exactly what it refuses: damaged JSON, invalid UTF-8, any bytes', () => {
+  it('refuses exactly what it refuses: damaged JSON, invalid UTF-8, any bytes', async () => {
     const damaged = fc
       .tuple(
         fc.jsonValue({ maxDepth: 3 }),
@@ -112,7 +112,7 @@ describe('createJsonStreamParser gives what JSON.parse(decodeUtf8(bytes)) gives'
         { maxLength: 24 },
       )
       .map((parts) => encodeUtf8(parts.join('')));
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.oneof(damaged, tokens, fc.uint8Array({ maxLength: 24 })),
         cutsArb,

@@ -292,7 +292,7 @@ class World {
 describe('moveToNewDevice (W04)', () => {
   it('a restored copy and the phone it came from converge with no review lost', async () => {
     await fc.assert(
-      fc.asyncProperty(stepsArb, stepsArb, stepsArb, async (before, unbacked, after) => {
+      fc.property(stepsArb, stepsArb, stepsArb, async (before, unbacked, after) => {
         const world = new World();
         const original = newPhone('phone-old');
         seedDeck(original);
@@ -321,7 +321,7 @@ describe('moveToNewDevice (W04)', () => {
 
   it('a lost phone’s unsynced reviews reach the other devices from the restored one', async () => {
     await fc.assert(
-      fc.asyncProperty(stepsArb, stepsArb, async (before, after) => {
+      fc.property(stepsArb, stepsArb, async (before, after) => {
         const world = new World();
         const lost = newPhone('phone-old');
         seedDeck(lost);

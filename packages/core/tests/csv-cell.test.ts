@@ -71,8 +71,8 @@ describe('escapeDelimitedCell', () => {
     expect(escapeDelimitedCell('a#', ',', { quoteLeadingHash: true })).toBe('a#');
   });
 
-  it('gives every former caller byte-identical output', () => {
-    fc.assert(
+  it('gives every former caller byte-identical output', async () => {
+    await fc.assert(
       fc.property(cell, delimiter, (value, d) => {
         expect(escapeDelimitedCell(value, d, { quoteOuterSpace: true })).toBe(
           before.csvExport(value, d),

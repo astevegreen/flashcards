@@ -323,8 +323,8 @@ describe('stored column maps', () => {
     ]);
   });
 
-  it('never throws and returns one target per column for any table', () => {
-    fc.assert(
+  it('never throws and returns one target per column for any table', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.array(fc.string({ maxLength: 12 }), { maxLength: 6 }), { maxLength: 8 }),
         fc.boolean(),
