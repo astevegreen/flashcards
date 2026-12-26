@@ -24,6 +24,7 @@ import {
   SECURE_KV_KEYS,
   type MobilePlatform,
 } from '../secure/secure-store.ts';
+import { createCapacitorHaptics } from './haptics.ts';
 import {
   createAddDeviceUrlSource,
   createAndroidDeviceSpeech,
@@ -173,6 +174,7 @@ export async function bootCapacitorPlatform(
 
   return {
     ...composeNativePlatform(native, base),
+    haptics: createCapacitorHaptics(),
     onAddDeviceUrl: createAddDeviceUrlSource(),
     ...(platformName === 'android' ? { onBackButton: createBackButtonSource() } : {}),
     ...(loadOneDrive ? lazyOneDriveFields(loadOneDrive) : {}),
