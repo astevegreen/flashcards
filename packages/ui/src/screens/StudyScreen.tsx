@@ -695,13 +695,19 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       stopAudio();
       const elapsed = Math.max(0, Date.now() - cardShownAtRef.current);
       const typedAnswer = evaluation?.typedAnswer;
-      setSessionTally((prev) => tallyRating(prev, rating, elapsed));
+      const sessionRate = studyFilter?.session?.rate;
+      const answer = {
+        cardId: currentCard.id,
+        rating,
+        elapsedMs: elapsed,
+        practice: sessionRate !== undefined,
+      };
+      setSessionTally((prev) => tallyRating(prev, answer));
       // The next showing resets the reveal state as it renders and is timed as it commits.
       setShowing((n) => n + 1);
       setRatedAs({ rating, showing: showing + 1 });
       stampQueue();
       // Custom study practice records its own answers (never FSRS); everything else is a review.
-      const sessionRate = studyFilter?.session?.rate;
       if (sessionRate) sessionRate(currentCard, rating, elapsed);
       else
         rateCard(
@@ -734,26 +740,29 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
   const handleUndo = useCallback(() => {
     stopAudio();
-    if ((studyFilter?.session?.undo ?? undoLastReview)()) {
-      setSessionTally(tallyUndo);
+    const undoPractice = studyFilter?.session?.undo;
+    const undoneCardId = undoPractice ? undefined : undoStack.at(-1)?.cardId;
+    if ((undoPractice ?? undoLastReview)()) {
+      setSessionTally((prev) => tallyUndo(prev, undoneCardId));
       setShowing((n) => n + 1);
       stampQueue();
       return true;
     }
     return false;
-  }, [stampQueue, stopAudio, studyFilter, undoLastReview]);
+  }, [stampQueue, stopAudio, studyFilter, undoLastReview, undoStack]);
 
   // Redo is for FSRS reviews only; a practice session keeps its own one-way Undo.
   const canRedo = !studyFilter?.session?.undo && lastInScope(redoStack, activeDeckId);
   const handleRedo = useCallback(() => {
     if (!canRedo) return;
     stopAudio();
+    const redoneCardId = redoStack.at(-1)?.cardId;
     if (redoLastUndo()) {
-      setSessionTally(tallyRedo);
+      setSessionTally((prev) => tallyRedo(prev, redoneCardId));
       setShowing((n) => n + 1);
       stampQueue();
     }
-  }, [canRedo, redoLastUndo, stampQueue, stopAudio]);
+  }, [canRedo, redoLastUndo, redoStack, stampQueue, stopAudio]);
 
   // A layout that shows only readings or only bases has no ruby to hide, so F does nothing there.
   const rubyFlagged =

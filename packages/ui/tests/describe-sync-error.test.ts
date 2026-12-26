@@ -1,7 +1,11 @@
 import { SyncTransportError } from '@flash/core';
 import { PackValidationError } from '@flash/core/dictionary';
 import { describe, expect, it } from 'vitest';
-import { describePackError, describeSyncFailure } from '../src/sync/describeSyncError.ts';
+import {
+  describePackError,
+  describeSyncFailure,
+  describeSyncNotice,
+} from '../src/sync/describeSyncError.ts';
 
 const online = (err: unknown) => describeSyncFailure(err, 'google_drive', true);
 
@@ -79,13 +83,14 @@ describe('describeSyncFailure', () => {
     expect(describeSyncFailure(new Error('odd'), 'icloud', false).status).toBe('error');
   });
 
-  it('does not suggest trying again for a change that is too big to ever sync', () => {
-    const err = Object.assign(new Error("Sync can't upload change e1"), {
-      name: 'SyncEventTooLargeError',
-    });
-    const { message } = online(err);
-    expect(message).toMatch(/stay on this device only.*backup/i);
-    expect(message).not.toMatch(/try again/i);
+  it('never blames the internet for a slow local folder', () => {
+    const slow = new SyncTransportError('NETWORK', 'Sync timed out after 90 s');
+    for (const isOnline of [true, false]) {
+      const failure = describeSyncFailure(slow, 'local_folder', isOnline);
+      expect(failure.status).toBe('error');
+      expect(failure.message).toMatch(/sync folder/);
+      expect(failure.message).not.toMatch(/offline|online|connection/i);
+    }
   });
 
   it('says so when the sync storage is full', () => {
@@ -97,7 +102,48 @@ describe('describeSyncFailure', () => {
   });
 });
 
+describe('describeSyncNotice', () => {
+  it('says nothing after a clean sync', () => {
+    expect(describeSyncNotice({})).toBeUndefined();
+    expect(describeSyncNotice({ pushWarnings: [], pullWarnings: [] })).toBeUndefined();
+  });
+
+  it('does not suggest trying again for a change that is too big to ever sync', () => {
+    const notice = describeSyncNotice({
+      pushWarnings: ["Sync can't upload change e1 (NoteUpserted, #123)"],
+      pullWarnings: ['Segment 4 from device d1 could not be read'],
+    });
+    expect(notice).toMatch(/stay on this device only.*backup/i);
+    expect(notice).not.toMatch(/try again|NoteUpserted/i);
+  });
+
+  it('puts an unreadable upload from another device in plain words', () => {
+    const notice = describeSyncNotice({
+      pullWarnings: ['Segment 4 from device d1 could not be read'],
+    });
+    expect(notice).toMatch(/another device.*next sync/i);
+    expect(notice).not.toMatch(/segment/i);
+  });
+
+  it('keeps a message already written for the learner', () => {
+    expect(describeSyncNotice({ message: 'Update the app.', pushWarnings: ['x'] })).toBe(
+      'Update the app.',
+    );
+  });
+});
+
 describe('describePackError', () => {
+  it('recognises a full disk however the system words it', () => {
+    for (const text of [
+      'Encountered full disk while opening backing store for indexedDB.open.',
+      'No space left on device',
+    ]) {
+      expect(describePackError(new Error(text), true)).toMatch(/free storage/i);
+    }
+    const silent = Object.assign(new Error(''), { name: 'QuotaExceededError' });
+    expect(describePackError(silent, true)).toMatch(/free storage/i);
+  });
+
   it('maps offline, storage-quota, integrity, and network errors to learner-friendly messages', () => {
     expect(describePackError(new Error('Failed to fetch'), false)).toMatch(/offline/i);
     expect(describePackError(new Error('QuotaExceededError: storage full'), true)).toMatch(

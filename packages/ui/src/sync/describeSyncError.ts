@@ -1,4 +1,4 @@
-import { isSyncTransportError } from '@flash/core';
+import { isSyncTransportError, type SyncRunResult } from '@flash/core';
 import type { SyncProviderKind } from '@flash/platform';
 import { isNavigatorOnline, isNetworkSyncProvider } from '../state/syncShell.ts';
 
@@ -12,6 +12,9 @@ const OFFLINE_MESSAGE =
 
 /** What the browsers say when a request never got through ("Load failed" is Safari's, not "Upload failed"). */
 const CONNECTION_PROBLEM = /failed to fetch|network|\bload failed|abort|internet connection/i;
+/** Browser and system wordings; Chrome's database says "full disk". */
+const DISK_FULL =
+  /quota|storage full|not enough (?:free )?(?:space|storage)|full disk|disk (?:is )?full|no space left/i;
 const TIMED_OUT = /timed?[\s-]*out/i;
 
 /** Access is gone until the learner acts; what they have to do depends on where the sync lives. */
@@ -28,25 +31,24 @@ function reconnectMessage(provider: SyncProviderKind, refused: boolean): string 
     : 'Your sign-in expired. Tap Reconnect to resume syncing.';
 }
 
-function connectionMessage(raw: string): string {
+function connectionMessage(raw: string, provider: SyncProviderKind): string {
+  if (provider === 'local_folder') {
+    return "The sync folder didn't answer. Check that it's still there, then try again.";
+  }
   return TIMED_OUT.test(raw)
     ? 'Sync timed out. Check your connection and try again.'
     : "Couldn't reach your sync service. Check your connection and try again.";
 }
 
-function otherSyncErrorMessage(err: unknown, raw: string): string {
+function otherSyncErrorMessage(raw: string, provider: SyncProviderKind): string {
   if (/format v\d+/i.test(raw)) return raw;
-  // Trying again never gets past this one: every later change waits behind the change it names.
-  if (err instanceof Error && err.name === 'SyncEventTooLargeError') {
-    return 'One change on this device is too big to sync, so it and every change after it stay on this device only. Export a backup to keep them safe.';
-  }
   if (/insufficient_space|quota|HTTP 507/i.test(raw)) {
     return 'Your sync storage is full. Free up some space there, then try again.';
   }
   if (/token helper|oauth|pkce|state verification|\bHTTP 40[13]\b/i.test(raw)) {
     return 'Sign-in could not be completed. Tap Reconnect or try again in a moment.';
   }
-  if (TIMED_OUT.test(raw) || CONNECTION_PROBLEM.test(raw)) return connectionMessage(raw);
+  if (TIMED_OUT.test(raw) || CONNECTION_PROBLEM.test(raw)) return connectionMessage(raw, provider);
   return "Sync couldn't finish right now. Your cards are safe on this device — try again in a moment.";
 }
 
@@ -82,14 +84,32 @@ export function describeSyncFailure(
           message: 'Your sync service is busy right now. Try again in a few minutes.',
         };
       case 'NETWORK':
-        return isOnline
-          ? { status: 'error', message: connectionMessage(raw) }
+        return isOnline || provider === 'local_folder'
+          ? { status: 'error', message: connectionMessage(raw, provider) }
           : { status: 'offline', message: OFFLINE_MESSAGE };
       default:
         break;
     }
   }
-  return { status: 'error', message: otherSyncErrorMessage(err, raw) };
+  return { status: 'error', message: otherSyncErrorMessage(raw, provider) };
+}
+
+/**
+ * What a sync that finished still has to tell the learner, or `undefined` when all is well. The
+ * engine's own warnings name change ids and segment numbers, which mean nothing to them.
+ */
+export function describeSyncNotice(
+  result: Pick<SyncRunResult, 'message' | 'pushWarnings' | 'pullWarnings'>,
+): string | undefined {
+  if (result.message !== undefined) return result.message;
+  if (result.pushWarnings?.length) {
+    // Trying again never gets past it: every later change waits behind the one that is too big.
+    return 'One change on this device is too big to sync, so it and every change after it stay on this device only. Export a backup to keep them safe.';
+  }
+  if (result.pullWarnings?.length) {
+    return "Some changes from another device couldn't be read. The next sync will try them again.";
+  }
+  return undefined;
 }
 
 /**
@@ -98,7 +118,7 @@ export function describeSyncFailure(
  */
 export function describePackError(err: unknown, isOnline = isNavigatorOnline()): string {
   const raw = err instanceof Error ? err.message : String(err);
-  if (/quota|storage full|not enough (?:free )?(?:space|storage)|disk is full/i.test(raw)) {
+  if (DISK_FULL.test(raw) || (err instanceof Error && err.name === 'QuotaExceededError')) {
     return 'Not enough free storage on this device for this dictionary.';
   }
   if (/sha-?256|checksum|integrity|corrupt/i.test(raw)) {

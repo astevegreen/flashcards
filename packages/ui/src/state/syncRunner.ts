@@ -18,7 +18,7 @@ import {
   type SyncCursorState,
 } from '@flash/core';
 import { createInitialSyncCursor, runSync } from '@flash/core/sync';
-import { describeSyncFailure } from '../sync/describeSyncError.ts';
+import { describeSyncFailure, describeSyncNotice } from '../sync/describeSyncError.ts';
 import type {
   DeviceMeta,
   PlatformServices,
@@ -629,7 +629,7 @@ export async function runSyncCycle(
       });
     }
 
-    const notice = result.message ?? result.pushWarnings?.[0] ?? result.pullWarnings?.[0];
+    const notice = describeSyncNotice(result);
     ctx.setSyncState({
       provider,
       status: result.readOnly ? 'upgrade_required' : 'synced',
