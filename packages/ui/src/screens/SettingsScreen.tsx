@@ -22,6 +22,7 @@ import { ThemeSetting } from '../theme/ThemeSetting.tsx';
 import { AboutLegalSection } from './AboutLegalSection.tsx';
 import { CardTextSizeSetting } from '../study/CardTextSizeSetting.tsx';
 import { FlipStyleSetting } from '../study/FlipStyleSetting.tsx';
+import { KoreanSoundsSetting } from '../study/KoreanSoundsSetting.tsx';
 import { LeechAutoSuspendSetting } from '../study/LeechSettings.tsx';
 import { HideRatingButtonsSetting } from '../study/HideRatingButtonsSetting.tsx';
 import { ShowAnswerButtonSetting } from '../study/ShowAnswerButtonSetting.tsx';
@@ -745,6 +746,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           />
         </label>
       )}
+
+      {active.hasLanguage('ko') && <KoreanSoundsSetting />}
 
       {active.hasLanguage('ja') && (
         <label className="flex items-center justify-between gap-4 text-sm">
