@@ -790,7 +790,7 @@ function AddToDeckBar({
         onClick={onCreateDeckAndAdd}
         className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
       >
-        + New {PACK_SHORT_LABEL[entry.packId]} Deck
+        + New deck: {defaultDeckSpecForPack(entry.packId).name}
       </button>
     </div>
   );
