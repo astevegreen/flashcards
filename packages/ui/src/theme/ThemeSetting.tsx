@@ -101,8 +101,12 @@ export function ThemeSetting() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  // A theme saved by an older build has no colour for variables added since: paint and save it again.
-  useEffect(() => applyTheme(readThemeId()), []);
+  // A custom theme saved by an older build has no button-text colour: paint and save it again.
+  useEffect(() => {
+    const { dataset, style } = document.documentElement;
+    if (dataset['theme'] === 'custom' && !style.getPropertyValue('--on-accent'))
+      applyTheme(readThemeId());
+  }, []);
 
   const choose = (id: string, list: readonly CustomTheme[] = customs) => {
     storeTheme(id, list);

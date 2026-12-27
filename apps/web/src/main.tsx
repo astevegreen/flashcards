@@ -63,8 +63,16 @@ function appUpdatesFor(runtime: NativeRuntime): AppUpdates {
     return {
       version,
       check: async (whenSaved) => {
-        const { checkDesktopUpdate, checkWebUpdate } = await import('./app-update.ts');
-        return (runtime === 'tauri' ? checkDesktopUpdate : checkWebUpdate)(whenSaved);
+        const updates = await import('./app-update.ts').catch(async (error: unknown) => {
+          // Online, yet this build's own chunk is gone: a newer build has already replaced it.
+          if (!(await fetch('/', { cache: 'no-store' })).ok) throw error;
+          return null;
+        });
+        if (!updates)
+          return { kind: 'ready', restart: () => whenSaved().then(() => location.reload()) };
+        return runtime === 'tauri'
+          ? updates.checkDesktopUpdate(whenSaved)
+          : updates.checkWebUpdate(whenSaved);
       },
     };
   }

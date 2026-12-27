@@ -53,6 +53,17 @@ describe('Settings › Version', () => {
     expect(byTestId(m, 'update-restart-btn')).toBeNull();
   });
 
+  it('says so when unsaved changes stop the restart, and keeps the button', async () => {
+    const restart = () => Promise.reject(new Error('disk full'));
+    const m = await mount({ check: () => Promise.resolve({ kind: 'ready', restart }) });
+    await click(byTestId(m, 'update-check-btn'));
+    await flush();
+    await click(byTestId(m, 'update-restart-btn'));
+    await flush();
+    expect(status(m)).toContain('not saved yet');
+    expect(byTestId(m, 'update-restart-btn')).not.toBeNull();
+  });
+
   it('opens the store page on a phone, and never offers to install anything itself', async () => {
     const url = 'https://play.google.com/store/apps/details?id=x';
     const m = await mount({ store: { name: 'Google Play', url } });

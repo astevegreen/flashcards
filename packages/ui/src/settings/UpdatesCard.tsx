@@ -14,6 +14,7 @@ const MESSAGES = {
   ready: 'A newer version is ready. Restart to use it.',
   offered:
     'A newer version is available. Use the message at the bottom of the screen to install it.',
+  unsaved: 'Some changes are not saved yet, so the app did not restart. Save them, then try again.',
   managed: 'This copy is updated by the store or person you got it from.',
 } as const;
 
@@ -24,6 +25,7 @@ const BTN =
 export function UpdatesCard({ updates }: Readonly<{ updates: AppUpdates }>) {
   const { whenSaved } = useApp();
   const [status, setStatus] = useState<Status>('idle');
+  const [unsaved, setUnsaved] = useState(false);
   const { version, store } = updates;
   const busy = status === 'checking' || status === 'restarting';
   const ready = typeof status === 'object' && status.kind === 'ready' ? status : undefined;
@@ -38,12 +40,16 @@ export function UpdatesCard({ updates }: Readonly<{ updates: AppUpdates }>) {
   };
   const restart = async (update: Extract<AppUpdateResult, { kind: 'ready' }>) => {
     setStatus('restarting');
+    setUnsaved(false);
     try {
       await update.restart();
     } catch {
+      setUnsaved(true);
       setStatus(update);
     }
   };
+
+  const kind = typeof status === 'object' ? status.kind : status;
 
   return (
     <div
@@ -94,7 +100,7 @@ export function UpdatesCard({ updates }: Readonly<{ updates: AppUpdates }>) {
         <p className="text-xs text-[var(--muted)]">New versions come from {store.name}.</p>
       ) : (
         <output data-testid="update-status" className="block text-xs text-[var(--muted)]">
-          {MESSAGES[typeof status === 'object' ? status.kind : status]}
+          {MESSAGES[ready && unsaved ? 'unsaved' : kind]}
         </output>
       )}
       <details className="text-xs">

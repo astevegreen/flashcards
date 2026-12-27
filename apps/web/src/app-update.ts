@@ -1,6 +1,4 @@
 import type { AppUpdateResult } from '@flash/platform';
-// Not a lazy import: once a new version is installed, the old build's unloaded chunks are gone.
-import { saveBeforeRestart, showUpdateBanner } from './desktop-update.tsx';
 
 /**
  * Settings' "Check for updates" on the web and desktop, loaded when it is pressed. On phones the
@@ -56,8 +54,9 @@ export async function checkWebUpdate(whenSaved: () => Promise<void>): Promise<Ap
   if (buildAssets(newest).every((asset) => running.has(asset))) return { kind: 'current' };
   return {
     kind: 'ready',
+    // A failed write lives only in this page, so it rejects here and keeps the page open.
     restart: async () => {
-      await saveBeforeRestart(whenSaved);
+      await whenSaved();
       window.location.reload();
     },
   };
@@ -70,6 +69,7 @@ export async function checkDesktopUpdate(whenSaved: () => Promise<void>): Promis
   if (!(await desktopUpdaterEnabled())) return { kind: 'managed' };
   const update = await checkForDesktopUpdate();
   if (!update) return { kind: 'current' };
+  const { showUpdateBanner } = await import('./desktop-update.tsx');
   showUpdateBanner(update, whenSaved);
   return { kind: 'offered' };
 }

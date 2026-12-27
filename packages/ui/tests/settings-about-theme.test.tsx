@@ -82,6 +82,28 @@ describe('Settings › Theme', () => {
     expect(document.documentElement.dataset['theme']).toBeUndefined();
   });
 
+  it('keeps a session-only preset on reopening, and repaints a theme from an older build', async () => {
+    const { dataset, style } = document.documentElement;
+    const open = async () => {
+      mounted = await teardownMounted(mounted);
+      mounted = await mountWithApp(<SettingsScreen />, {});
+      const m = mounted;
+      await settle(() => expect(byTestId(m, 'theme-card')).not.toBeNull());
+      return m;
+    };
+    await click(byTestId(await open(), 'theme-indigo'));
+    expect(dataset['theme']).toBe('custom');
+    // Storage that never took the choice (blocked or full).
+    localStorage.removeItem('flash:display:theme');
+    await open();
+    expect(style.getPropertyValue('--accent')).toBe('#a5b4fc');
+    // An older build's boot blob painted the theme without a button-text colour.
+    localStorage.setItem('flash:display:theme', 'indigo');
+    style.removeProperty('--on-accent');
+    await open();
+    expect(style.getPropertyValue('--on-accent')).toBe('#0b1120');
+  });
+
   it('creates a custom theme with a contrast warning, then exports and deletes it', async () => {
     const downloads: string[] = [];
     const platform = createTestPlatform(createMemoryStorage(), {

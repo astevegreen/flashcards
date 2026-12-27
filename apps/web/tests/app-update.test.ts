@@ -9,10 +9,7 @@ const updater = vi.hoisted(() => ({
 }));
 vi.mock('@flash/platform-tauri/updater', () => updater);
 
-const banner = vi.hoisted(() => ({
-  showUpdateBanner: vi.fn(),
-  saveBeforeRestart: vi.fn<(whenSaved: () => Promise<void>) => Promise<'saved'>>(),
-}));
+const banner = vi.hoisted(() => ({ showUpdateBanner: vi.fn() }));
 vi.mock('../src/desktop-update.tsx', () => banner);
 
 const page = (js: string, css = '/assets/a.css') =>
@@ -57,7 +54,7 @@ describe('checkWebUpdate', () => {
     expect(await checkWebUpdate(saved)).toEqual({ kind: 'current' });
   });
 
-  it('waits for the new version to install, then offers a restart that saves first', async () => {
+  it('waits for the new version to install, then offers it', async () => {
     const worker = new FakeWorker();
     const update = vi.fn(() => Promise.resolve());
     registerWorker({ update, installing: worker, waiting: null });
@@ -66,16 +63,25 @@ describe('checkWebUpdate', () => {
     await vi.waitFor(() => expect(update).toHaveBeenCalled());
     expect(fetch).not.toHaveBeenCalled();
     worker.become('activated');
-    const result = await check;
+    expect((await check).kind).toBe('ready');
+  });
+
+  it('restarts only once every write is saved, and never drops one that failed', async () => {
+    serve(page('/assets/two.js'));
+    const whenSaved = vi.fn<() => Promise<void>>();
+    const result = await checkWebUpdate(whenSaved);
     if (result.kind !== 'ready') throw new Error(`Expected ready, got ${result.kind}`);
     const reload = vi.fn();
     vi.stubGlobal('location', { reload });
-    let finishSaving!: (how: 'saved') => void;
-    banner.saveBeforeRestart.mockReturnValueOnce(new Promise((r) => (finishSaving = r)));
-    const restarting = result.restart();
-    await vi.waitFor(() => expect(banner.saveBeforeRestart).toHaveBeenCalledWith(saved));
+    whenSaved.mockRejectedValueOnce(new Error('disk full'));
+    await expect(result.restart()).rejects.toThrow('disk full');
     expect(reload).not.toHaveBeenCalled();
-    finishSaving('saved');
+    let finishSaving!: () => void;
+    whenSaved.mockReturnValueOnce(new Promise((resolve) => (finishSaving = resolve)));
+    const restarting = result.restart();
+    await Promise.resolve();
+    expect(reload).not.toHaveBeenCalled();
+    finishSaving();
     await restarting;
     expect(reload).toHaveBeenCalledTimes(1);
   });

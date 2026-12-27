@@ -102,11 +102,13 @@ export function UpdateBanner({
   update,
   whenSaved,
   onDismiss,
+  onFailed,
 }: Readonly<{
   update: DesktopUpdate;
   /** The persist queue drained (`exposeWhenSaved`); the restart waits for it, bounded. */
   whenSaved: () => Promise<void>;
   onDismiss: () => void;
+  onFailed?: () => void;
 }>) {
   const [state, setState] = useState<BannerState>('idle');
   const install = () => {
@@ -117,7 +119,10 @@ export function UpdateBanner({
         await saveBeforeRestart(whenSaved);
         setState('installing');
       })
-      .catch(() => setState('failed'));
+      .catch(() => {
+        setState('failed');
+        onFailed?.();
+      });
   };
   return (
     <div
@@ -152,6 +157,9 @@ export function UpdateBanner({
   );
 }
 
+/** Removes the banner whose install failed, so a new check can offer the update again. */
+let dismissFailed: (() => void) | undefined;
+
 /**
  * Mounts the banner in its own root beside the app; "Not now" removes it for this launch. One at a
  * time: a check in Settings leaves the launch check's banner, which may be mid-download, alone.
@@ -161,6 +169,7 @@ export function showUpdateBanner(
   whenSaved: () => Promise<void>,
   doc: Document = document,
 ): void {
+  dismissFailed?.();
   if (doc.querySelector('[data-flash-update]')) return;
   const host = doc.createElement('div');
   host.dataset.flashUpdate = '';
@@ -169,8 +178,16 @@ export function showUpdateBanner(
   const dismiss = () => {
     root.unmount();
     host.remove();
+    dismissFailed = undefined;
   };
-  root.render(<UpdateBanner update={update} whenSaved={whenSaved} onDismiss={dismiss} />);
+  root.render(
+    <UpdateBanner
+      update={update}
+      whenSaved={whenSaved}
+      onDismiss={dismiss}
+      onFailed={() => (dismissFailed = dismiss)}
+    />,
+  );
 }
 
 /** `main.tsx` calls this after boot inside the Tauri shell, with the app's `whenSaved`. */
