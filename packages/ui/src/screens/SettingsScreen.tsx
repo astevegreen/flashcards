@@ -13,6 +13,7 @@ import { LanguagesCard } from '../components/LanguagesCard.tsx';
 import { StudyRemindersSetting } from '../reminders/StudyRemindersSetting.tsx';
 import { useApp, type SyncUiStatus } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
+import { SampleDecksRow } from '../settings/SampleDecksRow.tsx';
 import { SettingsJumpList, SettingsSection } from '../settings/SettingsSection.tsx';
 import { useSettingsSections } from '../settings/useSettingsSections.ts';
 import { useSyncNeedsAttention } from '../settings/useSyncNeedsAttention.ts';
@@ -124,7 +125,6 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
     connectICloud,
     disconnectSync,
     updatePreferences,
-    loadSampleDecks,
     resetLocalData,
   } = useApp();
   const [advancedFeatures, setAdvancedFeatures] = useAdvancedFeatures();
@@ -1126,17 +1126,9 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => {
-            loadSampleDecks();
-            setStatus('Sample decks loaded.');
-          }}
-          className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs font-semibold hover:bg-[var(--surface-2)]"
-        >
-          Load Sample Decks
-        </button>
+      <SampleDecksRow />
+      {/* Kept apart from the harmless button above. */}
+      <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
         <button
           type="button"
           onClick={() => {
