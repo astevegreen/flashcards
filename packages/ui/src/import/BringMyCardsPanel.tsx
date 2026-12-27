@@ -375,6 +375,8 @@ interface MappedTableImportProps {
   grid: readonly (readonly string[])[];
   /** The CSV quotes behind `grid`, so the preview matches the import (C17). */
   quotes: GridQuotes;
+  /** The rows came from the text box, not a file. */
+  pasted: boolean;
   noteType: NoteType;
   phase: ImportPhase;
   message: string;
@@ -387,13 +389,14 @@ interface MappedTableImportProps {
 function MappedTableImport({
   grid,
   quotes,
+  pasted,
   noteType,
   phase,
   message,
   onImport,
   showAnkiRuby,
 }: Readonly<MappedTableImportProps>) {
-  const mapping = useColumnMapping(grid, noteType);
+  const mapping = useColumnMapping(grid, noteType, { pasted });
   const [ankiRuby, setAnkiRuby] = useState(false);
   const locked = phase === 'importing' || phase === 'done';
   const empty =
@@ -566,6 +569,7 @@ function CsvRoute({
           key={noteType.id}
           grid={grid}
           quotes={quotes}
+          pasted={source === 'pasted'}
           noteType={noteType}
           phase={phase}
           message={message}
