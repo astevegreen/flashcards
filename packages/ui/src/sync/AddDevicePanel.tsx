@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../state/AppContext.tsx';
+import { isNativeShell } from '../platform/nativeShell.ts';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { isShareableCollectionId, type AddDeviceProvider } from './addDeviceLink.ts';
 import {
@@ -22,15 +23,6 @@ import { syncProviderInfo } from './syncProviders.ts';
  * show a `flashcards://add-device` link instead, which opens the app on a device that has it
  * installed (no App Links or universal links yet: a phone without the app gets nothing from it).
  */
-
-function isNativeShell(): boolean {
-  if (typeof window === 'undefined') return false;
-  const w = window as unknown as {
-    Capacitor?: { isNativePlatform?: () => boolean };
-    __TAURI_INTERNALS__?: unknown;
-  };
-  return w.Capacitor?.isNativePlatform?.() === true || w.__TAURI_INTERNALS__ !== undefined;
-}
 
 /** This web app's address without any query or hash, or `undefined` inside a native shell. */
 function addDeviceLinkBase(): string | undefined {

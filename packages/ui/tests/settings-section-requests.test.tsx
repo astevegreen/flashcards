@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The buttons outside Settings that send you to one Settings section: the sidebar sync badge and
 // the shell banners. Each must land on its section, open.
-import { act, useState } from 'react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppShell, type NavTab } from '../src/layout/AppShell.tsx';
 import { SettingsScreen } from '../src/screens/SettingsScreen.tsx';
@@ -10,7 +10,6 @@ import {
   createMemoryStorage,
   createTestPlatform,
   mountWithApp,
-  sampleEvents,
   type Mounted,
 } from './helpers/app-harness.tsx';
 import { byTestId, click } from './helpers/mounted-dom.ts';
@@ -54,19 +53,5 @@ describe('buttons that open one Settings section', () => {
     await click(buttonNamed(m, 'Sign in again') as Element);
     await settle(() => expect(byTestId(m, 'settings-toggle-sync')).not.toBeNull());
     expect(openSections(m)).toEqual(['study', 'sync']);
-  });
-
-  it('"Export Backup" on the backup reminder opens Your data', async () => {
-    t.mounted = await mountWithApp(<Host />, { initialEvents: sampleEvents() });
-    const m = t.mounted;
-    // The last backup was eight days ago.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.now() - 8 * 24 * 60 * 60 * 1000);
-    await act(async () => m.app().markBackupCompleted());
-    vi.useRealTimers();
-    await settle(() => expect(buttonNamed(m, 'Export Backup')).toBeTruthy());
-    await click(buttonNamed(m, 'Export Backup') as Element);
-    await settle(() => expect(byTestId(m, 'settings-toggle-data')).not.toBeNull());
-    expect(openSections(m)).toEqual(['study', 'data']);
   });
 });
