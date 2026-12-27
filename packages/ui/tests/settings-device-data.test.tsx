@@ -58,10 +58,12 @@ describe('Load Sample Decks', () => {
     expect(new Set(shownDecks(m))).toEqual(new Set(ALL));
     await click(byTestId(m, 'sample-decks-undo'));
     expect(message(m)).toBe(
-      'Removed 5 sample decks again. You can still find them under Archived decks.',
+      'Removed 5 sample decks again. You can still find them under Archived Decks. The sample course stays under Courses.',
     );
     expect(shownDecks(m)).toEqual([]);
-    expect([...m.app().state.courses.values()].every((c) => c.archived)).toBe(true);
+    // No screen can bring an archived course back, so Undo leaves the course alone.
+    const courses = [...m.app().state.courses.values()];
+    expect(courses.map((c) => Boolean(c.archived))).toEqual([false]);
     expect(byTestId(m, 'sample-decks-undo')).toBeNull();
 
     await load(m, 'Added 5 sample decks.');
@@ -69,7 +71,7 @@ describe('Load Sample Decks', () => {
     expect(m.app().state.cards.size).toBeGreaterThan(0);
   });
 
-  it('Undo loses no answers or own cards in the sample decks, here or on another device', async () => {
+  it('Undo loses no answers or own cards that another device has in the sample decks', async () => {
     // Another device studied its copy of a sample deck and typed a card into it, long before.
     const id = must(ALL[0]);
     const other = createEventFactory('dev-other', 0, createHlcState('dev-other', 1_000));
