@@ -94,7 +94,7 @@ export function DictionaryQuickInstall({ onInstalled }: Readonly<{ onInstalled: 
             data-testid={`dict-quick-install-${entry.id}`}
             disabled={busyId !== null}
             onClick={() => void install(entry)}
-            className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+            className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
           >
             {busyId === entry.id ? progressText(progress) : 'Install'}
           </button>

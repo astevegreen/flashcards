@@ -364,7 +364,7 @@ export function CloudFilePickerPanel<Item extends CloudBrowseItem>({
               type="button"
               data-testid={provider.accessButton.testId}
               onClick={() => void handleRequestAccess()}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-white hover:opacity-90"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               {provider.accessButton.label}
             </button>

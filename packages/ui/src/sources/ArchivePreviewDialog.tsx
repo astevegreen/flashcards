@@ -69,7 +69,7 @@ export default function ArchivePreviewDialog({
         </button>
         <button
           type="button"
-          className="min-h-11 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white"
+          className="min-h-11 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)]"
           onClick={() => {
             answer(true);
             dialogRef.current?.close();

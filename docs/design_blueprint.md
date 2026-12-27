@@ -681,6 +681,21 @@ Ideas worth building if time and demand allow. Each needs its own go/no-go decis
   - **Licensing:** write our own rules and tests. Don't copy another app's code, data or UI, and check the license of any reference implementation first.
   - **Possible extension:** Japanese verb/adjective conjugation (godan/ichidan/irregular) using the same engine design.
 
+- **Tap-a-word reader, then on-device translation on phones** (owner, 2026-12-27: possible future build):
+  - **Reader first.** Open a text, tap a word to see its dictionary entry and add it to a deck. Show how much of the text you already know, with unknown and learning words marked. It can start on the word-by-word deinflection we have (`packages/core/src/dictionary/korean.ts`).
+  - **Then translation of a sentence, on Android and iOS only.** Candidate: Google ML Kit through `@capacitor-mlkit/translation` (Apache-2.0, needs Capacitor 9; about 30 MB per language, so download on Wi-Fi). Google's attribution rules apply, and iOS Swift Package support was experimental when checked.
+  - **Desktop and web wait.** Chrome's built-in Translator API is missing from Safari, Firefox and Android WebView.
+  - Label every result "machine translation" and never save it to a card by itself.
+- **DLPT-style reading and listening practice, as a small pilot** (owner, 2026-12-27: possible future build, once there is a content reviewer):
+  - **Waits on a strong Korean speaker** to review the content. Write original passages; never copy real test material or another app's.
+  - **Pilot size:** about 10 passages with question sets, from ILR 1+ to 3.
+  - **Needs building:** passages with question sets (today's `choice` mode covers cards, pages and courses only), a timer, limited audio plays, saved attempts as a new synced event, and results by level and topic.
+  - Call it "DLPT-style practice", with a line saying it is not affiliated with DLIFLC or the Department of Defense, and show results as an estimate.
+- **Kiwi Korean sentence analyser** (deferred by the owner, 2026-12-27; compare first):
+  - **What it might add:** it splits a whole sentence into dictionary forms using context. Ours looks at one word at a time, applies rules, and keeps the candidates that the installed dictionary has, so it cannot use the sentence to choose between them.
+  - **Compare before any test:** the same real sentences through both, counting words found, wrong or ambiguous matches, spacing mistakes and slang handled, and what a learner would see differently in the reader, dictionary and imports. Then weigh that against its cost.
+  - **Known cost:** Apache-2.0; `kiwi-nlp` 0.26.0 is 5.9 MB of WASM plus a 98 MB model download. Speed and memory in a browser or on a phone are unmeasured.
+
 ---
 
 ## 16. Pre-Launch Configuration Checklist

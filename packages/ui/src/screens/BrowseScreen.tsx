@@ -350,7 +350,7 @@ export function BrowseScreen({
             onClick={() => setBrowseMode('notes')}
             className={`min-h-10 rounded-lg px-3 py-1.5 transition-colors ${
               browseMode === 'notes'
-                ? 'bg-[var(--accent)] text-white'
+                ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'text-[var(--muted)] hover:text-[var(--fg)]'
             }`}
           >
@@ -364,7 +364,7 @@ export function BrowseScreen({
             onClick={() => setBrowseMode('dictionary')}
             className={`min-h-10 rounded-lg px-3 py-1.5 transition-colors ${
               browseMode === 'dictionary'
-                ? 'bg-[var(--accent)] text-white'
+                ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'text-[var(--muted)] hover:text-[var(--fg)]'
             }`}
           >

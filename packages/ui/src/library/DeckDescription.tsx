@@ -51,7 +51,7 @@ export function DeckOverview({
           type="button"
           data-testid={`deck-overview-start-${deck.id}`}
           onClick={onStart}
-          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-white hover:opacity-90"
+          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-[var(--on-accent)] hover:opacity-90"
         >
           Start studying
         </button>

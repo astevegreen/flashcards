@@ -15,9 +15,12 @@ const LazyUnlockAndSunsetCard = lazyWithRetry(() =>
 const LazySunsetPromise = lazyWithRetry(() =>
   import('../packs/UnlockAndSunsetCard.tsx').then((m) => ({ default: m.SunsetPromise })),
 );
+const LazyUpdatesCard = lazyWithRetry(() =>
+  import('../settings/UpdatesCard.tsx').then((m) => ({ default: m.UpdatesCard })),
+);
 
 /**
- * Settings' last section: licence, device & data actions, sunset promise, data licences and
+ * Settings' last section: version and updates, licence, device & data actions, sunset promise, data licences and
  * attributions, and device ID, not loaded until asked for.
  */
 export function AboutLegalSection({
@@ -38,6 +41,11 @@ export function AboutLegalSection({
       toggleTestId="about-legal-toggle"
       unmountClosed
     >
+      {platform.appUpdates && (
+        <Suspense fallback={null}>
+          <LazyUpdatesCard updates={platform.appUpdates} />
+        </Suspense>
+      )}
       <Suspense fallback={null}>
         <LazyUnlockAndSunsetCard />
       </Suspense>

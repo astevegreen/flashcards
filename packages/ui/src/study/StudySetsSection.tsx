@@ -210,7 +210,7 @@ export function StudySetsSection({
                     {/* Tapping the row starts at once: say so, so it never surprises. */}
                     <span
                       data-testid="study-set-start-label"
-                      className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-white"
+                      className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-[var(--on-accent)]"
                     >
                       Study <span aria-hidden="true">▶</span>
                     </span>

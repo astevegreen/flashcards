@@ -21,7 +21,7 @@ import { SyncMyDevicesPanel } from '../sync/SyncMyDevicesPanel.tsx';
 const SECONDARY_BUTTON_CLASS =
   'min-h-11 min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold break-words hover:bg-[var(--surface-2)]';
 const PRIMARY_BUTTON_CLASS =
-  'min-h-11 min-w-0 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold break-words text-white shadow-sm hover:opacity-90';
+  'min-h-11 min-w-0 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold break-words text-[var(--on-accent)] shadow-sm hover:opacity-90';
 
 type View = 'onboarding' | 'sync' | 'none';
 

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import {
+  applyTheme,
   BUILTIN_THEMES,
   contrastWarnings,
   deriveVars,
@@ -8,6 +9,7 @@ import {
   MAX_THEME_NAME,
   newThemeId,
   parseThemeFile,
+  PRESET_THEMES,
   readCustomThemes,
   readThemeId,
   serializeThemeFile,
@@ -35,13 +37,76 @@ interface Draft {
   colors: ThemeColors;
 }
 
-/** Settings → Theme: built-in themes plus device-local custom ones (export / import as JSON). */
+/** The page and accent colours each built-in paints in styles.css, for its swatch. */
+const BUILTIN_SWATCHES = {
+  system: ['linear-gradient(135deg, #f8fafc 50%, #0b1120 50%)', '#2563eb'],
+  light: ['#f8fafc', '#2563eb'],
+  dark: ['#0b1120', '#60a5fa'],
+  paper: ['#f4ecd8', '#9a4a12'],
+  midnight: ['#000000', '#60a5fa'],
+} as const;
+
+const swatchOf = (c: ThemeColors) => [c.bg, c.accent] as const;
+
+function ThemeOption({
+  id,
+  name,
+  hint,
+  swatch: [bg, accent],
+  selected,
+  onChoose,
+}: Readonly<{
+  id: string;
+  name: string;
+  hint: string;
+  swatch: readonly [string, string];
+  selected: boolean;
+  onChoose: (id: string) => void;
+}>) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      data-testid={`theme-${id}`}
+      onClick={() => onChoose(id)}
+      className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm ${
+        selected
+          ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold'
+          : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-2)]'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        style={{ background: bg }}
+        className="grid size-6 shrink-0 place-items-center rounded-full border border-[var(--border)]"
+      >
+        <span style={{ background: accent }} className="size-2.5 rounded-full" />
+      </span>
+      <span className="min-w-0 break-words">
+        {name} <span className="block text-xs font-normal text-[var(--muted)]">{hint}</span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * Settings → Theme: built-in and preset themes plus device-local custom ones (export / import as
+ * JSON).
+ */
 export function ThemeSetting() {
   const { platform } = useApp();
   const [customs, setCustoms] = useState<CustomTheme[]>(readCustomThemes);
   const [current, setCurrent] = useState(() => readThemeId(customs));
   const [draft, setDraft] = useState<Draft | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  // A custom theme saved by an older build has no button-text colour: paint and save it again.
+  useEffect(() => {
+    const { dataset, style } = document.documentElement;
+    if (dataset['theme'] === 'custom' && !style.getPropertyValue('--on-accent'))
+      applyTheme(readThemeId());
+  }, []);
 
   const choose = (id: string, list: readonly CustomTheme[] = customs) => {
     storeTheme(id, list);
@@ -125,54 +190,51 @@ export function ThemeSetting() {
       </div>
 
       <div role="radiogroup" aria-label="Theme" className="flex flex-col gap-1.5">
-        {[
-          ...BUILTIN_THEMES,
-          ...customs.map((t) => ({ id: t.id, name: t.name, hint: 'Custom' })),
-        ].map((t) => {
-          const custom = customs.find((c) => c.id === t.id);
-          return (
-            <div key={t.id} className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={current === t.id}
-                data-testid={`theme-${t.id}`}
-                onClick={() => choose(t.id)}
-                className={`min-h-11 min-w-0 flex-1 rounded-xl border px-3 py-2 text-left text-sm ${
-                  current === t.id
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold'
-                    : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-2)]'
-                }`}
-              >
-                {t.name}{' '}
-                <span className="block text-xs font-normal text-[var(--muted)]">{t.hint}</span>
-              </button>
-              {custom && (
-                <>
-                  <button
-                    type="button"
-                    className={BTN}
-                    onClick={() =>
-                      setDraft({ id: custom.id, name: custom.name, colors: custom.colors })
-                    }
-                  >
-                    Edit
-                  </button>
-                  <button type="button" className={BTN} onClick={() => void exportTheme(custom)}>
-                    Export
-                  </button>
-                  <button
-                    type="button"
-                    className={`${BTN} text-rose-600 dark:text-rose-400`}
-                    onClick={() => remove(custom)}
-                  >
-                    Delete
-                  </button>
-                </>
-              )}
-            </div>
-          );
-        })}
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            ...BUILTIN_THEMES.map((t) => ({ ...t, swatch: BUILTIN_SWATCHES[t.id] })),
+            ...PRESET_THEMES.map((t) => ({ ...t, swatch: swatchOf(t.colors) })),
+          ].map((t) => (
+            <ThemeOption
+              key={t.id}
+              id={t.id}
+              name={t.name}
+              hint={t.hint}
+              swatch={t.swatch}
+              selected={current === t.id}
+              onChoose={choose}
+            />
+          ))}
+        </div>
+        {customs.map((t) => (
+          <div key={t.id} className="flex flex-wrap items-center gap-2">
+            <ThemeOption
+              id={t.id}
+              name={t.name}
+              hint="Custom"
+              swatch={swatchOf(t.colors)}
+              selected={current === t.id}
+              onChoose={choose}
+            />
+            <button
+              type="button"
+              className={BTN}
+              onClick={() => setDraft({ id: t.id, name: t.name, colors: t.colors })}
+            >
+              Edit
+            </button>
+            <button type="button" className={BTN} onClick={() => void exportTheme(t)}>
+              Export
+            </button>
+            <button
+              type="button"
+              className={`${BTN} text-rose-600 dark:text-rose-400`}
+              onClick={() => remove(t)}
+            >
+              Delete
+            </button>
+          </div>
+        ))}
       </div>
 
       {!draft && (
@@ -246,7 +308,7 @@ export function ThemeSetting() {
               Card surface{' '}
               <span className="block text-xs text-[var(--muted)]">Muted secondary text</span>
             </div>
-            <span className="self-start rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white">
+            <span className="self-start rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--on-accent)]">
               Accent button
             </span>
           </div>
@@ -266,7 +328,7 @@ export function ThemeSetting() {
               type="button"
               data-testid="theme-save-btn"
               onClick={save}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
             >
               Save theme
             </button>

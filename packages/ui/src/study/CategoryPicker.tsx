@@ -147,7 +147,7 @@ export function CategoryPicker({
                     onClick={() => update(selected, m.mode)}
                     className={`rounded-md px-2 py-0.5 ${
                       mode === m.mode
-                        ? 'bg-[var(--accent)] text-white'
+                        ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                         : 'text-[var(--muted)] hover:text-[var(--fg)]'
                     }`}
                   >

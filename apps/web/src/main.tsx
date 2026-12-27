@@ -8,7 +8,7 @@ import {
   uuidv7,
   type CollectionState,
 } from '@flash/core';
-import type { PlatformServices } from '@flash/platform';
+import type { AppUpdates, PlatformServices } from '@flash/platform';
 import { createWebPlatform, resolveDeviceFromUrl } from '@flash/platform-web';
 import { FlashcardsApp } from '@flash/ui';
 import { StrictMode } from 'react';
@@ -54,6 +54,33 @@ function detectNativeRuntime(): NativeRuntime {
   if (w.Capacitor?.isNativePlatform?.()) return 'capacitor';
   if (w.__TAURI_INTERNALS__ !== undefined) return 'tauri';
   return null;
+}
+
+/** The running version, and how this copy updates: a phone's store, or a check (its own chunk). */
+function appUpdatesFor(runtime: NativeRuntime): AppUpdates {
+  const version = import.meta.env['VITE_APP_VERSION'] as string;
+  if (runtime !== 'capacitor') {
+    return {
+      version,
+      check: async (whenSaved) => {
+        const updates = await import('./app-update.ts').catch(async (error: unknown) => {
+          // Online, yet this build's own chunk is gone: a newer build has already replaced it.
+          if (!(await fetch('/', { cache: 'no-store' })).ok) throw error;
+          return null;
+        });
+        if (!updates)
+          return { kind: 'ready', restart: () => whenSaved().then(() => location.reload()) };
+        return runtime === 'tauri'
+          ? updates.checkDesktopUpdate(whenSaved)
+          : updates.checkWebUpdate(whenSaved);
+      },
+    };
+  }
+  const { Capacitor } = window as unknown as { Capacitor?: { getPlatform?: () => string } };
+  // The App Store page has no address until the app is registered there.
+  if (Capacitor?.getPlatform?.() === 'ios') return { version, store: { name: 'the App Store' } };
+  const url = 'https://play.google.com/store/apps/details?id=app.flashcards.localfirst';
+  return { version, store: { name: 'Google Play', url } };
 }
 
 /** Boot has finished: the app exposed its persist queue, or boot failed (`WriterSetup.booted`). */
@@ -156,6 +183,7 @@ async function boot(): Promise<void> {
         starterCatalogUrl,
       })
     : webPlatform;
+  Object.assign(platform, { appUpdates: appUpdatesFor(nativeRuntime) });
   mark?.('platform');
 
   // An app render that throws with no error boundary to catch it unmounts the app before its

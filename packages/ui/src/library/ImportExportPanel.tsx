@@ -43,7 +43,7 @@ const SELECT_CLASS =
 const SECONDARY_BTN =
   'rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--fg)] hover:opacity-90 disabled:opacity-40';
 const PRIMARY_BTN =
-  'rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40';
+  'rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40';
 
 const IMPORT_FORMATS: ReadonlyArray<{ id: ImportFormat; label: string }> = [
   { id: 'csv', label: 'Spreadsheet / CSV' },
@@ -193,7 +193,7 @@ function ImportExportPanel({
                 onClick={() => switchTab(t.id, false)}
                 className={`rounded-lg px-3 py-1 transition-colors ${
                   tab === t.id
-                    ? 'bg-[var(--accent)] text-white'
+                    ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                     : 'text-[var(--muted)] hover:text-[var(--fg)]'
                 }`}
               >

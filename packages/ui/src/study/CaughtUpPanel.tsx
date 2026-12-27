@@ -54,7 +54,7 @@ function heatLevelClass(count: number, maxCount: number): string {
 }
 
 const PANEL_ACCENT_BUTTON_CLASS =
-  'rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98]';
+  'rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98]';
 
 export interface CaughtUpPanelProps {
   nextLearningDueAt: number | undefined;

@@ -267,7 +267,7 @@ function InlineCardsWidget({
             type="button"
             data-testid="directive-cards-flip"
             onClick={() => setRevealed((prev) => !prev)}
-            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
           >
             {revealed ? 'Hide' : 'Flip Card'}
           </button>
@@ -697,7 +697,7 @@ export function PageViewer({
                     onStudyDeck(targetDeck.id);
                   }
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40"
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
               >
                 <span>Study Deck: {label}</span>
                 <span aria-hidden="true">→</span>
@@ -837,7 +837,7 @@ export function PageViewer({
             className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
               isRead
                 ? 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : 'bg-[var(--accent)] text-white hover:opacity-90'
+                : 'bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90'
             }`}
           >
             {isRead ? 'Completed ✓' : 'Mark as Read / Done'}

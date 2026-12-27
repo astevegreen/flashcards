@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import rootPackage from '../../package.json' with { type: 'json' };
 import { PRODUCTION_CSP } from './csp.ts';
 import { NAVIGATE_FALLBACK_DENYLIST } from './sw-navigation.ts';
 
@@ -86,6 +87,8 @@ export default defineConfig({
       },
     }),
   ],
+  // The version Settings shows. The root package.json is the one a release bumps.
+  define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(rootPackage.version) },
   // Dexie's ES2018+ module build: the package's default `import` entry wraps its ES5 UMD build,
   // about 1.7 KB gzipped more of initial JS for the same library (§8). Same alias in vitest.config.ts.
   resolve: { alias: [{ find: /^dexie$/, replacement: 'dexie/dist/modern/dexie.mjs' }] },
