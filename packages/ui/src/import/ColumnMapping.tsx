@@ -66,11 +66,17 @@ interface Edits {
 export function useColumnMapping(
   grid: readonly (readonly string[])[],
   noteType: NoteType,
-  options: { forceHeaderRow?: boolean; saved?: readonly (ColumnTarget | undefined)[] } = {},
+  options: {
+    forceHeaderRow?: boolean;
+    /** The rows were pasted by hand, which changes the header guess (`looksLikeHeaderRow`). */
+    pasted?: boolean;
+    saved?: readonly (ColumnTarget | undefined)[];
+  } = {},
 ): ColumnMappingState {
   const [headerChoice, setHeaderChoice] = useState<boolean | null>(null);
   const hasHeaderRow =
-    options.forceHeaderRow === true || (headerChoice ?? looksLikeHeaderRow(grid, noteType));
+    options.forceHeaderRow === true ||
+    (headerChoice ?? looksLikeHeaderRow(grid, noteType, { pasted: options.pasted === true }));
   const guess = useMemo(
     () => guessColumnMapping(grid, noteType, { hasHeaderRow }),
     [grid, noteType, hasHeaderRow],
