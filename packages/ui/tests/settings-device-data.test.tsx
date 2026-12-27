@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // Settings › About & legal › Device & Data: the sample decks button says what it added, right
 // beside itself, and its Undo takes away only that.
-import { SAMPLE_DECKS, sampleDeckId } from '@flash/core/samples';
+import { createEventFactory, createHlcState, replayAllEvents } from '@flash/core';
+import { buildSampleDeckEvents, SAMPLE_DECKS, sampleDeckId } from '@flash/core/samples';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { SettingsScreen } from '../src/screens/SettingsScreen.tsx';
@@ -50,20 +51,72 @@ describe('Reset Local Device Data', () => {
 });
 
 describe('Load Sample Decks', () => {
-  it('says how many decks it added, and Undo removes them; loading again brings them back', async () => {
+  it('says how many decks it added, and Undo archives them; loading again brings them back', async () => {
     t.mounted = await mountWithApp(<SampleDecksRow />);
     const m = t.mounted;
     await load(m, 'Added 5 sample decks.');
     expect(new Set(shownDecks(m))).toEqual(new Set(ALL));
     await click(byTestId(m, 'sample-decks-undo'));
-    expect(message(m)).toBe('Removed 5 sample decks again.');
-    expect(m.app().state.decks.size).toBe(0);
+    expect(message(m)).toBe(
+      'Removed 5 sample decks again. You can still find them under Archived decks.',
+    );
+    expect(shownDecks(m)).toEqual([]);
     expect([...m.app().state.courses.values()].every((c) => c.archived)).toBe(true);
     expect(byTestId(m, 'sample-decks-undo')).toBeNull();
 
     await load(m, 'Added 5 sample decks.');
     expect(shownDecks(m)).toHaveLength(5);
     expect(m.app().state.cards.size).toBeGreaterThan(0);
+  });
+
+  it('Undo loses no answers or own cards in the sample decks, here or on another device', async () => {
+    // Another device studied its copy of a sample deck and typed a card into it, long before.
+    const id = must(ALL[0]);
+    const other = createEventFactory('dev-other', 0, createHlcState('dev-other', 1_000));
+    const seeded = buildSampleDeckEvents(other, 1_000);
+    const cardId = must([...must(replayAllEvents(seeded).cardIdsByDeck.get(id))][0]);
+    const elsewhere = [
+      ...seeded,
+      other.create(
+        'NoteUpserted',
+        {
+          note_id: 'own-note',
+          deck_id: id,
+          source_key: 'own',
+          fields: {},
+          tags: [],
+          provenance: { source: 'user', reviewed: true },
+          created_order: 2_000,
+        },
+        2_000,
+      ),
+      other.create(
+        'ReviewRecorded',
+        {
+          review_id: 'rev-other',
+          card_id: cardId,
+          rating: 3,
+          reviewed_at: 3_000,
+          tz_offset: 0,
+          duration_ms: 1_000,
+          answer_mode: 'flip',
+          fsrs_params_version: 0,
+          resulting_due_at: 3_000,
+        },
+        3_000,
+      ),
+    ];
+    t.mounted = await mountWithApp(<SampleDecksRow />);
+    const m = t.mounted;
+    await load(m, 'Added 5 sample decks.');
+    await click(byTestId(m, 'sample-decks-undo'));
+    // The two devices sync only now.
+    await act(async () => m.app().emitEvents(elsewhere));
+    expect(m.app().state.decks.get(id)?.archived).toBe(true);
+    await load(m, 'Added 5 sample decks.');
+    const { state } = m.app();
+    expect(state.notes.has('own-note')).toBe(true);
+    expect(state.cards.get(cardId)?.schedule.reps).toBe(1);
   });
 
   it('adds nothing over decks already there, and offers no Undo', async () => {

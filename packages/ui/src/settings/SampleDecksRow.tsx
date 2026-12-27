@@ -51,7 +51,9 @@ export function SampleDecksRow() {
           onClick={() => {
             loaded.undo();
             setLoaded(null);
-            setMessage(`Removed ${sampleDecks(loaded.added)} again.`);
+            setMessage(
+              `Removed ${sampleDecks(loaded.added)} again. You can still find them under Archived decks.`,
+            );
           }}
           className="rounded-lg border border-[var(--border)] px-2.5 py-2 font-semibold hover:bg-[var(--surface-2)]"
         >
