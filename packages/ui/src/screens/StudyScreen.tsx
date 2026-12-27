@@ -596,12 +596,14 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const hideFrontRuby =
     furiganaOverride ?? (!isRevealed && Boolean(currentLayout?.hide_furigana_on_front));
 
+  // Practice answers never reach the schedule, so the buttons promise no next time there.
+  const practising = studyFilter?.session?.kind === 'practice';
   const intervals = useMemo(() => {
-    if (!currentCard || !canRate) return null;
+    if (!currentCard || !canRate || practising) return null;
     const cfg = resolveDeckFsrsConfig(state, currentCard.deck_id, queueNowMs);
     return previewIntervals(currentCard.schedule, queueNowMs, cfg);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentCard, canRate, state, stateVersion]);
+  }, [currentCard, canRate, practising, state, stateVersion]);
 
   const ratingMode = state.preferences.rating_button_mode;
 
