@@ -965,6 +965,24 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       ? Math.min(1, Math.max(Math.abs(swipe.dx) / 72, Math.abs(swipe.dy) / 80))
       : 0;
 
+  // A finished practice round ends as the learner leaves Study (Done leaves too), so cards added
+  // afterwards are studied for real instead of joining it. Until then its last answer can be undone.
+  // Whoever chose Practice in Settings keeps it.
+  const practiceFinished =
+    practising &&
+    queueResult.queue.length === 0 &&
+    (state.preferences.study_method ?? 'schedule') !== 'practice';
+  const practiceFinishedRef = useRef(false);
+  useLayoutEffect(() => {
+    practiceFinishedRef.current = practiceFinished;
+  }, [practiceFinished]);
+  useEffect(
+    () => () => {
+      if (practiceFinishedRef.current) setStudyFilter(undefined);
+    },
+    [],
+  );
+
   const suggestedRating = evaluation?.suggestedRating;
   const needsAiReview = currentNote?.provenance.source === 'ai' && !currentNote.provenance.reviewed;
   const editingDeck = state.decks.get(editingNote?.deck_id ?? '');
@@ -1378,6 +1396,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               ratingMode={ratingMode}
               suggestedRating={suggestedRating}
               intervals={intervals}
+              practice={practising}
               onDismissRevealMoreHint={revealMoreHintDone ? undefined : dismissRevealMoreHint}
               ratingsHint={
                 hideRatingButtons &&
