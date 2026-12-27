@@ -69,6 +69,13 @@ export interface StarterDeckContent {
 }
 
 /**
+ * How each Korean starter word sounds, in English letters (Revised Romanization), by note key,
+ * with the word it was written for: `{ [noteKey]: { word, sound } }`. Generated from
+ * content/starters/ko-romanization.json; read through `starterSound` (starters/sounds.ts).
+ */
+export type StarterSounds = Readonly<Record<string, { word: string; sound: string }>>;
+
+/**
  * The gloss each reworded starter note showed in 1.0.0, before the 1.1.0 gloss overrides:
  * `{ [deckSlug]: { [noteKey]: gloss } }` (generated, see `glossesBeforeOverrides` in
  * scripts/starters/lib.mjs). Read only by the starter-deck upgrade.

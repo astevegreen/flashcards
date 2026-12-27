@@ -13,6 +13,14 @@ live in `packages/core/src/starters/generated/`. Never edit those files by hand.
   when a key names no note, so an upstream change is reviewed instead of keeping a stale fix. An
   edited note is marked `meaningEdited: true` in the generated module, and the deck description
   says some meanings are reworded by this app. This is not third-party data, so no licence applies.
+- `ko-romanization.json`: how each Korean word sounds in English letters (Revised Romanization, the
+  South Korean standard, with its sound changes: 작년 is `jangnyeon`), keyed by the note's stable key,
+  each with the `word` it was written for. Written by hand; `scripts/starters/romanization.mjs` works
+  each one out again by rule, and the build fails when the two differ, when a note has no spelling, or
+  when an entry fits no note. A word whose real sound breaks the rules needs an `exception` saying
+  why. The build writes them to `generated/ko-sounds.ts`, beside the notes and not in them, so they
+  are looked up when a card is shown: decks added from any older release show them at once, no event
+  is written and no `contentHash` or release changes. Not third-party data.
 - `media/`: the photos on a few Korean cards (고양이, 개, 바나나), so a learner sees how an image
   card looks. Each is a Wikimedia Commons file its author dedicated to CC0, committed as the exact
   330 px thumbnail Commons serves (no re-encoding) and pinned in `STARTER_IMAGES`

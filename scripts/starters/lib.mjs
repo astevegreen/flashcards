@@ -560,6 +560,16 @@ export function renderLegacyGlossesModule(tables) {
   );
 }
 
+/** Source of the module with each Korean word's sound (`checkedSounds` in ./romanization.mjs). */
+export function renderKoreanSoundsModule(sounds) {
+  return (
+    GENERATED_HEADER +
+    "import type { StarterSounds } from '../types.ts';\n\n" +
+    `const sounds: StarterSounds = ${JSON.stringify(sounds, null, 2)};\n\n` +
+    'export default sounds;\n'
+  );
+}
+
 /** Source of the tiny catalog module onboarding lists (no note content). */
 export function renderCatalogModule(infos) {
   return (
