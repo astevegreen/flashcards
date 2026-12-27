@@ -13,6 +13,7 @@ import { LanguagesCard } from '../components/LanguagesCard.tsx';
 import { StudyRemindersSetting } from '../reminders/StudyRemindersSetting.tsx';
 import { useApp, type SyncUiStatus } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
+import { SampleDecksRow } from '../settings/SampleDecksRow.tsx';
 import { SettingsJumpList, SettingsSection } from '../settings/SettingsSection.tsx';
 import { useSettingsSections } from '../settings/useSettingsSections.ts';
 import { useSyncNeedsAttention } from '../settings/useSyncNeedsAttention.ts';
@@ -21,6 +22,7 @@ import { ThemeSetting } from '../theme/ThemeSetting.tsx';
 import { AboutLegalSection } from './AboutLegalSection.tsx';
 import { CardTextSizeSetting } from '../study/CardTextSizeSetting.tsx';
 import { FlipStyleSetting } from '../study/FlipStyleSetting.tsx';
+import { KoreanSoundsSetting } from '../study/KoreanSoundsSetting.tsx';
 import { LeechAutoSuspendSetting } from '../study/LeechSettings.tsx';
 import { HideRatingButtonsSetting } from '../study/HideRatingButtonsSetting.tsx';
 import { ShowAnswerButtonSetting } from '../study/ShowAnswerButtonSetting.tsx';
@@ -124,7 +126,6 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
     connectICloud,
     disconnectSync,
     updatePreferences,
-    loadSampleDecks,
     resetLocalData,
   } = useApp();
   const [advancedFeatures, setAdvancedFeatures] = useAdvancedFeatures();
@@ -547,7 +548,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             data-testid="sync-now-btn"
             disabled={syncBusy || syncState.status === 'syncing'}
             onClick={() => void handleSyncNow()}
-            className="min-w-[5.5rem] rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+            className="min-w-[5.5rem] rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
           >
             {syncState.status === 'syncing' ? 'Syncing…' : 'Sync Now'}
           </button>
@@ -712,7 +713,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         <div>
           <div className="font-medium">Study day starts at</div>
           <div className="text-xs text-[var(--muted)]">
-            Local hour when daily queues and buried siblings roll over.
+            The hour a new study day begins, with new due cards and fresh daily limits.
           </div>
         </div>
         <select
@@ -745,6 +746,8 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           />
         </label>
       )}
+
+      {active.hasLanguage('ko') && <KoreanSoundsSetting />}
 
       {active.hasLanguage('ja') && (
         <label className="flex items-center justify-between gap-4 text-sm">
@@ -916,7 +919,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             type="button"
             data-testid="tts-save-btn"
             onClick={() => void handleSaveTtsSettings()}
-            className="rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            className="rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
           >
             Save Audio Settings
           </button>
@@ -1082,7 +1085,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         <div>
           <h4 className="text-sm font-semibold">Local Backup (.flashpkg)</h4>
           <p className="text-xs text-[var(--muted)]">
-            Last backup:{' '}
+            Last backup file saved:{' '}
             {meta?.lastBackupAt ? new Date(meta.lastBackupAt).toLocaleString() : 'Never'} · Export
             or restore .flashpkg backups from Decks › Import / Export.
           </p>
@@ -1126,19 +1129,12 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 pt-1">
+      <SampleDecksRow />
+      {/* Kept apart from the harmless button above. */}
+      <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
         <button
           type="button"
-          onClick={() => {
-            loadSampleDecks();
-            setStatus('Sample decks loaded.');
-          }}
-          className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs font-semibold hover:bg-[var(--surface-2)]"
-        >
-          Load Sample Decks
-        </button>
-        <button
-          type="button"
+          aria-describedby="reset-device-help"
           onClick={() => {
             // C6: this erases the device's whole collection, so it asks first, in every build.
             if (
@@ -1157,6 +1153,14 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         >
           Reset Local Device Data
         </button>
+        <p
+          id="reset-device-help"
+          className="min-w-0 flex-1 basis-56 text-xs text-[var(--muted)]"
+          data-testid="reset-device-help"
+        >
+          Erases all cards, reviews and settings on this device. We ask you to confirm first.
+          Automatic backups kept on this device may stay.
+        </p>
       </div>
     </div>
   );

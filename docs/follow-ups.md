@@ -12,6 +12,8 @@ Active owner decisions, launch blockers, and remaining backlog/real-device verif
 - [ ] **A device whose saved history is partly unreadable still lets you study and sync (W03).** Shows a dismissible banner, writes no local snapshot, and offers no rebuild until history is whole. Recommend keep: blocking study would not restore the missing history.
 - [ ] **CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to `-`, `=`, `+`, `@` (breaking cards like `-ing` or `= equals`). Recommend keep off by default; stays available under "For other apps".
 - [ ] **Words row whose notes are all hidden shows "Hidden from study" badge (#298).** Recommend keep; one line in `BrowseScreen.tsx` restores the short form.
+- [ ] **Review and consolidate tags (deferred by the owner).** Proposed: `level::`, `pos::` (the nine NIKL parts of speech folded into five) and `topic::` namespaces, `leech` kept as is, and the word "tag" everywhere instead of "category". Needs a migration for starter notes and a decision on how `::` tags show in Library and the study filter. Recommend after launch.
+- [ ] **Calmer interface, then a clickable deck map (owner, 2026-12-27: agreed, paused until the owner says start).** Full plan: [`build-plan-calmer-ui-deck-map.md`](./build-plan-calmer-ui-deck-map.md). Order: quieter study screen, simpler deck rows, settings rows that show their values, then the per-deck topic map, with shared Hanja last. Its step 6 needs the tag item above.
 - [ ] **Owner action: clear the pre-reset Google Drive sync folder before re-linking Cloud Sync** (approved 8 Dec; prevents old test decks from reappearing).
 
 ---
@@ -19,8 +21,9 @@ Active owner decisions, launch blockers, and remaining backlog/real-device verif
 ## Active Policy Decisions (Reference)
 
 - **Distribution & pricing (Decided 2026-12-13):** Desktop (Windows direct installer & Microsoft Store) ships **free and unlocked**; Mobile (Google Play & Apple App Store) ships free starter tier (starter decks + 1 local deck) with one-time native IAP (`unlock_full`); Hosted web PWA ships as limited demo (`VITE_ENABLE_LICENSE_GATE=true`, held in `PR #335` until desktop is downloadable).
-- **CI environments (Decided 2026-12-26, Phase 4):** Supersedes the 2026-12-10 plain-secrets decision — release workflows (`release-desktop.yml`, `release-android.yml`) run under GitHub `environment: release` and live deploy workflows (`deploy-web.yml`, `publish-packs.yml` deploy job) run under `environment: deploy`.
+- **CI environments (Decided 2026-12-26, Phase 4; the owner confirmed it the same day, without a required reviewer):** Supersedes the 2026-12-10 plain-secrets decision. The owner still has to create `release`, add the rules and move the secrets (`docs/launch-runbook.md` §1). Release workflows (`release-desktop.yml`, `release-android.yml`) run under GitHub `environment: release` and live deploy workflows (`deploy-web.yml`, `publish-packs.yml` deploy job) run under `environment: deploy`.
 - **Dictionaries & content (Decided 2026-11-23 & 2026-11-27):** Share-alike packs (`dict-urimalsam`, `dict-kaikki-ko`) approved as optional attributed downloads; KRDict audio stays out (use device TTS); Korean example sentences from Tatoeba deferred post-launch; commercial Korean–English pack deferred post-launch.
+- **Kiwi (Korean sentence analyser) speed and memory test (deferred by the owner, 2026-12-27):** Before any test or build, the owner wants a more thorough comparison of what Kiwi would add over what the app does now. Facts so far and what to compare: `docs/design_blueprint.md`, Future Candidates.
 - **Deferred features (waiting for user feedback):** In-app audio recording, multiple collections/profiles on one device, and image import gaps (reporting missing Anki media, downloading Sheets `=IMAGE("https://...")`, Flashcards Deluxe media folder/zip import).
 
 ---
@@ -37,7 +40,10 @@ Active owner decisions, launch blockers, and remaining backlog/real-device verif
 - [ ] **Sonar & lint suppression burn-down:** 595 baselined entries remain in `eslint-suppressions.json`; tighten incrementally (always use `compareCodeUnits`, never `localeCompare`, per `AGENTS.md`).
 - [ ] **Optional / low-priority refactors:** Lazy-load audio stack (~6.7 KB gz, only if bundle headroom tightens — currently ~136 KB / 160 KB); Kotlin/Swift CodeQL in `native.yml`; R8 FSRS-loop & shared SQLite package split; confirm `cap add` on `tar@8` by hand.
 - [ ] **Remaining 320 px overflow checks:** Dialogs requiring linked files, an archive, or a cloud sign-in (unlink-decks dialog, archive preview, Drive/Dropbox/OneDrive pickers, Drive file-link panel, Anki import panel, and post-session "Sync my devices" prompt) are not yet checked at 320 px.
-- [ ] **Monitor occasional CI flakes:** `apps/web/tests/writer-handoff.test.ts` under heavy local parallel load; `phase4` Markdown e2e under heavy parallel load; rare iOS `xcodebuild` transient failure.
+- [ ] **Monitor occasional CI flakes:** `apps/web/tests/writer-handoff.test.ts` under heavy local parallel load; `phase4` Markdown e2e under heavy parallel load; rare iOS `xcodebuild` transient failure; the midnight-crossing badge test (#122), whose flake was never reproduced.
+- [ ] **OneDrive and Dropbox pickers: test `confirmArchive`** once package links exist there. Today they accept only `.csv`/`.tsv`/`.xlsx`, so a re-link can never archive and the path has no test (#149).
+- [ ] **First Gradle Dependabot PRs on the Capacitor project:** `cap sync` rewrites `capacitor.build.gradle` and `capacitor.settings.gradle`, so check that a bump there survives a sync.
+- [ ] **"(s)" plurals:** many status lines still say "note(s)" or "deck(s)". Use the `plural` helper; many tests pin the old wording, so do it as its own change.
 
 ---
 
@@ -49,7 +55,7 @@ Launch-blocking items are summarized in [`docs/launch-runbook.md`](./launch-runb
 
 - [ ] **Galaxy Tab S10 Lite 50k-card cold boot:** Re-measure boot and snapshot-save times on-device now that local snapshot v8 (`#368`) is shipped (`docs/perf-boot-50k.md`).
 - [ ] **Phase 14 non-technical tester audit** (`docs/onboarding-review.md`): first card in ≤ 3 taps / ≤ 30 s, second device synced in ≤ 2 min with 1 sign-in.
-- [ ] **Device QA session items:** Google/OneDrive/Dropbox sign-ins without dropped permissions (`W22`); Play licence-tester purchase & restore of `unlock_full`; backup restore on a second phone producing a fresh device ID; daily reminder surviving reboot; Gboard double-Enter in Typed mode; `#293` (Android Back on Filter and Import/Export panels); `#294` (tablet bottom safe-area inset, zero document scroll); `#255` dark-mode splash hand-off, starter photos, TalkBack on Study deck picker, and Android soft-keyboard `adjustResize`.
+- [ ] **Device QA session items:** Google/OneDrive/Dropbox sign-ins without dropped permissions (`W22`); Play licence-tester purchase & restore of `unlock_full`; backup restore on a second phone producing a fresh device ID; daily reminder surviving reboot; Gboard double-Enter in Typed mode; `#293` (Android Back on Filter and Import/Export panels); `#294` (tablet bottom safe-area inset, zero document scroll); `#255` dark-mode splash hand-off, starter photos, theme export/import pickers, status-bar colour, the Study header's Edit button wrapping to a second row at 320 px, TalkBack on Study deck picker, and Android soft-keyboard `adjustResize`; Settings › Languages showing and hiding a language's options in the Capacitor app (checked on Windows only).
 - [ ] **Capacitor native edges:** `CapacitorSecureStorage` interactive Keychain/Keystore round-trip & token migration; `@capawesome/capacitor-file-picker` `readData: false` `maxBytes` cap; `executeSet(set, true)` SQLite rollback; QR scan + `flashcards://add-device` & picker `state` deep links on unlocked phones; recheck `@capgo/capacitor-social-login` plaintext key allowlists after upgrades.
 - [ ] **iOS-specific (waits on Apple Developer account):** App Store Connect privacy manifest check (`PrivacyInfo.xcprivacy`); `WKWebView` `audioSession` / `speechSynthesis` under hardware silent switch; `WKWebView` module Workers under `capacitor://`; JavaScriptCore incremental snapshot parser on a 20k-card collection; `ICloudDocumentsPlugin` (`readFileChunk`, `sizeBeforeDownload`) with dataless placeholders.
 
@@ -58,6 +64,7 @@ Launch-blocking items are summarized in [`docs/launch-runbook.md`](./launch-runb
 - [ ] **Desktop native edges:** One real loopback sign-in per provider (Google, Dropbox, Microsoft Entra — verify `tauri-plugin-http` doesn't send a rejected `Origin` header `AADSTS9002327`); `sql_execute_batch` inside a running Tauri app; `--key-stdin` in a real terminal.
 - [ ] **macOS iCloud Drive (`#22`, waits on Apple Developer account):** Entitlements, signing/notarization, `NSFileCoordinator` / `NSMetadataQuery` follow-up, and `.icloud` placeholder timestamps/sizes on a real Mac.
 - [ ] **Linux & non-Chromium browsers:** Smoke-test Linux WebKitGTK (`speech-dispatcher`, GStreamer codecs, Secret Service fallback); verify single-writer tab lock (`#100`, `#107`) in Safari and Firefox.
+- [ ] **Checks in a browser by hand:** the launch refresh of synced linked decks in a two-device `?device=a` / `?device=b` session (#97); a real screen reader (NVDA, VoiceOver) on the Study count sentence (#121); the panels changed in #129.
 
 ### Cloud Providers, Dictionaries & Third-Party Formats
 

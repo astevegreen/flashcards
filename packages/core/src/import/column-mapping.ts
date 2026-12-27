@@ -238,19 +238,44 @@ function isRecognizedHeader(cell: string, noteType: NoteType | undefined): boole
 }
 
 /**
+ * Whether every column is in Latin letters, in the first row and below. A column without letters
+ * in both (numbers) fits too; one whose first cell differs from the cells below does not.
+ */
+function isLatinTable(first: readonly string[], rest: readonly (readonly string[])[]): boolean {
+  const width = Math.max(first.length, ...rest.map((row) => row.length));
+  let latin = false;
+  for (let col = 0; col < width; col++) {
+    const head = (first[col] ?? '').trim();
+    const below = profileColumn(rest, col).values.join(' ');
+    const headScript = dominantScript(head);
+    const usual = dominantScript(below);
+    if (head && below && headScript !== usual) return false;
+    for (const script of [headScript, usual]) {
+      if (script === undefined) continue;
+      if (script !== 'latin') return false;
+      latin = true;
+    }
+  }
+  return latin;
+}
+
+/**
  * Whether row 0 holds column names. True when any cell is a name we know. Otherwise false only
  * when row 0 looks like the rows below it: in every filled column its script matches the column's
  * usual script, and at least one of those columns is Korean, Japanese or Chinese (an all-English
- * table with unknown names is assumed to have headers).
+ * table with unknown names is assumed to have headers). Rows `pasted` by hand seldom carry names,
+ * so there an all-Latin table with unknown names starts with a card instead.
  */
 export function looksLikeHeaderRow(
   grid: readonly (readonly string[])[],
   noteType?: NoteType,
+  options: { pasted?: boolean } = {},
 ): boolean {
   const first = grid[0];
   if (!first) return true;
   if (first.some((cell) => isRecognizedHeader(cell, noteType))) return true;
   const rest = grid.slice(1, 1 + CONTENT_ROWS);
+  if (options.pasted === true && isLatinTable(first, rest)) return false;
   if (rest.length === 0) return true;
   let compared = 0;
   let cjkColumns = 0;

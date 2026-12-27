@@ -18,13 +18,14 @@ import {
   ID_BYTES,
   StringDict,
   formatPackedHlc,
+  indexesFit,
   isInt,
   parseCanonicalHlc,
   readUuid,
   sortIfNeeded,
   writeUuid,
 } from './pack-util.ts';
-import type { PackedReviewSource, ReviewLog } from './review-log.ts';
+import type { PackedReviewSource, ReviewLog, ReviewTimeVisitor } from './review-log.ts';
 
 /** Each column's array type. All hold one element per review, except `ids` (16 bytes). */
 export const REVIEW_COLUMNS = {
@@ -247,8 +248,8 @@ export function packReviews(log: ReviewLog): PackedReviews {
 }
 
 /**
- * Whether every part of `packed` is there, its counts and plain lists are well formed, and the
- * parts agree on how many reviews there are.
+ * Whether every part of `packed` is there, its counts and plain lists are well formed, the parts
+ * agree on how many reviews there are, and each mode and device index names one.
  */
 export function packedReviewsIntact(packed: PackedReviews): boolean {
   const { cardIds, counts, columns, typedRows, typedAnswers, raw } = packed;
@@ -260,10 +261,14 @@ export function packedReviewsIntact(packed: PackedReviews): boolean {
     Array.isArray(entry) && isInt(entry[0], 0, cardIds.length - 1) && Array.isArray(entry[1]);
   if (!raw.every(isRaw)) return false;
   const rows = counts.reduce((sum, n) => sum + n, 0);
-  return REVIEW_COLUMN_NAMES.every(
-    (name) =>
-      columns[name] instanceof REVIEW_COLUMNS[name] &&
-      columns[name].length === rows * widthOf(name),
+  return (
+    REVIEW_COLUMN_NAMES.every(
+      (name) =>
+        columns[name] instanceof REVIEW_COLUMNS[name] &&
+        columns[name].length === rows * widthOf(name),
+    ) &&
+    indexesFit(columns.mode, packed.modes.length) &&
+    indexesFit(columns.hlcDevice, packed.devices.length)
   );
 }
 
@@ -305,6 +310,13 @@ export class PackedReviewRows implements PackedReviewSource {
       latest = Math.max(latest, reviewedAt[row] ?? 0);
     }
     return latest;
+  }
+
+  eachTime(card: number, visit: ReviewTimeVisitor): void {
+    const { reviewedAt, tzOffset } = this.packed.columns;
+    for (let row = this.startOf(card); row < this.startOf(card + 1); row++) {
+      visit(reviewedAt[row] ?? 0, tzOffset[row] ?? 0);
+    }
   }
 
   read(card: number): ReviewRecord[] {

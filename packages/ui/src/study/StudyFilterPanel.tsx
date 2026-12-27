@@ -19,6 +19,7 @@ import { useBrowseFilter, type ActiveStudyFilter } from './filterStore.ts';
 import { createPracticeSession } from './studySessions.ts';
 import { SaveStudySetForm, saveStudySet, StudySetsSection } from './StudySetsSection.tsx';
 import { studySetDefaultName } from './studySetName.ts';
+import { StudyMorePanel } from './StudyMorePanel.tsx';
 import { BACK_DISMISS_PROPS, useBackDismiss } from '../layout/useBackDismiss.ts';
 import { useNow } from '../state/useNow.ts';
 
@@ -38,8 +39,44 @@ const stateName = (kind: CardStateKind) =>
 export interface StudyFilterPanelProps {
   /** Deck chosen in the Study header (`undefined` = all decks). */
   deckId: string | undefined;
+  /** Set when "Study more" opened it: shows only custom study, and this opens the full panel. */
+  onShowFilters?: (() => void) | undefined;
   onStart: (active: ActiveStudyFilter) => void;
   onClose: () => void;
+}
+
+/** The panel under the Study header: the full Filter panel, or only custom study ("Study more"). */
+export function StudyFilterPanel({
+  deckId,
+  onShowFilters,
+  onStart,
+  onClose,
+}: Readonly<StudyFilterPanelProps>) {
+  const { state } = useApp();
+  const browseDeckIds = useBrowseFilter().deckIds;
+  const deckIds = useMemo(
+    () => (deckId !== undefined ? [deckId] : [...(browseDeckIds ?? [])]),
+    [deckId, browseDeckIds],
+  );
+  const deckName =
+    deckIds.length === 0
+      ? 'All decks'
+      : deckIds.map((id) => state.decks.get(id)?.name ?? 'Unknown deck').join(', ');
+  const shared = { deckIds, deckName, onStart, onClose };
+  return onShowFilters ? (
+    <StudyMorePanel {...shared} onShowFilters={onShowFilters} />
+  ) : (
+    <FullFilterPanel {...shared} deckId={deckId} />
+  );
+}
+
+interface FullFilterPanelProps extends Pick<
+  StudyFilterPanelProps,
+  'deckId' | 'onStart' | 'onClose'
+> {
+  /** Decks in scope (`[]` = every deck). */
+  deckIds: readonly string[];
+  deckName: string;
 }
 
 interface FilterOption {
@@ -57,7 +94,13 @@ interface FilterOption {
  * Study Set. "More ways to study" holds the performance presets (layered on the chosen tags),
  * saved Study Sets and Custom study (review ahead, extra new cards today).
  */
-export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFilterPanelProps>) {
+function FullFilterPanel({
+  deckId,
+  deckIds,
+  deckName,
+  onStart,
+  onClose,
+}: Readonly<FullFilterPanelProps>) {
   const backRef = useBackDismiss<HTMLDivElement>(onClose);
   const { state, stateVersion, getEventFactory, emitEvents } = useApp();
   const [savingOptionId, setSavingOptionId] = useState<string | null>(null);
@@ -76,11 +119,6 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
   const [stateChips] = useState(() => [...new Set([...STATE_CHIPS, ...states])]);
   const toggleState = (kind: CardStateKind) =>
     setStates((cur) => (cur.includes(kind) ? cur.filter((k) => k !== kind) : [...cur, kind]));
-
-  const deckIds = useMemo(
-    () => (deckId !== undefined ? [deckId] : [...(browseFilter.deckIds ?? [])]),
-    [deckId, browseFilter.deckIds],
-  );
 
   const categoryOptions = useMemo(
     () => listCategories(state, { deckIds }),
@@ -140,11 +178,6 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, stateVersion, options, nowMs, tzOffsetMinutes]);
-
-  const deckName =
-    deckIds.length === 0
-      ? 'All decks'
-      : deckIds.map((id) => state.decks.get(id)?.name ?? 'Unknown deck').join(', ');
 
   const countOf = (id: string) => counts.get(id) ?? { matching: 0, dueNow: 0 };
   const saveToggle = (opt: FilterOption) => (
@@ -241,7 +274,7 @@ export function StudyFilterPanel({ deckId, onStart, onClose }: Readonly<StudyFil
               data-testid="study-filter-start-custom"
               disabled={countOf('custom').dueNow === 0}
               onClick={() => onStart({ label: custom.label, filter: custom.filter })}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-40"
             >
               Study {countOf('custom').dueNow} due
             </button>

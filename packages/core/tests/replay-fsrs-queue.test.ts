@@ -571,12 +571,20 @@ describe('Study queue, 04:00 rollover, and sibling burying (§5.1)', () => {
 
     const qImmediately = buildStudyQueue(state, { deckId, nowMs: t0 + 2000, tzOffsetMinutes: 0 });
     expect(qImmediately.queue).toHaveLength(0);
+    // Counted apart from what is due now, so the card isn't taken for lost.
+    expect(qImmediately.counts).toEqual({
+      new: 0,
+      learning: 0,
+      due: 0,
+      total: 0,
+      learningLater: 1,
+    });
     expect(qImmediately.nextLearningDueAt).toBeDefined();
     expect(qImmediately.nextLearningDueAt).toBeGreaterThan(t0 + 2000);
 
     const dueTime = qImmediately.nextLearningDueAt ?? t0 + 120_000;
     const qWhenDue = buildStudyQueue(state, { deckId, nowMs: dueTime, tzOffsetMinutes: 0 });
-    expect(qWhenDue.counts.learning).toBe(1);
+    expect(qWhenDue.counts).toEqual({ new: 0, learning: 1, due: 0, total: 1 });
     expect(qWhenDue.queue[0]?.id).toBe(cardId);
   });
 });

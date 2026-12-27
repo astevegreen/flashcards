@@ -1,10 +1,18 @@
 import { noteField } from '@flash/core';
-import { useContext, type ReactNode } from 'react';
+import { Suspense, useContext, type ReactNode } from 'react';
 import { RubyDisplayContext } from '../../components/RichText.tsx';
+import { lazyWithRetry } from '../../lazy/lazyWithRetry.tsx';
 import { cardTextFitClass } from '../fitText.ts';
+import { readKoreanSounds } from '../koreanSounds.ts';
 import { faceSteps } from '../revealSteps.ts';
 import { CardFieldValue } from './CardFieldValue.tsx';
 import type { AnswerModeRenderProps } from './types.ts';
+
+/** The table of sounds loads only with a card from the Korean starter deck. */
+const LazyStarterSound = lazyWithRetry(
+  () => import('../StarterSound.tsx').then((m) => ({ default: m.StarterSound })),
+  { quiet: true },
+);
 
 export interface RevealedAnswerProps extends Pick<
   AnswerModeRenderProps,
@@ -45,6 +53,9 @@ export function RevealedAnswer({
   const extrasStep = hasExtrasPanel ? visibleSteps.at(-1) : undefined;
   // A turned side stands alone (no front above it), so it drops the divider.
   const spacing = hasExtrasPanel ? 'gap-3 pt-4' : 'gap-4 pt-6';
+  // The sound belongs to the first back step, so a later turned side goes without it.
+  const showsSound =
+    note.source_key.startsWith('nikl:') && !(turned && revealStep > 1) && readKoreanSounds();
 
   return (
     <div
@@ -54,6 +65,12 @@ export function RevealedAnswer({
       }`}
     >
       {!turned && children}
+
+      {showsSound && (
+        <Suspense fallback={null}>
+          <LazyStarterSound note={note} />
+        </Suspense>
+      )}
 
       {mainSteps.map((stepKeys, stepIdx) => (
         <div key={stepIdx} className="flex w-full flex-col items-center gap-2">
@@ -114,7 +131,7 @@ export function RevealedAnswer({
                   </span>
                 )}
                 <div
-                  className={`whitespace-pre-wrap text-[var(--fg)] ${cardTextFitClass(value, 'detail', rubyDisplay)}`}
+                  className={`ruby-line whitespace-pre-wrap text-[var(--fg)] ${cardTextFitClass(value, 'detail', rubyDisplay)}`}
                 >
                   <CardFieldValue
                     fieldKey={fieldKey}

@@ -36,7 +36,7 @@ export function SyncPrompt({
           type="button"
           data-testid="onboarding-sync-open"
           onClick={onOpenSync}
-          className="min-h-11 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="min-h-11 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90"
         >
           Sync my devices
         </button>

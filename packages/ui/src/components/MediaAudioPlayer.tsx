@@ -55,7 +55,7 @@ export function MediaAudioPlayer({
         data-testid="media-audio-play"
         aria-label={`Play ${label} at normal speed`}
         onClick={() => handlePlay(1.0)}
-        className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 font-semibold text-white hover:opacity-90 active:scale-95"
+        className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 font-semibold text-[var(--on-accent)] hover:opacity-90 active:scale-95"
       >
         <span aria-hidden="true">▶</span>
         <span>1×</span>

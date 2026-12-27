@@ -39,7 +39,7 @@ function ListenModeView(props: Readonly<AnswerModeRenderProps>) {
             type="button"
             data-testid="listen-play-btn"
             onClick={() => onSpeak?.(1.0)}
-            className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90"
           >
             Play Audio <span className="ml-1 text-xs opacity-80 pointer-coarse:hidden">(R)</span>
           </button>

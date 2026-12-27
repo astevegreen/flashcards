@@ -13,7 +13,11 @@ export interface PackedReviewSource {
   countAt(row: number): number;
   /** The row's newest `reviewed_at`, 0 when it has none. */
   latestAt(row: number): number;
+  /** Calls `visit` with the `reviewed_at` and `tz_offset` of each review of the row. */
+  eachTime(row: number, visit: ReviewTimeVisitor): void;
 }
+
+export type ReviewTimeVisitor = (reviewedAt: number, tzOffset: number) => void;
 
 /** `CollectionState.reviewIdToCardId`: the card each review belongs to. */
 export interface ReviewCardIndex {
@@ -27,9 +31,10 @@ export interface ReviewCardIndex {
  *
  * It has the `Map` surface its callers use. A log hydrated from a packed local snapshot (perf plan
  * item 1b) holds each card's row number until something asks for that card's list, and decodes
- * and keeps the list then, so boot builds no review records. `copyOf`, `hasAtLeast`,
- * `cardsReviewedSince` and `latestReviewMs` answer without keeping a decoded list; `values` and `entries` decode every card
- * they reach. Kept lean: it is in the initial study-screen chunk.
+ * and keeps the list then, so boot builds no review records. `copyOf`, `peek`, `hasAtLeast`,
+ * `cardsReviewedSince`, `latestReviewMs` and `eachTime` answer without keeping a decoded list;
+ * `values` and `entries` decode every card they reach. Kept lean: it is in the initial
+ * study-screen chunk.
  */
 export class ReviewLog implements Iterable<[string, ReviewRecord[]]> {
   /** A card's live list, or its row in `packed` while nothing has asked for it. */
@@ -118,6 +123,13 @@ export class ReviewLog implements Iterable<[string, ReviewRecord[]]> {
     return latest;
   }
 
+  /** Calls `visit` with the time and time zone of each of the card's reviews, undone ones too. */
+  eachTime(cardId: string, visit: ReviewTimeVisitor): void {
+    const held = this.lists.get(cardId);
+    if (typeof held === 'number') this.packed?.eachTime(held, visit);
+    else held?.forEach((r) => visit(r.reviewed_at, r.tz_offset));
+  }
+
   /** A copy of the card's list (each record shallow-copied), or `undefined` when it has none. */
   copyOf(cardId: string): ReviewRecord[] | undefined {
     const held = this.lists.get(cardId);
@@ -126,8 +138,8 @@ export class ReviewLog implements Iterable<[string, ReviewRecord[]]> {
   }
 
   /**
-   * Read-only view of the card's list for immediate JSON serialization (P6): avoids shallow-copying
-   * every review record when the caller never mutates or retains the returned array.
+   * The card's own list, not a copy, for a caller that reads it at once and neither changes nor
+   * keeps it (`SerializeOptions.shallow`, P6).
    */
   peek(cardId: string): ReviewRecord[] | undefined {
     const held = this.lists.get(cardId);

@@ -135,7 +135,7 @@ describe('ShellNotices backup reminder', () => {
     const m = mounted;
     const reminder = () =>
       [...m.container.querySelectorAll('[role="status"]')].find((el) =>
-        el.textContent?.includes('Back up your collection'),
+        el.textContent?.includes('Save a copy now and then'),
       );
     // An act() commits one tick, and each tick schedules the next: step at most an hour at a time,
     // then let the tick the last step scheduled run.

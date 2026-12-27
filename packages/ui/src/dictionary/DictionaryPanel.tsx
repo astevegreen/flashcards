@@ -778,7 +778,7 @@ function AddToDeckBar({
             onClick={() => {
               if (selectedDeckId) onAdd(selectedDeckId);
             }}
-            className="rounded-lg bg-[var(--accent)] px-3 py-1 font-semibold text-white hover:opacity-90 disabled:cursor-default disabled:opacity-50"
+            className="rounded-lg bg-[var(--accent)] px-3 py-1 font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:cursor-default disabled:opacity-50"
           >
             {alreadyAdded ? 'Already in deck' : 'Add Card'}
           </button>
@@ -790,7 +790,7 @@ function AddToDeckBar({
         onClick={onCreateDeckAndAdd}
         className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
       >
-        + New {PACK_SHORT_LABEL[entry.packId]} Deck
+        + New deck: {defaultDeckSpecForPack(entry.packId).name}
       </button>
     </div>
   );
@@ -1290,7 +1290,7 @@ export function DictionaryPanel({
           <button
             type="submit"
             data-testid="dictionary-search-submit"
-            className="min-h-11 shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+            className="min-h-11 shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
           >
             Search
           </button>
@@ -1328,7 +1328,7 @@ export function DictionaryPanel({
             onClick={() => chooseDirection(d)}
             className={`min-h-10 rounded-lg px-3 py-1.5 ${
               direction === d
-                ? 'bg-[var(--accent)] text-white'
+                ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'text-[var(--muted)] hover:text-[var(--fg)]'
             }`}
           >
@@ -1345,7 +1345,7 @@ export function DictionaryPanel({
             onClick={() => setSelectedPack('all')}
             className={`min-h-9 shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
               packFilter === 'all'
-                ? 'bg-[var(--accent)] text-white'
+                ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--fg)]'
             }`}
           >
@@ -1361,7 +1361,7 @@ export function DictionaryPanel({
                 onClick={() => setSelectedPack(packId)}
                 className={`min-h-9 shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
                   packFilter === packId
-                    ? 'bg-[var(--accent)] text-white'
+                    ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                     : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--fg)]'
                 }`}
               >

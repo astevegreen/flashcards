@@ -448,18 +448,10 @@ const AUTO_BACKUP_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * Checks now, every hour while the app runs, and when the app comes back to the foreground.
- * `onPersistence` gets the answer to the persistent-storage request.
  */
-export function startAutoBackups(
-  ctx: BackupContext,
-  onPersistence?: (granted: boolean) => void,
-): () => void {
+export function startAutoBackups(ctx: BackupContext): () => void {
   // Persistent storage keeps the browser from evicting the collection and its backups (§4.4).
-  ctx.platform.storage
-    .requestPersistence()
-    .catch(() => false)
-    .then((granted) => onPersistence?.(granted))
-    .catch(() => undefined);
+  ctx.platform.storage.requestPersistence().catch(() => undefined);
   const check = (): void => {
     runAutoBackupIfDue(ctx).catch((err: unknown) => {
       console.warn('Automatic backup failed', err);

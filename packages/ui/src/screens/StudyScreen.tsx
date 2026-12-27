@@ -35,7 +35,7 @@ import { inStudyScope } from '../state/undoGuard.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { eventTimeMs, useNow } from '../state/useNow.ts';
 import { getAnswerMode } from '../study/answerModes/registry.ts';
-import { dueCountsText } from '../study/dueCounts.ts';
+import { dueCountsText, learningCountText } from '../study/dueCounts.ts';
 import { msUntilNextLocalHour, studyDayKey } from '../study/queueClock.ts';
 import { isTurnedSide, populatedRevealStepsFor, readFlipStyle } from '../study/revealSteps.ts';
 import { showRubyToggle } from '../study/rubyToggle.ts';
@@ -49,6 +49,7 @@ import {
   type StudySession,
 } from '../study/filterStore.ts';
 import { RatingBar } from '../study/RatingBar.tsx';
+import { EMPTY_SESSION_TALLY, tallyRating, tallyRedo, tallyUndo } from '../study/sessionTally.ts';
 import { StudyCard } from '../study/StudyCard.tsx';
 import {
   canVerticalSwipeFromScroll,
@@ -299,7 +300,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   // redo). Read from the clock outside render; see `queueNowMs` below.
   const [queueStampMs, setQueueStampMs] = useState(0);
   const stampQueue = useCallback(() => setQueueStampMs(eventTimeMs()), []);
-  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  // 'more' = opened by "Study more": the custom study choices without the filters.
+  const [showFilterPanel, setShowFilterPanel] = useState<boolean | 'more'>(false);
   const storedStudyFilter = useStudyFilter();
   // A filter only applies to the deck selection it was started under and while its decks exist;
   // switching deck elsewhere (Library "Study", archive) or resetting the collection drops it.
@@ -309,7 +311,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       : undefined;
   // The open filter panel owns the screen: the card it would squish below it is not mounted, so
   // a drag never lands on the card's swipe area (touch-action: none) and the panel can scroll.
-  const filterPanelOpen = showFilterPanel && !studyFilter;
+  const filterPanelOpen = showFilterPanel !== false && !studyFilter;
   useEffect(() => {
     if (storedStudyFilter && !studyFilter) setStudyFilter(undefined);
   }, [storedStudyFilter, studyFilter]);
@@ -331,10 +333,9 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const cardShownAtRef = useRef(0);
   // Prevents rapid double-taps on a rating button from double-rating the same showing before React commits.
   const lastRatedShowingRef = useRef<string | null>(null);
-  // Session summary metrics for the lazy CaughtUpPanel (stacked so Undo restores exact counts).
-  const [sessionEntries, setSessionEntries] = useState<
-    ReadonlyArray<{ remembered: boolean; durationMs: number }>
-  >([]);
+  // Session summary metrics for the lazy CaughtUpPanel; Undo and Redo keep them exact.
+  const [sessionTally, setSessionTally] = useState(EMPTY_SESSION_TALLY);
+  const sessionAnswers = sessionTally.answers;
   // Counts card showings, so a card that comes straight back (rated Again with nothing else due,
   // or undone) is shown afresh: reveal, typed input and Listen auto-play reset as for a new card (C10).
   const [showing, setShowing] = useState(0);
@@ -432,6 +433,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     };
   }, [state, stateVersion, queueBuiltAtMs, stampQueue]);
 
+  const { counts } = queueResult;
+  const learningLater = counts.learningLater ?? 0;
   const currentCard = queueResult.queue[0];
   const {
     note: currentNote,
@@ -595,12 +598,14 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const hideFrontRuby =
     furiganaOverride ?? (!isRevealed && Boolean(currentLayout?.hide_furigana_on_front));
 
+  // Practice answers never reach the schedule, so the buttons promise no next time there.
+  const practising = studyFilter?.session?.kind === 'practice';
   const intervals = useMemo(() => {
-    if (!currentCard || !canRate) return null;
+    if (!currentCard || !canRate || practising) return null;
     const cfg = resolveDeckFsrsConfig(state, currentCard.deck_id, queueNowMs);
     return previewIntervals(currentCard.schedule, queueNowMs, cfg);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentCard, canRate, state, stateVersion]);
+  }, [currentCard, canRate, practising, state, stateVersion]);
 
   const ratingMode = state.preferences.rating_button_mode;
 
@@ -695,16 +700,19 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       stopAudio();
       const elapsed = Math.max(0, Date.now() - cardShownAtRef.current);
       const typedAnswer = evaluation?.typedAnswer;
-      setSessionEntries((prev) => [
-        ...prev,
-        { remembered: rating >= 3, durationMs: Math.min(elapsed, 120_000) },
-      ]);
+      const sessionRate = studyFilter?.session?.rate;
+      const answer = {
+        cardId: currentCard.id,
+        rating,
+        elapsedMs: elapsed,
+        practice: sessionRate !== undefined,
+      };
+      setSessionTally((prev) => tallyRating(prev, answer));
       // The next showing resets the reveal state as it renders and is timed as it commits.
       setShowing((n) => n + 1);
       setRatedAs({ rating, showing: showing + 1 });
       stampQueue();
       // Custom study practice records its own answers (never FSRS); everything else is a review.
-      const sessionRate = studyFilter?.session?.rate;
       if (sessionRate) sessionRate(currentCard, rating, elapsed);
       else
         rateCard(
@@ -737,25 +745,29 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
 
   const handleUndo = useCallback(() => {
     stopAudio();
-    if ((studyFilter?.session?.undo ?? undoLastReview)()) {
-      setSessionEntries((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
+    const undoPractice = studyFilter?.session?.undo;
+    const undoneCardId = undoPractice ? undefined : undoStack.at(-1)?.cardId;
+    if ((undoPractice ?? undoLastReview)()) {
+      setSessionTally((prev) => tallyUndo(prev, undoneCardId));
       setShowing((n) => n + 1);
       stampQueue();
       return true;
     }
     return false;
-  }, [stampQueue, stopAudio, studyFilter, undoLastReview]);
+  }, [stampQueue, stopAudio, studyFilter, undoLastReview, undoStack]);
 
   // Redo is for FSRS reviews only; a practice session keeps its own one-way Undo.
   const canRedo = !studyFilter?.session?.undo && lastInScope(redoStack, activeDeckId);
   const handleRedo = useCallback(() => {
     if (!canRedo) return;
     stopAudio();
+    const redoneCardId = redoStack.at(-1)?.cardId;
     if (redoLastUndo()) {
+      setSessionTally((prev) => tallyRedo(prev, redoneCardId));
       setShowing((n) => n + 1);
       stampQueue();
     }
-  }, [canRedo, redoLastUndo, stampQueue, stopAudio]);
+  }, [canRedo, redoLastUndo, redoStack, stampQueue, stopAudio]);
 
   // A layout that shows only readings or only bases has no ruby to hide, so F does nothing there.
   const rubyFlagged =
@@ -955,6 +967,24 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       ? Math.min(1, Math.max(Math.abs(swipe.dx) / 72, Math.abs(swipe.dy) / 80))
       : 0;
 
+  // A finished practice round ends as the learner leaves Study (Done leaves too), so cards added
+  // afterwards are studied for real instead of joining it. Until then its last answer can be undone.
+  // Whoever chose Practice in Settings keeps it.
+  const practiceFinished =
+    practising &&
+    queueResult.queue.length === 0 &&
+    (state.preferences.study_method ?? 'schedule') !== 'practice';
+  const practiceFinishedRef = useRef(false);
+  useLayoutEffect(() => {
+    practiceFinishedRef.current = practiceFinished;
+  }, [practiceFinished]);
+  useEffect(
+    () => () => {
+      if (practiceFinishedRef.current) setStudyFilter(undefined);
+    },
+    [],
+  );
+
   const suggestedRating = evaluation?.suggestedRating;
   const needsAiReview = currentNote?.provenance.source === 'ai' && !currentNote.provenance.reviewed;
   const editingDeck = state.decks.get(editingNote?.deck_id ?? '');
@@ -964,20 +994,22 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const sessionSummary = useMemo(() => {
     let remembered = 0;
     let totalDurationMs = 0;
-    for (const entry of sessionEntries) {
-      if (entry.remembered) remembered += 1;
-      totalDurationMs += entry.durationMs;
+    for (const answer of sessionAnswers) {
+      if (answer.remembered) remembered += 1;
+      totalDurationMs += answer.durationMs;
     }
-    return { reviewed: sessionEntries.length, remembered, totalDurationMs };
-  }, [sessionEntries]);
+    return { reviewed: sessionAnswers.length, remembered, totalDurationMs };
+  }, [sessionAnswers]);
 
-  const wasCaughtUpRef = useRef(caughtUp);
+  // Only the answer that finishes the queue is a success: not opening a deck with nothing due, nor
+  // a pause until a learning card comes back.
+  const sessionDone = caughtUp && nextLearningDueAt === undefined;
+  const answeredRef = useRef(0);
   useEffect(() => {
-    if (caughtUp && !wasCaughtUpRef.current && sessionEntries.length > 0) {
-      platform.haptics?.trigger('session_complete');
-    }
-    wasCaughtUpRef.current = caughtUp;
-  }, [caughtUp, platform.haptics, sessionEntries.length]);
+    const answered = sessionAnswers.length > answeredRef.current;
+    answeredRef.current = sessionAnswers.length;
+    if (answered && sessionDone) platform.haptics?.trigger('session_complete');
+  }, [platform.haptics, sessionAnswers.length, sessionDone]);
 
   // One ask per app session (`state/sessionAsks.ts`): the sync prompt first, then the swipe guide,
   // each holding the session only while it could still show. The sync prompt's slot decides its
@@ -1078,8 +1110,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
             <button
               type="button"
               data-testid="study-filter-btn"
-              aria-expanded={showFilterPanel}
-              onClick={() => setShowFilterPanel((v) => !v)}
+              aria-expanded={showFilterPanel === true}
+              onClick={() => setShowFilterPanel((v) => v !== true)}
               title="Filter, study sets, custom study"
               className="min-w-0 flex-auto truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
             >
@@ -1125,21 +1157,28 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               title="New cards"
               className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-600 dark:text-sky-400"
             >
-              <span data-testid="count-new">{queueResult.counts.new}</span>
+              <span data-testid="count-new">{counts.new}</span>
               {countWords && ' new'}
             </span>
             <span
-              title="Learning cards"
+              title={
+                learningLater ? `Learning cards: ${learningCountText(counts)}` : 'Learning cards'
+              }
               className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-600 dark:text-amber-400"
             >
-              <span data-testid="count-learning">{queueResult.counts.learning}</span>
+              <span data-testid="count-learning">{counts.learning}</span>
               {countWords && ' learning'}
+              {learningLater > 0 && (
+                <span data-testid="count-learning-later">
+                  {countWords ? ` · ${learningLater} later` : ` now · ${learningLater} later today`}
+                </span>
+              )}
             </span>
             <span
               title="Due review cards"
               className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-600 dark:text-emerald-400"
             >
-              <span data-testid="count-due">{queueResult.counts.due}</span>
+              <span data-testid="count-due">{counts.due}</span>
               {countWords && ' due'}
             </span>
           </div>
@@ -1182,7 +1221,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       </header>
 
       <p data-testid="study-due-counts" className="sr-only">
-        {dueCountsText(queueResult.counts)}
+        {dueCountsText(counts)}
       </p>
       <Suspense fallback={null}>
         <LazyStudyAnnouncer
@@ -1203,6 +1242,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         >
           <LazyStudyFilterPanel
             deckId={activeDeckId}
+            onShowFilters={showFilterPanel === 'more' ? () => setShowFilterPanel(true) : undefined}
             onStart={(active) => {
               audio.stop();
               setStudyFilter({ ...active, scope: { deckId: activeDeckId } });
@@ -1283,7 +1323,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               buriedCount={queueResult.buriedNoteIds.size}
               canStudyAll={activeDeckId !== undefined}
               onStudyAll={() => setActiveDeckId(undefined)}
-              onStudyMore={() => setShowFilterPanel(true)}
+              onStudyMore={() => setShowFilterPanel('more')}
               onOpenLibrary={onOpenLibrary}
             />
           </Suspense>
@@ -1365,6 +1405,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               ratingMode={ratingMode}
               suggestedRating={suggestedRating}
               intervals={intervals}
+              practice={practising}
               onDismissRevealMoreHint={revealMoreHintDone ? undefined : dismissRevealMoreHint}
               ratingsHint={
                 hideRatingButtons &&

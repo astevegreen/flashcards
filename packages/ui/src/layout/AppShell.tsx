@@ -258,7 +258,7 @@ export function AppShell({ activeTab, onSelectTab, children }: Readonly<AppShell
             <button
               type="button"
               onClick={retryPersist}
-              className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-white"
+              className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-[var(--on-accent)]"
             >
               Retry
             </button>

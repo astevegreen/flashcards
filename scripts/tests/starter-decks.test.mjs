@@ -365,6 +365,7 @@ describe('starter-deck builder', () => {
       'ko-core.ts',
       'zh-common.ts',
       'legacy-glosses.ts',
+      'ko-sounds.ts',
     ]);
     for (const [name, source] of a) expect(b.get(name)).toBe(source);
     expect(a.get('catalog.ts')).toContain("module: 'ko-core'");

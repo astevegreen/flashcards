@@ -1144,7 +1144,35 @@ export interface HapticsFeedback {
   trigger(kind: HapticFeedbackKind): void;
 }
 
+/**
+ * What a "Check for updates" found.
+ * - `current`: this is the newest version.
+ * - `ready`: a newer version is downloaded; `restart` saves queued work, then reloads into it.
+ * - `offered`: the shell put its own install prompt on screen.
+ * - `managed`: this copy cannot check; whatever installed it (a store) updates it.
+ */
+export type AppUpdateResult =
+  | { readonly kind: 'current' | 'offered' | 'managed' }
+  | { readonly kind: 'ready'; restart(): Promise<void> };
+
+/** The running version, and how this copy of the app gets a newer one. */
+export interface AppUpdates {
+  readonly version: string;
+  /**
+   * Phones: the store that updates the app (store apps may not update themselves). `url` is its
+   * page there, absent until the app has one.
+   */
+  readonly store?: { readonly name: string; readonly url?: string };
+  /**
+   * Looks for a newer version; rejects when it could not (offline). `whenSaved` resolves once
+   * queued writes are stored, and a restart waits for it.
+   */
+  check?(whenSaved: () => Promise<void>): Promise<AppUpdateResult>;
+}
+
 export interface PlatformServices {
+  /** Version and update check, set by the app shell; Settings hides the row without it. */
+  readonly appUpdates?: AppUpdates;
   readonly deviceId: string;
   readonly deviceLabel: string;
   readonly isDevMode: boolean;

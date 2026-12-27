@@ -330,6 +330,21 @@ describe('dictionary speaker button', () => {
     await vi.waitFor(() => expect(audio.playPreloaded).toHaveBeenCalledWith(hash, 1));
   });
 });
+
+describe('the new-deck button', () => {
+  it.each(['한국', '日本'])('names the deck it makes for %s', async (headword) => {
+    const m = await mountPanel({});
+    await act(async () => must(find(`dict-add-btn-${headword}`), 'Add to Deck').click());
+    const button = must(find('dict-add-new-deck-btn'), 'the new-deck button');
+    const before = new Set(m.app().state.decks.keys());
+    const label = button.textContent;
+    await act(async () => button.click());
+    const made = [...m.app().state.decks.values()].filter((d) => !before.has(d.id));
+    expect(made).toHaveLength(1);
+    expect(label).toBe(`+ New deck: ${made[0]?.name}`);
+  });
+});
+
 describe('audio warnings stay where they came from', () => {
   it('keeps a dictionary failure off the study banner', async () => {
     const m = await mountCloud(quotaExceeded);

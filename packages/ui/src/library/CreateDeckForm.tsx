@@ -90,7 +90,7 @@ export function CreateDeckForm({
           type="submit"
           data-testid="create-deck-btn"
           disabled={!name.trim()}
-          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
         >
           Create Deck
         </button>

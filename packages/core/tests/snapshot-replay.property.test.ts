@@ -374,7 +374,8 @@ describe('snapshot round trip mid-stream (fast-check)', () => {
       ),
       { numRuns: 80 },
     );
-  });
+    // CPU-bound: 1.5 s alone, 12 s beside the pre-push hook's type checks and lint.
+  }, 30_000);
 
   // CI run 48322998398 (seed -636926771): a note's field edit delivered before its creation, both
   // after a deck delete. Straight replay batched them together (HLC order: word, meaning); the

@@ -387,7 +387,7 @@ function AnkiImportPanel({
           data-testid="anki-import-btn"
           disabled={busy || phase !== 'ready' || !prepared}
           onClick={() => void handleImport()}
-          className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+          className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
         >
           Import
         </button>

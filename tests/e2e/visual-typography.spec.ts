@@ -51,4 +51,42 @@ test.describe('Phase 3B visual & typography polish on 390 px phone', () => {
     expect(clearance ?? -1).toBeGreaterThanOrEqual(2);
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(1);
   });
+
+  test('Library rows with furigana keep their text in the middle of the row', async ({ page }) => {
+    await page.goto('/?device=vis-ruby-rows-390');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await page.getByRole('button', { name: 'Library' }).filter({ visible: true }).first().click();
+    await page.getByLabel('Filter by deck').selectOption({ label: 'Japanese Essentials (JA)' });
+
+    const row = page
+      .getByTestId('browse-list')
+      .getByRole('listitem')
+      .filter({ has: page.locator('rt') })
+      .first();
+    await expect(row).toBeVisible();
+    const offCentre = await row.evaluate((el) => {
+      const lines = [...el.querySelectorAll('.ruby-line')].map((l) => l.getBoundingClientRect());
+      const box = el.getBoundingClientRect();
+      const above = Math.min(...lines.map((l) => l.top)) - box.top;
+      const below = box.bottom - Math.max(...lines.map((l) => l.bottom));
+      return Math.abs(above - below);
+    });
+    expect(offCentre).toBeLessThanOrEqual(3);
+  });
+
+  test('Study buttons drop their keyboard hints on a touch screen', async ({ page }) => {
+    await page.goto('/?device=vis-touch-hints-390');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await page
+      .getByLabel('Select deck to study')
+      .selectOption({ label: 'Japanese Essentials (JA)' });
+    await page.keyboard.press('Space');
+
+    // innerText leaves out what CSS hides.
+    await expect(page.getByTestId('rate-good')).toBeVisible();
+    await expect(page.getByTestId('rate-good')).not.toHaveText(/·/, { useInnerText: true });
+    await expect(page.getByTestId('reveal-more-button')).toHaveText(/^Reveal more \(1\/\d\)$/, {
+      useInnerText: true,
+    });
+  });
 });

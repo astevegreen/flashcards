@@ -26,6 +26,7 @@ import {
   type SyncFolderBackupEntry,
   type TakeBackupResult,
 } from './backupRunner.ts';
+import { backupFileName } from '../export/backupFileName.ts';
 import { isExportCancelled } from '../export/exportCancelled.ts';
 
 /**
@@ -299,11 +300,10 @@ export function BackupsPanel() {
 
   const download = (info: StoredBackupInfo) =>
     run(async () => {
-      const stamp = new Date(info.created_at).toISOString().slice(0, 10);
       const { missingMedia: missing } = await saveStoredBackupFile(
         platform,
         info,
-        `flashcards-backup-${stamp}.flashpkg`,
+        backupFileName(info.created_at),
       );
       await markBackupCompleted();
       setStatus(
@@ -351,7 +351,7 @@ export function BackupsPanel() {
             type="button"
             disabled={busy}
             onClick={() => void backUpNow()}
-            className="rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+            className="rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
           >
             Back up now
           </button>
@@ -471,7 +471,7 @@ export function BackupsPanel() {
               type="button"
               disabled={busy || lines.length === 0}
               onClick={() => void confirmRestore()}
-              className="rounded-xl bg-[var(--accent)] px-3 py-2 font-semibold text-white disabled:opacity-50"
+              className="rounded-xl bg-[var(--accent)] px-3 py-2 font-semibold text-[var(--on-accent)] disabled:opacity-50"
             >
               {syncing ? 'Restore on all devices' : 'Restore'}
             </button>

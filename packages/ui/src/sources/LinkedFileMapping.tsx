@@ -45,7 +45,7 @@ function LinkButton({
         data-testid={`${testIdPrefix}-link-confirm-btn`}
         disabled={disabled || guard !== undefined}
         onClick={onClick}
-        className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+        className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
       >
         Link this file
       </button>

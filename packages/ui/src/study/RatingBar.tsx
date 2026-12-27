@@ -13,7 +13,10 @@ export interface RatingBarProps {
   turn?: boolean;
   ratingMode: RatingButtonMode;
   suggestedRating: ReviewRating | undefined;
+  /** Next time per answer; `null` = no times on the buttons (practice). */
   intervals: Readonly<Record<ReviewRating, { label: string }>> | null;
+  /** A practice round: a line above the buttons says its answers leave the schedule alone. */
+  practice?: boolean;
   /** Settings › Hide rating buttons: shown after the reveal in place of the buttons. */
   ratingsHint?: ReactNode;
   /**
@@ -87,7 +90,7 @@ function isSuggested(
 }
 
 const REVEAL_BUTTON_CLASS =
-  'min-h-[3.75rem] w-full rounded-2xl bg-[var(--accent)] py-3 text-base font-semibold text-white shadow-sm transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] short:py-5';
+  'min-h-[3.75rem] w-full rounded-2xl bg-[var(--accent)] py-3 text-base font-semibold text-[var(--on-accent)] shadow-sm transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] short:py-5';
 
 const ARROW_STEP: Record<string, number> = {
   ArrowLeft: -1,
@@ -153,6 +156,7 @@ export function RatingBar({
   ratingMode,
   suggestedRating,
   intervals,
+  practice = false,
   ratingsHint,
   onDismissRevealMoreHint,
   onRevealNext,
@@ -241,7 +245,7 @@ export function RatingBar({
           onClick={onRevealNext}
           className={showRevealButton ? REVEAL_BUTTON_CLASS : 'sr-only'}
         >
-          Show Answer <span className="ml-1 text-xs opacity-80">(Space)</span>
+          Show Answer <span className="ml-1 text-xs opacity-80 pointer-coarse:hidden">(Space)</span>
         </button>
       ) : (
         <>
@@ -271,8 +275,8 @@ export function RatingBar({
               }}
               className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface-2)]"
             >
-              {turn ? 'Next side' : 'Reveal more'} ({revealStep + side}/{totalRevealSteps + side}) ·
-              Space
+              {turn ? 'Next side' : 'Reveal more'} ({revealStep + side}/{totalRevealSteps + side})
+              <span className="pointer-coarse:hidden"> · Space</span>
             </button>
           )}
           <RevealMoreHint
@@ -280,6 +284,14 @@ export function RatingBar({
             onDismiss={onDismissRevealMoreHint}
           />
 
+          {practice && (
+            <p
+              data-testid="practice-note"
+              className="text-center text-xs text-[var(--muted)] short:text-[11px]"
+            >
+              Practice answers don&apos;t change your schedule
+            </p>
+          )}
           {ratingsHint}
           {/* Not rendered (rather than hidden) with the hint, so focus can never land in it. */}
           {!hasHint && (
@@ -335,7 +347,10 @@ export function RatingBar({
                       {suggested ? ' ★' : ''}
                     </span>
                     <span className="text-xs">
-                      {intervals?.[b.rating].label ?? ''} · {b.shortcut}
+                      {intervals?.[b.rating].label}
+                      <span className="pointer-coarse:hidden">
+                        {intervals ? ` · ${b.shortcut}` : b.shortcut}
+                      </span>
                     </span>
                   </button>
                 );

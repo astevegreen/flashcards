@@ -95,7 +95,7 @@ export default function DeckLanguageOffer({
       <button
         type="button"
         data-testid={`deck-language-accept-${deck.id}`}
-        className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-semibold text-white hover:opacity-90"
+        className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-semibold text-[var(--on-accent)] hover:opacity-90"
         onClick={() => answer(true)}
       >
         Set to {languageName(offer)}

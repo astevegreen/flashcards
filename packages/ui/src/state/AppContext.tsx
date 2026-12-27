@@ -171,7 +171,6 @@ export interface AppContextValue {
     patch: { name?: string; archived?: boolean; settings?: Partial<DeckSettings> },
   ) => void;
   updatePreferences: (patch: Partial<CollectionPreferences>) => void;
-  loadSampleDecks: () => void;
   markBackupCompleted: () => Promise<void>;
   dismissBackupBanner: () => Promise<void>;
   resetLocalData: () => Promise<void>;
@@ -884,19 +883,6 @@ export function AppProvider({
     [emitEvents, factoryRef],
   );
 
-  const loadSampleDecks = useCallback(() => {
-    void retryImport(() => import('@flash/core/samples'))
-      .then(({ buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS }) => {
-        const factory = factoryRef.current;
-        const events = buildSampleDeckEvents(factory, SAMPLE_SEED_EPOCH_MS);
-        emitEvents(events);
-      })
-      .catch((error: unknown) => {
-        // Offline before the chunk was cached: nothing is added; the button can be pressed again.
-        console.warn('Could not load the sample decks', error);
-      });
-  }, [emitEvents, factoryRef]);
-
   const markBackupCompleted = useCallback(async () => {
     const nextMeta: DeviceMeta = {
       ...metaRef.current,
@@ -1041,7 +1027,6 @@ export function AppProvider({
     addMedia,
     updateDeckSettings,
     updatePreferences,
-    loadSampleDecks,
     markBackupCompleted,
     dismissBackupBanner,
     resetLocalData,

@@ -1,12 +1,11 @@
-import { clockLooksWrong, type CollectionState } from '@flash/core';
-import type { DeviceMeta } from '@flash/platform';
+import { clockLooksWrong } from '@flash/core';
 import { useEffect, useRef, useState } from 'react';
 import { requestSettingsSection } from '../settings/sectionRequest.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { SECURE_KEYS_LOST_KV_KEY } from '../state/secureKeysNotice.ts';
-import type { SyncUiState } from '../state/useSyncController.ts';
 import type { NavTab } from './AppShell.tsx';
+import { BackupReminder } from './BackupReminder.tsx';
 
 const SECURE_KEYS_LOST_MESSAGE =
   'This device lost the secure key that protected your sign-ins (this can happen after a system update or a restore). Your cards are safe. Please sign in again to resume syncing.';
@@ -15,50 +14,8 @@ const SECURE_KEYS_LOST_MESSAGE =
 const HISTORY_INCOMPLETE_MESSAGE =
   "Part of this device's saved history couldn't be read (it may come from a newer version of the app), so some cards or reviews may be missing here. What you study now is still saved. If you went back to an older version, update the app.";
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-
 const BANNER =
   'flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--accent-soft)] px-4 py-2 text-xs text-[var(--fg)]';
-
-/** The weekly backup reminder: for collections no cloud or folder sync keeps (§4.4). */
-function backupReminderDue(
-  state: CollectionState,
-  meta: DeviceMeta | null,
-  sync: SyncUiState,
-  now: number,
-): boolean {
-  // Automatic backups stay on the device, so they never hide it.
-  if (sync.provider !== 'none' && sync.provider !== 'dev_channel') {
-    if (sync.status !== 'reconnect_required') return false;
-  }
-  if (state.decks.size === 0) return false;
-  const dismissedAt = meta?.backupReminderDismissedAt;
-  if (dismissedAt !== undefined && now - dismissedAt < SEVEN_DAYS_MS) return false;
-  if (meta?.lastBackupAt !== undefined) return now - meta.lastBackupAt > SEVEN_DAYS_MS;
-  // Never backed up: shown once the user has recorded at least 5 reviews.
-  return state.reviewsByCard.hasAtLeast(5);
-}
-
-/**
- * The earliest time `backupReminderDue` can turn true without its other inputs changing: -Infinity
- * when nothing but those inputs holds it back, Infinity when only they can bring it on.
- */
-function backupReminderDueFrom(
-  state: CollectionState,
-  meta: DeviceMeta | null,
-  sync: SyncUiState,
-): number {
-  if (!backupReminderDue(state, meta, sync, Infinity)) return Infinity;
-  const dismissedAt = meta?.backupReminderDismissedAt;
-  const lastBackupAt = meta?.lastBackupAt;
-  return Math.max(
-    dismissedAt === undefined ? -Infinity : dismissedAt + SEVEN_DAYS_MS,
-    // "More than seven days", so one millisecond past the mark.
-    lastBackupAt === undefined ? -Infinity : lastBackupAt + SEVEN_DAYS_MS + 1,
-  );
-}
-
-const HOUR_MS = 60 * 60 * 1000;
 
 /** The latest seen time whose clock notice the learner dismissed (CS-06). */
 const CLOCK_NOTICE_DISMISSED_KV_KEY = 'clock-notice-dismissed-seen';
@@ -68,7 +25,7 @@ const CLOCK_NOTICE_DISMISSED_KV_KEY = 'clock-notice-dismissed-seen';
  * Both are rare, so AppShell loads this lazily, outside the initial chunk (§8).
  */
 export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavTab) => void }>) {
-  const { platform, state, meta, undoStack, dismissBackupBanner, historyIncomplete } = useApp();
+  const { platform, state, meta, undoStack, historyIncomplete } = useApp();
   const syncState = useSyncState();
   const storage = platform.storage;
 
@@ -95,18 +52,6 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
     setKeysLost(false);
     storage.deleteKv(SECURE_KEYS_LOST_KV_KEY).catch(() => undefined);
   };
-
-  // The clock the backup reminder is judged by: read at mount, then again when the reminder falls
-  // due (checked at least hourly, so a sleeping device catches up) rather than on every render.
-  const [now, setNow] = useState(() => Date.now());
-  const showBackupReminder = backupReminderDue(state, meta, syncState, now);
-  const backupDueFrom = backupReminderDueFrom(state, meta, syncState);
-  useEffect(() => {
-    if (showBackupReminder || backupDueFrom === Infinity) return undefined;
-    const delayMs = Math.min(Math.max(0, backupDueFrom - Date.now()), HOUR_MS);
-    const timer = setTimeout(() => setNow(Date.now()), delayMs);
-    return () => clearTimeout(timer);
-  }, [showBackupReminder, backupDueFrom, now]);
 
   // The clock notice (CS-06): shown when the latest time this device has seen is more than a day
   // after its own clock (its clock is behind, or a synced device's is ahead). The latest time is
@@ -211,7 +156,7 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
                 requestSettingsSection('sync');
                 onSelectTab('settings');
               }}
-              className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-white"
+              className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-[var(--on-accent)]"
             >
               Sign in again
             </button>
@@ -227,30 +172,7 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
         </div>
       )}
 
-      {showBackupReminder && (
-        <div role="status" className={BANNER}>
-          <span>Back up your collection regularly as a .flashpkg file.</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                requestSettingsSection('data');
-                onSelectTab('settings');
-              }}
-              className="rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-white"
-            >
-              Export Backup
-            </button>
-            <button
-              type="button"
-              onClick={() => void dismissBackupBanner()}
-              className="rounded-md px-2 py-1 text-[var(--muted)] hover:bg-[var(--surface-2)]"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
+      <BackupReminder className={BANNER} />
     </>
   );
 }

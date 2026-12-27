@@ -4,7 +4,6 @@ import {
   deserializeCollectionState,
   formatHlc,
   getTotalAppliedEventCount,
-  isSyncTransportError,
   mergeStatePatch,
   receiveHlc,
   serializeCollectionState,
@@ -19,7 +18,7 @@ import {
   type SyncCursorState,
 } from '@flash/core';
 import { createInitialSyncCursor, runSync } from '@flash/core/sync';
-import { describeSyncError } from '../sync/describeSyncError.ts';
+import { describeSyncFailure, describeSyncNotice } from '../sync/describeSyncError.ts';
 import type {
   DeviceMeta,
   PlatformServices,
@@ -29,7 +28,7 @@ import type {
   SyncTransport,
 } from '@flash/platform';
 import type { RefObject } from 'react';
-import type { SyncUiState, SyncUiStatus } from './useSyncController.ts';
+import type { SyncUiState } from './useSyncController.ts';
 import {
   claimLocalSnapshot,
   localSnapshotDue,
@@ -254,8 +253,10 @@ export function buildCloudSnapshotState(
       watermarks,
     };
   }
+  // Hydrating copies what it is given, so this first serialize can lend it the live records. The
+  // state returned below can't: it is encoded later, while the live records go on changing.
   const snapState = deserializeCollectionState(
-    hydratedState ?? serializeCollectionState(live, watermarks),
+    hydratedState ?? serializeCollectionState(live, watermarks, { shallow: true }),
   );
   if (pulledEvents.length > 0) {
     applyEventsWithDiff(snapState, pulledEvents);
@@ -628,7 +629,7 @@ export async function runSyncCycle(
       });
     }
 
-    const notice = result.message ?? result.pushWarnings?.[0] ?? result.pullWarnings?.[0];
+    const notice = describeSyncNotice(result);
     ctx.setSyncState({
       provider,
       status: result.readOnly ? 'upgrade_required' : 'synced',
@@ -653,27 +654,17 @@ export async function runSyncCycle(
   } catch (err) {
     if (isStale()) return;
     const online = isNavigatorOnline();
-    const msg = describeSyncError(err, online);
-    let nextStatus: SyncUiStatus = 'error';
-    if (isSyncTransportError(err)) {
-      if (err.code === 'AUTH_REQUIRED' || err.code === 'PERMISSION_DENIED') {
-        nextStatus = 'reconnect_required';
-      } else if (err.code === 'NETWORK' && !online) {
-        nextStatus = 'offline';
-      }
-    } else if (!online) {
-      nextStatus = 'offline';
-    }
+    const { status, message } = describeSyncFailure(err, provider, online);
 
     ctx.setSyncState((prev) => ({
       ...prev,
       isOnline: online,
-      status: nextStatus,
+      status,
       pendingCount: Math.max(
         0,
         ctx.metaRef.current.seq - (ctx.cursorRef.current?.lastPushedSeq ?? 0),
       ),
-      errorMessage: msg,
+      errorMessage: message,
     }));
   }
 }

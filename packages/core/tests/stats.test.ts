@@ -6,6 +6,7 @@ import {
   type CollectionState,
   type EventFactory,
 } from '../src/events/replay.ts';
+import { deserializeCollectionState, serializeLocalSnapshot } from '../src/events/snapshot.ts';
 import type { FlashEvent, KnownEvent } from '../src/events/types.ts';
 import { createHlcState } from '../src/hlc.ts';
 import { deriveCardId, deriveNoteId, FLASH_NAMESPACE_UUID, uuidv5 } from '../src/ids.ts';
@@ -15,6 +16,8 @@ import { buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS } from '../src/samples/deck
 import {
   classifyCardMaturity,
   computeCollectionStats,
+  computeMostMissedCards,
+  computeStudyActivity,
   MATURE_INTERVAL_DAYS,
   studyDayToDateString,
   studyDayWeekday,
@@ -564,15 +567,68 @@ describe('Phase 11 stats: retention, maturity, forecast', () => {
   });
 });
 
-describe('Phase 11 stats: properties', () => {
-  const reviewArb = fc.record({
-    card: fc.integer({ min: 0, max: 3 }),
-    rating: fc.constantFrom<ReviewRating>(1, 2, 3, 4),
-    minutes: fc.integer({ min: 0, max: 60 * 24 * 40 }),
-    tz: fc.constantFrom(KST, EST, 0, 330),
-    undo: fc.boolean(),
-  });
+const reviewArb = fc.record({
+  card: fc.integer({ min: 0, max: 3 }),
+  rating: fc.constantFrom<ReviewRating>(1, 2, 3, 4),
+  minutes: fc.integer({ min: 0, max: 60 * 24 * 40 }),
+  tz: fc.constantFrom(KST, EST, 0, 330),
+  undo: fc.boolean(),
+});
 
+describe('computeStudyActivity', () => {
+  const reviewId = (i: number) => `01990000-0000-7000-8000-${String(i).padStart(12, '0')}`;
+
+  it('gives the heatmap of the full statistics, and leaves packed reviews packed', async () => {
+    await fc.assert(
+      fc.property(
+        fc.array(reviewArb, { maxLength: 25 }),
+        fc.constantFrom('none', 'archive a note', 'delete a deck', 'delete and restore a deck'),
+        (specs, change) => {
+          const { state: seeded, factory, events } = sampleState();
+          const cardIds = [
+            ...deckCardIds(seeded, KO_DECK_ID).slice(0, 2),
+            ...deckCardIds(seeded, JA_DECK_ID).slice(0, 2),
+          ];
+          const start = local(2026, 2, 1, 0, 0, KST);
+          const log: FlashEvent[] = [];
+          specs.forEach((s, i) => {
+            const at = start + s.minutes * MS_PER_MINUTE;
+            const cardId = cardIds[s.card] as string;
+            log.push(review(factory, cardId, s.rating, at, s.tz, 1000, reviewId(i)));
+            if (s.undo) log.push(factory.create('ReviewUndone', { review_id: reviewId(i) }, at));
+          });
+          const nowMs = start + 41 * MS_PER_DAY;
+          if (change === 'archive a note') {
+            const noteId = seeded.cards.get(cardIds[0] as string)?.note_id as string;
+            log.push(factory.create('NoteArchived', { note_id: noteId }, nowMs));
+          } else if (change !== 'none') {
+            log.push(factory.create('DeckDeleted', { deck_id: KO_DECK_ID }, nowMs));
+          }
+          if (change === 'delete and restore a deck') {
+            log.push(...buildSampleDeckEvents(factory, nowMs + 1));
+            const at = nowMs + 2;
+            log.push(review(factory, cardIds[0] as string, 3, at, KST, 1000, reviewId(99)));
+          }
+
+          const live = replayAllEvents([...events, ...log]);
+          const packed = deserializeCollectionState(structuredClone(serializeLocalSnapshot(live)), {
+            owned: true,
+          });
+          const options = { nowMs: nowMs + 3, tzOffsetMinutes: KST, heatmapDays: 7 };
+          const activity = computeStudyActivity(packed, options);
+          for (const cardId of packed.reviewsByCard.keys()) {
+            expect(typeof packed.reviewsByCard.held(cardId)).toBe('number');
+          }
+          expect(computeStudyActivity(live, options)).toEqual(activity);
+          expect(activity).toEqual(computeCollectionStats(live, options).heatmap);
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+});
+
+describe('Phase 11 stats: properties', () => {
   it('is order-independent and internally consistent', async () => {
     await fc.assert(
       fc.property(
@@ -622,5 +678,37 @@ describe('Phase 11 stats: properties', () => {
       ),
       { numRuns: 40 },
     );
+  });
+});
+
+describe('Stats hardest cards', () => {
+  it('lists only cards answered Again, most misses first, without undone misses', () => {
+    const { state: seeded, factory, events } = sampleState();
+    const [once, twice, good, undone] = deckCardIds(seeded, KO_DECK_ID) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const at = (minute: number) => local(2026, 3, 10, 9, minute, KST);
+    const state = replayAllEvents([
+      ...events,
+      // Every miss is on a card still being learned, which FSRS does not count as a lapse.
+      review(factory, once, 1, at(0), KST),
+      review(factory, twice, 1, at(1), KST),
+      review(factory, twice, 1, at(2), KST),
+      review(factory, good, 3, at(3), KST),
+      review(factory, undone, 1, at(4), KST, 4000, 'rev-missed-undone'),
+      factory.create('ReviewUndone', { review_id: 'rev-missed-undone' }, at(5)),
+    ]);
+    const list = (limit?: number) =>
+      computeMostMissedCards(state, {}, { nowMs: NOW, tzOffsetMinutes: KST }, limit).map(
+        ({ card, missed }) => [card.id, missed],
+      );
+    expect(list()).toEqual([
+      [twice, 2],
+      [once, 1],
+    ]);
+    expect(list(1)).toEqual([[twice, 2]]);
   });
 });

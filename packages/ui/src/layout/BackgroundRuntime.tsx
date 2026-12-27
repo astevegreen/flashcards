@@ -35,7 +35,7 @@ function RebuildListener() {
             () => setReloading(false),
           );
         }}
-        className="rounded-md bg-[var(--accent)] px-3 py-1.5 font-semibold text-white disabled:opacity-60"
+        className="rounded-md bg-[var(--accent)] px-3 py-1.5 font-semibold text-[var(--on-accent)] disabled:opacity-60"
       >
         Reload now
       </button>

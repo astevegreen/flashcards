@@ -42,8 +42,10 @@ import { runPresetCatchUp } from '../library/presetCatchUp.ts';
 import { DeckLayoutControls } from '../library/DeckLayoutControls.tsx';
 import { activeNoteCountsByDeck, deckCardCount } from '../library/deckCardCount.ts';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
+import { learningCountText } from '../study/dueCounts.ts';
 import { setStudyFilter } from '../study/filterStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
+import { backupFileName } from '../export/backupFileName.ts';
 import { isExportCancelled } from '../export/exportCancelled.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
@@ -769,7 +771,7 @@ function DeckOptionsPanel({
             <button
               type="submit"
               data-testid={`add-layout-submit-${deck.id}`}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               + Add Layout
             </button>
@@ -1094,11 +1096,10 @@ export function LibraryScreen({
       // The same file as Settings > Export Backup: a `.flashpkg` any build imports, plus the
       // review history a restore needs, streamed to the file on native shells.
       const { saveFullBackupFile } = await import('../backups/backupRunner.ts');
-      const dateStamp = new Date().toISOString().slice(0, 10);
       await saveFullBackupFile(platform, state, {
         deviceId: meta?.deviceId ?? platform.deviceId,
         ...(meta?.collectionId !== undefined ? { collectionId: meta.collectionId } : {}),
-        fileName: `flashcards-backup-${dateStamp}.flashpkg`,
+        fileName: backupFileName(Date.now()),
       });
       await markBackupCompleted();
       setStatusMessage(`Exported full collection backup (${decks.length} deck(s)).`);
@@ -1221,7 +1222,7 @@ export function LibraryScreen({
               <span>{noteCount} notes</span>
               <span className="text-sky-600 dark:text-sky-400">{queue.counts.new} new</span>
               <span className="text-amber-600 dark:text-amber-400">
-                {queue.counts.learning} learning
+                {learningCountText(queue.counts)}
               </span>
               <span className="text-emerald-600 dark:text-emerald-400">{queue.counts.due} due</span>
             </div>
@@ -1248,7 +1249,7 @@ export function LibraryScreen({
                   onStudyDeck(deck.id);
                 }
               }}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               Study
             </button>
@@ -1330,11 +1331,12 @@ export function LibraryScreen({
     folderDecks: readonly Deck[],
     folderId?: string,
   ) => {
-    const totals = { new: 0, learning: 0, due: 0 };
+    const totals = { new: 0, learning: 0, learningLater: 0, due: 0 };
     for (const d of folderDecks) {
       const counts = queues.get(d.id)?.counts;
       totals.new += counts?.new ?? 0;
       totals.learning += counts?.learning ?? 0;
+      totals.learningLater += counts?.learningLater ?? 0;
       totals.due += counts?.due ?? 0;
     }
     return (
@@ -1348,7 +1350,7 @@ export function LibraryScreen({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold">{title}</h2>
             <span className="text-xs text-[var(--muted)]">
-              {folderDecks.length} deck(s) · {totals.new} new · {totals.learning} learning ·{' '}
+              {folderDecks.length} deck(s) · {totals.new} new · {learningCountText(totals)} ·{' '}
               {totals.due} due
             </span>
           </div>
@@ -1365,7 +1367,7 @@ export function LibraryScreen({
                 });
                 onStudyDeck(undefined);
               }}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               Study folder
             </button>
@@ -1456,7 +1458,7 @@ export function LibraryScreen({
                 open: !prev.open,
               }))
             }
-            className="rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
+            className="rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
           >
             Import / Export / Create
           </button>
@@ -1547,7 +1549,7 @@ export function LibraryScreen({
               type="button"
               data-testid="create-first-deck-btn"
               onClick={openCreateDeck}
-              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               Create a deck
             </button>
@@ -1695,7 +1697,7 @@ export function LibraryScreen({
                       type="button"
                       data-testid={`open-page-${page.slug}`}
                       onClick={() => setViewingPageId(page.id)}
-                      className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90"
+                      className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
                     >
                       Read
                     </button>

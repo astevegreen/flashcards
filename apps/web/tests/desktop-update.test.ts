@@ -165,6 +165,18 @@ describe('the update banner', () => {
     expect(banner()?.textContent).toContain('could not be installed');
     expect(document.querySelector('[data-testid="update-dismiss-btn"]')?.textContent).toBe('Close');
   });
+
+  it('shows one banner at a time, but a new check replaces one whose install failed', async () => {
+    const install = vi.fn(() => Promise.reject(new Error('signature mismatch')));
+    await act(async () => showUpdateBanner({ version: '0.2.0', install }, saved));
+    await act(async () => showUpdateBanner({ version: '0.3.0', install }, saved));
+    expect(document.querySelectorAll('[data-flash-update]')).toHaveLength(1);
+    expect(text()).toContain('0.2.0');
+    await click('update-install-btn');
+    await act(async () => showUpdateBanner({ version: '0.3.0', install }, saved));
+    expect(document.querySelectorAll('[data-flash-update]')).toHaveLength(1);
+    expect(text()).toBe('Version 0.3.0 is available.');
+  });
 });
 
 describe('startDesktopUpdateCheck', () => {

@@ -203,6 +203,73 @@ describe('looksLikeHeaderRow', () => {
   });
 });
 
+describe('looksLikeHeaderRow for pasted rows', () => {
+  const pasted = { pasted: true };
+
+  it('reads the first row of an all-Latin list as a card, whatever the note type', () => {
+    const grid = [
+      ['reluctant', 'not willing', '1'],
+      ['eager', 'very willing', '2'],
+      ['weary', 'tired', '3'],
+    ];
+    expect(looksLikeHeaderRow(grid, KO, pasted)).toBe(false);
+    // The same rows from a file keep the old guess.
+    expect(looksLikeHeaderRow(grid, KO)).toBe(true);
+  });
+
+  it('reads a lone Latin row, and one with an empty cell, as cards', () => {
+    expect(looksLikeHeaderRow([['reluctant', 'not willing']], KO, pasted)).toBe(false);
+    expect(
+      looksLikeHeaderRow(
+        [
+          ['reluctant', '', 'a note'],
+          ['eager', 'very willing', ''],
+        ],
+        KO,
+        pasted,
+      ),
+    ).toBe(false);
+  });
+
+  it('still finds known headings, and English headings over another script', () => {
+    expect(
+      looksLikeHeaderRow(
+        [
+          ['Word', 'Meaning'],
+          ['eager', 'very willing'],
+        ],
+        KO,
+        pasted,
+      ),
+    ).toBe(true);
+    for (const word of ['나무', 'ねこ', '木']) {
+      expect(
+        looksLikeHeaderRow(
+          [
+            ['alpha', 'beta'],
+            [word, 'thing'],
+          ],
+          KO,
+          pasted,
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it('keeps the old rule when a heading stands over numbers', () => {
+    expect(
+      looksLikeHeaderRow(
+        [
+          ['alpha', 'rank'],
+          ['eager', '2'],
+        ],
+        KO,
+        pasted,
+      ),
+    ).toBe(true);
+  });
+});
+
 describe('guessDeckSetup', () => {
   it('picks the note type and language from the script of the rows', () => {
     expect(guessDeckSetup(OWNER_GRID)).toEqual({

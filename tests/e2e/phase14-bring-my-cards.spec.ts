@@ -581,6 +581,17 @@ test.describe('Bring my cards column mapping', () => {
     );
   });
 
+  test('a pasted all-English list with no header row keeps its first word', async ({ page }) => {
+    await openBringMyCards(page, 'pmapenglish');
+    await page
+      .getByTestId('bring-link-input')
+      .fill('reluctant\tnot willing\neager\tvery willing\nweary\ttired');
+    await page.getByTestId('bring-link-submit').click();
+    await expect(page.getByTestId('bring-csv-form')).toContainText('Pasted rows');
+    await expect(page.getByTestId('bring-map-header-row')).not.toBeChecked();
+    await expect(page.getByTestId('bring-csv-rows')).toHaveText('3 rows');
+  });
+
   test('an Excel workbook goes through the same mapping step', async ({ page }) => {
     await openBringMyCards(page, 'pmapxlsx');
     // 단어 / 뜻 / 예문 / 주제 with two rows (see tests/fixtures/bring/README.md).

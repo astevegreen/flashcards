@@ -7,7 +7,9 @@ import {
   CUSTOM_THEMES_KEY,
   deriveVars,
   parseCustomThemes,
+  onAccent,
   parseThemeFile,
+  PRESET_THEMES,
   readThemeId,
   serializeThemeFile,
   storeTheme,
@@ -44,6 +46,37 @@ describe('contrast', () => {
     const v = deriveVars(COLORS);
     expect(contrastRatio(v['--muted'] ?? '#000000', COLORS.bg)).toBeGreaterThanOrEqual(4.5);
     expect(v['--accent-soft']).toBe('rgba(154, 74, 18, 0.14)');
+  });
+  it('picks button text that is readable on any accent', () => {
+    expect(onAccent('#2563eb')).toBe('#ffffff');
+    expect(onAccent('#60a5fa')).toBe('#0b1120');
+    for (let v = 0; v < 256; v += 1) {
+      const grey = `#${v.toString(16).padStart(2, '0').repeat(3)}`;
+      expect(contrastRatio(onAccent(grey), grey), grey).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe('preset themes', () => {
+  it.each(PRESET_THEMES)('$name is readable everywhere', ({ colors }) => {
+    expect(contrastWarnings(colors)).toEqual([]);
+    const v = deriveVars(colors);
+    const surface2 = v['--surface-2'] ?? '';
+    expect(contrastRatio(colors.fg, surface2)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(v['--muted'] ?? '', surface2)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(v['--on-accent'] ?? '', colors.accent)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('has unique ids, and restores a picked one', () => {
+    const ids = PRESET_THEMES.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    storeTheme('indigo', []);
+    expect(readThemeId([])).toBe('indigo');
+    expect(document.documentElement.dataset['scheme']).toBe('dark');
+    // theme-boot.js knows a preset only as `custom` plus its variables.
+    expect(JSON.parse(localStorage.getItem(THEME_BOOT_KEY) ?? 'null')).toMatchObject({
+      id: 'custom',
+      vars: { '--accent': '#a5b4fc', '--on-accent': '#0b1120' },
+    });
   });
 });
 

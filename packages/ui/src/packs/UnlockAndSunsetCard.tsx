@@ -109,7 +109,7 @@ function StoreUnlockButton({
       disabled={disabled}
       aria-busy={buying}
       onClick={() => void handleBuy()}
-      className="self-start rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      className="self-start rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
     >
       {storeButtonLabel(buying, price)}
     </button>
@@ -321,7 +321,7 @@ export function UnlockAndSunsetCard() {
                       type="submit"
                       data-testid="license-activate-btn"
                       disabled={busy || !keyInput.trim()}
-                      className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                      className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
                     >
                       Activate Offline Key
                     </button>
