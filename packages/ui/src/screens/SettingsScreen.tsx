@@ -1131,6 +1131,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
       <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
         <button
           type="button"
+          aria-describedby="reset-device-help"
           onClick={() => {
             // C6: this erases the device's whole collection, so it asks first, in every build.
             if (
@@ -1149,6 +1150,14 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         >
           Reset Local Device Data
         </button>
+        <p
+          id="reset-device-help"
+          className="min-w-0 flex-1 basis-56 text-xs text-[var(--muted)]"
+          data-testid="reset-device-help"
+        >
+          Erases all cards, reviews and settings on this device. We ask you to confirm first.
+          Automatic backups kept on this device may stay.
+        </p>
       </div>
     </div>
   );
