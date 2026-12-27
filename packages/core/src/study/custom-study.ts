@@ -469,6 +469,7 @@ export function buildReviewAheadQueue(
     learning: [],
     reviews: [],
     buriedNoteIds: new Set<string>(),
+    learningLater: 0,
     nextLearningDueAt: undefined,
   };
   const { allowed, hardest } = aheadAllowedCardIds(state, options);
@@ -496,7 +497,10 @@ export function buildReviewAheadQueue(
   const queue = takeOnePerNote([...sort.learning, ...sort.reviews], sort.buriedNoteIds);
   const result: StudyQueueResult = {
     queue,
-    counts: countByState(queue),
+    counts: {
+      ...countByState(queue),
+      ...(sort.learningLater > 0 ? { learningLater: sort.learningLater } : {}),
+    },
     buriedNoteIds: sort.buriedNoteIds,
   };
   if (sort.nextLearningDueAt !== undefined && queue.length === 0) {
@@ -510,6 +514,8 @@ interface AheadSort {
   learning: Card[];
   reviews: Card[];
   buriedNoteIds: Set<string>;
+  /** Learning cards due later this study day. */
+  learningLater: number;
   nextLearningDueAt: number | undefined;
 }
 
@@ -606,6 +612,7 @@ function placeAheadCard(
   }
   if (s.due <= window.nowMs) sort.learning.push(card);
   else if (s.due < window.endOfToday) {
+    sort.learningLater += 1;
     sort.nextLearningDueAt = Math.min(sort.nextLearningDueAt ?? s.due, s.due);
   }
 }

@@ -3,10 +3,10 @@ import {
   getDeckDescription,
   normalizeDeckDescription,
   type Deck,
-  type StudyCounts,
 } from '@flash/core';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../state/AppContext.tsx';
+import { learningCountText, type ShownCounts } from '../study/dueCounts.ts';
 
 /**
  * Deck descriptions: plain text only. React renders it as a text node (never HTML, §13), and
@@ -23,7 +23,7 @@ export function DeckOverview({
 }: Readonly<{
   deck: Deck;
   description: string;
-  counts: Pick<StudyCounts, 'new' | 'learning' | 'due'>;
+  counts: ShownCounts;
   onStart: () => void;
   onClose: () => void;
 }>) {
@@ -45,7 +45,7 @@ export function DeckOverview({
       </p>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-[var(--muted)]">
-          Today: {counts.new} new · {counts.learning} learning · {counts.due} due
+          Today: {counts.new} new · {learningCountText(counts)} · {counts.due} due
         </span>
         <button
           type="button"

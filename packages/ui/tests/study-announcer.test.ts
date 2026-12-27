@@ -37,6 +37,12 @@ describe('dueCountsText (§10)', () => {
       '3 new, 0 learning, 12 due for review',
     );
   });
+
+  it('names the learning cards that come back later today', () => {
+    expect(dueCountsText({ new: 19, learning: 0, due: 0, learningLater: 1 })).toBe(
+      '19 new, 0 learning now, 1 later today, 0 due for review',
+    );
+  });
 });
 
 describe('choiceQuestionKey (§11)', () => {

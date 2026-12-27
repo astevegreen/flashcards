@@ -58,6 +58,8 @@ interface Pile {
   reviews: Card[];
   fresh: Card[];
   buried: Set<string>;
+  /** Learning cards that come back later today. */
+  later: number;
   nextLearningDueAt?: number;
 }
 
@@ -148,7 +150,7 @@ function isEligible(world: World, allowed: Set<string> | undefined, card: Card):
  * buried (a learning card is not buried by its own review today).
  */
 function sortIntoPiles(world: World, cards: readonly Card[], today: Today): Pile {
-  const pile: Pile = { learning: [], reviews: [], fresh: [], buried: new Set() };
+  const pile: Pile = { learning: [], reviews: [], fresh: [], buried: new Set(), later: 0 };
   for (const card of cards) {
     const { state: phase, due } = card.schedule;
     const inLearning = phase === 1 || phase === 3;
@@ -161,7 +163,10 @@ function sortIntoPiles(world: World, cards: readonly Card[], today: Today): Pile
     else if (inLearning && due <= world.options.nowMs) pile.learning.push(card);
     else if (due >= world.endOfToday(card.deck_id)) continue;
     else if (!inLearning) pile.reviews.push(card);
-    else pile.nextLearningDueAt = Math.min(pile.nextLearningDueAt ?? Infinity, due);
+    else {
+      pile.later += 1;
+      pile.nextLearningDueAt = Math.min(pile.nextLearningDueAt ?? Infinity, due);
+    }
   }
   return pile;
 }
@@ -240,7 +245,13 @@ export function buildStudyQueueOracle(
   const queue = [...learning, ...due, ...fresh];
   return {
     queue,
-    counts: { new: fresh.length, learning: learning.length, due: due.length, total: queue.length },
+    counts: {
+      new: fresh.length,
+      learning: learning.length,
+      due: due.length,
+      total: queue.length,
+      ...(pile.later === 0 ? {} : { learningLater: pile.later }),
+    },
     buriedNoteIds: pile.buried,
     ...(pile.nextLearningDueAt === undefined ? {} : { nextLearningDueAt: pile.nextLearningDueAt }),
   };

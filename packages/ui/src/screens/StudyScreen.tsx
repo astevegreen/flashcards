@@ -35,7 +35,7 @@ import { inStudyScope } from '../state/undoGuard.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { eventTimeMs, useNow } from '../state/useNow.ts';
 import { getAnswerMode } from '../study/answerModes/registry.ts';
-import { dueCountsText } from '../study/dueCounts.ts';
+import { dueCountsText, learningCountText } from '../study/dueCounts.ts';
 import { msUntilNextLocalHour, studyDayKey } from '../study/queueClock.ts';
 import { isTurnedSide, populatedRevealStepsFor, readFlipStyle } from '../study/revealSteps.ts';
 import { showRubyToggle } from '../study/rubyToggle.ts';
@@ -433,6 +433,8 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
     };
   }, [state, stateVersion, queueBuiltAtMs, stampQueue]);
 
+  const { counts } = queueResult;
+  const learningLater = counts.learningLater ?? 0;
   const currentCard = queueResult.queue[0];
   const {
     note: currentNote,
@@ -1155,21 +1157,28 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               title="New cards"
               className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-600 dark:text-sky-400"
             >
-              <span data-testid="count-new">{queueResult.counts.new}</span>
+              <span data-testid="count-new">{counts.new}</span>
               {countWords && ' new'}
             </span>
             <span
-              title="Learning cards"
+              title={
+                learningLater ? `Learning cards: ${learningCountText(counts)}` : 'Learning cards'
+              }
               className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-600 dark:text-amber-400"
             >
-              <span data-testid="count-learning">{queueResult.counts.learning}</span>
+              <span data-testid="count-learning">{counts.learning}</span>
               {countWords && ' learning'}
+              {learningLater > 0 && (
+                <span data-testid="count-learning-later">
+                  {countWords ? ` · ${learningLater} later` : ` now · ${learningLater} later today`}
+                </span>
+              )}
             </span>
             <span
               title="Due review cards"
               className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-600 dark:text-emerald-400"
             >
-              <span data-testid="count-due">{queueResult.counts.due}</span>
+              <span data-testid="count-due">{counts.due}</span>
               {countWords && ' due'}
             </span>
           </div>
@@ -1212,7 +1221,7 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
       </header>
 
       <p data-testid="study-due-counts" className="sr-only">
-        {dueCountsText(queueResult.counts)}
+        {dueCountsText(counts)}
       </p>
       <Suspense fallback={null}>
         <LazyStudyAnnouncer
