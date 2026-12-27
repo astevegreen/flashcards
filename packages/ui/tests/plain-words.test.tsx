@@ -2,6 +2,7 @@
 // The 8 Dec 2026 plain words: Stats says them with the precise term kept for tooltips and screen
 // readers, Browse says "Hide from study", and the editor's style buttons carry their names.
 import type { AnkiImportResult } from '@flash/core/anki';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BulkEditBar } from '../src/browse/BulkEditBar.tsx';
 import { Explain } from '../src/components/Explain.tsx';
@@ -28,10 +29,31 @@ describe('plain words', () => {
     expect(title.firstChild?.textContent).toBe('Remembered');
     expect(title.querySelector('.sr-only')?.textContent).toBe(' (True retention)');
     const hardest = must(byTestId(mounted, 'stats-hardest-card'));
-    expect(hardest.querySelector('[title="lapses"]')?.textContent).toBe('times forgotten (lapses)');
     expect(hardest.querySelector('[title="stability"]')?.textContent).toBe(
       'memory strength (stability)',
     );
+  });
+
+  it('Hardest cards lists only missed cards, most missed first, and says how often', async () => {
+    mounted = await mountWithApp(<StatsScreen />, { initialEvents: sampleEvents() });
+    const m = mounted;
+    expect(byTestId(m, 'stats-hardest-empty')?.textContent).toBe('No missed cards here yet.');
+    const [once, twice, known] = [...m.app().state.cards.values()].map((c) => c.id);
+    for (const [id, rating] of [
+      [once, 1],
+      [twice, 1],
+      [twice, 1],
+      [known, 4],
+    ] as const) {
+      const card = must(m.app().state.cards.get(must(id, 'a card id')), 'a card');
+      await act(async () => {
+        await m.app().rateCard(card, rating, 1000);
+      });
+    }
+    const rows = [...must(byTestId(m, 'stats-hardest-list')).querySelectorAll('li')];
+    expect(rows.map((li) => li.dataset['cardId'])).toEqual([twice, once]);
+    expect(rows[0]?.textContent).toContain('missed 2 times');
+    expect(rows[1]?.textContent).toContain('missed 1 time ');
   });
 
   it('the bulk bar hides cards from study and shows them again', async () => {
