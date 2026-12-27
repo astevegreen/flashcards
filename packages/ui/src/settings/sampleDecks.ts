@@ -8,10 +8,13 @@ export interface SampleDecksLoaded {
   /** Decks this press put in the list (made, or brought back from the archive). */
   added: number;
   total: number;
+  /** Whether this press put the sample course in the list; Undo leaves it there. */
+  courseAdded: boolean;
   /**
    * Archives the decks this press added, and nothing else. Never deletes: every device gives a
    * sample deck the same id, so a deletion would also reach the answers and own cards that another
-   * device keeps in its copy, perhaps one this device has not synced with yet.
+   * device keeps in its copy, perhaps one this device has not synced with yet. The sample course stays for the same reason:
+   * the app has no way to bring an archived course back.
    */
   undo: () => void;
 }
@@ -50,14 +53,12 @@ export async function loadSampleDecks(app: SampleDecksApp): Promise<SampleDecksL
   const hidden = [...made, ...restored].filter((id) => getState().decks.get(id)?.archived);
   if (hidden.length > 0) emitEvents(setArchived(hidden, false));
 
-  const undo = () => {
-    const events = setArchived([...made, ...restored], true);
-    for (const event of seed) {
-      if (event.type !== 'CourseChanged' || shownCourses.has(event.payload.course.id)) continue;
-      const course = { ...event.payload.course, archived: true };
-      events.push(getEventFactory().create('CourseChanged', { course }, Date.now()));
-    }
-    emitEvents(events);
+  return {
+    added: made.length + restored.length,
+    total: decks.length,
+    courseAdded: seed.some(
+      (e) => e.type === 'CourseChanged' && !shownCourses.has(e.payload.course.id),
+    ),
+    undo: () => emitEvents(setArchived([...made, ...restored], true)),
   };
-  return { added: made.length + restored.length, total: decks.length, undo };
 }

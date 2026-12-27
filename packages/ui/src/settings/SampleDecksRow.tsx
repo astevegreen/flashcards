@@ -11,6 +11,11 @@ function loadedMessage({ added, total }: SampleDecksLoaded): string {
   return had > 0 ? `${message} You already had ${had}.` : message;
 }
 
+function removedMessage({ added, courseAdded }: SampleDecksLoaded): string {
+  const message = `Removed ${sampleDecks(added)} again. You can still find them under Archived Decks.`;
+  return courseAdded ? `${message} The sample course stays under Courses.` : message;
+}
+
 /** Settings › "Load Sample Decks": what it added is said right here, with an Undo. */
 export function SampleDecksRow() {
   const { getState, getEventFactory, emitEvents } = useApp();
@@ -51,9 +56,7 @@ export function SampleDecksRow() {
           onClick={() => {
             loaded.undo();
             setLoaded(null);
-            setMessage(
-              `Removed ${sampleDecks(loaded.added)} again. You can still find them under Archived decks.`,
-            );
+            setMessage(removedMessage(loaded));
           }}
           className="rounded-lg border border-[var(--border)] px-2.5 py-2 font-semibold hover:bg-[var(--surface-2)]"
         >
