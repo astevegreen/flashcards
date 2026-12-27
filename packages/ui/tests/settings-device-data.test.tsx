@@ -4,6 +4,7 @@
 import { SAMPLE_DECKS, sampleDeckId } from '@flash/core/samples';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
+import { SettingsScreen } from '../src/screens/SettingsScreen.tsx';
 import { SampleDecksRow } from '../src/settings/SampleDecksRow.tsx';
 import { mountWithApp, must, sampleEvents, type Mounted } from './helpers/app-harness.tsx';
 import { byTestId, click } from './helpers/mounted-dom.ts';
@@ -20,6 +21,18 @@ async function load(m: Mounted, expected: string): Promise<void> {
   await click(must(byTestId(m, 'sample-decks-row')).querySelector('button'));
   await settle(() => expect(message(m)).toBe(expected));
 }
+
+describe('Your data', () => {
+  it('calls the date the last backup file saved, apart from the backups kept here', async () => {
+    t.mounted = await mountWithApp(<SettingsScreen />);
+    const m = t.mounted;
+    await settle(() => expect(byTestId(m, 'settings-toggle-data')).not.toBeNull());
+    await click(byTestId(m, 'settings-toggle-data'));
+    await settle(() =>
+      expect(byTestId(m, 'backups-card')?.textContent).toContain('Last backup file saved: Never'),
+    );
+  });
+});
 
 describe('Load Sample Decks', () => {
   it('says how many decks it added, and Undo removes them; loading again brings them back', async () => {
