@@ -16,6 +16,7 @@ import { buildSampleDeckEvents, SAMPLE_SEED_EPOCH_MS } from '../src/samples/deck
 import {
   classifyCardMaturity,
   computeCollectionStats,
+  computeMostMissedCards,
   computeStudyActivity,
   MATURE_INTERVAL_DAYS,
   studyDayToDateString,
@@ -677,5 +678,37 @@ describe('Phase 11 stats: properties', () => {
       ),
       { numRuns: 40 },
     );
+  });
+});
+
+describe('Stats hardest cards', () => {
+  it('lists only cards answered Again, most misses first, without undone misses', () => {
+    const { state: seeded, factory, events } = sampleState();
+    const [once, twice, good, undone] = deckCardIds(seeded, KO_DECK_ID) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const at = (minute: number) => local(2026, 3, 10, 9, minute, KST);
+    const state = replayAllEvents([
+      ...events,
+      // Every miss is on a card still being learned, which FSRS does not count as a lapse.
+      review(factory, once, 1, at(0), KST),
+      review(factory, twice, 1, at(1), KST),
+      review(factory, twice, 1, at(2), KST),
+      review(factory, good, 3, at(3), KST),
+      review(factory, undone, 1, at(4), KST, 4000, 'rev-missed-undone'),
+      factory.create('ReviewUndone', { review_id: 'rev-missed-undone' }, at(5)),
+    ]);
+    const list = (limit?: number) =>
+      computeMostMissedCards(state, {}, { nowMs: NOW, tzOffsetMinutes: KST }, limit).map(
+        ({ card, missed }) => [card.id, missed],
+      );
+    expect(list()).toEqual([
+      [twice, 2],
+      [once, 1],
+    ]);
+    expect(list(1)).toEqual([[twice, 2]]);
   });
 });
