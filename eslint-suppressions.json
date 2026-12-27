@@ -748,11 +748,6 @@
       "count": 1
     }
   },
-  "packages/ui/src/backups/AutoBackupRuntime.tsx": {
-    "sonarjs/no-nested-functions": {
-      "count": 2
-    }
-  },
   "packages/ui/src/backups/backupRunner.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
