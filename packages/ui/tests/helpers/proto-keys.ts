@@ -18,6 +18,7 @@ const T0 = Date.UTC(2026, 4, 1, 9, 0, 0);
 
 export const protoNote = {
   id: 'note-proto',
+  source_key: 'proto',
   deck_id: 'deck-proto-a',
   fields: { word: 'hello' },
   tags: [],
