@@ -119,6 +119,14 @@ describe('Phase 8 License, Free-Tier Policy & Offline Ed25519 Verification (§12
     );
     expect(canUseCloudSync(free).allowed).toBe(false);
 
+    // The web demo has the same limits, and never mentions an unlock it cannot sell.
+    const demo: EntitlementState = { ...free, edition: 'web_demo' };
+    for (const gate of [canCreateOrImportDeck(FREE_TIER_MAX_DECKS, demo), canUseCloudSync(demo)]) {
+      expect(gate.allowed).toBe(false);
+      expect(gate.reason).toContain('web demo');
+      expect(gate.reason).not.toMatch(/unlock/i);
+    }
+
     const unlocked: EntitlementState = {
       unlocked: true,
       source: 'store_iap',

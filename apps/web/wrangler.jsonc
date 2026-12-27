@@ -1,6 +1,7 @@
 // The hosted PWA and the picker.html/picker.js that the Android and desktop shells open for Link from
 // Google Drive: https://flashcards-localfirst-dev.yodc.workers.dev. A static-assets Worker with no script.
-// .github/workflows/deploy-web.yml deploys it from main; by hand (after `pnpm build`):
+// .github/workflows/deploy-web.yml deploys it from main. By hand, build with that workflow's
+// VITE_* settings first: a plain `pnpm build` has no licence gate and would put the unlocked app online.
 //   pnpm --filter @flash/token-helper exec wrangler deploy --config ../web/wrangler.jsonc
 // Not the token helper: that Worker is apps/token-helper/wrangler.toml.
 {

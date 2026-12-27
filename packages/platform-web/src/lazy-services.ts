@@ -279,10 +279,13 @@ export function createLazyWebServices(ctx: LazyWebServicesContext) {
   const getPurchase = async (): Promise<Purchase> => {
     if (!cachedPurchase) {
       const { WebLicensePurchase } = await import('./purchase/web-license-purchase.ts');
+      // Gated with no public key is the hosted demo: nothing unlocks it, on purpose. A malformed key still warns.
+      const demo = !ctx.isPersonalBuild && !ctx.licensePublicKeyHex;
       cachedPurchase = new WebLicensePurchase({
         storage,
         isPersonalBuild: ctx.isPersonalBuild,
         ...(ctx.licensePublicKeyHex ? { publicKeyHex: ctx.licensePublicKeyHex } : {}),
+        ...(demo ? { edition: 'web_demo', warnOnMissingKey: false } : {}),
       });
     }
     return cachedPurchase;
