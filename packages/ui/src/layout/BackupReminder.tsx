@@ -1,14 +1,33 @@
 import type { CollectionState } from '@flash/core';
+import { isStarterDeck } from '@flash/core/license';
 import type { DeviceMeta } from '@flash/platform';
 import { useEffect, useState } from 'react';
 import { backupFileName } from '../export/backupFileName.ts';
 import { isExportCancelled } from '../export/exportCancelled.ts';
+import { isNativeShell } from '../platform/nativeShell.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import type { SyncUiState } from '../state/useSyncController.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
+/** Seeded cards are numbered 0, 1, 2…; a typed one by the clock, so far above this. */
+const HIGHEST_SEED_ORDER = 1_000_000;
 const SEVEN_DAYS_MS = 7 * 24 * HOUR_MS;
+
+/**
+ * Whether the learner has made or imported a card, or answered a few: until then there is nothing
+ * of theirs to lose. The scan ends at the first card of their own.
+ */
+function hasOwnWork(state: CollectionState): boolean {
+  if (state.reviewsByCard.hasAtLeast(5)) return true;
+  const seededDecks = new Set<string>();
+  for (const deck of state.decks.values()) if (isStarterDeck(deck)) seededDecks.add(deck.id);
+  for (const note of state.notes.values()) {
+    // A card typed into a starter deck is the learner's own too.
+    if (!seededDecks.has(note.deck_id) || note.created_order > HIGHEST_SEED_ORDER) return true;
+  }
+  return false;
+}
 
 /** The weekly backup reminder: for collections no cloud or folder sync keeps (§4.4). */
 function backupReminderDue(
@@ -25,8 +44,7 @@ function backupReminderDue(
   const dismissedAt = meta?.backupReminderDismissedAt;
   if (dismissedAt !== undefined && now - dismissedAt < SEVEN_DAYS_MS) return false;
   if (meta?.lastBackupAt !== undefined) return now - meta.lastBackupAt > SEVEN_DAYS_MS;
-  // Never backed up: shown once the user has recorded at least 5 reviews.
-  return state.reviewsByCard.hasAtLeast(5);
+  return hasOwnWork(state);
 }
 
 /**
@@ -51,11 +69,13 @@ function backupReminderDueFrom(
 type SaveStep =
   { step: 'idle' } | { step: 'saving' } | { step: 'saved'; fileName: string } | { step: 'failed' };
 
-function reminderText(save: SaveStep): string {
+function reminderText(save: SaveStep, provider: SyncUiState['provider']): string {
   if (save.step === 'saving') return 'Saving your backup…';
   if (save.step === 'saved') return `Backup saved as ${save.fileName}.`;
   if (save.step === 'failed') return 'The backup could not be saved. Please try again.';
-  return 'Back up your collection regularly as a .flashpkg file.';
+  if (provider !== 'none') return 'Save a copy of your cards now and then.';
+  const where = isNativeShell() ? 'on this device' : 'in this browser';
+  return `Your cards are kept only ${where}. Save a copy now and then.`;
 }
 
 /**
@@ -101,7 +121,9 @@ export function BackupReminder({ className }: Readonly<{ className: string }>) {
   if (!due && save.step === 'idle') return null;
   return (
     <div role="status" data-testid="backup-reminder" className={className}>
-      <span className="min-w-0 flex-1 basis-48 break-words">{reminderText(save)}</span>
+      <span className="min-w-0 flex-1 basis-48 break-words">
+        {reminderText(save, syncState.provider)}
+      </span>
       <div className="flex items-center gap-2">
         {!saved && (
           <button

@@ -1,18 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * The two fixed banners (the "rebuilt in another tab" prompt and the storage notice) and the
- * main column's bottom padding stay clear of the bottom safe-area inset (a gesture bar, a home
- * indicator, the tablet's taskbar), and the storage notice also clears the bottom tab bar where
- * that shows. The insets are emulated through CDP, as in `layout-tablet-frame.spec.ts`.
+ * The fixed banner (the "rebuilt in another tab" prompt) and the main column's bottom padding
+ * stay clear of the bottom safe-area inset (a gesture bar, a home indicator, the tablet's
+ * taskbar). The insets are emulated through CDP, as in `layout-tablet-frame.spec.ts`.
  */
 
 const CHANNEL = 'flashcards-collection-rebuilt';
 
 const LAYOUTS = [
-  { name: 'phone portrait', viewport: { width: 390, height: 844 }, bottom: 34, tabBar: true },
-  { name: 'short landscape', viewport: { width: 844, height: 390 }, bottom: 21, tabBar: false },
-  { name: 'tablet', viewport: { width: 1408, height: 880 }, bottom: 48, tabBar: false },
+  { name: 'phone portrait', viewport: { width: 390, height: 844 }, bottom: 34 },
+  { name: 'short landscape', viewport: { width: 844, height: 390 }, bottom: 21 },
+  { name: 'tablet', viewport: { width: 1408, height: 880 }, bottom: 48 },
 ] as const;
 
 async function emulateInsets(page: Page, bottom: number): Promise<void> {
@@ -54,30 +53,6 @@ for (const layout of LAYOUTS) {
         layout.viewport.height - layout.bottom + 1,
       );
       await other.close();
-    });
-
-    test('the storage notice clears the inset and the tab bar', async ({ page }) => {
-      test.setTimeout(60_000);
-      await emulateInsets(page, layout.bottom);
-      // Chromium answers a persistence request with false when the page is not engaged enough.
-      await page.addInitScript(() => {
-        navigator.storage.persist = () => Promise.resolve(false);
-      });
-      // Plain `/`: a `?device=` session has a sync stub, and with sync on the notice never shows.
-      await page.goto('/');
-      const notice = page.getByTestId('persist-notice');
-      await expect(notice).toBeVisible({ timeout: 30_000 });
-      const box = await notice.boundingBox();
-      expect(box, 'notice').toBeTruthy();
-      const bottom = (box?.y ?? 0) + (box?.height ?? 0);
-      expect(bottom).toBeLessThanOrEqual(layout.viewport.height - layout.bottom + 1);
-      if (layout.tabBar) {
-        const tabs = await page
-          .getByRole('navigation', { name: 'Mobile navigation' })
-          .boundingBox();
-        expect(tabs, 'tab bar').toBeTruthy();
-        expect(bottom, 'above the tab bar').toBeLessThanOrEqual((tabs?.y ?? 0) + 1);
-      }
     });
 
     test('the main column pads its bottom by at least the inset', async ({ page }) => {

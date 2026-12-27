@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
-// Accessibility of Browse, the backup toast, the tag manager and the duplicate finder: list
-// semantics for the windowed rows, checkbox names, non-modal status toast, live regions, tag filter.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
-import { AutoBackupRuntime } from '../src/backups/AutoBackupRuntime.tsx';
+// Accessibility of Browse, the tag manager and the duplicate finder: list semantics for the
+// windowed rows, checkbox names, live regions, tag filter.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DuplicateFinderPanel } from '../src/browse/DuplicateFinderPanel.tsx';
 import { TagManagerPanel } from '../src/browse/TagManagerPanel.tsx';
 import { TAGS_GUIDE_DISMISSED_KEY } from '../src/browse/tagsGuide.ts';
@@ -17,16 +15,8 @@ import {
 } from './helpers/app-harness.tsx';
 import { byTestId, teardownMounted } from './helpers/mounted-dom.ts';
 
-vi.mock('../src/backups/backupRunner.ts', () => ({
-  startAutoBackups: (_deps: unknown, onPersist: (granted: boolean) => void) => {
-    onPersist(false);
-    return () => undefined;
-  },
-}));
-
 let mounted: Mounted | undefined;
 afterEach(async () => {
-  vi.useRealTimers();
   mounted = await teardownMounted(mounted);
   localStorage.clear();
 });
@@ -63,22 +53,6 @@ describe('Browse list semantics', () => {
       expect(n).not.toBe('Select note');
     }
     expect(new Set(names).size).toBeGreaterThan(1);
-  });
-});
-
-describe('Backup toast', () => {
-  it('is a non-modal status, not a dialog', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    mounted = await mountWithApp(<AutoBackupRuntime />, { initialEvents: sampleEvents() });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9_000);
-    });
-    vi.useRealTimers();
-    await flush();
-    const toast = byTestId(mounted, 'persist-notice');
-    expect(toast).not.toBeNull();
-    expect(toast?.getAttribute('role')).toBe('status');
-    expect(toast?.getAttribute('aria-label')).toBe('Storage notice');
   });
 });
 
