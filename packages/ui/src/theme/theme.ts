@@ -56,57 +56,25 @@ export interface CustomTheme {
   colors: ThemeColors;
 }
 
+/** Name, hint, then the background, surface, text and accent colours. */
+const PRESETS = [
+  ['Celadon', 'Pale jade glaze', '#eef4ef #fbfdfb #1d2b25 #2f6b57'],
+  ['Sakura', 'Cherry blossom pink', '#fdf1f4 #fffafb #3a1f29 #a82a58'],
+  ['Persimmon', 'Warm autumn orange', '#fdf3ea #fffaf5 #3a2416 #a63f0c'],
+  ['Wisteria', 'Soft violet', '#f4f1fb #fdfcff #2a2340 #6b46c1'],
+  ['Indigo', 'Deep evening blue', '#141a3a #1d2550 #e8ebfa #a5b4fc'],
+  ['Dancheong', 'Temple green and red', '#0f2a26 #173a34 #f6efe0 #f59a7e'],
+  ['Plum', 'Dark wine purple', '#2a1030 #3a1a42 #fbeaff #e0a3f5'],
+  ['Ember', 'Charcoal and amber', '#1c1512 #29201b #f5ebe3 #f0a35e'],
+] as const;
+
 /** Ready-made themes: four colours each, painted the way a custom theme is, so they add no CSS. */
-export const PRESET_THEMES: readonly (CustomTheme & { hint: string })[] = [
-  {
-    id: 'celadon',
-    name: 'Celadon',
-    hint: 'Pale jade glaze',
-    colors: { bg: '#eef4ef', surface: '#fbfdfb', fg: '#1d2b25', accent: '#2f6b57' },
+export const PRESET_THEMES: readonly (CustomTheme & { hint: string })[] = PRESETS.map(
+  ([name, hint, colors]) => {
+    const [bg = '', surface = '', fg = '', accent = ''] = colors.split(' ');
+    return { id: name.toLowerCase(), name, hint, colors: { bg, surface, fg, accent } };
   },
-  {
-    id: 'sakura',
-    name: 'Sakura',
-    hint: 'Cherry blossom pink',
-    colors: { bg: '#fdf1f4', surface: '#fffafb', fg: '#3a1f29', accent: '#a82a58' },
-  },
-  {
-    id: 'persimmon',
-    name: 'Persimmon',
-    hint: 'Warm autumn orange',
-    colors: { bg: '#fdf3ea', surface: '#fffaf5', fg: '#3a2416', accent: '#a63f0c' },
-  },
-  {
-    id: 'wisteria',
-    name: 'Wisteria',
-    hint: 'Soft violet',
-    colors: { bg: '#f4f1fb', surface: '#fdfcff', fg: '#2a2340', accent: '#6b46c1' },
-  },
-  {
-    id: 'indigo',
-    name: 'Indigo',
-    hint: 'Deep evening blue',
-    colors: { bg: '#141a3a', surface: '#1d2550', fg: '#e8ebfa', accent: '#a5b4fc' },
-  },
-  {
-    id: 'dancheong',
-    name: 'Dancheong',
-    hint: 'Temple green and red',
-    colors: { bg: '#0f2a26', surface: '#173a34', fg: '#f6efe0', accent: '#f59a7e' },
-  },
-  {
-    id: 'plum',
-    name: 'Plum',
-    hint: 'Dark wine purple',
-    colors: { bg: '#2a1030', surface: '#3a1a42', fg: '#fbeaff', accent: '#e0a3f5' },
-  },
-  {
-    id: 'ember',
-    name: 'Ember',
-    hint: 'Charcoal and amber',
-    colors: { bg: '#1c1512', surface: '#29201b', fg: '#f5ebe3', accent: '#f0a35e' },
-  },
-];
+);
 
 export const THEME_KEY = 'flash:display:theme';
 export const CUSTOM_THEMES_KEY = 'flash:display:customThemes';
