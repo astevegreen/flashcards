@@ -26,6 +26,7 @@ import {
   type SyncFolderBackupEntry,
   type TakeBackupResult,
 } from './backupRunner.ts';
+import { backupFileName } from '../export/backupFileName.ts';
 import { isExportCancelled } from '../export/exportCancelled.ts';
 
 /**
@@ -299,11 +300,10 @@ export function BackupsPanel() {
 
   const download = (info: StoredBackupInfo) =>
     run(async () => {
-      const stamp = new Date(info.created_at).toISOString().slice(0, 10);
       const { missingMedia: missing } = await saveStoredBackupFile(
         platform,
         info,
-        `flashcards-backup-${stamp}.flashpkg`,
+        backupFileName(info.created_at),
       );
       await markBackupCompleted();
       setStatus(

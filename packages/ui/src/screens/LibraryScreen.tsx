@@ -44,6 +44,7 @@ import { activeNoteCountsByDeck, deckCardCount } from '../library/deckCardCount.
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { setStudyFilter } from '../study/filterStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
+import { backupFileName } from '../export/backupFileName.ts';
 import { isExportCancelled } from '../export/exportCancelled.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
@@ -1094,11 +1095,10 @@ export function LibraryScreen({
       // The same file as Settings > Export Backup: a `.flashpkg` any build imports, plus the
       // review history a restore needs, streamed to the file on native shells.
       const { saveFullBackupFile } = await import('../backups/backupRunner.ts');
-      const dateStamp = new Date().toISOString().slice(0, 10);
       await saveFullBackupFile(platform, state, {
         deviceId: meta?.deviceId ?? platform.deviceId,
         ...(meta?.collectionId !== undefined ? { collectionId: meta.collectionId } : {}),
-        fileName: `flashcards-backup-${dateStamp}.flashpkg`,
+        fileName: backupFileName(Date.now()),
       });
       await markBackupCompleted();
       setStatusMessage(`Exported full collection backup (${decks.length} deck(s)).`);
