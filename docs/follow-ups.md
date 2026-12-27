@@ -13,6 +13,7 @@ Active owner decisions, launch blockers, and remaining backlog/real-device verif
 - [ ] **CSV formula guard stays off by default (security audit, 9 Dec).** Turning it on prefixes `'` to `-`, `=`, `+`, `@` (breaking cards like `-ing` or `= equals`). Recommend keep off by default; stays available under "For other apps".
 - [ ] **Words row whose notes are all hidden shows "Hidden from study" badge (#298).** Recommend keep; one line in `BrowseScreen.tsx` restores the short form.
 - [ ] **Review and consolidate tags (deferred by the owner).** Proposed: `level::`, `pos::` (the nine NIKL parts of speech folded into five) and `topic::` namespaces, `leech` kept as is, and the word "tag" everywhere instead of "category". Needs a migration for starter notes and a decision on how `::` tags show in Library and the study filter. Recommend after launch.
+- [ ] **Calmer interface, then a clickable deck map (owner, 2026-12-27: agreed, paused until the owner says start).** Full plan: [`build-plan-calmer-ui-deck-map.md`](./build-plan-calmer-ui-deck-map.md). Order: quieter study screen, simpler deck rows, settings rows that show their values, then the per-deck topic map, with shared Hanja last. Its step 6 needs the tag item above.
 - [ ] **Owner action: clear the pre-reset Google Drive sync folder before re-linking Cloud Sync** (approved 8 Dec; prevents old test decks from reappearing).
 
 ---
