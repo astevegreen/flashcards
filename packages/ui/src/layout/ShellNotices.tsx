@@ -156,7 +156,7 @@ export function ShellNotices({ onSelectTab }: Readonly<{ onSelectTab: (tab: NavT
                 requestSettingsSection('sync');
                 onSelectTab('settings');
               }}
-              className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-white"
+              className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-[var(--on-accent)]"
             >
               Sign in again
             </button>

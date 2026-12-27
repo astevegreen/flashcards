@@ -51,7 +51,7 @@ export function CardTextSizeSetting() {
               }}
               className={`min-h-11 min-w-11 px-3 text-sm font-semibold ${
                 size === s
-                  ? 'bg-[var(--accent)] text-white'
+                  ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                   : 'bg-[var(--bg)] text-[var(--fg)] hover:bg-[var(--surface-2)]'
               }`}
             >

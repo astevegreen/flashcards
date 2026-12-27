@@ -177,7 +177,7 @@ export default function TypedAnswerPanel({
             <button
               type="submit"
               data-testid="typed-answer-submit"
-              className="shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+              className="shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               Check
             </button>

@@ -494,7 +494,7 @@ export function NoteEditDialog({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="open-source-sheet-link"
-                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-semibold text-white hover:opacity-90"
+                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-semibold text-[var(--on-accent)] hover:opacity-90"
               >
                 Open in Google Sheets ↗
               </a>
@@ -780,7 +780,7 @@ export function NoteEditDialog({
               type="submit"
               data-testid="note-edit-save"
               disabled={uploadingField !== null}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-50"
             >
               Save
             </button>

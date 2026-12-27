@@ -548,7 +548,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             data-testid="sync-now-btn"
             disabled={syncBusy || syncState.status === 'syncing'}
             onClick={() => void handleSyncNow()}
-            className="min-w-[5.5rem] rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+            className="min-w-[5.5rem] rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
           >
             {syncState.status === 'syncing' ? 'Syncing…' : 'Sync Now'}
           </button>
@@ -919,7 +919,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             type="button"
             data-testid="tts-save-btn"
             onClick={() => void handleSaveTtsSettings()}
-            className="rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            className="rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
           >
             Save Audio Settings
           </button>

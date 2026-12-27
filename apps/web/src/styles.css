@@ -23,6 +23,8 @@
   --accent-light: #2563eb;
   --accent-dark: #60a5fa;
   --accent-soft-light: #eff6ff;
+  --on-accent-light: #ffffff;
+  --on-accent-dark: #0b1120;
   --accent-soft-dark: rgba(96, 165, 250, 0.14);
 
   --bg: var(--bg-light);
@@ -33,6 +35,7 @@
   --border: var(--border-light);
   --accent: var(--accent-light);
   --accent-soft: var(--accent-soft-light);
+  --on-accent: var(--on-accent-light);
 
   /* Fallback for browsers without light-dark() */
   @media (prefers-color-scheme: dark) {
@@ -44,6 +47,7 @@
     --border: var(--border-dark);
     --accent: var(--accent-dark);
     --accent-soft: var(--accent-soft-dark);
+    --on-accent: var(--on-accent-dark);
   }
 
   @supports (color: light-dark(white, black)) {
@@ -55,13 +59,14 @@
     --border: light-dark(var(--border-light), var(--border-dark));
     --accent: light-dark(var(--accent-light), var(--accent-dark));
     --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+    --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
   }
 
   color-scheme: light dark;
   accent-color: var(--accent);
 }
 
-/* App themes (Settings › Theme). System = the :root rules above. A custom theme sets the vars inline.
+/* App themes (Settings › Theme). System = the :root rules above. Preset and custom themes set the vars inline.
    `data-scheme` is always set on <html> (theme-boot.js: the theme's, or the OS's under System), so dark: utilities and the colour rules below key on it. */
 @custom-variant dark (&:where([data-scheme='dark'], [data-scheme='dark'] *));
 
@@ -80,6 +85,7 @@ html[data-theme='light'] {
   --border: var(--border-light);
   --accent: var(--accent-light);
   --accent-soft: var(--accent-soft-light);
+  --on-accent: var(--on-accent-light);
 }
 html[data-theme='dark'] {
   --bg: var(--bg-dark);
@@ -90,6 +96,7 @@ html[data-theme='dark'] {
   --border: var(--border-dark);
   --accent: var(--accent-dark);
   --accent-soft: var(--accent-soft-dark);
+  --on-accent: var(--on-accent-dark);
 }
 html[data-theme='paper'] {
   --bg: #f4ecd8;
@@ -100,6 +107,7 @@ html[data-theme='paper'] {
   --border: #d9ccaa;
   --accent: #9a4a12;
   --accent-soft: rgba(154, 74, 18, 0.12);
+  --on-accent: #ffffff;
 }
 html[data-theme='midnight'] {
   --bg: #000000;
@@ -110,6 +118,11 @@ html[data-theme='midnight'] {
   --border: #262626;
   --accent: #60a5fa;
   --accent-soft: rgba(96, 165, 250, 0.14);
+  --on-accent: #0b1120;
+}
+/* A custom theme saved before --on-accent existed: the white it had, until Settings saves it again. */
+html[data-theme='custom'] {
+  --on-accent: #ffffff;
 }
 
 html,

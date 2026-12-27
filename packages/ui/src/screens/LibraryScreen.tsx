@@ -771,7 +771,7 @@ function DeckOptionsPanel({
             <button
               type="submit"
               data-testid={`add-layout-submit-${deck.id}`}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               + Add Layout
             </button>
@@ -1249,7 +1249,7 @@ export function LibraryScreen({
                   onStudyDeck(deck.id);
                 }
               }}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               Study
             </button>
@@ -1367,7 +1367,7 @@ export function LibraryScreen({
                 });
                 onStudyDeck(undefined);
               }}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               Study folder
             </button>
@@ -1458,7 +1458,7 @@ export function LibraryScreen({
                 open: !prev.open,
               }))
             }
-            className="rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
+            className="rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
           >
             Import / Export / Create
           </button>
@@ -1549,7 +1549,7 @@ export function LibraryScreen({
               type="button"
               data-testid="create-first-deck-btn"
               onClick={openCreateDeck}
-              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               Create a deck
             </button>
@@ -1697,7 +1697,7 @@ export function LibraryScreen({
                       type="button"
                       data-testid={`open-page-${page.slug}`}
                       onClick={() => setViewingPageId(page.id)}
-                      className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90"
+                      className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
                     >
                       Read
                     </button>

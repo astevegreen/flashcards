@@ -345,7 +345,7 @@ export function CheckPanel() {
                       type="button"
                       disabled={busy}
                       onClick={() => void removeNow()}
-                      className="rounded-xl bg-[var(--accent)] px-3 py-2 font-semibold text-white disabled:opacity-50"
+                      className="rounded-xl bg-[var(--accent)] px-3 py-2 font-semibold text-[var(--on-accent)] disabled:opacity-50"
                     >
                       Remove
                     </button>
@@ -447,7 +447,7 @@ export function CheckPanel() {
                       type="button"
                       disabled={busy}
                       onClick={() => void rebuildNow()}
-                      className="rounded-xl bg-[var(--accent)] px-3 py-2 font-semibold text-white disabled:opacity-50"
+                      className="rounded-xl bg-[var(--accent)] px-3 py-2 font-semibold text-[var(--on-accent)] disabled:opacity-50"
                     >
                       Rebuild and reload
                     </button>

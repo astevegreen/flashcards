@@ -422,7 +422,7 @@ export function PackManagerPanel({ onInstalledPacksChanged }: Readonly<PackManag
                       data-testid={`pack-install-btn-${entry.id}`}
                       disabled={busyPackId !== null}
                       onClick={() => void handleInstallCatalogPack(entry)}
-                      className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+                      className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
                     >
                       {isBusy ? 'Installing…' : actionLabel}
                     </button>

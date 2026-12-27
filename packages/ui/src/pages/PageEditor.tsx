@@ -88,7 +88,7 @@ function PageEditor({ initialPage, onSave, onCancel }: Readonly<PageEditorProps>
             onClick={() => setActivePane('edit')}
             className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
               activePane === 'edit'
-                ? 'bg-[var(--accent)] text-white'
+                ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'border border-[var(--border)] text-[var(--muted)]'
             }`}
           >
@@ -100,7 +100,7 @@ function PageEditor({ initialPage, onSave, onCancel }: Readonly<PageEditorProps>
             onClick={() => setActivePane('preview')}
             className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
               activePane === 'preview'
-                ? 'bg-[var(--accent)] text-white'
+                ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'border border-[var(--border)] text-[var(--muted)]'
             }`}
           >
@@ -192,7 +192,7 @@ function PageEditor({ initialPage, onSave, onCancel }: Readonly<PageEditorProps>
         <button
           type="submit"
           data-testid="page-editor-save"
-          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
         >
           Save Page
         </button>

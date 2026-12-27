@@ -349,7 +349,7 @@ export function DictionaryBrowseHeader({
   const pill = (active: boolean) =>
     `min-h-9 min-w-9 rounded-full px-2.5 py-1 text-xs font-medium ${
       active
-        ? 'bg-[var(--accent)] text-white'
+        ? 'bg-[var(--accent)] text-[var(--on-accent)]'
         : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--fg)]'
     }`;
   const without = (key: 'initial' | 'pos'): DictionaryBrowseSelection => {

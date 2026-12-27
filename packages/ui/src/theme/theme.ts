@@ -4,7 +4,7 @@
  * The saved choice lives in `localStorage`; the first paint is handled by
  * `apps/web/public/theme-boot.js`, which reads the small "boot" blob this module writes on every
  * change. Built-in themes are plain CSS (`html[data-theme='…']` in `apps/web/src/styles.css`);
- * a custom theme sets the CSS variables inline on `<html>`. Only `#rrggbb` strings are ever
+ * a preset or custom theme sets the CSS variables inline on `<html>`. Only `#rrggbb` strings are ever
  * written into CSS: every colour is re-validated on read, import and apply.
  */
 export type BuiltinThemeId = 'system' | 'light' | 'dark' | 'paper' | 'midnight';
@@ -55,6 +55,58 @@ export interface CustomTheme {
   name: string;
   colors: ThemeColors;
 }
+
+/** Ready-made themes: four colours each, painted the way a custom theme is, so they add no CSS. */
+export const PRESET_THEMES: readonly (CustomTheme & { hint: string })[] = [
+  {
+    id: 'celadon',
+    name: 'Celadon',
+    hint: 'Pale jade glaze',
+    colors: { bg: '#eef4ef', surface: '#fbfdfb', fg: '#1d2b25', accent: '#2f6b57' },
+  },
+  {
+    id: 'sakura',
+    name: 'Sakura',
+    hint: 'Cherry blossom pink',
+    colors: { bg: '#fdf1f4', surface: '#fffafb', fg: '#3a1f29', accent: '#a82a58' },
+  },
+  {
+    id: 'persimmon',
+    name: 'Persimmon',
+    hint: 'Warm autumn orange',
+    colors: { bg: '#fdf3ea', surface: '#fffaf5', fg: '#3a2416', accent: '#a63f0c' },
+  },
+  {
+    id: 'wisteria',
+    name: 'Wisteria',
+    hint: 'Soft violet',
+    colors: { bg: '#f4f1fb', surface: '#fdfcff', fg: '#2a2340', accent: '#6b46c1' },
+  },
+  {
+    id: 'indigo',
+    name: 'Indigo',
+    hint: 'Deep evening blue',
+    colors: { bg: '#141a3a', surface: '#1d2550', fg: '#e8ebfa', accent: '#a5b4fc' },
+  },
+  {
+    id: 'dancheong',
+    name: 'Dancheong',
+    hint: 'Temple green and red',
+    colors: { bg: '#0f2a26', surface: '#173a34', fg: '#f6efe0', accent: '#f59a7e' },
+  },
+  {
+    id: 'plum',
+    name: 'Plum',
+    hint: 'Dark wine purple',
+    colors: { bg: '#2a1030', surface: '#3a1a42', fg: '#fbeaff', accent: '#e0a3f5' },
+  },
+  {
+    id: 'ember',
+    name: 'Ember',
+    hint: 'Charcoal and amber',
+    colors: { bg: '#1c1512', surface: '#29201b', fg: '#f5ebe3', accent: '#f0a35e' },
+  },
+];
 
 export const THEME_KEY = 'flash:display:theme';
 export const CUSTOM_THEMES_KEY = 'flash:display:customThemes';
@@ -119,36 +171,39 @@ export function contrastWarnings(c: ThemeColors): string[] {
   const card = contrastRatio(c.fg, c.surface);
   if (card < WCAG_AA)
     out.push(`Text on surface is ${card.toFixed(1)}:1; aim for at least ${WCAG_AA}:1.`);
-  const button = contrastRatio('#ffffff', c.accent);
-  if (button < WCAG_AA)
-    out.push(`White button text on the accent is ${button.toFixed(1)}:1; pick a darker accent.`);
+  // Links are drawn in the accent. Text on an accent button always passes (`onAccent`).
+  const link = Math.min(contrastRatio(c.accent, c.bg), contrastRatio(c.accent, c.surface));
+  if (link < WCAG_AA)
+    out.push(`Accent links are ${link.toFixed(1)}:1; aim for at least ${WCAG_AA}:1.`);
   return out;
+}
+
+/** Text colour for an accent-filled button: white where it is readable, else near-black or black. */
+export function onAccent(accent: string): string {
+  const readable = ['#ffffff', '#0b1120'].find((c) => contrastRatio(c, accent) >= WCAG_AA);
+  return readable ?? '#000000';
 }
 
 /** The full token set for a custom theme: the four chosen colours plus derived ones. */
 export function deriveVars(c: ThemeColors): Record<string, string> {
-  // Muted text: as faint as keeps AA against the background and surface.
-  let muted = c.fg;
-  for (const t of [0.4, 0.3, 0.2, 0.1]) {
-    const candidate = mix(c.fg, c.bg, t);
-    if (
-      contrastRatio(candidate, c.bg) >= WCAG_AA &&
-      contrastRatio(candidate, c.surface) >= WCAG_AA
-    ) {
-      muted = candidate;
-      break;
-    }
-  }
+  const surface2 = mix(c.surface, c.fg, 0.07);
+  // Muted text: as faint as keeps AA against every surface it is drawn on.
+  const muted =
+    [0.4, 0.3, 0.2, 0.1]
+      .map((t) => mix(c.fg, c.bg, t))
+      .find((m) => [c.bg, c.surface, surface2].every((s) => contrastRatio(m, s) >= WCAG_AA)) ??
+    c.fg;
   const [r, g, b] = rgb(c.accent);
   return {
     '--bg': c.bg,
     '--surface': c.surface,
-    '--surface-2': mix(c.surface, c.fg, 0.07),
+    '--surface-2': surface2,
     '--fg': c.fg,
     '--muted': muted,
     '--border': mix(c.bg, c.fg, 0.16),
     '--accent': c.accent,
     '--accent-soft': `rgba(${r}, ${g}, ${b}, 0.14)`,
+    '--on-accent': onAccent(c.accent),
   };
 }
 
@@ -241,7 +296,7 @@ export function readCustomThemes(): CustomTheme[] {
 export function readThemeId(customs: readonly CustomTheme[] = readCustomThemes()): string {
   try {
     const id = globalThis.localStorage?.getItem(THEME_KEY) ?? 'system';
-    if (BUILTIN_THEMES.some((t) => t.id === id) || customs.some((t) => t.id === id)) return id;
+    if ([...BUILTIN_THEMES, ...PRESET_THEMES, ...customs].some((t) => t.id === id)) return id;
   } catch {
     // Storage blocked: fall through to System.
   }
@@ -273,7 +328,7 @@ export function applyTheme(id: string, customs: readonly CustomTheme[] = readCus
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   for (const v of VAR_NAMES) root.style.removeProperty(v);
-  const custom = customs.find((t) => t.id === id);
+  const custom = [...PRESET_THEMES, ...customs].find((t) => t.id === id);
   const builtin = BUILTIN_THEMES.find((t) => t.id === id);
   let bg: string | null = null;
   let scheme: Scheme | null = null;

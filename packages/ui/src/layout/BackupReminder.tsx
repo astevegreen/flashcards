@@ -131,7 +131,7 @@ export function BackupReminder({ className }: Readonly<{ className: string }>) {
             type="button"
             disabled={save.step === 'saving'}
             onClick={() => void exportBackup()}
-            className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-white disabled:opacity-60"
+            className="min-h-11 rounded-md bg-[var(--accent)] px-2.5 py-1 font-semibold text-[var(--on-accent)] disabled:opacity-60"
           >
             Export Backup
           </button>

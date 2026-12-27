@@ -431,7 +431,7 @@ function CourseEditorForm({
         <button
           type="submit"
           data-testid="course-save-btn"
-          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
         >
           {mode === 'edit' ? 'Save Course' : 'Create Course'}
         </button>
@@ -720,7 +720,7 @@ export function CoursesPanel({
                               data-testid={`course-open-page-${item.index}`}
                               disabled={!item.unlocked || item.missing}
                               onClick={() => onOpenPage(item.ref_id)}
-                              className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+                              className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
                             >
                               {item.readAt ? 'Re-read' : 'Read Lesson'}
                             </button>
@@ -730,7 +730,7 @@ export function CoursesPanel({
                               data-testid={`course-study-deck-${item.index}`}
                               disabled={!item.unlocked || item.missing}
                               onClick={() => onStudyDeck(item.ref_id)}
-                              className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+                              className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
                             >
                               Study Deck
                             </button>

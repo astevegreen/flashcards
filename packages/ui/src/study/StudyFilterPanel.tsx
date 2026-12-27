@@ -274,7 +274,7 @@ function FullFilterPanel({
               data-testid="study-filter-start-custom"
               disabled={countOf('custom').dueNow === 0}
               onClick={() => onStart({ label: custom.label, filter: custom.filter })}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-40"
             >
               Study {countOf('custom').dueNow} due
             </button>

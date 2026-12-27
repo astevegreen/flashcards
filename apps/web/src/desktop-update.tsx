@@ -133,7 +133,7 @@ export function UpdateBanner({
           type="button"
           data-testid="update-install-btn"
           onClick={install}
-          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white"
+          className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
         >
           Install and restart
         </button>
@@ -152,12 +152,16 @@ export function UpdateBanner({
   );
 }
 
-/** Mounts the banner in its own root beside the app; "Not now" removes it for this launch. */
+/**
+ * Mounts the banner in its own root beside the app; "Not now" removes it for this launch. One at a
+ * time: a check in Settings leaves the launch check's banner, which may be mid-download, alone.
+ */
 export function showUpdateBanner(
   update: DesktopUpdate,
   whenSaved: () => Promise<void>,
   doc: Document = document,
 ): void {
+  if (doc.querySelector('[data-flash-update]')) return;
   const host = doc.createElement('div');
   host.dataset.flashUpdate = '';
   doc.body.appendChild(host);

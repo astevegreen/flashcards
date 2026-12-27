@@ -920,7 +920,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
           data-testid="refresh-sources-btn"
           disabled={busy || totalSources === 0}
           onClick={() => void handleRefreshAll()}
-          className="rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
+          className="rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40"
         >
           {busy ? 'Refreshing…' : 'Refresh Sources'}
         </button>
@@ -935,7 +935,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
+                <span className="rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--on-accent)]">
                   Starter Decks
                 </span>
                 <span className="text-xs font-semibold text-[var(--fg)]">
@@ -999,7 +999,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                       className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
                         sub
                           ? 'border border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface-2)]'
-                          : 'bg-[var(--accent)] text-white hover:opacity-90'
+                          : 'bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90'
                       }`}
                     >
                       {sub ? `Update (v${sub.version ?? pkg.version})` : 'Install'}
@@ -1262,7 +1262,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             <button
               type="submit"
               disabled={busy || !templateTitle.trim()}
-              className="flex-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+              className="flex-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-40"
             >
               Create
             </button>
@@ -1298,7 +1298,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
             type="submit"
             data-testid="subscribe-url-submit"
             disabled={busy || !subscribeUrl.trim()}
-            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-40"
           >
             Subscribe
           </button>
@@ -1352,7 +1352,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                 type="button"
                 disabled={busy}
                 onClick={() => void handleApplyReconciliation(rec)}
-                className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white"
+                className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--on-accent)]"
               >
                 Apply & Import
               </button>
@@ -1775,7 +1775,7 @@ export function SourcesPanel({ onStatusMessage, onErrorMessage }: Readonly<Sourc
                         className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
                           sub
                             ? 'border border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface-2)]'
-                            : 'bg-[var(--accent)] text-white hover:opacity-90'
+                            : 'bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90'
                         }`}
                       >
                         {sub ? `Update (${sub.version ?? 'subscribed'})` : 'Subscribe'}

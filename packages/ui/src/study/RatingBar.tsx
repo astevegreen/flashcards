@@ -90,7 +90,7 @@ function isSuggested(
 }
 
 const REVEAL_BUTTON_CLASS =
-  'min-h-[3.75rem] w-full rounded-2xl bg-[var(--accent)] py-3 text-base font-semibold text-white shadow-sm transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] short:py-5';
+  'min-h-[3.75rem] w-full rounded-2xl bg-[var(--accent)] py-3 text-base font-semibold text-[var(--on-accent)] shadow-sm transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] short:py-5';
 
 const ARROW_STEP: Record<string, number> = {
   ArrowLeft: -1,
