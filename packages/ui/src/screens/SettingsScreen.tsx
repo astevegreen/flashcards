@@ -1082,7 +1082,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
         <div>
           <h4 className="text-sm font-semibold">Local Backup (.flashpkg)</h4>
           <p className="text-xs text-[var(--muted)]">
-            Last backup:{' '}
+            Last backup file saved:{' '}
             {meta?.lastBackupAt ? new Date(meta.lastBackupAt).toLocaleString() : 'Never'} · Export
             or restore .flashpkg backups from Decks › Import / Export.
           </p>
