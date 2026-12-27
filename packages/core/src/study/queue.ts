@@ -60,9 +60,13 @@ export function resolveDayStartHour(deckOverride: number | undefined, globalHour
 
 export interface StudyCounts {
   new: number;
+  /** Learning / relearning cards due now. */
   learning: number;
   due: number;
+  /** Cards in the queue (`learningLater` is not). */
   total: number;
+  /** Learning / relearning cards that come back later this study day (omitted when none). */
+  learningLater?: number;
 }
 
 export interface StudyQueueResult {
@@ -231,6 +235,8 @@ interface EligibleCards {
   dueCards: Card[];
   newCardsByDeck: Map<string, Card[]>;
   buriedNoteIds: Set<string>;
+  /** Learning cards due later this study day; not queued yet. */
+  learningLater: number;
   nextLearningDueAt?: number;
 }
 
@@ -278,9 +284,9 @@ function placeLearningCard(
     return;
   }
   const endOfTodayMs = getNextStudyDayRolloverMs(nowMs, tzOffsetMinutes, dayStart);
-  if (due < endOfTodayMs && (out.nextLearningDueAt === undefined || due < out.nextLearningDueAt)) {
-    out.nextLearningDueAt = due;
-  }
+  if (due >= endOfTodayMs) return;
+  out.learningLater += 1;
+  out.nextLearningDueAt = Math.min(out.nextLearningDueAt ?? due, due);
 }
 
 function placeEligibleCard(
@@ -323,6 +329,7 @@ function collectEligibleCards(
     dueCards: [],
     newCardsByDeck: new Map(),
     buriedNoteIds: new Set(),
+    learningLater: 0,
   };
   const { state } = ctx;
   // One deck's cards from `cardIdsByDeck` instead of walking every card. The walk order never
@@ -664,6 +671,7 @@ export function buildStudyQueue(
       learning: finalLearning.length,
       due: finalDue.length,
       total: queue.length,
+      ...(eligible.learningLater > 0 ? { learningLater: eligible.learningLater } : {}),
     },
     buriedNoteIds: selection.buriedNoteIds,
   };
