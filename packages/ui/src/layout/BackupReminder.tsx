@@ -16,7 +16,8 @@ const SEVEN_DAYS_MS = 7 * 24 * HOUR_MS;
 
 /**
  * Whether the learner has made or imported a card, or answered a few: until then there is nothing
- * of theirs to lose. The scan ends at the first card of their own.
+ * of theirs to lose. The scan ends at the first card of their own. Cards imported from a file into a
+ * starter deck look like its own, so there the answers bring the reminder.
  */
 function hasOwnWork(state: CollectionState): boolean {
   if (state.reviewsByCard.hasAtLeast(5)) return true;
@@ -79,7 +80,7 @@ function reminderText(save: SaveStep, provider: SyncUiState['provider']): string
 }
 
 /**
- * The one place the app says that cards can be lost: a calm strip at the top of the page, in the
+ * The one place the app says unasked that cards can be lost: a calm strip at the top of the page, in the
  * flow so it covers nothing. Its button saves the full backup file at once.
  */
 export function BackupReminder({ className }: Readonly<{ className: string }>) {

@@ -241,7 +241,7 @@ interface SyncTransport {
 
 ### 4.4 Safety Nets
 - Call `navigator.storage.persist()` on first launch.
-- Weekly reminder strip to save a copy (`.flashpkg` export) if sync is not configured, from the first card of the learner's own or a few answers on. It is the only place that says cards can be lost.
+- Weekly reminder strip to save a copy (`.flashpkg` export) if sync is not configured, from the first card of the learner's own or a few answers on. It is the only place that says, unasked, that cards can be lost (Settings names the risk beside the automatic backups).
 - Restoring on a new device: connect Google Drive (`drive.appdata` auto-discovers the collection) or import a `.flashpkg` backup.
 
 ---

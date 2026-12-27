@@ -8,7 +8,11 @@ export interface SampleDecksLoaded {
   /** Decks this press put in the list (made, or brought back from the archive). */
   added: number;
   total: number;
-  /** Takes away the decks this press added, and nothing else. */
+  /**
+   * Archives the decks this press added, and nothing else. Never deletes: every device gives a
+   * sample deck the same id, so a deletion would also reach the answers and own cards that another
+   * device keeps in its copy, perhaps one this device has not synced with yet.
+   */
   undo: () => void;
 }
 
@@ -47,19 +51,7 @@ export async function loadSampleDecks(app: SampleDecksApp): Promise<SampleDecksL
   if (hidden.length > 0) emitEvents(setArchived(hidden, false));
 
   const undo = () => {
-    const state = getState();
-    const events: KnownEvent[] = [];
-    // A new deck goes for good unless it has been studied meanwhile (another synced device).
-    const studied = new Set<string>();
-    for (const card of state.cards.values()) {
-      if (card.schedule.reps > 0) studied.add(card.deck_id);
-    }
-    const keep = made.filter((id) => studied.has(id));
-    events.push(...setArchived([...restored, ...keep], true));
-    for (const deck_id of made) {
-      if (studied.has(deck_id)) continue;
-      events.push(getEventFactory().create('DeckDeleted', { deck_id }, Date.now()));
-    }
+    const events = setArchived([...made, ...restored], true);
     for (const event of seed) {
       if (event.type !== 'CourseChanged' || shownCourses.has(event.payload.course.id)) continue;
       const course = { ...event.payload.course, archived: true };
