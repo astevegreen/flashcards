@@ -34,6 +34,21 @@ describe('Your data', () => {
   });
 });
 
+describe('Reset Local Device Data', () => {
+  it('says beside the button what goes, what may stay, and that it asks first', async () => {
+    t.mounted = await mountWithApp(<SettingsScreen />);
+    const m = t.mounted;
+    await settle(() => expect(byTestId(m, 'about-legal-toggle')).not.toBeNull());
+    await click(byTestId(m, 'about-legal-toggle'));
+    const help = await settle(() => must(byTestId(m, 'reset-device-help')));
+    expect(help.textContent).toBe(
+      'Erases all cards, reviews and settings on this device. We ask you to confirm first. Automatic backups kept on this device may stay.',
+    );
+    const reset = m.container.querySelector('[aria-describedby="reset-device-help"]');
+    expect(reset?.textContent).toBe('Reset Local Device Data');
+  });
+});
+
 describe('Load Sample Decks', () => {
   it('says how many decks it added, and Undo removes them; loading again brings them back', async () => {
     t.mounted = await mountWithApp(<SampleDecksRow />);
