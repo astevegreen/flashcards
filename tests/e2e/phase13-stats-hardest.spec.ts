@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { replayAllEvents } from '../../packages/core/src/events/replay.ts';
 import type { FlashEvent } from '../../packages/core/src/events/types.ts';
-import { computeHardestCards } from '../../packages/core/src/stats/filtered.ts';
+import { computeMostMissedCards } from '../../packages/core/src/stats/filtered.ts';
 
 /**
  * Stats "Hardest cards" passes the screen's filter (deck + category), the default limit and the
- * device time zone to the same core ranking MCP `get_weak_cards` calls: the rendered order equals
- * `computeHardestCards` over this device's own event log for the same filter.
+ * device time zone to the core ranking of missed cards: the rendered order equals
+ * `computeMostMissedCards` over this device's own event log for the same filter.
  */
 
 const KOREAN = 'Korean Core + Hanja';
@@ -34,8 +34,8 @@ async function readEvents(page: Page): Promise<FlashEvent[]> {
 async function expectedOrder(page: Page, filter: unknown): Promise<string[]> {
   const tzOffsetMinutes = await page.evaluate(() => -new Date().getTimezoneOffset());
   const state = replayAllEvents(await readEvents(page));
-  return computeHardestCards(state, filter, { nowMs: Date.now(), tzOffsetMinutes }).map(
-    (c) => c.id,
+  return computeMostMissedCards(state, filter, { nowMs: Date.now(), tzOffsetMinutes }).map(
+    (row) => row.card.id,
   );
 }
 
@@ -52,8 +52,8 @@ test.describe('Phase 13 Stats hardest cards', () => {
     await page.goto('/?device=p13-hardest');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await page.getByLabel('Select deck to study').selectOption({ label: KOREAN });
-    // Good, then Easy: two #topik-1 words with clearly different stability.
-    for (const [i, rating] of ['rate-good', 'rate-easy'].entries()) {
+    // Again on two #topik-1 words, then Good on a third word, which must stay off the list.
+    for (const [i, rating] of ['rate-again', 'rate-again', 'rate-good'].entries()) {
       await page.keyboard.press('Space');
       await expect(page.getByTestId('card-back')).toBeVisible();
       await page.getByTestId(rating).click();
@@ -72,7 +72,7 @@ test.describe('Phase 13 Stats hardest cards', () => {
     expect(topik1).toHaveLength(2);
     await expect.poll(() => renderedOrder(page)).toEqual(topik1);
 
-    // #topik-2 is the Korean word not studied yet: nothing reviewed to rank.
+    // No #topik-2 word was missed: nothing to list.
     await page.getByTestId('stats-category-option-topik-1').locator('xpath=..').click();
     await page.getByTestId('stats-category-option-topik-2').locator('xpath=..').click();
     await expect(page.getByTestId('stats-hardest-empty')).toBeVisible();

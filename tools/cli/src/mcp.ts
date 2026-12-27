@@ -241,7 +241,7 @@ export const MCP_TOOLS = [
   {
     name: 'get_weak_cards',
     description:
-      'Return the hardest reviewed cards (lapses desc, stability asc, difficulty desc: the ranking of the Trouble cards preset and of the Stats screen "Hardest cards" list) so AI tools can propose targeted reinforcement drills. Optionally restricted by deck and by a Phase 9 filter: decks, categories with any/all/none matching (e.g. {"categories":{"mode":"any","tags":["topik::1"]}}), card state and performance.',
+      'Return the hardest reviewed cards (lapses desc, stability asc, difficulty desc: the ranking of the Trouble cards preset) so AI tools can propose targeted reinforcement drills. Optionally restricted by deck and by a Phase 9 filter: decks, categories with any/all/none matching (e.g. {"categories":{"mode":"any","tags":["topik::1"]}}), card state and performance.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -485,9 +485,8 @@ function getWeakCardsTool(
   );
   if (!filter) return { cards: [] };
 
-  // The same core ranking as the Stats screen "Hardest cards" list (`computeHardestCards`:
-  // lapses desc, stability asc, difficulty desc, id; unreviewed cards skipped). A filter's own
-  // `hardest` still caps the result.
+  // The Trouble cards ranking (`computeHardestCards`: lapses desc, stability asc, difficulty desc,
+  // id; unreviewed cards skipped). A filter's own `hardest` still caps the result.
   const ranked = computeHardestCards(
     state,
     filter,

@@ -371,7 +371,7 @@ export function splitHardestCriterion(filter: CardFilter): {
   return { base, hardest };
 }
 
-function countAgain(
+export function countAgain(
   state: CollectionState,
   card: Card,
   ctx: CardFilterContext,

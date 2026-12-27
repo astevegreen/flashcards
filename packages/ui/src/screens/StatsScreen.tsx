@@ -9,7 +9,7 @@ import {
 } from '@flash/core';
 import {
   computeFilteredCollectionStats,
-  computeHardestCards,
+  computeMostMissedCards,
   HARDEST_CARDS_DEFAULT_LIMIT,
   MATURE_INTERVAL_DAYS,
   type CollectionStats,
@@ -384,9 +384,8 @@ function cardPreview(state: CollectionState, card: FlashCard): string {
 }
 
 /**
- * The hardest reviewed cards of the current filter, from `computeHardestCards`: the same core
- * ranking (and the same rows, in the same order) as MCP `get_weak_cards` for this filter. Field
- * text is rendered as plain text, never as HTML.
+ * The cards of the current filter answered Again at least once, most misses first
+ * (`computeMostMissedCards`). Field text is rendered as plain text, never as HTML.
  */
 function HardestCards({
   state,
@@ -399,19 +398,19 @@ function HardestCards({
 }>) {
   const clock = useNow({ refreshOn: stateVersion });
   const cards = useMemo(() => {
-    return computeHardestCards(state, filter, clock, HARDEST_CARDS_DEFAULT_LIMIT);
+    return computeMostMissedCards(state, filter, clock, HARDEST_CARDS_DEFAULT_LIMIT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, stateVersion, filter, clock]);
   if (cards.length === 0) {
     return (
       <p className="text-xs text-[var(--muted)]" data-testid="stats-hardest-empty">
-        No reviewed cards here yet.
+        No missed cards here yet.
       </p>
     );
   }
   return (
     <ol className="flex flex-col gap-1 text-xs" data-testid="stats-hardest-list">
-      {cards.map((card) => (
+      {cards.map(({ card, missed }) => (
         <li
           key={card.id}
           data-card-id={card.id}
@@ -419,11 +418,7 @@ function HardestCards({
         >
           <span className="min-w-0 truncate font-medium">{cardPreview(state, card) || '—'}</span>
           <span className="shrink-0 tabular-nums text-[var(--muted)]">
-            <PlainTerm
-              plain={`forgotten ${plural(card.schedule.lapses, 'time')}`}
-              precise={plural(card.schedule.lapses, 'lapse')}
-            />{' '}
-            · {state.decks.get(card.deck_id)?.name ?? ''}
+            missed {plural(missed, 'time')} · {state.decks.get(card.deck_id)?.name ?? ''}
           </span>
         </li>
       ))}
@@ -649,9 +644,8 @@ export function StatsScreen() {
 
       <Card title="Hardest cards" testId="stats-hardest-card">
         <p className="text-xs text-[var(--muted)]">
-          Most <PlainTerm plain="times forgotten" precise="lapses" /> first, then lowest{' '}
-          <PlainTerm plain="memory strength" precise="stability" /> and highest difficulty. The same
-          ranking as the Trouble cards preset.
+          Cards you have answered Again, most often missed first. Equal ones go by lowest{' '}
+          <PlainTerm plain="memory strength" precise="stability" />.
         </p>
         <HardestCards state={state} stateVersion={stateVersion} filter={cardFilter} />
       </Card>
