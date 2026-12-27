@@ -15,6 +15,8 @@ export interface RatingBarProps {
   suggestedRating: ReviewRating | undefined;
   /** Next time per answer; `null` = no times on the buttons (practice). */
   intervals: Readonly<Record<ReviewRating, { label: string }>> | null;
+  /** A practice round: a line above the buttons says its answers leave the schedule alone. */
+  practice?: boolean;
   /** Settings › Hide rating buttons: shown after the reveal in place of the buttons. */
   ratingsHint?: ReactNode;
   /**
@@ -154,6 +156,7 @@ export function RatingBar({
   ratingMode,
   suggestedRating,
   intervals,
+  practice = false,
   ratingsHint,
   onDismissRevealMoreHint,
   onRevealNext,
@@ -281,6 +284,14 @@ export function RatingBar({
             onDismiss={onDismissRevealMoreHint}
           />
 
+          {practice && (
+            <p
+              data-testid="practice-note"
+              className="text-center text-xs text-[var(--muted)] short:text-[11px]"
+            >
+              Practice answers don&apos;t change your schedule
+            </p>
+          )}
           {ratingsHint}
           {/* Not rendered (rather than hidden) with the hint, so focus can never land in it. */}
           {!hasHint && (
