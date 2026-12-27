@@ -13,6 +13,7 @@ export interface RatingBarProps {
   turn?: boolean;
   ratingMode: RatingButtonMode;
   suggestedRating: ReviewRating | undefined;
+  /** Next time per answer; `null` = no times on the buttons (practice). */
   intervals: Readonly<Record<ReviewRating, { label: string }>> | null;
   /** Settings › Hide rating buttons: shown after the reveal in place of the buttons. */
   ratingsHint?: ReactNode;
@@ -335,8 +336,10 @@ export function RatingBar({
                       {suggested ? ' ★' : ''}
                     </span>
                     <span className="text-xs">
-                      {intervals?.[b.rating].label ?? ''}
-                      <span className="pointer-coarse:hidden"> · {b.shortcut}</span>
+                      {intervals?.[b.rating].label}
+                      <span className="pointer-coarse:hidden">
+                        {intervals ? ` · ${b.shortcut}` : b.shortcut}
+                      </span>
                     </span>
                   </button>
                 );
