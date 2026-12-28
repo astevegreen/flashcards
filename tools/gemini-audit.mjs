@@ -224,7 +224,7 @@ function post(number, text) {
 }
 
 // The answering model may be a Claude model (agy.mjs, ORDERS); the by-line names it. The model-list note (agy lists
-// a Gemini model nobody has sorted, or none of the fast ones) is quoted under the by-line, line by line, so a note of
+// a Gemini model nobody has sorted, or no Helium) is quoted under the by-line, line by line, so a note of
 // two lines stays two lines; TD's, YODC's and the course's audits post it the same way.
 export const report = (label, answer) =>
   [
@@ -327,8 +327,8 @@ function plan(pr, diff, prior, stopped, ghRun) {
   return whole;
 }
 
-// One call. On a rail change it also asks the rail question (rail-audit.md, appended), answered by Gemini's fast
-// models or agy's Opus (agy.mjs, ORDERS.rail); with none of them available it can't run, and the verdict is retry.
+// One call. On a rail change it also asks the rail question (rail-audit.md, appended), answered by Gemini
+// Helium or agy's Opus (agy.mjs, ORDERS.rail); with neither available it can't run, and the verdict is retry.
 // It never goes to the Gemini API, which sees only the diff and the rules files: rails wait for agy (owner, 7 Nov:
 // "Rails wait for the PC"). hits: the rails this diff touches; rail: whether the whole pull request touches one, so
 // a delta that leaves the rails alone still has Opus to fall back on.

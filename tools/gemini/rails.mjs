@@ -80,8 +80,8 @@ export const DEEP_PATHS = [
   'apps/token-helper/',
 ];
 
-// The models that audit a rail, in order: Gemini's fast models, newest first, then agy's Opus (agy.mjs, ORDERS.rail;
-// tools/gemini-audit.mjs asks for that order; owner, 22 Dec 2026). When none of them is available the audit can't
+// The models that audit a rail, in order: Gemini Helium at medium effort, then agy's Opus at high (agy.mjs, ORDERS.rail;
+// tools/gemini-audit.mjs asks for that order; owner, 27 Dec 2026). When neither is available the audit can't
 // run, and the pull request retries (P2): a second Claude review never stands in for a rail audit.
 
 // Each file a unified diff changes, with its added and removed lines (without the leading + or -). A rename or copy
