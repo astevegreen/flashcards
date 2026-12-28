@@ -428,20 +428,15 @@ test('an audit that could not run retries by itself: it never merges unaudited o
   );
 });
 
-// Owner, 22 Dec 2026: the rail audit asks Gemini's fast models, Helium first, then agy's Opus. Owner, 19 Nov 2026:
-// Gemini's deep models are never asked ("extremely limited usage"). With all of them out, no model answered: the
+// Owner, 27 Dec 2026: the rail audit asks Helium at medium effort, then agy's Opus at high, and no other Gemini model.
+// With both out, no model answered: the
 // audit is retried.
 const RAIL_MODELS = reviewModels(() => ({ error: { code: 'ENOENT' } }), 'rail').models;
-const [HELIUM, HYDROGEN, FLASH, OPUS] = RAIL_MODELS;
+const [HELIUM, OPUS] = RAIL_MODELS;
 
-test("a rail audit asks Gemini's fast models, then Opus, never Sonnet or a deep Gemini model; none available retries", () => {
-  assert.deepEqual(RAIL_MODELS, [
-    'gemini-helium-high',
-    'gemini-4-hydrogen-high',
-    'gemini-3.8-flash-high',
-    'claude-opus-5-5-high',
-  ]);
-  assert.ok(!RAIL_MODELS.some((model) => /sonnet|argon|carbon|neon/.test(model)));
+test('a rail audit asks Helium at medium, then Opus at high, never Sonnet or another Gemini model; none available retries', () => {
+  assert.deepEqual(RAIL_MODELS, ['gemini-helium-medium', 'claude-opus-5-5-high']);
+  assert.ok(!RAIL_MODELS.some((model) => /sonnet|argon|carbon|neon|hydrogen|flash/.test(model)));
   const asked = [];
   const outOfUsage = (model) => {
     asked.push(model);
@@ -460,7 +455,7 @@ test("a rail audit asks Gemini's fast models, then Opus, never Sonnet or a deep 
   );
 });
 
-test("a rail audit doesn't wait on any one model: Opus answers when every Gemini model is out of usage", () => {
+test("a rail audit doesn't wait on any one model: Opus answers when Helium is out of usage", () => {
   const asked = [];
   const ask = (model) => {
     asked.push(model);
@@ -473,7 +468,7 @@ test("a rail audit doesn't wait on any one model: Opus answers when every Gemini
   assert.deepEqual(asked, RAIL_MODELS);
   assert.deepEqual(
     answer.passed.map((p) => p.model),
-    [HELIUM, HYDROGEN, FLASH],
+    [HELIUM],
   );
   assert.equal(railAnswer(answer.response).loosens, false);
 });

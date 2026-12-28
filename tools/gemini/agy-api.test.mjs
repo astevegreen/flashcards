@@ -16,11 +16,11 @@ import {
   postApi,
 } from './gemini-api.mjs';
 
-// Sample ids, as agy names them. Only the fast Gemini ones are ever asked (agy.mjs, LIGHT); the rest show how the
-// API treats any other id.
-const HYDROGEN = 'gemini-4-hydrogen-high';
-const FLASH = 'gemini-3.8-flash-high';
-const ARGON = 'gemini-4-argon-high';
+// Sample ids, as agy names them. Only Helium is ever asked (agy.mjs, LIGHT); these show how the
+// API treats any id.
+const HYDROGEN = 'gemini-4-hydrogen-medium';
+const FLASH = 'gemini-3.8-flash-medium';
+const ARGON = 'gemini-4-argon-medium';
 const OPUS = 'claude-opus-5-5-high';
 const SONNET = 'claude-sonnet-5-5-high';
 const NOW = Date.parse('2026-11-07T12:00:00Z');
@@ -107,7 +107,7 @@ test('the API refuses an audit with no material, a truncated diff, and a whole-r
     askModel(missing, buildPrompt('Tour the code.', material), model, [], NO_API);
   assert.throws(() => askFirstAvailable([ARGON, FLASH], ask, memory(), () => NOW), {
     message:
-      'Gemini 4 Argon (high): the Gemini API cannot read the repository, which this audit reads',
+      'Gemini 4 Argon (medium): the Gemini API cannot read the repository, which this audit reads',
   });
 });
 
@@ -134,8 +134,12 @@ test('where agy is not installed and a key is set, the same model answers, and t
   );
   assert.equal(next.sent[0].url, `${API}/gemini-4-hydrogen:generateContent`);
   assert.equal(sent[0].key, 'test-key');
-  assert.deepEqual(sent[0].body.generationConfig.thinkingConfig, { thinkingLevel: 'high' });
+  assert.deepEqual(sent[0].body.generationConfig.thinkingConfig, { thinkingLevel: 'medium' });
   assert.match(textOf(sent[0]), /\+one line\n$/);
+  // What a review really asks for with no agy to list the models: Helium, at medium.
+  const helium = posts(ok('No findings.'));
+  viaApi(helium.post, buildPrompt('Review this.', material))(lightModels(null)[0]);
+  assert.equal(helium.sent[0].url, `${API}/gemini-helium:generateContent`);
 });
 
 test('with agy installed, the API is never asked, even with a key', () => {
@@ -163,8 +167,8 @@ test("a busy model, and a 5xx, even as a page, pass the review on; a model that 
   const ask = viaApi(post, buildPrompt('Review this spec.', material));
   assert.throws(() => askFirstAvailable([ARGON, OPUS, FLASH, SONNET], ask, memory(), () => NOW), {
     message:
-      'no model answered: Gemini 4 Argon (high) was too busy; Claude Opus 5.5 (high) is not on the Gemini API; ' +
-      'Gemini 3.8 Flash (high) was too busy; Claude Sonnet 5.5 (high) is not on the Gemini API',
+      'no model answered: Gemini 4 Argon (medium) was too busy; Claude Opus 5.5 (high) is not on the Gemini API; ' +
+      'Gemini 3.8 Flash (medium) was too busy; Claude Sonnet 5.5 (high) is not on the Gemini API',
   });
   assert.equal(sent.length, 2);
   assert.throws(() => parseApiReply(failed(503, 'The model is overloaded.')), /overloaded \(503\)/);
@@ -207,7 +211,7 @@ test("no credit, a bad key or a forbidden project stops the review, whatever Goo
     const ask = viaApi(post, buildPrompt('Review this.', material));
     assert.throws(
       () => askFirstAvailable([FLASH, ARGON], ask, memory(), () => NOW),
-      (err) => /^Gemini 3\.8 Flash \(high\): /.test(err.message) && message.test(err.message),
+      (err) => /^Gemini 3\.8 Flash \(medium\): /.test(err.message) && message.test(err.message),
     );
     assert.equal(sent.length, 1);
   }
@@ -302,7 +306,7 @@ test('a 5xx page that is not JSON passes on, and so does a model the API no long
   const allGone = posts(...lightModels(null).map(() => failed(404, 'not found')));
   assert.throws(
     () => askFirstAvailable(lightModels(null), viaApi(allGone.post, prompt), memory(), () => NOW),
-    /no model answered: Gemini Helium \(high\) is not on the Gemini API; Gemini 4 Hydrogen \(high\) is not on the Gemini API; Gemini 3\.8 Flash \(high\) is not on the Gemini API$/,
+    /no model answered: Gemini Helium \(medium\) is not on the Gemini API$/,
   );
 });
 
