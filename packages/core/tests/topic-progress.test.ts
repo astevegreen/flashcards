@@ -9,6 +9,8 @@ import type { CardScheduleState } from '../src/model/types.ts';
 import {
   classifyTopicCard,
   computeDeckTopicProgress,
+  deckGroupings,
+  defaultGrouping,
   MATURE_INTERVAL_DAYS,
   NEEDS_WORK_LAPSES,
   noTopicFilter,
@@ -206,6 +208,19 @@ describe('computeDeckTopicProgress', () => {
     expect(flatten(topics).map((t) => t.label)).toEqual(['FOOD', 'Fruit', '음식']);
   });
 
+  it('names a topic without letters after its parent', () => {
+    const state = collection([['Lesson::1::A'], ['Lesson::2'], ['Lesson::3과'], ['4']]);
+    const { topics } = computeDeckTopicProgress(state, DECK);
+    expect(flatten(topics).map((t) => t.label)).toEqual([
+      '4',
+      'Lesson',
+      'Lesson 1',
+      'A',
+      'Lesson 2',
+      '3과',
+    ]);
+  });
+
   it('skips blank levels from imported tags', () => {
     const state = collection([['food::'], ['::fruit'], ['a::::b'], ['::'], ['  ']]);
     const progress = computeDeckTopicProgress(state, DECK);
@@ -308,14 +323,92 @@ describe('computeDeckTopicProgress', () => {
         }
         expect(progress.noTopic.total).toBe(notes.length - inATopic.size);
         if (nodes.length === 0) return;
-        const untagged = filterCardIds(state, noTopicFilter(DECK, progress), {
+        const untagged = filterCardIds(state, noTopicFilter(DECK, progress.topics), {
           nowMs: T0,
           tzOffsetMinutes: 0,
         });
         expect([...untagged].filter((id) => inATopic.has(id))).toEqual([]);
         expect(untagged.size).toBe(progress.noTopic.total);
+        // Whatever the map is grouped by, its topics and its other cards are the whole deck.
+        for (const { key, topics, rest } of deckGroupings(progress)) {
+          const inTopics = new Set(
+            topics.flatMap((t) => [
+              ...filterCardIds(state, topicFilter(DECK, t.key), { nowMs: T0, tzOffsetMinutes: 0 }),
+            ]),
+          );
+          const others = filterCardIds(state, noTopicFilter(DECK, topics), {
+            nowMs: T0,
+            tzOffsetMinutes: 0,
+          });
+          expect(rest.total, key).toBe(others.size);
+          expect(rest.unstudied + rest.studied + rest.mastered + rest.needsWork).toBe(rest.total);
+          expect(inTopics.size + others.size, key).toBe(notes.length);
+        }
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe('deckGroupings', () => {
+  const groupings = (tagLists: readonly string[][]) => {
+    const progress = computeDeckTopicProgress(collection(tagLists), DECK);
+    const all = deckGroupings(progress);
+    return { all, keys: all.map((g) => g.key), opensOn: defaultGrouping(progress, all)?.key };
+  };
+
+  it('offers each parent tag that covers half the cards, and opens on the one named topic', () => {
+    const { all, keys, opensOn } = groupings([
+      ['Topic::Food', 'level::1', 'pos::noun'],
+      ['Topic::Travel', 'level::2', 'pos::verb'],
+      ['level::2', 'pos::noun'],
+      ['Topic', 'level::1', 'pos::noun'],
+    ]);
+    expect(keys).toEqual(['level', 'pos', 'topic', undefined]);
+    expect(opensOn).toBe('topic');
+    const topic = all.find((g) => g.key === 'topic');
+    expect(topic?.names).toEqual(['Topic']);
+    expect(topic?.topics.map((t) => t.label)).toEqual(['Food', 'Travel']);
+    // The note with no topic, and the one tagged only with the parent.
+    expect(topic?.rest).toEqual(counts({ unstudied: 2 }));
+  });
+
+  it.each(['주제', '카테고리', 'カテゴリー', 'テーマ', '主题', '類別', 'Themes'])(
+    'opens on tags under %s',
+    (name) => {
+      const tagged = [[`${name}::a`], [`${name}::b`], ['x::1'], ['x::2']];
+      expect(groupings(tagged).opensOn).toBe(name.toLowerCase());
+    },
+  );
+
+  it('knows a topic name inside another tag', () => {
+    const nested = groupings([
+      ['core::theme::food', 'core::step::1'],
+      ['core::theme::travel', 'core::step::2'],
+    ]);
+    expect(nested.keys).toEqual(['core', 'core::step', 'core::theme', undefined]);
+    expect(nested.opensOn).toBe('core::theme');
+    expect(nested.all[2]?.names).toEqual(['core', 'theme']);
+  });
+
+  it('opens on an unnamed parent only when it covers nearly every card', () => {
+    const lessons = (n: number) => Array.from({ length: n }, (_, i) => [`lesson::${i % 3}`]);
+    expect(groupings([...lessons(9), ['idiom']]).opensOn).toBe('lesson');
+    const most = groupings([...lessons(8), ['idiom'], ['idiom']]);
+    expect(most.keys).toEqual(['lesson', undefined]);
+    expect(most.opensOn).toBeUndefined();
+  });
+
+  it('prefers the parent with more topics when several cover every card', () => {
+    const notes = Array.from({ length: 6 }, (_, i) => [`a::${i % 2}`, `b::${i % 3}`]);
+    expect(groupings(notes).opensOn).toBe('b');
+  });
+
+  it('offers only all tags for flat tags, one subtopic, small parents and no tags', () => {
+    expect(groupings([['food'], ['travel']]).keys).toEqual([undefined]);
+    expect(groupings([['topic::food'], ['topic::food']]).keys).toEqual([undefined]);
+    expect(groupings([['topic::food'], ['topic::travel'], [], [], []]).keys).toEqual([undefined]);
+    expect(groupings([[], []]).keys).toEqual([undefined]);
+    expect(groupings([]).keys).toEqual([undefined]);
   });
 });

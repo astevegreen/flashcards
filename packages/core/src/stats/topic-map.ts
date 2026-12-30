@@ -1,6 +1,6 @@
 import { compareCodeUnits } from '../compare.ts';
 import type { CardFilter } from '../study/filter.ts';
-import type { DeckTopicProgress, TopicNode } from './topics.ts';
+import type { TopicNode } from './topics.ts';
 
 /**
  * What the deck map does with the counts of `topics.ts`: which topics it shows, which it marks, and
@@ -84,12 +84,12 @@ export function topicFilter(deckId: string, key: string): CardFilter {
 }
 
 /**
- * The filter for a deck's cards without a topic: no top-level topic matches them. Only for a deck
- * that has topics; without any, "none of no tags" would match every card.
+ * The filter for a deck's cards in none of `topics`, the first level of a grouping. Only for a
+ * level that has topics; without any, "none of no tags" would match every card.
  */
-export function noTopicFilter(deckId: string, progress: DeckTopicProgress): CardFilter {
+export function noTopicFilter(deckId: string, topics: readonly TopicNode[]): CardFilter {
   return {
     deckIds: [deckId],
-    categories: { mode: 'none', tags: progress.topics.map((t) => t.key) },
+    categories: { mode: 'none', tags: topics.map((t) => t.key) },
   };
 }

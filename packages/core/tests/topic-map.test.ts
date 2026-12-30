@@ -18,10 +18,12 @@ function topic(
   lastAnsweredAt?: number,
 ): TopicNode {
   const c = { unstudied: 0, studied: 0, mastered: 0, needsWork: 0, ...states };
+  const counts = { ...c, total: c.unstudied + c.studied + c.mastered + c.needsWork };
   return {
     key,
     label: key,
-    counts: { ...c, total: c.unstudied + c.studied + c.mastered + c.needsWork },
+    counts,
+    own: counts,
     lastAnsweredAt,
     children: [],
   };
