@@ -9,7 +9,6 @@ import type {
   StarterFieldUpgrade,
   StarterNoteUpgradedPayload,
   StarterTagsUpgrade,
-  StudySetSavedPayload,
 } from '../events/types.ts';
 import { parseMediaHashUri } from '../audio/tts.ts';
 import {
@@ -21,9 +20,6 @@ import {
 import { deriveNoteId } from '../ids.ts';
 import type { MediaEntry, Note } from '../model/types.ts';
 import { comparePackageVersions, shouldUpgradePackage } from '../sources/package-version.ts';
-import { listStudySets } from '../study/custom-study.ts';
-import type { CardFilter } from '../study/filter.ts';
-import { normalizeCardFilter } from '../study/filter-normalize.ts';
 import { normalizeTagList, tagKey } from '../tags/index.ts';
 import { STARTER_DECKS, starterDeckId, starterMediaEntry } from './index.ts';
 import { STARTER_PACKAGE_ID_PREFIX } from './marker.ts';
@@ -51,8 +47,8 @@ import type {
  *   offline on another device before the upgrade synced, always wins (`events/starter-upgrades.ts`).
  * - A note's tags change only while it still has every tag the older release gave it: those are
  *   swapped for the new ones, and any the user added stay. A note whose tags the user cut down
- *   keeps them as they are. A saved Study Set that names an old tag gets the new one
- *   (`planStudySetTags`).
+ *   keeps them as they are. The `StarterDeckUpgraded` records which tag became which, so a Study
+ *   Set saved before it finds the new ones too (`study/starter-set-tags.ts`).
  * - It runs once per release: the deck's release is the newer of its
  *   `DeckCreated.source.package_version` and any `StarterDeckUpgraded` (`starterDeckVersion`),
  *   compared with the catalog's (`shouldUpgradePackage`). The upgrade ends with a
@@ -323,8 +319,6 @@ export interface StarterDeckUpgradePlan {
    * removal never drops a file a note now uses). Store their bytes before emitting the events.
    */
   media: MediaEntry[];
-  /** The Study Sets that named a tag this release replaced, with their new filter. */
-  studySets: StudySetSavedPayload[];
 }
 
 /**
@@ -351,48 +345,6 @@ function planStarterTags(
   const isCurrent =
     has.size === starter.tags.length && starter.tags.every((tag) => has.has(tagKey(tag)));
   return mode === 'release' && isCurrent ? { value: [...starter.tags], base_hlc: base } : undefined;
-}
-
-/**
- * `filter` with the tags this release replaced, or undefined when it names none of them or is not
- * about this deck. A filter of this deck alone gets the new tags in place of the old. One that
- * reaches other decks keeps the old ones as well, since those decks may use them; an "all of these
- * tags" one is left alone then, because no filter of that kind can ask for either.
- */
-function upgradeFilterTags(
-  filter: CardFilter,
-  deckId: string,
-  renames: ReadonlyMap<string, string>,
-): CardFilter | undefined {
-  const { categories, deckIds = [] } = filter;
-  if (categories === undefined || (deckIds.length > 0 && !deckIds.includes(deckId))) {
-    return undefined;
-  }
-  const keys = categories.tags.map(tagKey);
-  if (!keys.some((key) => renames.has(key))) return undefined;
-  const onlyThisDeck = deckIds.length === 1;
-  if (!onlyThisDeck && categories.mode === 'all') return undefined;
-  const renamed = keys.map((key) => renames.get(key) ?? key);
-  const tags = [...new Set(onlyThisDeck ? renamed : [...keys, ...renamed])];
-  return normalizeCardFilter({ ...filter, categories: { ...categories, tags } });
-}
-
-/** The saved Study Sets to bring along with the tags (see `upgradeFilterTags`). */
-function planStudySetTags(
-  state: CollectionState,
-  deckId: string,
-  legacyTags: StarterLegacyTags[string] | undefined,
-): StudySetSavedPayload[] {
-  if (legacyTags === undefined) return [];
-  const renames = new Map(
-    Object.entries(legacyTags.renames).map(([from, to]) => [tagKey(from), tagKey(to)]),
-  );
-  const out: StudySetSavedPayload[] = [];
-  for (const set of listStudySets(state)) {
-    const filter = upgradeFilterTags(set.filter, deckId, renames);
-    if (filter) out.push({ set_id: set.id, filter, tag_rewrite: true });
-  }
-  return out;
 }
 
 /**
@@ -500,12 +452,17 @@ export function planStarterDeckUpgrade(
       if (hash !== null) used.add(hash);
     }
   }
+  const renames = legacyTags[info.slug]?.renames;
   const plan: StarterDeckUpgradePlan = {
     deckId,
     notes,
-    upgraded: { deck_id: deckId, package_version: info.version, seen },
+    upgraded: {
+      deck_id: deckId,
+      package_version: info.version,
+      seen,
+      ...(renames === undefined ? {} : { tag_renames: { ...renames } }),
+    },
     media: (content.media ?? []).filter((m) => used.has(m.hash)).map(starterMediaEntry),
-    studySets: mode === 'release' ? planStudySetTags(state, deckId, legacyTags[info.slug]) : [],
   };
   // A description the user wrote (or cleared) always wins over a package one, so none is written
   // over it: such an event would only sit in the log.
@@ -521,8 +478,7 @@ export function planStarterDeckUpgrade(
 }
 
 /**
- * The plan's events, all stamped `nowMs`: the photos, then the notes and Study Sets, the version
- * record last.
+ * The plan's events, all stamped `nowMs`: the photos, then the notes, the version record last.
  */
 export function buildStarterDeckUpgradeEvents(
   eventFactory: EventFactory,
@@ -534,9 +490,6 @@ export function buildStarterDeckUpgradeEvents(
   );
   for (const payload of plan.notes) {
     events.push(eventFactory.create('StarterNoteUpgraded', payload, nowMs));
-  }
-  for (const payload of plan.studySets) {
-    events.push(eventFactory.create('StudySetSaved', payload, nowMs));
   }
   if (plan.description !== undefined) {
     events.push(eventFactory.create('DeckDescriptionChanged', plan.description, nowMs));

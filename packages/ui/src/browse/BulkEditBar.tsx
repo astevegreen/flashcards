@@ -294,7 +294,9 @@ export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<Bulk
             disabled={!removeTag}
             className={buttonClass}
             onClick={() => {
-              if (run({ kind: 'remove_tags', tags: [removeTag] }, `Removed "${removeTag}" from`)) {
+              const label = info.tags.find(([key]) => key === removeTag)?.[1] ?? removeTag;
+              const verb = `Removed "${tagText(label)}" from`;
+              if (run({ kind: 'remove_tags', tags: [removeTag] }, verb)) {
                 setRemoveTag('');
               }
             }}

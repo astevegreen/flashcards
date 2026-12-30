@@ -6,6 +6,7 @@ import type {
   StudySetSavedPayload,
   UnknownEvent,
 } from '../events/types.ts';
+import { compareEventOrder } from '../events/event-order.ts';
 import { getNextStudyDayRolloverMs, getStudyDayIndex } from '../fsrs/scheduler.ts';
 import type { Card, PracticeOrder, ReviewRating } from '../model/types.ts';
 import type { StatsFilter } from '../stats/stats.ts';
@@ -21,6 +22,11 @@ import {
 } from './filter.ts';
 import { normalizeCardFilter } from './filter-normalize.ts';
 import { compareSeededRandom, compareSourceOrder } from './card-order.ts';
+import {
+  starterTagRenames,
+  withStarterTagRenames,
+  type StarterTagRenames,
+} from './starter-set-tags.ts';
 import { resolveDayStartHour, type StudyCounts, type StudyQueueResult } from './queue.ts';
 import { compareCodeUnits } from '../compare.ts';
 
@@ -77,11 +83,6 @@ function asRecord(payload: unknown): Record<string, unknown> | undefined {
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
-}
-
-/** Total order on events used for LWW: HLC first, event id as the tiebreak. */
-function compareEventOrder(a: UnknownEvent, b: UnknownEvent): number {
-  return compareHlc(a.hlc, b.hlc) || compareCodeUnits(a.id, b.id);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -183,13 +184,17 @@ function applyStudySetEvent(regs: Map<string, StudySetRegisters>, ev: UnknownEve
 }
 
 /** The set its registers describe, or `undefined` when never saved or deleted since. */
-function liveStudySet(id: string, r: StudySetRegisters): StudySet | undefined {
+function liveStudySet(
+  id: string,
+  r: StudySetRegisters,
+  renames: readonly StarterTagRenames[],
+): StudySet | undefined {
   if (!r.lastSave) return undefined;
   if (r.lastDelete && compareEventOrder(r.lastDelete, r.lastSave) > 0) return undefined;
   return {
     id,
     name: r.name?.value ?? 'Untitled study set',
-    filter: r.filter?.value ?? {},
+    filter: r.filter ? withStarterTagRenames(r.filter.value, r.filter.ev, renames) : {},
     mode: r.mode?.value ?? 'schedule',
   };
 }
@@ -197,16 +202,18 @@ function liveStudySet(id: string, r: StudySetRegisters): StudySet | undefined {
 /**
  * Every live Study Set, sorted by name (code-point order) then id. Per-field LWW by HLC; a set is
  * deleted while its newest `StudySetDeleted` is newer than its newest user `StudySetSaved` (one
- * without `tag_rewrite`).
+ * without `tag_rewrite`). A filter saved before a starter-deck upgrade replaced its tags has the
+ * new ones too (`starter-set-tags.ts`).
  */
 export function listStudySets(state: CollectionState): StudySet[] {
   const regs = new Map<string, StudySetRegisters>();
   for (const ev of state.unknownEvents) {
     if (ev.type === 'StudySetSaved' || ev.type === 'StudySetDeleted') applyStudySetEvent(regs, ev);
   }
+  const renames = starterTagRenames(state);
   const out: StudySet[] = [];
   for (const [id, r] of regs) {
-    const set = liveStudySet(id, r);
+    const set = liveStudySet(id, r, renames);
     if (set) out.push(set);
   }
   out.sort((a, b) => compareCodeUnits(a.name, b.name) || compareCodeUnits(a.id, b.id));

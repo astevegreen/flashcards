@@ -348,6 +348,11 @@ export interface StarterDeckUpgradedPayload {
    * (`starters/upgrade.ts`). Absent before seed markers: such an upgrade saw none.
    */
   seen?: string[];
+  /**
+   * Old tag -> new tag, for a release that replaced the deck's tags. Study Sets saved before this
+   * event are read with the new ones too (`study/starter-set-tags.ts`).
+   */
+  tag_renames?: Record<string, string>;
 }
 
 /**

@@ -188,7 +188,7 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 - Every Korean starter word has one of 12 topics, its level and its part of speech: `Topic::Food & drink`, `Level::Beginner`, `POS::Noun`. The nine parts of speech of the word list are five: Noun, Verb, Adjective, Number, Other. The topics are in `content/starters/ko-topics.json`, the rest in `scripts/starters/tags.mjs`.
 - We write our own topic list. KRDict's categories are share-alike (CC BY-SA 2.0 KR), which `content/starters/README.md` rules out.
-- A deck added from an older release gets the new tags at launch. A word whose old tags the user changed is left alone, a tag they added stays, and a tag edit made on another device wins whichever arrives first. Study Sets that name an old tag follow.
+- A deck added from an older release gets the new tags at launch. A word whose old tags the user changed is left alone, a tag they added stays, and a tag edit made on another device wins whichever arrives first. Study Sets saved with an old tag find the new one too, without being rewritten.
 - A nested tag reads as "Topic › Food & drink" wherever it is only shown (`packages/ui/src/components/tagText.ts`). Text boxes keep `Topic::Food & drink`, because that is what is saved.
 
 ### Later: Suggest topics

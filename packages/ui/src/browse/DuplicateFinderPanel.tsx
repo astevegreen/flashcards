@@ -12,6 +12,7 @@ import {
   planDuplicateTagAdds,
 } from '@flash/core/duplicates';
 import { useMemo, useState } from 'react';
+import { tagText } from '../components/tagText.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { eventTimeMs } from '../state/useNow.ts';
 
@@ -52,7 +53,7 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
   const [shown, setShown] = useState(PAGE_SIZE);
   const [message, setMessage] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
-  const [tagText, setTagText] = useState(DUPLICATE_TAG);
+  const [newTags, setNewTags] = useState(DUPLICATE_TAG);
 
   const groups = useMemo(
     () => findDuplicateGroups(state, { acrossDecksOnly, distinguishHanja }),
@@ -119,12 +120,12 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
   };
 
   const tagSelected = () => {
-    const tags = tagText
+    const tags = newTags
       .split(/[;,]/)
       .map((t) => t.trim())
       .filter((t) => t.length > 0);
     if (tags.length === 0 || selectedIds.length === 0) return;
-    const quoted = tags.map((t) => '"' + t + '"').join(', ');
+    const quoted = tags.map((t) => '"' + tagText(t) + '"').join(', ');
     run(selectedIds, { kind: 'add_tags', tags }, `Added ${quoted} to`);
   };
 
@@ -237,14 +238,14 @@ export function DuplicateFinderPanel({ onOpen, onClose }: Readonly<DuplicateFind
               type="text"
               aria-label="Tag for the selected notes"
               data-testid="duplicate-tag-input"
-              value={tagText}
-              onChange={(e) => setTagText(e.target.value)}
+              value={newTags}
+              onChange={(e) => setNewTags(e.target.value)}
               className="w-28 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs"
             />
             <button
               type="submit"
               data-testid="duplicate-tag-selected"
-              disabled={selectedIds.length === 0 || tagText.trim() === ''}
+              disabled={selectedIds.length === 0 || newTags.trim() === ''}
               className={buttonClass}
             >
               Tag selected

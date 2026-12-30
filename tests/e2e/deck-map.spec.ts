@@ -103,6 +103,17 @@ test.describe('Deck map', () => {
     await expect(page.getByTestId('study-card')).toBeVisible();
   });
 
+  test('the Korean starter deck opens on its topics', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('onboarding-language-ko').click();
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await openDeckMap(page, 'Korean Starter');
+    await expect(page.getByTestId('map-topic-topic:topic::food & drink')).toContainText(
+      'Food & drink',
+    );
+    expect(await mapLabelProblems(page)).toEqual([]);
+  });
+
   test('maps a deck without tags by its own order, and studies one section', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await startInLibrary(page, 'deckmaporder');

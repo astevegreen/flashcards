@@ -14,6 +14,7 @@ import { isStrictHttpsUrl } from '@flash/core/sources';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaImage } from '../components/MediaImage.tsx';
 import { RichText } from '../components/RichText.tsx';
+import { tagText } from '../components/tagText.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useLibraryActions } from '../state/libraryActions.ts';
 import { parsePageMarkdownToAst, type AstNode } from './markdownAst.ts';
@@ -825,7 +826,7 @@ export function PageViewer({
                 key={tag}
                 className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--muted)]"
               >
-                #{tag}
+                #{tagText(tag)}
               </span>
             ))}
           </div>

@@ -9,6 +9,7 @@ import {
   type EventFactory,
   type KnownEvent,
 } from '../src/index.ts';
+import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
 import { deriveNoteId } from '../src/ids.ts';
 import LEGACY_TAGS from '../src/starters/generated/legacy-tags.ts';
@@ -29,6 +30,7 @@ import { defaultGrouping, deckGroupings } from '../src/stats/topic-groupings.ts'
 import { computeDeckTopicProgress } from '../src/stats/topics.ts';
 import { listStudySets } from '../src/study/custom-study.ts';
 import type { CardFilter } from '../src/study/filter.ts';
+import { filterNoteIds } from '../src/study/filter-lists.ts';
 
 /** The Korean starter deck's tags, and how a deck seeded before 1.5.0 gets them. */
 
@@ -231,40 +233,161 @@ describe('a deck seeded before 1.5.0', () => {
   });
 });
 
-describe('Study Sets that name an old starter tag', () => {
-  async function upgradedFilter(filter: CardFilter): Promise<CardFilter> {
+describe('a tags-only upgrade on other builds and threads', () => {
+  it('reaches the main thread through a worker patch', async () => {
     const a = device('dev-a');
     const seeded = await seed(a);
-    const saved = [
-      a.create('StudySetSaved', { set_id: 's', name: 'Mine', filter, mode: 'schedule' }, at(5)),
-    ];
-    const state = inTurn(seeded, saved);
-    applyEvents(state, await upgrade(a, state, 10));
-    return must(listStudySets(state)[0], 'set').filter;
+    const worker = inTurn(seeded);
+    const main = deserializeCollectionState(serializeCollectionState(worker));
+    mergeStatePatch(main, computeStatePatch(worker, await upgrade(a, worker, 10)));
+    expect(tagsOf(main)).toEqual(NEW);
+  });
+
+  it('shows once a snapshot from a build that only kept the event is opened', async () => {
+    const a = device('dev-a');
+    const old = inTurn(await seed(a));
+    const up = await upgrade(a, old, 10);
+    // An older build applies the other events and keeps this one as an unknown event.
+    old.unknownEvents.push(...(up as unknown as typeof old.unknownEvents));
+    expect(tagsOf(old)).toEqual(OLD);
+    expect(tagsOf(deserializeCollectionState(serializeCollectionState(old)))).toEqual(NEW);
+  });
+});
+
+describe('Study Sets that name an old starter tag', () => {
+  type Logs = { seeded: KnownEvent[]; saved: KnownEvent[]; up: KnownEvent[] };
+  const save = (factory: EventFactory, filter: CardFilter, minutes: number) => [
+    factory.create(
+      'StudySetSaved',
+      { set_id: 's', name: 'Mine', filter, mode: 'schedule' },
+      at(minutes),
+    ),
+  ];
+  async function upgradedLogs(filter: CardFilter, own: KnownEvent[] = []): Promise<Logs> {
+    const a = device('dev-a');
+    const seeded = [...(await seed(a)), ...own];
+    const saved = save(a, filter, 5);
+    return { seeded, saved, up: await upgrade(a, inTurn(seeded, saved), 10) };
   }
-  const tags = (filter: CardFilter) => [...(filter.categories?.tags ?? [])].sort(compareCodeUnits);
+  const setIn = (state: CollectionState) => must(listStudySets(state)[0], 'set').filter;
+  const tagsIn = (filter: CardFilter) =>
+    [...(filter.categories?.tags ?? [])].sort(compareCodeUnits);
+  const ctx = { nowMs: at(100), tzOffsetMinutes: 0 };
+  const DECK = { deckIds: [DECK_ID] };
 
-  it('get the new tag in its place when they are about this deck alone', async () => {
-    const filter = await upgradedFilter({
-      deckIds: [DECK_ID],
-      categories: { mode: 'all', tags: ['nikl-a', 'verb'] },
+  it.each<[string, CardFilter, string, string[]]>([
+    [
+      'any, this deck',
+      { ...DECK, categories: { mode: 'any', tags: ['verb'] } },
+      'any',
+      ['pos::verb', 'verb'],
+    ],
+    [
+      'any, every deck',
+      { categories: { mode: 'any', tags: ['verb', 'x'] } },
+      'any',
+      ['pos::verb', 'verb', 'x'],
+    ],
+    [
+      'none',
+      { ...DECK, categories: { mode: 'none', tags: ['numeral'] } },
+      'none',
+      ['numeral', 'pos::number'],
+    ],
+    [
+      'all of one tag',
+      { categories: { mode: 'all', tags: ['verb'] } },
+      'any',
+      ['pos::verb', 'verb'],
+    ],
+    [
+      'all of several, this deck',
+      { ...DECK, categories: { mode: 'all', tags: ['nikl-a', 'verb'] } },
+      'all',
+      ['level::beginner', 'pos::verb'],
+    ],
+    [
+      'all of several, every deck',
+      { categories: { mode: 'all', tags: ['nikl-a', 'verb'] } },
+      'all',
+      ['nikl-a', 'verb'],
+    ],
+    [
+      'another deck',
+      { deckIds: ['other'], categories: { mode: 'any', tags: ['verb'] } },
+      'any',
+      ['verb'],
+    ],
+    ['other tags', { categories: { mode: 'any', tags: ['exam'] } }, 'any', ['exam']],
+  ])('are read with the new one (%s)', async (_name, filter, mode, tags) => {
+    const { seeded, saved, up } = await upgradedLogs(filter);
+    for (const order of everyOrder([seeded, saved, up])) {
+      const next = setIn(inTurn(...order));
+      expect(next.categories?.mode).toBe(mode);
+      expect(tagsIn(next)).toEqual(tags);
+    }
+    expect(up.some((e) => e.type === 'StudySetSaved')).toBe(false);
+  });
+
+  it('keep the user’s own words, and words whose tags they changed', async () => {
+    const b = device('dev-b');
+    const own = setTags(b, ['noun'], 1);
+    const mine: KnownEvent = b.create(
+      'NoteUpserted',
+      {
+        note_id: 'mine',
+        deck_id: DECK_ID,
+        source_key: 'mine',
+        fields: { word: '나비' },
+        tags: ['noun'],
+      },
+      at(2),
+    );
+    const filter: CardFilter = { ...DECK, categories: { mode: 'any', tags: ['noun'] } };
+    const { seeded, saved, up } = await upgradedLogs(filter, [...own, mine]);
+    const before = inTurn(seeded, saved);
+    const after = inTurn(seeded, saved, up);
+    const old = filterNoteIds(before, setIn(before), ctx);
+    const now = filterNoteIds(after, setIn(after), ctx);
+    expect([...old].filter((id) => !now.has(id))).toEqual([]);
+    expect(now.has('mine') && now.has(NOTE_ID)).toBe(true);
+  });
+
+  it('an edit made elsewhere before the upgrade synced is never lost, in any order', async () => {
+    const { seeded, saved, up } = await upgradedLogs({
+      categories: { mode: 'any', tags: ['verb'] },
     });
-    expect(tags(filter)).toEqual(['level::beginner', 'pos::verb']);
-    expect(filter.categories?.mode).toBe('all');
+    const edit = save(
+      device('dev-b'),
+      { ...DECK, states: ['due'], categories: { mode: 'any', tags: ['verb'] } },
+      7,
+    );
+    for (const order of everyOrder([seeded, saved, up, edit])) {
+      const next = setIn(inTurn(...order));
+      expect(next.states).toEqual(['due']);
+      expect(next.deckIds).toEqual([DECK_ID]);
+      expect(tagsIn(next)).toEqual(['pos::verb', 'verb']);
+    }
   });
 
-  it('get it beside the old one when they reach other decks', async () => {
-    expect(tags(await upgradedFilter({ categories: { mode: 'any', tags: ['verb'] } }))).toEqual([
-      'pos::verb',
-      'verb',
-    ]);
+  it('saved after the upgrade are read as saved', async () => {
+    const { seeded, saved, up } = await upgradedLogs({});
+    const later = save(device('dev-b'), { categories: { mode: 'any', tags: ['verb'] } }, 20);
+    expect(tagsIn(setIn(inTurn(seeded, saved, up, later)))).toEqual(['verb']);
   });
 
-  it.each<[string, CardFilter]>([
-    ['another deck', { deckIds: ['other'], categories: { mode: 'any', tags: ['verb'] } }],
-    ['other tags', { categories: { mode: 'any', tags: ['exam'] } }],
-    ['all of several tags anywhere', { categories: { mode: 'all', tags: ['verb'] } }],
-  ])('stay as they are when they are about %s', async (_name, filter) => {
-    expect(tags(await upgradedFilter(filter))).toEqual(filter.categories?.tags);
+  it('ignore malformed renames', async () => {
+    const a = device('dev-a');
+    const seeded = await seed(a);
+    const saved = save(a, { categories: { mode: 'any', tags: ['verb'] } }, 5);
+    for (const tag_renames of [null, 'x', ['verb'], { verb: 1 }, { verb: ' ' }]) {
+      const event = a.create(
+        'StarterDeckUpgraded',
+        { deck_id: DECK_ID, package_version: '1.5.0' },
+        at(9),
+      );
+      const bad = { ...event, payload: { ...event.payload, tag_renames } } as unknown as KnownEvent;
+      expect(tagsIn(setIn(inTurn(seeded, saved, [bad])))).toEqual(['verb']);
+    }
   });
 });

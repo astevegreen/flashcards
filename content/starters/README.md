@@ -99,8 +99,11 @@ dropped.
   swaps them only while the note still has all of them and keeps any tag the user added; a note
   whose old tags were changed is left alone. `StarterNoteUpgraded.tags` holds the new list and the
   time of the tags it replaces, so a tag edit this device had not seen wins in any order. An app
-  older than 1.5.0 ignores it and shows the old tags. A saved Study Set that names an old tag gets the
-  new one: in its place when the set is about this deck alone, beside it otherwise.
+  older than 1.5.0 ignores it and shows the old tags. `StarterDeckUpgraded.tag_renames` records
+  which tag became which, and a Study Set saved before it is read with both
+  (`packages/core/src/study/starter-set-tags.ts`); the saved set is never rewritten. Because parts of
+  speech were folded, a set of pronouns now picks every noun of the deck. A set saved on an app older
+  than 1.5.0 after the upgrade keeps only the old tag.
 
 The upgrade only runs while the catalog is at `STARTER_UPGRADE_TARGET` (1.5.0). A release that
 changes deck text again must first teach the upgrade the outgoing release's values (a formula over
