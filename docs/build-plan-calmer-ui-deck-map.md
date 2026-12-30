@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 4 are merged (PRs #382 to #385) and step 5 is built (branch `feat/deck-map`). Next: step 6, after its question in "Ask the owner".
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). Next: step 6, which the owner split in four on 2026-12-29 so that the map works for any deck, not only ours.
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 
@@ -30,15 +30,19 @@ Drawn from another study app whose look the owner likes. We borrow ideas only, n
 
 Each step is its own branch and pull request.
 
-| Step | What                               | Size                          | Needs             |
-| ---- | ---------------------------------- | ----------------------------- | ----------------- |
-| 1    | Quieter study screen               | Medium                        | Nothing           |
-| 2    | Simpler deck rows                  | Small to medium               | Nothing           |
-| 3    | Settings rows show values          | Small to medium               | Nothing           |
-| 4    | Topic progress counts (no screen)  | Small to medium               | Nothing           |
-| 5    | Deck map, first version, clickable | Large                         | 2 and 4           |
-| 6    | Topics for the Korean starter deck | Medium, plus content checking | An owner decision |
-| 7    | Shared Hanja on the map            | Medium                        | 5                 |
+| Step  | What                                | Size                          | Needs                       |
+| ----- | ----------------------------------- | ----------------------------- | --------------------------- |
+| 1     | Quieter study screen                | Medium                        | Nothing                     |
+| 2     | Simpler deck rows                   | Small to medium               | Nothing                     |
+| 3     | Settings rows show values           | Small to medium               | Nothing                     |
+| 4     | Topic progress counts (no screen)   | Small to medium               | Nothing                     |
+| 5     | Deck map, first version, clickable  | Large                         | 2 and 4                     |
+| 6a    | "Group by" on the map               | Medium                        | 5                           |
+| 6b    | A useful map for decks without tags | Medium                        | 6a                          |
+| 6c    | Imports keep the column name        | Medium                        | Nothing                     |
+| 6d    | Topics for the Korean starter deck  | Medium, plus content checking | 6a                          |
+| 7     | Shared Hanja on the map             | Medium                        | 6a                          |
+| Later | Suggest topics                      | Large                         | 6a, a design with the owner |
 
 ### Step 1: Quieter study screen
 
@@ -151,14 +155,45 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 **Done when:** at 320 px, on a deck with 30 topics and in all eight preset themes, labels don't overlap; a topic starts studying in two taps; a deck's four state counts add up to its studyable cards; e2e covers map → topic → study, and the nothing-ready case.
 
-### Step 6: Topics for the Korean starter deck
+### Step 6: A map for any deck
 
-**The problem:** tags can carry topics, but the Korean starter words don't have any. They are tagged by level and part of speech (`nikl-a`, `verb`; `scripts/starters/lib.mjs`). Without this step their map would show "verb" and "noun", not "food" and "travel". The owner's own tagged decks work from step 5.
+**Owner, 2026-12-29:** the map must work whatever decks people make or import. Build the general map first, then the Korean topics.
 
-- This overlaps the deferred "Review and consolidate tags" item in `docs/follow-ups.md`, which proposes `topic::`, `level::` and `pos::`. Do the two together.
-- With those names, the map uses `topic::` tags when a deck has any, and otherwise all tags.
-- KRDict, the Korean dictionary source, has topic categories, but its licence is share-alike (CC BY-SA 2.0 KR). Check what that means for the starter deck first, or write our own short topic list.
+**The problem:** the map reads any deck's tags correctly, but it can't tell which tags are topics. A deck tagged with topic, level and part of speech shows "Food", "Level 2" and "verb" side by side. A deck without tags shows nothing.
+
+**The rule for all of step 6:** the map and import code never names our own decks. The Korean starter deck gets a good map by the same rules as an imported one. (The starter build and upgrade in 6d are about that deck, so they do name it.)
+
+#### 6a: Group by
+
+- A **grouping** is a tag with subtopics that covers at least half of the deck's cards: `topic::food` and `topic::travel` make the grouping "Topic". **All tags** is always there and is the map as step 5 built it.
+- A **Group by** choice on the deck's own level lists them. It is hidden when there is only one.
+- The map opens on the best one: a grouping whose name means topic (topic, theme, subject and the like, in the app's languages), else one that covers nearly every card, else All tags. A half-covering branch such as `food::` is offered but never chosen by itself, because it would hide the other topics.
+- The choice is remembered for each deck on this device. If that grouping is gone, the map goes back to the best one.
+- Cards outside the grouping are listed as "Other cards" and can be studied, so nothing disappears.
+
+#### 6b: Decks without tags
+
+- Group by gets a grouping every deck has: **Deck order**, in sections ("Words 1–25"). A deck without tags opens on it instead of on "Add tags to see topics here".
+- Studying a section needs a new filter criterion. Saved Study Sets sync to older versions that would ignore it, so settle that first.
+
+#### 6c: Imports keep the column name
+
+- Today, in Bring my cards, "Topic", "Level" and "Lesson" columns all become plain tags, and the column name is lost (`applyColumnTargets` in `packages/core/src/import/column-mapping.ts`, and the mapped path in `csv.ts`). Keep it: a "Lesson" column gives `lesson::3`.
+- Two more paths to settle: linked sheets (`packages/core/src/sources/tabular.ts`) also turn a tags column into plain tags, and a CSV read without a mapping (cloud files, the CLI) ignores those columns with an `unknown_header` warning.
+- New imports only. A linked sheet or a repeated import must not retag or duplicate cards that are already there. A column called "Tags" or "Category" stays plain.
+
+#### 6d: Topics for the Korean starter deck
+
+- The Korean starter words are tagged by level and part of speech only (`nikl-a`, `verb`; `scripts/starters/lib.mjs`). Give them `topic::`, `level::` and `pos::` tags, together with "Review and consolidate tags" in `docs/follow-ups.md`.
+- We write our own topic list. KRDict's categories are share-alike (CC BY-SA 2.0 KR), which `content/starters/README.md` rules out. A draft puts all 145 words in 12 topics (branch `feat/starter-topics`, `content/starters/ko-topics.json`).
 - Existing users' starter notes need an upgrade that never overwrites tags they changed (`packages/core/src/starters/upgrade.ts`).
+- Ask the owner first: the 12 topics, and how a `::` tag reads in Library and the study filter. Recommend "Topic › Food".
+
+### Later: Suggest topics
+
+**Owner, 2026-12-29: a planned item, not part of step 6.** For a deck without topics, the app offers to sort its words into topics. You check the suggestions, change what you like, and only then are they saved as ordinary `topic::` tags. The map must never depend on it.
+
+To settle in its design: where suggestions come from. A word list works offline but knows only common words in the languages we cover. AI covers any deck, but sends the words to a service, costs money, and needs the user's own key or agreement.
 
 ### Step 7: Shared Hanja
 
@@ -170,11 +205,13 @@ Only the first affects the early work; the others can wait for their step.
 
 1. **Before step 4: are the four states right?** Answered 2026-12-29: yes. Mastered at 21 days or more, Needs work at 3 misses.
 2. **Before step 5: what should a tap on a topic do?** Answered 2026-12-29: open the small sheet, with **Study this topic** on it.
-3. **Before step 6: do the deferred tag clean-up now?** Recommend yes, because the built-in Korean deck has no topics without it.
+3. **Before step 6: do the deferred tag clean-up now?** Answered 2026-12-29: yes, as part of step 6d.
+4. **A map for any deck, or only for the Korean deck?** Answered 2026-12-29: general first, then the Korean topics. "Suggest topics" is a planned item for later.
+5. **Before step 6d: are the 12 draft topics right, and do tags read as "Topic › Food"?** Recommend yes to both.
 
 ## Checks for every step
 
 - Start from `origin/main` in a new worktree, and follow `AGENTS.md` and the pull request steps in `CLAUDE.md`.
 - Give the initial bundle size before and after.
-- Show the owner before and after screenshots at phone width before merging steps 1, 2, 3 and 5, because these are visible design changes.
-- Model: Opus at high effort for steps 1, 4, 5 and 7; Sonnet at medium effort for steps 2 and 3, once step 1 has set the style.
+- Show the owner before and after screenshots at phone width before merging steps 1, 2, 3, 5, 6a and 6b, because these are visible design changes.
+- Model: Opus at high effort for steps 1, 4, 5, 6a to 6d and 7; Sonnet at medium effort for steps 2 and 3, once step 1 has set the style.
