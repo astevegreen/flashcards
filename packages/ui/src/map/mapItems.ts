@@ -20,7 +20,7 @@ export interface MapItem {
   topicKey?: string;
   label: string;
   /** What the Study button calls it. */
-  noun: 'topic' | 'deck' | 'cards';
+  noun: 'topic' | 'section' | 'deck' | 'cards';
   counts: TopicCounts;
   /** Omitted = the whole deck. */
   filter?: CardFilter;
@@ -97,9 +97,9 @@ export function mapLevel(
       id: `topic:${node.key}`,
       topicKey: node.key,
       label: node.label,
-      noun: 'topic',
+      noun: node.noteIds ? 'section' : 'topic',
       counts: node.counts,
-      filter: topicFilter(deck.id, node.key),
+      filter: topicFilter(deck.id, node),
       suggested,
       overlooked: isOverlooked,
       notes: [

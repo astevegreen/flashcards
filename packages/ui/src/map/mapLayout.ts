@@ -43,8 +43,11 @@ function columnCount(width: number, textScale: number): number {
   return fits(3, MIN_CELL_WIDTH) ? 3 : 1;
 }
 
-/** `width` in CSS px; `textScale` is the reader's text size against the usual 16 px. */
-export function layoutMap(count: number, width: number, textScale = 1): MapLayout {
+/**
+ * `width` in CSS px; `textScale` is the reader's text size against the usual 16 px. `inOrder` gives
+ * the same cells from the top down, left to right, for topics that follow one another.
+ */
+export function layoutMap(count: number, width: number, textScale = 1, inOrder = false): MapLayout {
   const columns = columnCount(width, textScale);
   const cellWidth = Math.min(width / columns, MAX_CELL_WIDTH * textScale);
   const label =
@@ -67,6 +70,7 @@ export function layoutMap(count: number, width: number, textScale = 1): MapLayou
     (a, b) => a.distance - b.distance || pair(a) - pair(b) || a.row - b.row || a.column - b.column,
   );
   const used = cells.slice(0, count);
+  if (inOrder) used.sort((a, b) => a.row - b.row || a.column - b.column);
 
   const top = Math.min(0, ...used.map((c) => c.row));
   const bottom = Math.max(0, ...used.map((c) => c.row));

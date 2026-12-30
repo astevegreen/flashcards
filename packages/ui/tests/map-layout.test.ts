@@ -9,6 +9,17 @@ const counts = (patch: Partial<Omit<TopicCounts, 'total'>>): TopicCounts => {
 };
 
 describe('layoutMap', () => {
+  it.each([240, 304, 390, 840])('reads from the top down in order at %i px', (width) => {
+    const plain = layoutMap(9, width);
+    const ordered = layoutMap(9, width, 1, true);
+    for (const [i, a] of ordered.topics.entries()) {
+      const next = ordered.topics[i + 1];
+      if (next) expect(next.y > a.y || (next.y === a.y && next.x > a.x)).toBe(true);
+    }
+    const cells = (map: typeof plain) => new Set(map.topics.map(({ x, y }) => `${x},${y}`));
+    expect(cells(ordered)).toEqual(cells(plain));
+  });
+
   it.each([
     [240, 1],
     [304, 1],
