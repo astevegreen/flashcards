@@ -384,7 +384,8 @@ describe('Study header ⋯ menu', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(menu.hidden).toBe(true);
-    expect(document.activeElement).toBe(more);
+    // Focus leaves ⋯, as with a native popover, so Space reveals the card.
+    expect(document.activeElement).not.toBe(more);
 
     await click(more);
     expect(menu.hidden).toBe(false);
