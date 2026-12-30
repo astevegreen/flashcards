@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
-import { chooseDirection, openDeckOptions } from './helpers/library.ts';
+import { chooseDirection, openDeckMenu, openDeckOptions } from './helpers/library.ts';
 
 // Minimal valid 44-byte WAV (PCM 8kHz mono) for upload & playback tests
 const VALID_WAV_BUFFER = Buffer.from([
@@ -614,7 +614,8 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
 
     // Switch exclusively to the new custom layout and study
     // (Adding the layout already enabled it on the deck.)
-    await expect(koRow.getByRole('button', { name: 'CustomAudioCheck' })).toHaveAttribute(
+    const menu = await openDeckMenu(koRow);
+    await expect(menu.getByRole('button', { name: 'CustomAudioCheck' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );

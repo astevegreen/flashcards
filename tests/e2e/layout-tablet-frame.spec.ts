@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { deckRow, openDeckOptions } from './helpers/library.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
 
 /**
@@ -55,9 +56,10 @@ for (const viewport of SIZES) {
       await expectAboveBottomInset(page, 'study-card');
       await expectAboveBottomInset(page, 'sidebar-sync-badge');
 
-      // Decks with the Import / Export panel open is taller than the screen in both orientations:
+      // Decks with a deck's Options and the Import / Export panel open is taller than the screen in both orientations:
       // it scrolls inside the column while the document and the rail stay put.
       await openRailTab(page, 'Decks');
+      await openDeckOptions(deckRow(page));
       await page.getByTestId('import-export-btn').click();
       await expect(page.locator('#import-export-region')).toBeVisible();
       let doc = await documentScroll(page);

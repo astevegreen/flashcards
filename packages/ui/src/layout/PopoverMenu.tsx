@@ -89,6 +89,8 @@ export function PopoverMenu({
       setVisit((v) => v + 1);
     }
     if (blurTriggerOnClose) triggerRef.current?.blur();
+    // A native popover gives focus back by itself.
+    else if (!SUPPORTS_POPOVER) triggerRef.current?.focus();
   };
 
   // Every way a native popover closes (an item, Escape, a tap outside, the trigger) ends here.

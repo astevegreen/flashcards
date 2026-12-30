@@ -74,6 +74,8 @@ describe('Deck row', () => {
     const options = must(byTestId(m, `deck-options-btn-${DECK}`), 'Options');
     await click(options);
     expect(options.textContent).toBe('Hide options');
+    // Without the Popover API too, choosing an item leaves focus on ⋯, not on the hidden item.
+    expect(document.activeElement).toBe(byTestId(m, `deck-menu-btn-${DECK}`));
     const hide = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Hide');
     await click(must(hide, 'Hide'));
     expect(options.textContent).toBe('Options');
