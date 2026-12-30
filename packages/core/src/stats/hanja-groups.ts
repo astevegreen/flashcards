@@ -1,6 +1,14 @@
 import { compareCodeUnits } from '../compare.ts';
-import type { NoteType } from '../model/types.ts';
-import { noteHanja, noteKeyText } from '../tags/duplicates.ts';
+import { noteField } from '../model/note-fields.ts';
+import type { Note, NoteType } from '../model/types.ts';
+import { stripRichText } from '../parsers/rich-text.ts';
+import { stripRuby } from '../parsers/ruby.ts';
+import {
+  duplicateHanjaField,
+  duplicateKeyField,
+  noteHanja,
+  noteKeyText,
+} from '../tags/duplicates.ts';
 import { sumWordCounts, latestWordAnswer, type SectionWord } from './deck-sections.ts';
 import type { TopicNode } from './topics.ts';
 
@@ -31,6 +39,34 @@ function commonReading(readings: ReadonlyMap<string, number>): string | undefine
   return [...readings].sort(([a, n], [b, m]) => m - n || compareCodeUnits(a, b))[0]?.[0];
 }
 
+const MEANING_KEYS = new Set(['meaning', 'translation', 'explanation', 'definition']);
+
+/**
+ * A Korean note as one line of a word list, without markup. A note type from elsewhere may call its
+ * meaning anything (English, Back), so the first text field that is neither word nor Hanja serves.
+ */
+export function wordAndMeaning(
+  note: Note,
+  noteType: NoteType | undefined,
+): { word: string; meaning: string } {
+  const taken = [duplicateKeyField(noteType), duplicateHanjaField(noteType)];
+  const rest = (noteType?.fields ?? []).filter((f) => f.kind === 'text' && !taken.includes(f.key));
+  const field = rest.find((f) => MEANING_KEYS.has(f.key)) ?? rest[0];
+  const meaning = field ? (noteField(note, field.key) ?? '') : '';
+  return {
+    word: noteKeyText(note, noteType, 'ko'),
+    meaning: stripRuby(stripRichText(meaning)),
+  };
+}
+
+/** The Hangul of a word: of its key field, else (a word written in Hanja) of its Hanja field. */
+function hangulSyllables(note: Note, noteType: NoteType | undefined): readonly string[] {
+  const inKey = noteKeyText(note, noteType, 'ko').match(HANGUL_SYLLABLES);
+  const field = duplicateHanjaField(noteType);
+  if (inKey || field === undefined) return inKey ?? [];
+  return (noteField(note, field) ?? '').match(HANGUL_SYLLABLES) ?? [];
+}
+
 /** A word's Hanja, each once, with the reading its Hangul shows for it. */
 function readCharacters(
   { note }: SectionWord,
@@ -39,7 +75,7 @@ function readCharacters(
   const characters = [...noteHanja(note, noteType)];
   const found = new Map<string, string | undefined>();
   if (characters.length === 0) return found;
-  const syllables = noteKeyText(note, noteType, 'ko').match(HANGUL_SYLLABLES) ?? [];
+  const syllables = hangulSyllables(note, noteType);
   const readable = syllables.length === characters.length;
   for (const [i, character] of characters.entries()) {
     if (character === ITERATION_MARK || found.has(character)) continue;

@@ -1,9 +1,14 @@
 // The deck map grouped by the Hanja a Korean deck's words share.
 import { describe, expect, it } from 'vitest';
-import { createEventFactory, replayAllEvents, type CollectionState } from '../src/events/replay.ts';
+import {
+  applyEvents,
+  createEventFactory,
+  replayAllEvents,
+  type CollectionState,
+} from '../src/events/replay.ts';
 import { createHlcState } from '../src/hlc.ts';
 import { deriveNoteId } from '../src/ids.ts';
-import { BUILTIN_NOTE_TYPE_IDS } from '../src/model/presets.ts';
+import { BUILTIN_NOTE_TYPE_IDS, BUILTIN_NOTE_TYPES } from '../src/model/presets.ts';
 import {
   computeDeckTopicProgress,
   deckGroupings,
@@ -13,6 +18,7 @@ import {
   splitMapTopics,
   suggestTopic,
   topicFilter,
+  wordAndMeaning,
 } from '../src/stats/index.ts';
 import { filterCards } from '../src/study/filter.ts';
 
@@ -113,6 +119,45 @@ describe('shared Hanja', () => {
     if (!note) throw new Error('no note');
     note.archived = true;
     expect(labels(state)).toEqual([]);
+  });
+
+  it('leaves out a word whose cards are all suspended', () => {
+    const state = deckOf([...SCHOOL, ['학년', '學年']]);
+    const suspend = (word: string) => {
+      const f = createEventFactory('dev-b', 0, createHlcState('dev-b', T0 + 1000));
+      const cards = [...state.cards.values()].filter((c) => c.note_id === deriveNoteId(DECK, word));
+      applyEvents(
+        state,
+        cards.map((c) => f.create('CardSuspended', { card_id: c.id, reason: 'manual' }, T0 + 1000)),
+      );
+    };
+    suspend('대학');
+    expect(hanjaOf(state)[0]?.noteIds).toEqual(idsOf(['학교', '학생', '학년']));
+    suspend('학년');
+    expect(hanjaOf(state)).toEqual([]);
+  });
+
+  it('reads a word written in Hanja off its Hanja field', () => {
+    const state = deckOf([
+      ['學校', '학교'],
+      ['學生', '학생'],
+      ['大學', '대학'],
+    ]);
+    expect(labels(state)).toEqual(['學 학']);
+  });
+
+  it('lists a word and its meaning without markup, whatever the fields are called', () => {
+    const vocab = BUILTIN_NOTE_TYPES.find((t) => t.id === BUILTIN_NOTE_TYPE_IDS.VOCAB_KO);
+    const [note] = deckOf([['學年[학년]', '']]).notes.values();
+    if (!vocab || !note) throw new Error('no note');
+    note.fields = { word: '學年[학년]', hanja: '學年', meaning: '{b:school} year' };
+    expect(wordAndMeaning(note, vocab)).toEqual({ word: '학년', meaning: 'school year' });
+
+    const text = (key: string) => ({ key, label: key, kind: 'text' as const, lang: 'ko' });
+    const anki = { ...vocab, fields: ['constructor', 'hanja', 'english'].map(text) };
+    note.fields = { hanja: '學年', english: 'school year' };
+    expect(wordAndMeaning(note, anki)).toEqual({ word: '', meaning: 'school year' });
+    expect(wordAndMeaning(note, undefined)).toEqual({ word: '', meaning: '' });
   });
 
   it('is for Korean decks', () => {

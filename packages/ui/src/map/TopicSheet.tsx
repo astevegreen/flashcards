@@ -1,5 +1,4 @@
-import { stripRichText } from '@flash/core';
-import { noteKeyField, type TopicCounts } from '@flash/core/stats';
+import { wordAndMeaning, type TopicCounts } from '@flash/core/stats';
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import type { LocalClock } from '../state/useNow.ts';
@@ -63,10 +62,8 @@ function SharedWords({ noteIds }: Readonly<{ noteIds: readonly string[] }>) {
   const words = noteIds.flatMap((id) => {
     const note = state.notes.get(id);
     const deck = note && state.decks.get(note.deck_id);
-    const field = deck && noteKeyField(state.noteTypes.get(deck.note_type_id));
-    if (!note || field === undefined) return [];
-    const text = (key: string) => stripRichText(note.fields[key] ?? '');
-    return [{ id, word: text(field), meaning: text('meaning') }];
+    if (!deck) return [];
+    return [{ id, ...wordAndMeaning(note, state.noteTypes.get(deck.note_type_id)) }];
   });
   return (
     <ul
@@ -77,7 +74,7 @@ function SharedWords({ noteIds }: Readonly<{ noteIds: readonly string[] }>) {
     >
       {words.map(({ id, word, meaning }) => (
         <li key={id} className="flex gap-3 py-1">
-          <span lang="ko" className="shrink-0 font-semibold">
+          <span lang="ko" className="max-w-[60%] shrink-0 break-words font-semibold">
             {word}
           </span>
           <span className="min-w-0 break-words text-[var(--muted)]">{meaning}</span>
