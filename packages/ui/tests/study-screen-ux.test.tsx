@@ -414,6 +414,23 @@ describe('Study options in the ⋯ menu, without the Popover API', () => {
     await click(must(byTestId(m, 'study-more-menu-btn')));
     expect(menu.hidden).toBe(false);
     expect(panel().hidden).toBe(true);
+
+    // Closing with ⋯ itself also folds the options away.
+    const more = must(byTestId<HTMLElement>(m, 'study-more-menu-btn'));
+    await click(must(byTestId(m, 'study-options-btn')));
+    expect(panel().hidden).toBe(false);
+    await click(more);
+    expect(menu.hidden).toBe(true);
+    await click(more);
+    expect(panel().hidden).toBe(true);
+
+    // Escape gives focus back to the page, not to ⋯.
+    more.focus();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).not.toBe(more);
   }, 30_000);
 });
 

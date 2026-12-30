@@ -64,7 +64,8 @@ export function PopoverMenu({
       if (e.key !== 'Escape') return;
       setOpen(false);
       setVisit((v) => v + 1);
-      triggerRef.current?.focus();
+      if (blurTriggerOnClose) triggerRef.current?.blur();
+      else triggerRef.current?.focus();
     };
     const onPointer = (e: PointerEvent) => {
       if (wrapRef.current?.contains(e.target as Node)) return;
@@ -77,7 +78,7 @@ export function PopoverMenu({
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
     };
-  }, [open]);
+  }, [open, blurTriggerOnClose]);
 
   const close = () => {
     if (SUPPORTS_POPOVER) menuRef.current?.hidePopover();
@@ -113,7 +114,7 @@ export function PopoverMenu({
         popoverTarget={SUPPORTS_POPOVER ? menuId : undefined}
         aria-expanded={SUPPORTS_POPOVER ? undefined : open}
         aria-controls={SUPPORTS_POPOVER ? undefined : menuId}
-        onClick={SUPPORTS_POPOVER ? undefined : () => setOpen((v) => !v)}
+        onClick={SUPPORTS_POPOVER ? undefined : () => (open ? close() : setOpen(true))}
         className={triggerClassName}
       >
         {triggerLabel}
