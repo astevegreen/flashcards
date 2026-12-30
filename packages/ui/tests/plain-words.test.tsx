@@ -22,7 +22,9 @@ afterEach(async () => {
 
 describe('plain words', () => {
   it('Stats shows the plain word and keeps the precise term readable', async () => {
-    mounted = await mountWithApp(<StatsScreen />, { initialEvents: sampleEvents() });
+    mounted = await mountWithApp(<StatsScreen onStudyDeck={() => {}} />, {
+      initialEvents: sampleEvents(),
+    });
     const card = must(byTestId(mounted, 'stats-retention-card'));
     expect(card.getAttribute('aria-label')).toBe('Remembered (True retention)');
     const title = must(card.querySelector('h2 [title="True retention"]'));
@@ -35,7 +37,9 @@ describe('plain words', () => {
   });
 
   it('Hardest cards lists only missed cards, most missed first, and says how often', async () => {
-    mounted = await mountWithApp(<StatsScreen />, { initialEvents: sampleEvents() });
+    mounted = await mountWithApp(<StatsScreen onStudyDeck={() => {}} />, {
+      initialEvents: sampleEvents(),
+    });
     const m = mounted;
     expect(byTestId(m, 'stats-hardest-empty')?.textContent).toBe('No missed cards here yet.');
     const [once, twice, known] = [...m.app().state.cards.values()].map((c) => c.id);

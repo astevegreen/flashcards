@@ -2,7 +2,7 @@
 // A card just answered comes back later today. Study, Decks and the deck's description say so
 // instead of "0 learning", which reads as if the card were lost.
 import { act, useEffect, useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeckOverview } from '../src/library/DeckDescription.tsx';
 import { LibraryScreen } from '../src/screens/LibraryScreen.tsx';
 import { StudyScreen } from '../src/screens/StudyScreen.tsx';
@@ -10,8 +10,13 @@ import { flush, mountWithApp, must, sampleEvents, type Mounted } from './helpers
 import { byTestId, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
 let mounted: Mounted | undefined;
+// Midday: in the last minute before the 04:00 rollover, a card due in a minute is due tomorrow.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 12) });
+});
 afterEach(async () => {
   mounted = await teardownMounted(mounted);
+  vi.useRealTimers();
 });
 
 let openDecks: () => void = () => {};

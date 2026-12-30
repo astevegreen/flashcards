@@ -19,6 +19,7 @@ export function DeckRowMenu({
   deckName,
   optionsOpen,
   onViewCards,
+  onOpenMap,
   onAddCard,
   onToggleOptions,
   children,
@@ -27,11 +28,18 @@ export function DeckRowMenu({
   deckName: string;
   optionsOpen: boolean;
   onViewCards: (() => void) | undefined;
+  onOpenMap: () => void;
   onAddCard: () => void;
   onToggleOptions: () => void;
   children: ReactNode;
 }>) {
   const items: PopoverMenuItem[] = [
+    {
+      testId: `deck-map-btn-${deckId}`,
+      label: 'Map',
+      onSelect: onOpenMap,
+      className: ITEM_CLASS,
+    },
     {
       testId: `add-card-${deckId}`,
       label: 'Add card',

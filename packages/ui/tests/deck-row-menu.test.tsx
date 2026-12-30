@@ -49,6 +49,7 @@ describe('Deck row', () => {
     expect(labels(menu.querySelectorAll('button'))).toEqual([
       'Draw',
       'View cards',
+      'Map',
       'Add card',
       'Options',
     ]);

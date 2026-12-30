@@ -1,0 +1,394 @@
+// @vitest-environment happy-dom
+// The deck map: topics around their deck, the sheet a topic opens, and what its button sets up.
+import {
+  BUILTIN_NOTE_TYPE_IDS,
+  createEventFactory,
+  createHlcState,
+  deriveNoteId,
+  type EventFactory,
+  type FlashEvent,
+  type ReviewRating,
+} from '@flash/core';
+import { act, useEffect } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import DeckMapScreen from '../src/map/DeckMapScreen.tsx';
+import { useDeckMap } from '../src/map/useDeckMap.tsx';
+import { StatsScreen } from '../src/screens/StatsScreen.tsx';
+import {
+  setStudyFilter,
+  useStudyFilter,
+  type ActiveStudyFilter,
+} from '../src/study/filterStore.ts';
+import { flush, mountWithApp, must, type Mounted } from './helpers/app-harness.tsx';
+import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+
+const DECK = 'map-deck';
+const T0 = Date.UTC(2026, 10, 1);
+const DAY = 86_400_000;
+const BOTH_DIRECTIONS = ['layout:vocab-ja:recognition', 'layout:vocab-ja:production'];
+
+let mounted: Mounted | undefined;
+let running: ActiveStudyFilter | undefined;
+afterEach(async () => {
+  setStudyFilter(undefined);
+  mounted = await teardownMounted(mounted);
+});
+
+function FilterProbe() {
+  const filter = useStudyFilter();
+  useEffect(() => {
+    running = filter;
+  }, [filter]);
+  return null;
+}
+
+/** A deck with one note (one card) per tag list. */
+function taggedDeck(
+  tagLists: string[][],
+  extra: (f: EventFactory) => FlashEvent[] = () => [],
+): FlashEvent[] {
+  const f = createEventFactory('dev-a', 0, createHlcState('dev-a', T0));
+  return [
+    f.create(
+      'DeckCreated',
+      {
+        deck_id: DECK,
+        name: 'My words',
+        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_JA,
+        language: 'ja',
+        created_at: T0,
+      },
+      T0,
+    ),
+    ...tagLists.map((tags, i) =>
+      f.create(
+        'NoteUpserted',
+        {
+          note_id: deriveNoteId(DECK, `n${i}`),
+          deck_id: DECK,
+          source_key: `n${i}`,
+          fields: { word: `語${i}`, meaning: `word ${i}` },
+          tags,
+          created_order: i,
+        },
+        T0 + i + 1,
+      ),
+    ),
+    ...extra(f),
+  ];
+}
+
+async function mountMap(events: FlashEvent[]) {
+  const calls = { study: vi.fn(), cards: vi.fn(), back: vi.fn() };
+  mounted = await mountWithApp(
+    <>
+      <DeckMapScreen
+        deckId={DECK}
+        onStudyDeck={calls.study}
+        onViewCards={calls.cards}
+        onBack={calls.back}
+      />
+      <FilterProbe />
+    </>,
+    { initialEvents: events },
+  );
+  await flush();
+  return { m: mounted, calls };
+}
+
+function review(m: Mounted, note: number, rating: ReviewRating, at: number, layout = 0) {
+  const { state, getEventFactory } = m.app();
+  const cards = [...state.cards.values()].filter(
+    (c) => c.note_id === deriveNoteId(DECK, `n${note}`),
+  );
+  const payload = {
+    review_id: `r-${note}-${layout}-${at}`,
+    card_id: must(cards[layout], 'card').id,
+    rating,
+    reviewed_at: at,
+    tz_offset: 0,
+    duration_ms: 1000,
+    answer_mode: 'flip' as const,
+    fsrs_params_version: 0,
+    resulting_due_at: at,
+  };
+  return getEventFactory().create('ReviewRecorded', payload, at);
+}
+
+const heading = (m: Mounted) => m.container.querySelector('h1')?.textContent;
+const text = (m: Mounted, id: string) => byTestId(m, id)?.textContent;
+const bubbles = (m: Mounted) =>
+  [...m.container.querySelectorAll('[data-testid^="map-topic-topic:"]')].map(
+    (b) => b.querySelector('[data-map-label]')?.textContent,
+  );
+
+/** Waits for the lazy-loaded screen. */
+const untilMapShows = (m: Mounted) =>
+  vi.waitFor(
+    async () => {
+      await flush(1);
+      must(byTestId(m, 'deck-map'));
+    },
+    { timeout: 10_000, interval: 20 },
+  );
+
+/** Android Back: Escape sent to the panel itself. */
+async function pressBack(m: Mounted): Promise<void> {
+  await act(async () => {
+    must(byTestId(m, 'deck-map')).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+}
+
+describe('Deck map', () => {
+  it('studies a topic in two taps, with a filter over exactly its cards', async () => {
+    const { m, calls } = await mountMap(taggedDeck([['Food'], ['Food::Fruit'], ['Travel'], []]));
+    expect(heading(m)).toBe('My words topic map');
+    expect(bubbles(m)).toEqual(['Food', 'Travel']);
+    expect(byTestId(m, 'map-topic-topic:food')?.getAttribute('aria-label')).toContain(
+      'Food. 0 of 2 mastered. 0 mastered, 0 studied, 0 needs work, 2 unstudied',
+    );
+
+    await click(byTestId(m, 'map-topic-topic:food'));
+    expect(text(m, 'topic-count-unstudied')).toBe('2');
+    expect(text(m, 'topic-readiness')).toBe('2 cards ready now.');
+    await click(byTestId(m, 'topic-study'));
+    expect(calls.study).toHaveBeenCalledWith(DECK);
+    expect(running).toEqual({
+      label: 'Food',
+      filter: { deckIds: [DECK], categories: { mode: 'any', tags: ['food'] } },
+      scope: { deckId: DECK },
+    });
+  });
+
+  it('studies the whole deck without a filter, and the cards without a topic with one', async () => {
+    const { m } = await mountMap(taggedDeck([['food'], [], []]));
+    await click(byTestId(m, 'topic-row-no-topic'));
+    expect(text(m, 'topic-readiness')).toBe('2 cards ready now.');
+    await click(byTestId(m, 'topic-study'));
+    expect(running?.filter.categories).toEqual({ mode: 'none', tags: ['food'] });
+
+    await click(byTestId(m, 'map-topic-centre'));
+    expect(text(m, 'topic-study')).toBe('Study this deck');
+    await click(byTestId(m, 'topic-study'));
+    expect(running).toBeUndefined();
+  });
+
+  it('goes into subtopics and back by the path, the Back button and Android Back', async () => {
+    const { m, calls } = await mountMap(
+      taggedDeck([['food::fruit::citrus'], ['food::meat'], ['travel']]),
+    );
+    const openFood = async () => {
+      await click(byTestId(m, 'map-topic-topic:food'));
+      await click(byTestId(m, 'topic-subtopics'));
+    };
+    await openFood();
+    expect(heading(m)).toBe('food topic map');
+    expect(document.activeElement?.tagName).toBe('H1');
+    expect(byTestId(m, 'topic-sheet')).toBeNull();
+    expect(bubbles(m)).toEqual(['fruit', 'meat']);
+
+    await click(byTestId(m, 'map-topic-topic:food::fruit'));
+    await click(byTestId(m, 'topic-subtopics'));
+    expect(bubbles(m)).toEqual(['citrus']);
+    await click(byTestId(m, 'map-path-1'));
+    expect(heading(m)).toBe('food topic map');
+    await click(byTestId(m, 'map-path-0'));
+    expect(heading(m)).toBe('My words topic map');
+
+    await openFood();
+    await pressBack(m);
+    expect(heading(m)).toBe('My words topic map');
+    await openFood();
+    await click(byTestId(m, 'map-back'));
+    expect(calls.back).not.toHaveBeenCalled();
+    await pressBack(m);
+    expect(calls.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('suggests the topic that needs work, says why, and marks overlooked ones', async () => {
+    const now = Date.now();
+    const { m } = await mountMap(taggedDeck([['weak'], ['weak'], ['old'], ['never']]));
+    // "weak" was learned, then missed four times; "old" was answered once, 20 days ago.
+    const lapses = [40, 30, 20, 10].flatMap((days) => [
+      review(m, 0, 4, now - days * DAY),
+      review(m, 0, 1, now - (days - 5) * DAY),
+    ]);
+    await act(async () => m.app().emitEvents([review(m, 2, 3, now - 20 * DAY), ...lapses]));
+    await flush();
+    expect(text(m, 'map-suggested')).toContain('Suggested next: 1 card needs work');
+    expect(text(m, 'map-topic-topic:weak')).toContain('Suggested next');
+    expect(text(m, 'map-topic-topic:never')).toContain('Overlooked');
+    await click(byTestId(m, 'map-topic-topic:old'));
+    expect(text(m, 'topic-sheet-note')).toBe('Overlooked: not studied for 20 days');
+  });
+
+  it('offers practice when nothing is scheduled', async () => {
+    const noNew = (f: EventFactory) => [
+      f.create(
+        'DeckSettingsChanged',
+        { deck_id: DECK, settings: { new_cards_per_day: 0 } },
+        T0 + 500,
+      ),
+    ];
+    const { m, calls } = await mountMap(taggedDeck([['food'], ['food']], noNew));
+    await click(byTestId(m, 'map-topic-topic:food'));
+    expect(byTestId(m, 'topic-study')).toBeNull();
+    await click(byTestId(m, 'topic-practice'));
+    expect(calls.study).toHaveBeenCalledWith(DECK);
+    expect(running?.label).toBe('food · Practice');
+    expect(running?.scope).toEqual({ deckId: DECK });
+    const session = must(running?.session);
+    const { state } = m.app();
+    const clock = { deckId: undefined, nowMs: Date.now(), tzOffsetMinutes: 0 };
+    expect(session.buildQueue(state, clock).queue).toHaveLength(2);
+  });
+
+  it('offers nothing once both directions of every word were answered today', async () => {
+    const both = (f: EventFactory) => [
+      f.create(
+        'DeckSettingsChanged',
+        {
+          deck_id: DECK,
+          settings: { enabled_layout_ids: BOTH_DIRECTIONS },
+        },
+        T0 + 500,
+      ),
+    ];
+    const { m } = await mountMap(taggedDeck([['food']], both));
+    const now = Date.now();
+    await act(async () =>
+      m.app().emitEvents([review(m, 0, 4, now - 2000), review(m, 0, 4, now - 1000, 1)]),
+    );
+    await flush();
+    await click(byTestId(m, 'map-topic-topic:food'));
+    expect(text(m, 'topic-readiness')).toBe("You've practised these today.");
+    expect(byTestId(m, 'topic-study')).toBeNull();
+    expect(byTestId(m, 'topic-practice')).toBeNull();
+  });
+
+  it('keeps the scheduled cards for a whole deck when Settings studies by practice', async () => {
+    const { m } = await mountMap(taggedDeck([['food'], []]));
+    await act(async () => m.app().updatePreferences({ study_method: 'practice' }));
+    await click(byTestId(m, 'map-topic-centre'));
+    await click(byTestId(m, 'topic-study'));
+    // Study starts a practice round of its own only where no filter is set.
+    expect(running).toEqual({
+      label: 'My words',
+      filter: { deckIds: [DECK] },
+      scope: { deckId: DECK },
+    });
+  });
+
+  it('closes the sheet and leaves the level of a topic that a sync takes away', async () => {
+    const { m } = await mountMap(taggedDeck([['food::fruit'], ['travel']]));
+    const retag = (tags: string[]) =>
+      act(async () => {
+        const at = Date.now();
+        const payload = {
+          note_id: deriveNoteId(DECK, 'n0'),
+          deck_id: DECK,
+          source_key: 'n0',
+          fields: { word: '語0', meaning: 'word 0' },
+          tags,
+          created_order: 0,
+        };
+        m.app().emitEvents([m.app().getEventFactory().create('NoteUpserted', payload, at)]);
+      });
+
+    await click(byTestId(m, 'map-topic-topic:food'));
+    await click(byTestId(m, 'topic-subtopics'));
+    await click(byTestId(m, 'map-topic-centre:food'));
+    expect(text(m, 'topic-study')).toBe('Study this topic');
+    await retag(['travel']);
+    // Not "Study this deck", which is what the centre now is.
+    expect(byTestId(m, 'topic-sheet')).toBeNull();
+    expect(heading(m)).toBe('My words topic map');
+    expect(document.activeElement?.tagName).toBe('H1');
+
+    await click(byTestId(m, 'map-topic-topic:travel'));
+    await retag(['food::fruit']);
+    expect(byTestId(m, 'topic-sheet')).not.toBeNull();
+    // Food is back, but nobody asked to open it again.
+    expect(heading(m)).toBe('My words topic map');
+    await click(byTestId(m, 'topic-sheet-close'));
+
+    await click(byTestId(m, 'map-topic-topic:food'));
+    await retag(['travel']);
+    expect(byTestId(m, 'topic-sheet')).toBeNull();
+    expect(document.activeElement?.tagName).toBe('H1');
+    await retag(['food::fruit']);
+    expect(byTestId(m, 'topic-sheet')).toBeNull();
+  });
+
+  it('closes when its deck is archived, and stays closed when the deck returns', async () => {
+    function Host() {
+      const { openMap, mapScreen } = useDeckMap({ onStudyDeck: () => {}, onViewCards: undefined });
+      return (
+        <>
+          <button type="button" data-testid="open" onClick={() => openMap(DECK, 'open')}>
+            Open
+          </button>
+          {mapScreen}
+        </>
+      );
+    }
+    mounted = await mountWithApp(<Host />, { initialEvents: taggedDeck([['food']]) });
+    const m = mounted;
+    await click(byTestId(m, 'open'));
+    await untilMapShows(m);
+    await act(async () => m.app().updateDeckSettings(DECK, { archived: true }));
+    expect(byTestId(m, 'deck-map')).toBeNull();
+    await act(async () => m.app().updateDeckSettings(DECK, { archived: false }));
+    await flush();
+    expect(byTestId(m, 'deck-map')).toBeNull();
+  });
+
+  it('shows the same topics as a list', async () => {
+    const { m } = await mountMap(taggedDeck([['food'], ['travel'], []]));
+    await click(byTestId(m, 'map-view-list'));
+    expect(byTestId(m, 'topic-map')).toBeNull();
+    const rows = [...m.container.querySelectorAll('[data-testid^="topic-row-"]')];
+    expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual([
+      'topic-row-centre',
+      'topic-row-topic:food',
+      'topic-row-topic:travel',
+      'topic-row-no-topic',
+    ]);
+    await click(byTestId(m, 'topic-row-topic:travel'));
+    expect(byTestId(m, 'topic-study')).not.toBeNull();
+  });
+
+  it('asks for tags on a deck without any, with a link to its cards', async () => {
+    const { m, calls } = await mountMap(taggedDeck([[], ['leech']]));
+    expect(text(m, 'map-no-topics')).toContain('Add tags to see topics here.');
+    expect(byTestId(m, 'map-view-list')).toBeNull();
+    await click(byTestId(m, 'map-view-cards'));
+    expect(calls.cards).toHaveBeenCalledWith(DECK);
+  });
+
+  it('has nothing to study in a deck without cards', async () => {
+    const { m } = await mountMap(taggedDeck([]));
+    expect(text(m, 'map-no-topics')).toContain('no cards to study yet');
+    await click(byTestId(m, 'map-topic-centre'));
+    expect(byTestId(m, 'topic-study')).toBeNull();
+    expect(byTestId(m, 'topic-practice')).toBeNull();
+    expect(text(m, 'topic-readiness')).toBe('No cards to study yet.');
+  });
+
+  it('opens from Statistics once one deck is chosen, and gives focus back', async () => {
+    mounted = await mountWithApp(<StatsScreen onStudyDeck={() => {}} />, {
+      initialEvents: taggedDeck([['food']]),
+    });
+    const m = mounted;
+    expect(byTestId(m, 'stats-deck-map')).toBeNull();
+    const picker = must(m.container.querySelector<HTMLSelectElement>('select'));
+    await act(async () => {
+      picker.value = DECK;
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(byTestId(m, 'stats-deck-map'));
+    await untilMapShows(m);
+    await click(byTestId(m, 'map-back'));
+    expect(document.activeElement?.id).toBe('stats-deck-map');
+  });
+});
