@@ -8,6 +8,7 @@ import { serializeCollectionState } from '../../packages/core/src/events/snapsho
 import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
 import { keepSettingsOpen, newContextKeepingSettingsOpen } from './helpers/settings.ts';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 async function waitForServiceWorkerControl(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -243,7 +244,7 @@ test.describe('Phase 3D chaos & edge-case hardening', () => {
     ] as const) {
       await p.getByRole('button', { name: 'Study' }).first().click();
       await p.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
-      await p.getByRole('button', { name: 'Edit' }).click();
+      await pressInStudyMenu(p, 'study-edit');
       const dlg = p.locator('dialog[open]');
       await expect(dlg).toBeVisible();
       await dlg.getByLabel(fieldLabel).first().fill(newText);

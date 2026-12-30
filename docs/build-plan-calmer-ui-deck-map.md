@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27. **Not started**, on purpose: the owner paused it until the weekly usage limit resets. Start only when the owner says so.
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Step 1 is built (branch `feat/quieter-study-screen`). Next: step 2.
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 

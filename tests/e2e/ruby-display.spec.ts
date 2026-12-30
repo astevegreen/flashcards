@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openStudyMenu } from './helpers/study-menu.ts';
 
 const HAN = /[㐀-鿿]/u;
 
@@ -35,9 +36,9 @@ test.describe('Per-layout ruby display flag', () => {
     await expect(card.locator('rt')).toHaveCount(0);
     await expect(word).not.toHaveText(HAN);
     // F has nothing to toggle on a readings-only layout.
-    await expect(
-      page.locator('button[aria-pressed][title*="readings or bases only"]'),
-    ).toBeDisabled();
+    await openStudyMenu(page);
+    await expect(page.getByTestId('study-ruby')).toBeDisabled();
+    await page.keyboard.press('Escape');
 
     // Back in the Library: bases only.
     await page.getByRole('button', { name: 'Decks' }).first().click();

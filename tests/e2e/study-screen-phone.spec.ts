@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { storedPayloads } from './helpers/stored-events.ts';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 /**
- * The Study screen on phones (owner, 8 Dec 2026): below 400 px Edit moves into a ⋯ menu so the
- * header's first row stays on one line; touch devices read words on the count chips; in short
+ * The Study screen on phones (owner, 8 Dec 2026): the header is one slim row
+ * (deck, cards left, ⋯) and the ⋯ menu holds everything else (owner, 27 Dec 2026); in short
  * landscape the card is centred while the rating column is empty; a first-use hint explains
  * "Reveal more"; the Listen prompt keeps its buttons inside the card at 320 px; and a session
  * shows one ask at most: the swipe guide on the device's first study session (owner, 9 Dec 2026),
@@ -19,7 +20,7 @@ for (const width of [320, 360, 390]) {
   test.describe(`Study header at ${width} px`, () => {
     test.use({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true });
 
-    test('one header row with a ⋯ menu for Edit, words on the counts, no sideways overflow', async ({
+    test('one slim header row; everything else is in the ⋯ menu, which fits the screen', async ({
       page,
     }) => {
       await page.goto(`/?device=header${width}`);
@@ -27,65 +28,131 @@ for (const width of [320, 360, 390]) {
       await page.getByLabel('Select deck to study').selectOption({ label: KOREAN });
 
       const more = page.getByTestId('study-more-menu-btn');
-      await expect(more).toBeVisible();
-      await expect(page.getByTestId('study-edit')).toBeHidden();
-      // The ⋯ button shares the first row with the deck picker and Filter (Edit wrapped to a
-      // second row at 320 px).
-      const deckBox = await page.getByText('Study deck ▾').boundingBox();
-      const filterBox = await page.getByTestId('study-filter-btn').boundingBox();
-      const moreBox = await more.boundingBox();
-      if (!deckBox || !filterBox || !moreBox) throw new Error('header controls not laid out');
-      const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
-      expect(Math.abs(middle(deckBox) - middle(moreBox))).toBeLessThan(12);
-      expect(Math.abs(middle(filterBox) - middle(moreBox))).toBeLessThan(12);
-      expect(moreBox.x + moreBox.width).toBeLessThanOrEqual(width);
-
-      const counts = page.getByTestId('study-counts');
-      for (const word of ['new', 'learning', 'due']) await expect(counts).toContainText(` ${word}`);
-      await expect(page.getByTestId('count-new')).toHaveText(/^\d+$/);
+      const row = [page.getByTestId('study-deck-name'), page.getByTestId('study-left'), more];
+      const boxes = [];
+      for (const control of row) {
+        const box = await control.boundingBox();
+        if (!box) throw new Error('header controls not laid out');
+        boxes.push(box);
+      }
+      const middles = boxes.map((b) => b.y + b.height / 2);
+      expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(12);
+      const last = boxes.at(-1);
+      expect((last?.x ?? width) + (last?.width ?? width)).toBeLessThanOrEqual(width);
+      await expect(page.getByTestId('study-left')).toHaveText('4 left');
       expect(await overflow(page)).toBeLessThanOrEqual(0);
 
       await more.tap();
-      await page.getByTestId('study-more-edit').tap();
+      await expect(page.getByTestId('study-counts')).toHaveText('4 new · 0 learning · 0 due');
+      await expect(page.getByTestId('study-card-label')).toContainText(KOREAN);
+      for (const id of ['study-options-btn', 'study-filter-btn', 'study-edit', 'study-ruby']) {
+        await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      }
+      await page.getByTestId('study-edit').tap();
       await expect(page.locator('dialog[open]')).toBeVisible();
+    });
+
+    test('a running filter stays on the row as a chip, with the deck and the ⋯ menu', async ({
+      page,
+    }) => {
+      await page.goto(`/?device=headerchip${width}`);
+      await expect(page.getByTestId('study-card')).toBeVisible();
+      await page.getByLabel('Select deck to study').selectOption({ label: KOREAN });
+      await pressInStudyMenu(page, 'study-options-btn');
+      await page.getByTestId('study-method-practice').check();
+      await page.getByTestId('study-options-done').click();
+      await expect(page.getByTestId('study-more-menu')).toBeHidden();
+      for (const id of ['study-deck-name', 'study-filter-clear', 'study-left']) {
+        await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      }
+      await expect(page.getByTestId('study-more-menu-btn')).toBeInViewport({ ratio: 1 });
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await page.getByTestId('study-filter-clear').tap();
+      await expect(page.getByTestId('study-filter-chip')).toHaveCount(0);
     });
   });
 }
 
-test.describe('The ⋯ menu by keyboard (360 px)', () => {
-  test.use({ viewport: { width: 360, height: 740 } });
-
-  test('Tab reaches ⋯, Enter opens it, Tab reaches Edit note, Escape closes it', async ({
+test.describe('The ⋯ menu by keyboard', () => {
+  test('Tab reaches ⋯, Enter opens it, Tab reaches its items, Escape closes it', async ({
     page,
   }) => {
     await page.goto('/?device=morekeys');
     await expect(page.getByTestId('study-card')).toBeVisible();
     const more = page.getByTestId('study-more-menu-btn');
     const menu = page.getByTestId('study-more-menu');
-    await page.getByTestId('study-options-btn').focus();
+    await page.getByLabel('Select deck to study').focus();
     await page.keyboard.press('Tab');
     await expect(more).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(menu).toBeVisible();
-    await page.keyboard.press('Tab');
-    await expect(page.getByTestId('study-more-edit')).toBeFocused();
+    for (const id of ['study-options-btn', 'study-filter-btn', 'study-edit']) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByTestId(id)).toBeFocused();
+    }
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
+    // Focus does not stay on ⋯, so Space reveals the card instead of opening the menu again.
+    await expect(more).not.toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('card-back')).toBeVisible();
+    await expect(menu).toBeHidden();
   });
-});
 
-test.describe('Study header on a PC', () => {
-  test('keeps Edit in the header and the bare coloured counts', async ({ page }) => {
-    await page.goto('/?device=headerpc');
+  test('Undo and Redo in the menu go back a card and return', async ({ page }) => {
+    await page.goto('/?device=moreundo');
     await expect(page.getByTestId('study-card')).toBeVisible();
-    await expect(page.getByTestId('study-edit')).toBeVisible();
-    await expect(page.getByTestId('study-more-menu-btn')).toBeHidden();
-    await expect(page.getByTestId('study-counts')).not.toContainText(/new|learning|due/);
+    const left = page.getByTestId('count-new');
+    const before = Number(await left.textContent());
+    await expect(page.getByTestId('study-undo')).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('2');
+    await expect(left).toHaveText(String(before - 1));
+    await pressInStudyMenu(page, 'study-undo');
+    await expect(left).toHaveText(String(before));
+    await pressInStudyMenu(page, 'study-redo');
+    await expect(left).toHaveText(String(before - 1));
+    // The menu gave focus back to the page, so Space reveals the next card.
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('card-back')).toBeVisible();
   });
 });
 
 test.describe('Short landscape phone (844 × 390)', () => {
   test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+
+  test('the ⋯ menu stays on screen with the study options open, and scrolls to its last item', async ({
+    page,
+  }) => {
+    await page.goto('/?device=landscapemenu');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await page.getByLabel('Select deck to study').selectOption({ label: KOREAN });
+    await pressInStudyMenu(page, 'study-options-btn');
+    await expect(page.getByTestId('study-options-done')).toBeAttached();
+    const menu = page.getByTestId('study-more-menu');
+    const expectOnScreen = async () => {
+      const box = await menu.boundingBox();
+      if (!box) throw new Error('menu not laid out');
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(390);
+      const last = menu.getByRole('button').last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+    };
+    await expectOnScreen();
+    // Browsers with Popover but no anchor positioning (iOS 17 to 25) fall back to the plain cap.
+    await menu.evaluate((el) => {
+      el.style.cssText =
+        'position-area: none; inset: 0; margin: auto; max-height: calc(100dvh - 8rem)';
+    });
+    await expectOnScreen();
+
+    // The next opening starts with the options closed.
+    await page.keyboard.press('Escape');
+    await page.getByTestId('study-more-menu-btn').tap();
+    await expect(menu).toBeVisible();
+    await expect(page.getByTestId('study-options-panel')).toBeHidden();
+  });
 
   test('the card is centred before the reveal, and the ratings sit beside it after', async ({
     page,

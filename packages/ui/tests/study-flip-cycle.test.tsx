@@ -63,21 +63,22 @@ describe('Study flip cycle', () => {
     expect(m.app().undoStack).toHaveLength(before + 1);
   }, 30_000);
 
-  it('has no Undo button; Edit sits in the top row and the counts below it', async () => {
+  it('the header is one row: the deck and ⋯, with Edit, the counts and Undo in the menu', async () => {
     const m = await mountStudy();
-    expect(m.container.querySelector('button[title^="Undo"]')).toBeNull();
-    const edit = must(byTestId(m, 'study-edit'), 'the Edit button');
-    const counts = must(byTestId(m, 'study-counts'), 'the counts');
+    const menu = must(byTestId(m, 'study-more-menu'), 'the ⋯ menu');
+    for (const id of ['study-edit', 'study-counts', 'study-options-btn', 'study-filter-btn']) {
+      expect(menu.contains(must(byTestId(m, id), id))).toBe(true);
+    }
     const deckSelect = must(m.container.querySelector('select[aria-label="Select deck to study"]'));
-    // The select sits inside its fixed-label wrapper, in the same row as Edit.
-    expect(edit.parentElement).toBe(deckSelect.parentElement?.parentElement);
-    expect(counts.parentElement?.parentElement).toBe(edit.parentElement?.parentElement);
-    expect(counts.parentElement).not.toBe(edit.parentElement);
+    expect(menu.contains(deckSelect)).toBe(false);
+    // Nothing to undo yet, so the menu does not offer it.
+    expect(byTestId(m, 'study-undo')).toBeNull();
 
     // Z still goes back a card.
     await click(must(byTestId(m, 'reveal-button')));
     await click(must(byTestId(m, 'rate-good')));
     const after = m.app().undoStack.length;
+    expect(byTestId(m, 'study-undo')).not.toBeNull();
     await pressKey('z');
     expect(m.app().undoStack).toHaveLength(after - 1);
   }, 30_000);

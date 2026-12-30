@@ -16,6 +16,7 @@ import type { ReviewRating } from '../../packages/core/src/model/types.ts';
 import { buildSampleDeckEvents } from '../../packages/core/src/samples/decks.ts';
 import { encodeDeviceHead, encodeEventsSegment } from '../../packages/core/src/sync/codec.ts';
 import { keepSettingsOpen, newContextKeepingSettingsOpen } from './helpers/settings.ts';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 /** Counts persisted events of one type in the device's IndexedDB event log. */
 async function countStoredEvents(page: Page, dbName: string, type: string): Promise<number> {
@@ -50,7 +51,7 @@ async function openStudy(page: Page): Promise<void> {
 }
 
 async function openPanel(page: Page): Promise<void> {
-  await page.getByTestId('study-filter-btn').click();
+  await pressInStudyMenu(page, 'study-filter-btn');
   await expect(page.getByTestId('study-filter-panel')).toBeVisible();
 }
 

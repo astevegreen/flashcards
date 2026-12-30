@@ -7,6 +7,7 @@ import {
 import { createDeck } from './helpers/library.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
 import { addTestOverrides } from './helpers/test-overrides.ts';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 function bytesToHex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -170,7 +171,7 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // Archive current note via Edit Note dialog
-    await page.getByRole('button', { name: 'Edit' }).click();
+    await pressInStudyMenu(page, 'study-edit');
     await page.getByTestId('archive-note-btn').click();
 
     // Verify note appears in Browse -> Filter -> Archived (1) and can be restored in 1 tap

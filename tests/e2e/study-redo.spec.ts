@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openStudyMenu } from './helpers/study-menu.ts';
 
 /** Redo after Undo in Study: the undone review comes back, and a new answer ends the redo history. */
 
@@ -53,6 +54,7 @@ test.describe('Study redo', () => {
 
     await page.keyboard.press('z');
     await expect(newCount).toHaveText(String(initial));
+    await openStudyMenu(page);
     await expect(redo).toBeVisible();
 
     // Redo: the same review is back, and the same next card shows.
@@ -69,7 +71,7 @@ test.describe('Study redo', () => {
 
     // A new answer after an undo ends the redo history.
     await page.keyboard.press('z');
-    await expect(redo).toBeVisible();
+    await expect(redo).toHaveCount(1);
     await page.keyboard.press('Space');
     await page.keyboard.press('1');
     await expect(redo).toHaveCount(0);
@@ -89,14 +91,15 @@ test.describe('Study redo', () => {
     await expect(newCount).toHaveText(String(initial - 1));
   });
 
-  test('the Redo button fits a 320 px screen without sideways scrolling', async ({ page }) => {
+  test('the menu with Redo fits a 320 px screen without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto('/?device=redophone');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await revealFirstCard(page);
     await page.keyboard.press('2');
     await page.keyboard.press('z');
-    await expect(page.getByTestId('study-redo')).toBeVisible();
+    await openStudyMenu(page);
+    await expect(page.getByTestId('study-redo')).toBeInViewport({ ratio: 1 });
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

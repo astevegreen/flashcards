@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { openStudyMenu } from './helpers/study-menu.ts';
 
 /**
  * UX #2: options for one language appear only while that language is active: it has an
@@ -10,7 +11,6 @@ import { keepSettingsOpen } from './helpers/settings.ts';
 
 const KOREAN_CSV = 'word,meaning\n사과,apple\n';
 const JAPANESE_CSV = 'word,meaning\n日本[にほん],Japan\n';
-const RUBY_TOGGLE = /^Ruby (On|Off)$/;
 
 async function onboardKorean(page: Page): Promise<void> {
   await page.goto('/');
@@ -65,7 +65,7 @@ async function expectJapaneseOptions(page: Page, shown: boolean): Promise<void> 
   );
   await expect(page.getByTestId('drawing-mode-select-ja')).toHaveCount(shown ? 1 : 0);
   await openStudy(page);
-  await expect(page.getByRole('button', { name: RUBY_TOGGLE })).toHaveCount(shown ? 1 : 0);
+  await expect(page.getByTestId('study-ruby')).toHaveCount(shown ? 1 : 0);
 }
 
 test.describe('Language-aware options (UX #2)', () => {
@@ -79,7 +79,7 @@ test.describe('Language-aware options (UX #2)', () => {
     await onboardKorean(page);
 
     // Study: no Ruby toggle (Hanja is plain text).
-    await expect(page.getByRole('button', { name: RUBY_TOGGLE })).toHaveCount(0);
+    await expect(page.getByTestId('study-ruby')).toHaveCount(0);
 
     // Settings: no pinyin, tone or kana options, no Japanese/Mandarin voices or drawing rows;
     // Korean's own options stay. Korean is ticked and locked (it has a deck).
@@ -159,7 +159,9 @@ test.describe('Language-aware options (UX #2)', () => {
     // The choice is stored (an appended preference event): it survives a reload.
     await page.reload();
     await expect(page.getByTestId('study-card')).toBeVisible();
-    await expect(page.getByRole('button', { name: RUBY_TOGGLE })).toBeVisible();
+    await openStudyMenu(page);
+    await expect(page.getByTestId('study-ruby')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // Unticking hides it again.
     await openSettings(page);

@@ -38,7 +38,7 @@ import {
   type MemoryStorage,
   type Mounted,
 } from './helpers/app-harness.tsx';
-import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+import { byTestId, click, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
 const T0 = Date.UTC(2026, 11, 4, 9, 0, 0);
 const DECK = 'deck-ux';
@@ -349,20 +349,17 @@ describe('one ask per app session', () => {
   }, 30_000);
 });
 
-describe('Study header below 400 px', () => {
-  it('keeps Edit for wide screens and puts it in the ⋯ menu for narrow ones', async () => {
+describe('Study header ⋯ menu', () => {
+  it('holds Edit at every width', async () => {
     setPointer(false);
     const storage = createMemoryStorage();
     syncAnswered(storage);
     const m = await mountStudy(storage);
-    const edit = must(byTestId(m, 'study-edit'));
     const more = must(byTestId(m, 'study-more-menu-btn'));
-    expect(edit.className).toContain('max-[399px]:hidden');
-    expect(more.parentElement?.className).toContain('min-[400px]:hidden');
     expect(more.getAttribute('aria-label')).toBe('More actions');
 
     await click(more);
-    await click(must(byTestId(m, 'study-more-edit')));
+    await click(must(byTestId(m, 'study-edit')));
     await vi.waitFor(async () => {
       await flush(1);
       expect(m.container.querySelector('dialog')).not.toBeNull();
@@ -387,7 +384,8 @@ describe('Study header below 400 px', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(menu.hidden).toBe(true);
-    expect(document.activeElement).toBe(more);
+    // Focus leaves ⋯, as with a native popover, so Space reveals the card.
+    expect(document.activeElement).not.toBe(more);
 
     await click(more);
     expect(menu.hidden).toBe(false);
@@ -398,27 +396,68 @@ describe('Study header below 400 px', () => {
   }, 30_000);
 });
 
-describe('count chips', () => {
-  it('touch devices read words: "1 new", "0 learning", "0 due"', async () => {
-    setPointer(true);
-    const storage = createMemoryStorage();
-    syncAnswered(storage);
-    const m = await mountStudy(storage);
-    const counts = must(byTestId(m, 'study-counts')).textContent;
-    expect(counts).toContain('1 new');
-    expect(counts).toContain('0 learning');
-    expect(counts).toContain('0 due');
-    expect(byTestId(m, 'count-new')?.textContent).toBe('1');
-  }, 30_000);
-
-  it('fine pointers keep the bare coloured numbers and their tooltips', async () => {
+describe('Study options in the ⋯ menu, without the Popover API', () => {
+  it('Done closes the whole menu, and the next opening starts with the options closed', async () => {
     setPointer(false);
     const storage = createMemoryStorage();
     syncAnswered(storage);
     const m = await mountStudy(storage);
-    const counts = must(byTestId(m, 'study-counts'));
-    expect(counts.textContent).not.toMatch(/new|learning|due/);
-    expect(byTestId(m, 'count-new')?.parentElement?.title).toBe('New cards');
+    const menu = must(byTestId<HTMLElement>(m, 'study-more-menu'));
+    // The plain height cap stays, for browsers without anchor positioning.
+    expect(menu.className.split(' ')).toContain('max-h-[calc(100dvh-8rem)]');
+    const panel = () => must(byTestId<HTMLElement>(m, 'study-options-panel'));
+    await click(must(byTestId(m, 'study-more-menu-btn')));
+    await click(must(byTestId(m, 'study-options-btn')));
+    expect(panel().hidden).toBe(false);
+    await waitForId(m, 'study-options-done');
+    await click(must(byTestId(m, 'study-options-done')));
+    expect(menu.hidden).toBe(true);
+    await click(must(byTestId(m, 'study-more-menu-btn')));
+    expect(menu.hidden).toBe(false);
+    expect(panel().hidden).toBe(true);
+
+    // Closing with ⋯ itself also folds the options away.
+    const more = must(byTestId<HTMLElement>(m, 'study-more-menu-btn'));
+    await click(must(byTestId(m, 'study-options-btn')));
+    expect(panel().hidden).toBe(false);
+    await click(more);
+    expect(menu.hidden).toBe(true);
+    await click(more);
+    expect(panel().hidden).toBe(true);
+
+    // Escape gives focus back to the page, not to ⋯.
+    more.focus();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).not.toBe(more);
+  }, 30_000);
+});
+
+describe('rating buttons', () => {
+  it('only Good is in the accent colour', async () => {
+    setPointer(false);
+    const storage = createMemoryStorage();
+    syncAnswered(storage);
+    const m = await mountStudy(storage);
+    await pressKey(' ');
+    const accented = [...must(byTestId(m, 'rating-bar')).querySelectorAll('button')]
+      .filter((b) => b.className.includes('bg-[var(--accent)]'))
+      .map((b) => b.dataset['testid']);
+    expect(accented).toEqual(['rate-good']);
+  }, 30_000);
+});
+
+describe('counts', () => {
+  it('the header shows cards left; the menu spells out new, learning and due', async () => {
+    setPointer(false);
+    const storage = createMemoryStorage();
+    syncAnswered(storage);
+    const m = await mountStudy(storage);
+    expect(byTestId(m, 'study-left')?.textContent).toBe('1 left');
+    expect(byTestId(m, 'study-counts')?.textContent).toBe('1 new · 0 learning · 0 due');
+    expect(byTestId(m, 'count-new')?.textContent).toBe('1');
   }, 30_000);
 });
 

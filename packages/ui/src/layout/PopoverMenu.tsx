@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { PopoverMenuContext } from './popoverMenuContext.ts';
 
 const SUPPORTS_POPOVER =
   typeof HTMLElement !== 'undefined' &&
@@ -8,6 +9,8 @@ const SUPPORTS_POPOVER =
 export interface PopoverMenuItem {
   testId: string;
   label: string;
+  title?: string;
+  disabled?: boolean;
   ariaExpanded?: boolean;
   onSelect: () => void;
   className: string;
@@ -25,6 +28,8 @@ export interface PopoverMenuProps {
   menuWidthClass: string;
   blurTriggerOnClose?: boolean;
   items: readonly PopoverMenuItem[];
+  /** Shown above the items; stays mounted while the menu is closed. */
+  children?: ReactNode;
 }
 
 /**
@@ -44,22 +49,28 @@ export function PopoverMenu({
   menuWidthClass,
   blurTriggerOnClose = false,
   items,
+  children,
 }: Readonly<PopoverMenuProps>) {
   const menuId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [visit, setVisit] = useState(0);
 
   useEffect(() => {
     if (SUPPORTS_POPOVER || !open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setOpen(false);
-      triggerRef.current?.focus();
+      setVisit((v) => v + 1);
+      if (blurTriggerOnClose) triggerRef.current?.blur();
+      else triggerRef.current?.focus();
     };
     const onPointer = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      if (wrapRef.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      setVisit((v) => v + 1);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
@@ -67,12 +78,25 @@ export function PopoverMenu({
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
     };
-  }, [open]);
+  }, [open, blurTriggerOnClose]);
 
   const close = () => {
     if (SUPPORTS_POPOVER) menuRef.current?.hidePopover();
-    else setOpen(false);
+    else {
+      setOpen(false);
+      setVisit((v) => v + 1);
+    }
     if (blurTriggerOnClose) triggerRef.current?.blur();
+  };
+
+  // Every way a native popover closes (an item, Escape, a tap outside, the trigger) ends here.
+  // Escape and the trigger leave focus on the trigger, where Space / Enter would open it again.
+  const onToggle = (e: React.ToggleEvent<HTMLDivElement>) => {
+    if (e.newState !== 'closed') return;
+    setVisit((v) => v + 1);
+    if (blurTriggerOnClose && document.activeElement === triggerRef.current) {
+      triggerRef.current?.blur();
+    }
   };
 
   const positionClass = SUPPORTS_POPOVER
@@ -90,7 +114,7 @@ export function PopoverMenu({
         popoverTarget={SUPPORTS_POPOVER ? menuId : undefined}
         aria-expanded={SUPPORTS_POPOVER ? undefined : open}
         aria-controls={SUPPORTS_POPOVER ? undefined : menuId}
-        onClick={SUPPORTS_POPOVER ? undefined : () => setOpen((v) => !v)}
+        onClick={SUPPORTS_POPOVER ? undefined : () => (open ? close() : setOpen(true))}
         className={triggerClassName}
       >
         {triggerLabel}
@@ -100,15 +124,21 @@ export function PopoverMenu({
         ref={menuRef}
         popover={SUPPORTS_POPOVER ? 'auto' : undefined}
         hidden={SUPPORTS_POPOVER ? undefined : !open}
+        onToggle={onToggle}
         aria-label={menuAriaLabel}
         data-testid={menuTestId}
         className={`${menuWidthClass} max-w-[90vw] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-sm text-[var(--fg)] shadow-lg ${positionClass}`}
       >
+        {children !== undefined && (
+          <PopoverMenuContext value={{ visit, close }}>{children}</PopoverMenuContext>
+        )}
         {items.map((item) => (
           <button
             key={item.testId}
             type="button"
             data-testid={item.testId}
+            title={item.title}
+            disabled={item.disabled}
             aria-expanded={item.ariaExpanded}
             onClick={() => {
               close();

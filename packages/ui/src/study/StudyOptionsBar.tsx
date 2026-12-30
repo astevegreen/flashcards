@@ -1,5 +1,6 @@
 import type { StudyMethod } from '@flash/core';
-import { Suspense, useEffect, useId, useRef, useState } from 'react';
+import { Suspense, use, useEffect, useId, useState } from 'react';
+import { PopoverMenuContext } from '../layout/popoverMenuContext.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { retryImport } from '../lazy/retryImport.ts';
 import { useApp } from '../state/AppContext.tsx';
@@ -20,9 +21,6 @@ const LazyStudyOptionsPanel = lazyWithRetry(() =>
   import('./StudyOptionsPanel.tsx').then((m) => ({ default: m.StudyOptionsPanel })),
 );
 
-const supportsPopover =
-  typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
-
 export interface StudyOptionsBarProps {
   /** The Study deck selection (`activeDeckId`). */
   deckId: string | undefined;
@@ -31,19 +29,22 @@ export interface StudyOptionsBarProps {
 }
 
 /**
- * Study screen "Method · Order" chip (session only). Spaced repetition runs today's FSRS queue in
- * the chosen order (`buildStudyQueue` `order`); Practice runs a cram session over the current deck
- * and filter (`PracticeRecorded`, never FSRS). Choices reset when the deck selection changes or
- * the app restarts; Settings › Study Preferences holds the defaults (the default method applies
- * until the user picks one this session). Only the chip is on the critical path (§8).
+ * "Method · Order" row of the Study screen's ⋯ menu (session only); it opens in place. Spaced
+ * repetition runs today's FSRS queue in the chosen order (`buildStudyQueue` `order`); Practice runs
+ * a cram session over the current deck and filter (`PracticeRecorded`, never FSRS). Choices reset
+ * when the deck selection changes or the app restarts; Settings › Study Preferences holds the
+ * defaults (the default method applies until the user picks one this session). Only the row is on
+ * the critical path (§8). Keep it mounted while the menu is closed: its effects apply the default
+ * method and end practice.
  */
 export function StudyOptionsBar({ deckId, studyFilter }: Readonly<StudyOptionsBarProps>) {
   const { state, getEventFactory, emitEvents } = useApp();
   const options = useSessionStudyOptions(deckId);
   const panelId = useId();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const menu = use(PopoverMenuContext);
+  // Open only for this visit to the menu: the next ⋯ starts with the row closed.
+  const [openVisit, setOpenVisit] = useState<number>();
+  const open = openVisit === menu.visit;
 
   const session = studyFilter?.session;
   const practice = session?.kind === 'practice' ? session : undefined;
@@ -87,52 +88,42 @@ export function StudyOptionsBar({ deckId, studyFilter }: Readonly<StudyOptionsBa
 
   if (session?.kind === 'ahead') return null;
 
-  const close = () => {
-    if (supportsPopover) panelRef.current?.hidePopover();
-    else setOpen(false);
-    triggerRef.current?.blur();
-  };
-  // Closing returns focus to the chip; drop it so Space / Enter reveal the card again.
-  const onToggle = (e: React.ToggleEvent<HTMLDivElement>) => {
-    if (e.newState === 'open') setOpen(true);
-    else if (document.activeElement === triggerRef.current) triggerRef.current?.blur();
-  };
-
   const orderLabel = order === undefined ? '' : ORDER_LABELS[order];
   const sessionSummary = orderLabel
     ? `${METHOD_LABELS[method]}, ${orderLabel}`
     : METHOD_LABELS[method];
   return (
-    <>
+    <div className="border-y border-[var(--border)] py-1">
+      <p aria-hidden="true" className="px-3 pt-1 text-xs text-[var(--muted)]">
+        Study method
+      </p>
       <button
-        ref={triggerRef}
         type="button"
         data-testid="study-options-btn"
-        popoverTarget={supportsPopover ? panelId : undefined}
-        onClick={supportsPopover ? undefined : () => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={`Study method and order: ${sessionSummary}`}
+        onClick={() => setOpenVisit(open ? undefined : menu.visit)}
         title={`This session: ${sessionSummary}`}
-        className="min-w-0 flex-auto truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
+        className="w-full rounded-lg px-3 py-2 text-left font-medium hover:bg-[var(--surface-2)]"
       >
         {method === 'practice' ? 'Practice' : 'SRS'}
         {orderLabel ? ` · ${orderLabel}` : ''}
       </button>
       <div
         id={panelId}
-        ref={panelRef}
-        popover="auto"
-        onToggle={onToggle}
-        hidden={supportsPopover ? undefined : !open}
+        hidden={!open}
         role="group"
         aria-label="Study options for this session"
         data-testid="study-options-panel"
-        className="w-60 max-w-[90vw] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs text-[var(--fg)] shadow-lg supports-[position-area:block-end]:inset-auto supports-[position-area:block-end]:m-0 supports-[position-area:block-end]:mt-1 supports-[position-area:block-end]:[position-area:block-end_span-inline-end] supports-[position-area:block-end]:[position-try-fallbacks:flip-block,flip-inline]"
+        className="px-3 py-2 text-xs"
       >
         {open && (
           <Suspense fallback={<div className="py-2 text-[var(--muted)]">Loading…</div>}>
-            <LazyStudyOptionsPanel ctx={ctx} method={method} order={order} onDone={close} />
+            <LazyStudyOptionsPanel ctx={ctx} method={method} order={order} onDone={menu.close} />
           </Suspense>
         )}
       </div>
-    </>
+    </div>
   );
 }
