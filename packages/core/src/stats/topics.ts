@@ -1,0 +1,178 @@
+import { compareCodeUnits } from '../compare.ts';
+import type { CollectionState } from '../events/replay.ts';
+import { listSuspendedCardIds } from '../events/suspension.ts';
+import type { CardScheduleState, Note } from '../model/types.ts';
+import { LEECH_CATEGORY } from '../study/filter.ts';
+import { normalizeTagText, TAG_HIERARCHY_SEPARATOR } from '../tags/index.ts';
+import { classifyCardMaturity, resolveStatsScope } from './stats.ts';
+
+/**
+ * How well each topic of one deck is known (the deck map). A topic is a note tag, and `a::b` is
+ * the topic `b` inside `a`, matched as the category filter matches it, so studying a topic covers
+ * the cards counted here.
+ *
+ * Only studyable cards count: suspended and empty cards are left out, as are archived notes, an
+ * archived deck, and layouts that are switched off. Statistics counts suspended and empty cards,
+ * so its totals can be higher.
+ *
+ * The automatic `leech` tag is not a topic. It says how a word is going, which `needsWork` covers.
+ */
+
+/** Lapses from which a card that is not yet Mastered needs work. Separate from the leech limit. */
+export const NEEDS_WORK_LAPSES = 3;
+
+/**
+ * - `unstudied`: new.
+ * - `studied`: learning, or in review below the mature interval.
+ * - `mastered`: mature, by the same rule as Statistics.
+ * - `needsWork`: relearning, or {@link NEEDS_WORK_LAPSES} or more lapses and not mastered.
+ */
+export type TopicCardState = 'unstudied' | 'studied' | 'mastered' | 'needsWork';
+
+/** Cards by state. The four states add up to `total`. */
+export type TopicCounts = Record<TopicCardState | 'total', number>;
+
+export interface TopicNode {
+  /** Tag key of the whole path (`food::fruit`), as the category filter takes it. */
+  key: string;
+  /** This level's own name (`Fruit`), in the spelling most notes use. */
+  label: string;
+  /** Cards in this topic or any topic inside it, each counted once. */
+  counts: TopicCounts;
+  /** Topics directly inside this one, sorted by key. */
+  children: TopicNode[];
+}
+
+export interface DeckTopicProgress {
+  /** Every studyable card of the deck, each counted once however many topics it has. */
+  counts: TopicCounts;
+  /** Top-level topics, sorted by key. */
+  topics: TopicNode[];
+  /** Cards whose note has no topic. */
+  noTopic: TopicCounts;
+}
+
+/** The state a card counts under. */
+export function classifyTopicCard(schedule: CardScheduleState): TopicCardState {
+  const maturity = classifyCardMaturity(schedule);
+  if (maturity === 'mature') return 'mastered';
+  if (schedule.state === 3 || schedule.lapses >= NEEDS_WORK_LAPSES) return 'needsWork';
+  return maturity === 'new' ? 'unstudied' : 'studied';
+}
+
+function emptyCounts(): TopicCounts {
+  return { unstudied: 0, studied: 0, mastered: 0, needsWork: 0, total: 0 };
+}
+
+function addCard(counts: TopicCounts, cardState: TopicCardState): void {
+  counts[cardState] += 1;
+  counts.total += 1;
+}
+
+/** A topic while counting: its node, the topic it sits in, and its spellings by note count. */
+interface TopicEntry {
+  node: TopicNode;
+  parentKey: string | undefined;
+  spellings: Map<string, number>;
+}
+
+interface TagLevel {
+  key: string;
+  label: string;
+  parentKey: string | undefined;
+}
+
+/**
+ * A tag's topics, outermost first: `a::b` gives `a` and `a::b`. A level is skipped, and its
+ * subtopics move up, when it could not be studied through the category filter or is no topic:
+ * - a blank name (`a::`, which an import can bring in);
+ * - a parent written with a space before the `::` (`a ::b`): the filter trims `a ` to `a`, which
+ *   does not match that tag;
+ * - `leech`.
+ *
+ * Keys are lowercased as a whole tag, like the filter's: a Greek final sigma depends on what follows.
+ */
+function tagLevels(tag: string): TagLevel[] {
+  const text = normalizeTagText(tag);
+  const keySegments = text.toLowerCase().split(TAG_HIERARCHY_SEPARATOR);
+  const levels: TagLevel[] = [];
+  for (const [i, segment] of text.split(TAG_HIERARCHY_SEPARATOR).entries()) {
+    const label = segment.trim();
+    const key = keySegments.slice(0, i + 1).join(TAG_HIERARCHY_SEPARATOR);
+    if (!label || key !== key.trim() || key === LEECH_CATEGORY) continue;
+    levels.push({ key, label, parentKey: levels.at(-1)?.key });
+  }
+  return levels;
+}
+
+/** The topics one note is in, parents included, each once. New topics are added to `entries`. */
+function noteTopics(note: Note, entries: Map<string, TopicEntry>): TopicEntry[] {
+  const found = new Set<TopicEntry>();
+  for (const { key, label, parentKey } of note.tags.flatMap(tagLevels)) {
+    let entry = entries.get(key);
+    if (!entry) {
+      const node: TopicNode = { key, label, counts: emptyCounts(), children: [] };
+      entry = { node, parentKey, spellings: new Map() };
+      entries.set(key, entry);
+    }
+    if (found.has(entry)) continue;
+    found.add(entry);
+    entry.spellings.set(label, (entry.spellings.get(label) ?? 0) + 1);
+  }
+  return [...found];
+}
+
+/** The most used spelling (ties: code-unit order). */
+function mostUsedSpelling(spellings: ReadonlyMap<string, number>): string {
+  let best = '';
+  let bestCount = 0;
+  for (const [spelling, count] of spellings) {
+    if (count > bestCount || (count === bestCount && compareCodeUnits(spelling, best) < 0)) {
+      best = spelling;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/** Links the counted topics into a tree and returns the top level. Sorted keys sort every level. */
+function buildTopicTree(entries: ReadonlyMap<string, TopicEntry>): TopicNode[] {
+  const roots: TopicNode[] = [];
+  const sorted = [...entries.values()].sort((a, b) => compareCodeUnits(a.node.key, b.node.key));
+  for (const { node, parentKey, spellings } of sorted) {
+    node.label = mostUsedSpelling(spellings);
+    const parent = parentKey === undefined ? undefined : entries.get(parentKey);
+    (parent?.node.children ?? roots).push(node);
+  }
+  return roots;
+}
+
+/** One deck's topics as a tree, with the cards of each counted by state. */
+export function computeDeckTopicProgress(
+  state: CollectionState,
+  deckId: string,
+): DeckTopicProgress {
+  const suspended = listSuspendedCardIds(state.fieldHlcs);
+  const { cards } = resolveStatsScope(state, {
+    deckIds: [deckId],
+    includeCard: (card) => card.empty !== true && !suspended.has(card.id),
+  });
+
+  const counts = emptyCounts();
+  const noTopic = emptyCounts();
+  const entries = new Map<string, TopicEntry>();
+  const topicsByNote = new Map<string, TopicEntry[]>();
+  for (const card of cards) {
+    let topics = topicsByNote.get(card.note_id);
+    if (!topics) {
+      const note = state.notes.get(card.note_id);
+      topics = note ? noteTopics(note, entries) : [];
+      topicsByNote.set(card.note_id, topics);
+    }
+    const cardState = classifyTopicCard(card.schedule);
+    addCard(counts, cardState);
+    if (topics.length === 0) addCard(noTopic, cardState);
+    for (const topic of topics) addCard(topic.node.counts, cardState);
+  }
+  return { counts, topics: buildTopicTree(entries), noTopic };
+}

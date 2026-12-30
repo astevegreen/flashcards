@@ -1,0 +1,278 @@
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { createEventFactory, replayAllEvents, type CollectionState } from '../src/events/replay.ts';
+import type { KnownEvent } from '../src/events/types.ts';
+import { createHlcState } from '../src/hlc.ts';
+import { deriveCardId, deriveNoteId } from '../src/ids.ts';
+import { BUILTIN_NOTE_TYPE_IDS } from '../src/model/presets.ts';
+import type { CardScheduleState } from '../src/model/types.ts';
+import {
+  classifyTopicCard,
+  computeDeckTopicProgress,
+  MATURE_INTERVAL_DAYS,
+  NEEDS_WORK_LAPSES,
+  type TopicCounts,
+  type TopicNode,
+} from '../src/stats/index.ts';
+import { filterCardIds } from '../src/study/filter.ts';
+
+const T0 = Date.UTC(2026, 0, 5, 3, 0, 0);
+const DECK = 'deck-topics';
+const REC = 'layout:vocab-ko:recognition';
+const PROD = 'layout:vocab-ko:production';
+
+const noteId = (n: number, deck = DECK) => deriveNoteId(deck, `n${n}`);
+const cardId = (n: number, layout = REC, deck = DECK) => deriveCardId(noteId(n, deck), layout, 0);
+
+/** A Korean deck with one note per tag list, plus whatever `extra` appends. */
+function collection(
+  tagLists: readonly string[][],
+  extra: (f: ReturnType<typeof createEventFactory>) => KnownEvent[] = () => [],
+  deck = DECK,
+): CollectionState {
+  const f = createEventFactory('dev-a', 0, createHlcState('dev-a', T0));
+  const events: KnownEvent[] = [
+    f.create(
+      'DeckCreated',
+      {
+        deck_id: deck,
+        name: 'Topics',
+        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+        language: 'ko',
+        created_at: T0,
+      },
+      T0,
+    ),
+    ...tagLists.map((tags, n) =>
+      f.create(
+        'NoteUpserted',
+        {
+          note_id: noteId(n, deck),
+          deck_id: deck,
+          source_key: `n${n}`,
+          fields: { word: `w${n}`, meaning: `m${n}` },
+          tags,
+        },
+        T0,
+      ),
+    ),
+  ];
+  events.push(...extra(f));
+  return replayAllEvents(events);
+}
+
+function bothDirections(f: ReturnType<typeof createEventFactory>): KnownEvent {
+  return f.create(
+    'DeckSettingsChanged',
+    { deck_id: DECK, settings: { enabled_layout_ids: [PROD, REC] } },
+    T0 + 1000,
+  );
+}
+
+function setSchedule(state: CollectionState, id: string, patch: Partial<CardScheduleState>): void {
+  const card = state.cards.get(id);
+  if (!card) throw new Error(`missing card ${id}`);
+  state.cards.set(id, { ...card, schedule: { ...card.schedule, ...patch } });
+}
+
+const MASTERED = { state: 2, scheduled_days: MATURE_INTERVAL_DAYS } as const;
+
+function counts(patch: Partial<TopicCounts> = {}): TopicCounts {
+  const base = { unstudied: 0, studied: 0, mastered: 0, needsWork: 0, ...patch };
+  return { ...base, total: base.unstudied + base.studied + base.mastered + base.needsWork };
+}
+
+/** The tree as `key: total` lines, indented by level. */
+function outline(nodes: readonly TopicNode[], depth = 0): string[] {
+  return nodes.flatMap((n) => [
+    `${'  '.repeat(depth)}${n.key}: ${n.counts.total}`,
+    ...outline(n.children, depth + 1),
+  ]);
+}
+
+function flatten(nodes: readonly TopicNode[]): TopicNode[] {
+  return nodes.flatMap((n) => [n, ...flatten(n.children)]);
+}
+
+describe('classifyTopicCard', () => {
+  const base: CardScheduleState = {
+    due: 0,
+    stability: 1,
+    difficulty: 5,
+    scheduled_days: 0,
+    learning_steps: 0,
+    reps: 0,
+    lapses: 0,
+    state: 0,
+  };
+  const below = MATURE_INTERVAL_DAYS - 1;
+  const many = NEEDS_WORK_LAPSES;
+
+  it.each([
+    ['new', { state: 0 }, 'unstudied'],
+    ['learning', { state: 1 }, 'studied'],
+    ['in review below 21 days', { state: 2, scheduled_days: below }, 'studied'],
+    ['in review at 21 days', { state: 2, scheduled_days: 21 }, 'mastered'],
+    ['relearning after one lapse', { state: 3, lapses: 1 }, 'needsWork'],
+    ['two lapses', { state: 2, scheduled_days: 5, lapses: many - 1 }, 'studied'],
+    ['three lapses', { state: 2, scheduled_days: 5, lapses: many }, 'needsWork'],
+    ['three lapses, learned well since', { ...MASTERED, lapses: many }, 'mastered'],
+    ['relearning after a long interval', { state: 3, scheduled_days: 30, lapses: 1 }, 'needsWork'],
+  ] as const)('%s', (_name, patch, expected) => {
+    expect(classifyTopicCard({ ...base, ...patch })).toBe(expected);
+  });
+});
+
+describe('computeDeckTopicProgress', () => {
+  it('counts a card in each of its topics, and once in the deck', () => {
+    const state = collection([['food', 'travel'], ['food']]);
+    setSchedule(state, cardId(0), MASTERED);
+    const progress = computeDeckTopicProgress(state, DECK);
+    expect(progress.counts).toEqual(counts({ mastered: 1, unstudied: 1 }));
+    expect(progress.topics.map((t) => [t.key, t.counts])).toEqual([
+      ['food', counts({ mastered: 1, unstudied: 1 })],
+      ['travel', counts({ mastered: 1 })],
+    ]);
+    expect(progress.noTopic).toEqual(counts());
+  });
+
+  it('counts a card once in a parent, even when it is in two of its children', () => {
+    const state = collection([
+      ['food::fruit', 'food::red'],
+      ['food', 'food::fruit'],
+      ['food::fruit::citrus'],
+    ]);
+    expect(outline(computeDeckTopicProgress(state, DECK).topics)).toEqual([
+      'food: 3',
+      '  food::fruit: 3',
+      '    food::fruit::citrus: 1',
+      '  food::red: 1',
+    ]);
+  });
+
+  it('puts cards without a topic under noTopic; the leech tag is not a topic', () => {
+    const state = collection([[], ['leech'], [' Leech ', 'food'], ['leech::x']]);
+    const progress = computeDeckTopicProgress(state, DECK);
+    expect(progress.noTopic).toEqual(counts({ unstudied: 2 }));
+    expect(outline(progress.topics)).toEqual(['food: 1', 'leech::x: 1']);
+  });
+
+  it('counts both directions of a word separately, and drops one that is switched off', () => {
+    const both = collection([['food']], (f) => [bothDirections(f)]);
+    setSchedule(both, cardId(0, REC), MASTERED);
+    expect(computeDeckTopicProgress(both, DECK).topics[0]?.counts).toEqual(
+      counts({ mastered: 1, unstudied: 1 }),
+    );
+
+    const off = collection([['food']], (f) => [
+      bothDirections(f),
+      f.create(
+        'DeckSettingsChanged',
+        { deck_id: DECK, settings: { enabled_layout_ids: [REC] } },
+        T0 + 2000,
+      ),
+    ]);
+    expect(computeDeckTopicProgress(off, DECK).topics[0]?.counts.total).toBe(1);
+  });
+
+  it('leaves out suspended cards, empty cards and archived notes', () => {
+    const state = collection([['food'], ['food'], ['food', 'gone'], ['food']], (f) => [
+      f.create('CardSuspended', { card_id: cardId(0) }, T0 + 1000),
+      f.create('NoteArchived', { note_id: noteId(2) }, T0 + 1000),
+    ]);
+    const empty = state.cards.get(cardId(1));
+    if (!empty) throw new Error('missing card');
+    state.cards.set(empty.id, { ...empty, empty: true });
+    const progress = computeDeckTopicProgress(state, DECK);
+    expect(progress.counts.total).toBe(1);
+    expect(outline(progress.topics)).toEqual(['food: 1']);
+  });
+
+  it('covers only the deck asked for, and is empty for an unknown one', () => {
+    const state = collection([['food']]);
+    const nothing = { counts: counts(), topics: [], noTopic: counts() };
+    expect(computeDeckTopicProgress(state, 'deck-other')).toEqual(nothing);
+    expect(computeDeckTopicProgress(state, DECK).counts.total).toBe(1);
+  });
+
+  it('merges spellings and labels a topic with the most used one', () => {
+    const nfd = '음식'.normalize('NFD');
+    const state = collection([['Food::Fruit'], ['food::fruit'], ['FOOD::Fruit'], [nfd], ['음식']]);
+    const { topics } = computeDeckTopicProgress(state, DECK);
+    expect(outline(topics)).toEqual(['food: 3', '  food::fruit: 3', '음식: 2']);
+    // food, Food and FOOD tie at one note each: code-unit order picks FOOD.
+    expect(flatten(topics).map((t) => t.label)).toEqual(['FOOD', 'Fruit', '음식']);
+  });
+
+  it('skips blank levels from imported tags', () => {
+    const state = collection([['food::'], ['::fruit'], ['a::::b'], ['::'], ['  ']]);
+    const progress = computeDeckTopicProgress(state, DECK);
+    expect(outline(progress.topics)).toEqual(['::fruit: 1', 'a: 1', '  a::::b: 1', 'food: 1']);
+    expect(progress.noTopic.total).toBe(2);
+  });
+
+  it('moves a subtopic up when the filter could not select its parent', () => {
+    const state = collection([['Food :: Fruit'], ['food::fruit'], ['a::b ::c']]);
+    const { topics } = computeDeckTopicProgress(state, DECK);
+    expect(outline(topics)).toEqual([
+      'a: 1',
+      '  a::b ::c: 1',
+      'food: 1',
+      '  food::fruit: 1',
+      'food :: fruit: 1',
+    ]);
+  });
+
+  it('leaves out an archived deck', () => {
+    const state = collection([['food']]);
+    const deck = state.decks.get(DECK);
+    if (!deck) throw new Error('missing deck');
+    state.decks.set(DECK, { ...deck, archived: true });
+    expect(computeDeckTopicProgress(state, DECK).counts.total).toBe(0);
+  });
+
+  it('property: states add up, and a topic counts the cards its category filter selects', async () => {
+    const tag = fc
+      .array(fc.constantFrom('a', 'B', 'b', '나', 'a ', ' b', '', 'ΑΣ', 'leech'), {
+        minLength: 1,
+        maxLength: 3,
+      })
+      .map((parts) => parts.join('::'));
+    const note = fc.record({
+      tags: fc.array(tag, { maxLength: 4 }),
+      state: fc.constantFrom(0 as const, 1 as const, 2 as const, 3 as const),
+      days: fc.integer({ min: 0, max: 40 }),
+      lapses: fc.integer({ min: 0, max: 5 }),
+    });
+    await fc.assert(
+      fc.property(fc.array(note, { maxLength: 8 }), (notes) => {
+        const state = collection(notes.map((n) => n.tags));
+        for (const [i, n] of notes.entries()) {
+          setSchedule(state, cardId(i), {
+            state: n.state,
+            scheduled_days: n.days,
+            lapses: n.lapses,
+          });
+        }
+        const progress = computeDeckTopicProgress(state, DECK);
+        expect(progress.counts.total).toBe(notes.length);
+        const nodes = flatten(progress.topics);
+        for (const c of [progress.counts, progress.noTopic, ...nodes.map((n) => n.counts)]) {
+          expect(c.unstudied + c.studied + c.mastered + c.needsWork).toBe(c.total);
+        }
+        const inATopic = new Set<string>();
+        for (const node of nodes) {
+          const selected = filterCardIds(
+            state,
+            { deckIds: [DECK], categories: { mode: 'any', tags: [node.key] } },
+            { nowMs: T0, tzOffsetMinutes: 0 },
+          );
+          expect(node.counts.total, node.key).toBe(selected.size);
+          for (const id of selected) inATopic.add(id);
+        }
+        expect(progress.noTopic.total).toBe(notes.length - inATopic.size);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
