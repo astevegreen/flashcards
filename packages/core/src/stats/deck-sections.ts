@@ -8,10 +8,10 @@ import type { TopicCounts, TopicNode } from './topics.ts';
  */
 
 /**
- * Key of the "Deck order" grouping, and the start of every section's key. No tag can have it: a
- * tag's blank levels are skipped, so no topic key starts with `::`.
+ * Key of the "Deck order" grouping, and the start of every section's key. No tag can have it: tags
+ * are trimmed, so no topic key starts with a space.
  */
-export const DECK_ORDER_KEY = '::deck-order';
+export const DECK_ORDER_KEY = ' deck-order';
 
 /** Words per section, smallest first. A larger one is divided into sections of the size before. */
 export const SECTION_SIZES = [25, 100, 500, 2_500, 10_000] as const;

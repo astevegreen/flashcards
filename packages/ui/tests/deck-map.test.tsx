@@ -492,7 +492,7 @@ describe('Deck map', () => {
       expect(byTestId(m, 'map-no-topics')).toBeNull();
       expect(bubbles(m)).toEqual(['Words 1–25', 'Words 26–50', 'Words 51–60']);
 
-      await click(byTestId(m, 'map-topic-topic:::deck-order::25::51'));
+      await click(byTestId(m, 'map-topic-topic: deck-order::25::51'));
       expect(text(m, 'topic-readiness')).toBe('10 cards ready now.');
       expect(text(m, 'topic-study')).toBe('Study this section');
       await click(byTestId(m, 'topic-study'));
@@ -514,7 +514,7 @@ describe('Deck map', () => {
         'Words 201–300',
         'Words 301–320',
       ]);
-      await click(byTestId(m, 'map-topic-topic:::deck-order::100::101'));
+      await click(byTestId(m, 'map-topic-topic: deck-order::100::101'));
       expect(text(m, 'topic-subtopics')).toBe('See 4 smaller sections');
       await click(byTestId(m, 'topic-subtopics'));
       expect(bubbles(m)[0]).toBe('Words 101–125');
@@ -528,7 +528,7 @@ describe('Deck map', () => {
       expect([...select.options].map((o) => o.text)).toEqual(['All tags', 'Deck order']);
       expect(bubbles(m)).toEqual(['food', 'travel']);
       await act(async () => {
-        select.value = '::deck-order';
+        select.value = ' deck-order';
         select.dispatchEvent(new Event('change', { bubbles: true }));
       });
       expect(bubbles(m)).toEqual(['Words 1–25', 'Words 26–30']);

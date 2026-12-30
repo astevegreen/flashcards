@@ -175,6 +175,19 @@ describe('Deck order', () => {
     expect(keysOf(createEmptyState()).keys).toEqual([undefined]);
   });
 
+  it('leaves out a deleted word, so the later ones move up', () => {
+    const state = deckOf(26, () => []);
+    const note = [...state.notes.values()][0];
+    if (!note) throw new Error('no note');
+    note.archived = true;
+    expect(computeDeckTopicProgress(state, 'deck-perf').sections).toEqual([]);
+  });
+
+  it('never shares its key with a tag', () => {
+    const { keys } = keysOf(deckOf(60, (n) => [`${DECK_ORDER_KEY}::${n % 2}`, `::deck-order::a`]));
+    expect(keys.filter((key) => key === DECK_ORDER_KEY)).toHaveLength(1);
+  });
+
   it('numbers a word with an empty card, but does not count or study it', () => {
     const state = deckOf(26, () => []);
     const card = [...state.cards.values()][0];
