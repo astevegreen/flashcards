@@ -81,3 +81,20 @@ export type StarterSounds = Readonly<Record<string, { word: string; sound: strin
  * scripts/starters/lib.mjs). Read only by the starter-deck upgrade.
  */
 export type StarterLegacyGlosses = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+/**
+ * The tags the starter notes had up to 1.4.0, for each deck slug whose tags 1.5.0 changed
+ * (generated, see `applyKoreanTags` in scripts/starters/tags.mjs). Read only by the starter-deck
+ * upgrade.
+ */
+export type StarterLegacyTags = Readonly<
+  Record<
+    string,
+    {
+      /** Each old tag and the one that took its place. */
+      renames: Readonly<Record<string, string>>;
+      /** Each note's old tags, by note key. */
+      notes: Readonly<Record<string, readonly string[]>>;
+    }
+  >
+>;

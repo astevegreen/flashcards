@@ -11,6 +11,7 @@ import {
 } from '@flash/core';
 import { Suspense, useMemo, useState, type FormEvent } from 'react';
 import { exportAnkiCsvZip } from '../export/ankiExport.ts';
+import { tagText } from '../components/tagText.ts';
 import { isExportCancelled } from '../export/exportCancelled.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { safeFileStem } from '../export/safeFileStem.ts';
@@ -115,7 +116,8 @@ export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<Bulk
       .map((t) => t.trim())
       .filter((t) => t.length > 0);
     if (tags.length === 0) return;
-    if (run({ kind: 'add_tags', tags }, `Added ${tags.map((t) => `"${t}"`).join(', ')} to`)) {
+    const names = tags.map((t) => `"${tagText(t)}"`).join(', ');
+    if (run({ kind: 'add_tags', tags }, `Added ${names} to`)) {
       setAddText('');
     }
   };
@@ -281,7 +283,7 @@ export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<Bulk
             <option value="">Remove tag…</option>
             {info.tags.map(([key, label]) => (
               <option key={key} value={key}>
-                #{label}
+                #{tagText(label)}
               </option>
             ))}
           </select>
@@ -291,7 +293,9 @@ export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<Bulk
             disabled={!removeTag}
             className={buttonClass}
             onClick={() => {
-              if (run({ kind: 'remove_tags', tags: [removeTag] }, `Removed "${removeTag}" from`)) {
+              const label = info.tags.find(([key]) => key === removeTag)?.[1] ?? removeTag;
+              const verb = `Removed "${tagText(label)}" from`;
+              if (run({ kind: 'remove_tags', tags: [removeTag] }, verb)) {
                 setRemoveTag('');
               }
             }}

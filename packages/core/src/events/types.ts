@@ -348,6 +348,11 @@ export interface StarterDeckUpgradedPayload {
    * (`starters/upgrade.ts`). Absent before seed markers: such an upgrade saw none.
    */
   seen?: string[];
+  /**
+   * Old tag -> new tag, for a release that replaced the deck's tags. Study Sets saved before this
+   * event are read with the new ones too (`study/starter-set-tags.ts`).
+   */
+  tag_renames?: Record<string, string>;
 }
 
 /**
@@ -370,6 +375,14 @@ export interface StarterFieldUpgrade {
   base_hlc: string;
 }
 
+/** The tags of a `StarterNoteUpgraded`. */
+export interface StarterTagsUpgrade {
+  /** The current release's tags, then any the user had added. */
+  value: string[];
+  /** The HLC of the tags register the upgrade saw. */
+  base_hlc: string;
+}
+
 /**
  * The starter-deck upgrade's new text for one note's fields. Log-retained, like
  * `StarterDeckUpgraded`, and folded by replay so that an edit of the field the upgrading device
@@ -378,6 +391,8 @@ export interface StarterFieldUpgrade {
 export interface StarterNoteUpgradedPayload {
   note_id: string;
   fields: Record<string, StarterFieldUpgrade>;
+  /** The note's new tags, when they change. Absent before 1.5.0; older builds ignore it. */
+  tags?: StarterTagsUpgrade;
   /** The release the values are from. Absent before seed markers, when every upgrade was 1.2.0. */
   package_version?: string;
 }

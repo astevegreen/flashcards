@@ -9,7 +9,7 @@
  * Usage:
  *   node scripts/build-starter-decks.mjs [--dir <cache-dir>] [--check]
  *
- * Writes packages/core/src/starters/generated/{catalog,ko-core,zh-common,legacy-glosses,ko-sounds}.ts.
+ * Writes packages/core/src/starters/generated/{catalog,ko-core,zh-common,legacy-glosses,legacy-tags,ko-sounds}.ts.
  * `--check` writes nothing and exits 1 if the committed files differ from a fresh build.
  */
 import { createHash } from 'node:crypto';
@@ -31,9 +31,11 @@ import {
   renderDeckModule,
   renderKoreanSoundsModule,
   renderLegacyGlossesModule,
+  renderLegacyTagsModule,
   validateNotes,
 } from './starters/lib.mjs';
 import { checkedSounds } from './starters/romanization.mjs';
+import { applyKoreanTags, KO_TAG_RENAMES } from './starters/tags.mjs';
 import {
   NIKL_VOCAB,
   STARTER_DECKS_VERSION,
@@ -58,6 +60,12 @@ export const GLOSS_OVERRIDES_FILE = join(REPO_ROOT, 'content', 'starters', 'glos
  * `checkedSounds` in scripts/starters/romanization.mjs). The app's own data: no licence applies.
  */
 export const KO_ROMANIZATION_FILE = join(REPO_ROOT, 'content', 'starters', 'ko-romanization.json');
+
+/**
+ * Each Korean word's topic: `{ [noteKey]: { word, topic } }` (see `applyKoreanTags` in
+ * scripts/starters/tags.mjs). The app's own data: no licence applies.
+ */
+export const KO_TOPICS_FILE = join(REPO_ROOT, 'content', 'starters', 'ko-topics.json');
 
 const KO_SLUG = 'starter-ko-core';
 const ZH_SLUG = 'starter-zh-common';
@@ -184,6 +192,7 @@ export function buildStarterDecks({
   glossOverrides = {},
   images = [],
   romanization,
+  topics,
 }) {
   const unknown = Object.keys(glossOverrides).filter((s) => s !== KO_SLUG && s !== ZH_SLUG);
   if (unknown.length > 0)
@@ -198,6 +207,16 @@ export function buildStarterDecks({
   });
   checkOverridesUsed(koOverrides, koNotes, KO_SLUG);
   const koMedia = attachStarterImages(koNotes, images);
+  // Beside the notes, not in them, so the deck's release and every seeded copy stay as they are.
+  // Before the tags: the sounds read the NIKL part of speech.
+  const sounds = romanization === undefined ? {} : checkedSounds(koNotes, romanization);
+  const koLegacyTags =
+    topics === undefined
+      ? undefined
+      : {
+          renames: Object.fromEntries(KO_TAG_RENAMES),
+          notes: applyKoreanTags(koNotes, topics),
+        };
   validateNotes(koNotes, 'word');
   const zhNotes = buildMandarinNotes({
     readings: parseUnihanReadings(unihanReadingsText),
@@ -229,8 +248,8 @@ export function buildStarterDecks({
       notes: koNotes,
       media: koMedia,
       legacyGlosses: glossesBeforeOverrides(koNotes, koOverrides),
-      // Beside the notes, not in them, so the deck's release and every seeded copy stay as they are.
-      sounds: romanization === undefined ? {} : checkedSounds(koNotes, romanization),
+      legacyTags: koLegacyTags,
+      sounds,
     },
     {
       file: 'zh-common.ts',
@@ -278,6 +297,16 @@ export async function renderStarterModules(decks) {
       ),
     ),
   );
+  out.set(
+    'legacy-tags.ts',
+    await format(
+      renderLegacyTagsModule(
+        Object.fromEntries(
+          decks.filter((d) => d.legacyTags !== undefined).map((d) => [d.info.slug, d.legacyTags]),
+        ),
+      ),
+    ),
+  );
   const { sounds = {} } = decks.find((d) => d.info.slug === KO_SLUG) ?? {};
   out.set('ko-sounds.ts', await format(renderKoreanSoundsModule(sounds)));
   return out;
@@ -298,6 +327,7 @@ export async function buildFromCache(dir) {
     lexemes: loadLexemes(dir),
     glossOverrides: JSON.parse(readFileSync(GLOSS_OVERRIDES_FILE, 'utf8')),
     romanization: JSON.parse(readFileSync(KO_ROMANIZATION_FILE, 'utf8')),
+    topics: JSON.parse(readFileSync(KO_TOPICS_FILE, 'utf8')),
     images: STARTER_IMAGES.map((img) => ({
       ...img,
       bytes: readFileSync(join(REPO_ROOT, img.file)),

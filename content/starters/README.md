@@ -21,6 +21,13 @@ live in `packages/core/src/starters/generated/`. Never edit those files by hand.
   why. The build writes them to `generated/ko-sounds.ts`, beside the notes and not in them, so they
   are looked up when a card is shown: decks added from any older release show them at once, no event
   is written and no `contentHash` or release changes. Not third-party data.
+- `ko-topics.json`: the topic of each Korean word, keyed by the note's stable key, each with the
+  `word` it was written for. Written by hand, one of the 12 topics in `KO_TOPICS`
+  (`scripts/starters/tags.mjs`), which also turns the list's level and parts of speech into `Level::`
+  and `POS::` tags. The build fails when a word has no topic, when an entry fits no note, or when a
+  topic is not in the list. To add a topic, add it to `KO_TOPICS` and move words to it; decks people
+  already have get it only through the upgrade below. Not third-party data (KRDict's categories are
+  share-alike, so they are not used).
 - `media/`: the photos on a few Korean cards (고양이, 개, 바나나), so a learner sees how an image
   card looks. Each is a Wikimedia Commons file its author dedicated to CC0, committed as the exact
   330 px thumbnail Commons serves (no re-encoding) and pinned in `STARTER_IMAGES`
@@ -77,7 +84,7 @@ release without rewriting the deck's source. The older values are rebuilt from t
   edit wins, even one this device has not seen yet), and emits `MediaAdded` for the photos it
   uses after storing their bytes. A user who set or cleared the image keeps their choice.
 
-`packages/core/tests/starter-upgrade.test.ts` rebuilds the full 1.0.0, 1.1.0 and 1.2.0 decks this
+`packages/core/tests/starter-upgrade.test.ts` rebuilds the full 1.0.0 to 1.4.0 decks this
 way and checks them against the `contentHash` those releases' catalogs recorded. If a re-pin
 changes an override's `upstream`, that test fails, so the lost 1.0.0 gloss is reviewed rather than
 dropped.
@@ -87,7 +94,18 @@ dropped.
   older release, the same `legacy-glosses.ts` value 1.0.0 used. 1.3.0 also had today's fields,
   photos included.
 
-The upgrade only runs while the catalog is at `STARTER_UPGRADE_TARGET` (1.4.0). A release that
+- **Tags, 1.4.0 and older:** the Korean notes had the word list's own tags (`nikl-a`, `noun`). The
+  build writes each note's old tags, and what each became, to `generated/legacy-tags.ts`. The upgrade
+  swaps them only while the note still has all of them and keeps any tag the user added; a note
+  whose old tags were changed is left alone. `StarterNoteUpgraded.tags` holds the new list and the
+  time of the tags it replaces, so a tag edit this device had not seen wins in any order. An app
+  older than 1.5.0 ignores it and shows the old tags. `StarterDeckUpgraded.tag_renames` records
+  which tag became which, and a Study Set saved before it is read with both
+  (`packages/core/src/study/starter-set-tags.ts`); the saved set is never rewritten. Because parts of
+  speech were folded, a set of pronouns now picks every noun of the deck. A set saved after
+  the upgrade, on a device that had not received it yet, keeps only the old tag.
+
+The upgrade only runs while the catalog is at `STARTER_UPGRADE_TARGET` (1.5.0). A release that
 changes deck text again must first teach the upgrade the outgoing release's values (a formula over
 the new data, or a table the build writes before the data changes, as `legacy-glosses.ts` does for
 1.0.0) and then move the target; until then a test fails, and no deck is stamped as current while

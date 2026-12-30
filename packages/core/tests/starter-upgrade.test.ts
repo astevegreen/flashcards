@@ -13,6 +13,7 @@ import {
   type KnownEvent,
 } from '../src/index.ts';
 import { compareCodeUnits } from '../src/compare.ts';
+import LEGACY_TAGS from '../src/starters/generated/legacy-tags.ts';
 import { computeStatePatch, mergeStatePatch } from '../src/events/patch.ts';
 import { deserializeCollectionState, serializeCollectionState } from '../src/events/snapshot.ts';
 import { createHlcState as hlcAt } from '../src/hlc.ts';
@@ -51,12 +52,14 @@ const RELEASE_HASHES: Record<string, Record<LegacyStarterVersion, string>> = {
     '1.1.0': 'ad426ef9a1bb5410ada98073604bdbb8ce735920e8d5444e8ff5ccdb10bb3daa',
     '1.2.0': '3bc9dee82bc11d93349770e4c2cf8e4bf12a70148a684120cb4adee85e7adf63',
     '1.3.0': 'a51d29c3d1aaf1b2b9d5a90224abaf47ad4c72fa87577deade1a09cc96d45c88',
+    '1.4.0': 'a51d29c3d1aaf1b2b9d5a90224abaf47ad4c72fa87577deade1a09cc96d45c88',
   },
   'starter-zh-common': {
     '1.0.0': '26a08bc5ecbd38a13d3f5cd439d3fa8ff43f9daffb56963ffc05fe637cd6e6bc',
     '1.1.0': 'bd074cc957f5558757a6ea74a6de2a89a185e07f912f2d3ac3364c786273495a',
     '1.2.0': '9b3d5c25bc68184e912b68a3609b458095671b533d45e9087ddd5a0c94f9be68',
     '1.3.0': '9b3d5c25bc68184e912b68a3609b458095671b533d45e9087ddd5a0c94f9be68',
+    '1.4.0': 'c5375d9dd15f360f19a578811d7583150b5d16341ca490c87abb9ac4ea6cbf63',
   },
 };
 
@@ -121,7 +124,7 @@ async function markedSeed(
     notes: content.notes.map((n) => {
       const fields = legacyStarterFields(slug, n, legacy, version);
       if (!fields) throw new Error(`no ${version} fields for ${n.key}`);
-      return { key: n.key, fields, tags: n.tags, meaningSource: n.meaningSource };
+      return { key: n.key, fields, tags: oldTags(slug, n), meaningSource: n.meaningSource };
     }),
   };
   const oldInfo: StarterDeckInfo = {
@@ -131,6 +134,11 @@ async function markedSeed(
     description: must(OLD_DESCRIPTIONS[slug], slug),
   };
   return buildStarterDeckEvents(factory, oldInfo, old);
+}
+
+/** The tags every release before 1.5.0 gave the note. */
+function oldTags(slug: string, note: { key: string; tags: string[] }): string[] {
+  return [...(LEGACY_TAGS[slug]?.notes[note.key] ?? note.tags)];
 }
 
 function replay(...logs: KnownEvent[][]): CollectionState {
@@ -176,7 +184,7 @@ async function upgrade(factory: EventFactory, state: CollectionState): Promise<K
   const events: KnownEvent[] = [];
   for (const info of starterDecksDueForUpgrade(state)) {
     const { content, legacy } = await deck(info.slug);
-    const plan = planStarterDeckUpgrade(state, info, content, legacy);
+    const plan = planStarterDeckUpgrade(state, info, content, legacy, LEGACY_TAGS);
     if (plan) events.push(...buildStarterDeckUpgradeEvents(factory, plan, tick()));
   }
   return events;
@@ -195,7 +203,7 @@ const SLUGS = STARTER_DECKS.map((d) => d.slug);
 describe('older starter releases are rebuilt exactly', () => {
   it.each(
     SLUGS.flatMap((slug) =>
-      (['1.0.0', '1.1.0', '1.2.0', '1.3.0'] as const).map((v) => [slug, v] as const),
+      (['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'] as const).map((v) => [slug, v] as const),
     ),
   )(
     '%s %s: the rebuilt notes hash to that release’s catalog contentHash',
@@ -203,10 +211,11 @@ describe('older starter releases are rebuilt exactly', () => {
       const { content, legacy } = await deck(slug);
       const notes = content.notes.map((n) => {
         const fields = legacyStarterFields(slug, n, legacy, version);
-        if (version !== '1.2.0' && version !== '1.3.0') return { key: n.key, fields, tags: n.tags };
+        const tags = oldTags(slug, n);
+        if (version === '1.0.0' || version === '1.1.0') return { key: n.key, fields, tags };
         // Not yet reworded then: no `meaningEdited` in the notes of those releases.
-        const note = { ...n, fields };
-        if (isRewordedIn1_4_0(slug, n.key)) delete note.meaningEdited;
+        const note = { ...n, fields, tags };
+        if (version !== '1.4.0' && isRewordedIn1_4_0(slug, n.key)) delete note.meaningEdited;
         return note;
       });
       const hash = createHash('sha256').update(JSON.stringify(notes)).digest('hex');
@@ -286,7 +295,7 @@ describe('starter-deck upgrade', () => {
     });
     expect(events.some((e) => e.type === 'SourceLinked')).toBe(false);
     expect(getDeckDescription(state, starterDeckId(slug))).toBe(info.description);
-    // Only changed fields travel (never the front, reading or tags), and never the note's deck:
+    // Only changed fields travel (never the front or reading; tags: starter-tags.test.ts), and never the note's deck:
     // the note fields go in `StarterNoteUpgraded`, never in a `NoteUpserted`.
     expect(events.some((e) => e.type === 'NoteUpserted')).toBe(false);
     for (const ev of events) {
@@ -295,7 +304,11 @@ describe('starter-deck upgrade', () => {
       expect(
         Object.keys(ev.payload.fields).every((f) => ['meaning', 'notes', 'image'].includes(f)),
       ).toBe(true);
-      expect(Object.keys(ev.payload)).toEqual(['note_id', 'fields', 'package_version']);
+      expect(Object.keys(ev.payload).filter((key) => key !== 'tags')).toEqual([
+        'note_id',
+        'fields',
+        'package_version',
+      ]);
       expect(ev.payload.package_version).toBe(info.version);
     }
   });
@@ -446,8 +459,10 @@ describe('starter-deck upgrade', () => {
     );
     const state = replay(newer);
     expect(starterDecksDueForUpgrade(state)).toEqual([]);
-    expect(planStarterDeckUpgrade(state, info, content, legacy)).toBeUndefined();
-    expect(planStarterDeckUpgrade(createEmptyState(), info, content, legacy)).toBeUndefined();
+    expect(planStarterDeckUpgrade(state, info, content, legacy, LEGACY_TAGS)).toBeUndefined();
+    expect(
+      planStarterDeckUpgrade(createEmptyState(), info, content, legacy, LEGACY_TAGS),
+    ).toBeUndefined();
   });
 
   it('two devices that both upgrade before syncing converge, with their other edits merged', async () => {
@@ -552,8 +567,8 @@ describe('starter-deck upgrade', () => {
   it('a later release it has no older values for gets no upgrade, not a stale stamp', async () => {
     const { info, content, legacy } = await deck('starter-ko-core');
     const state = replay(await legacySeed(device('dev-a'), info.slug, '1.0.0'));
-    const later = { ...info, version: '1.5.0' };
-    expect(planStarterDeckUpgrade(state, later, content, legacy)).toBeUndefined();
+    const later = { ...info, version: '1.6.0' };
+    expect(planStarterDeckUpgrade(state, later, content, legacy, LEGACY_TAGS)).toBeUndefined();
     expect(starterDeckVersion(state, info)).toBe('1.0.0');
   });
 
@@ -688,7 +703,7 @@ describe('starter-deck upgrade vs an unsynced edit', () => {
     const upgradeAt = STARTER_SEED_EPOCH_MS + 10 * 60_000;
     const upA: KnownEvent[] = [];
     for (const info of starterDecksDueForUpgrade(before)) {
-      const plan = must(planStarterDeckUpgrade(before, info, content, legacy), 'plan');
+      const plan = must(planStarterDeckUpgrade(before, info, content, legacy, LEGACY_TAGS), 'plan');
       upA.push(...buildStarterDeckUpgradeEvents(a, plan, upgradeAt));
     }
     const target = Object.fromEntries(content.notes.map((n) => [n.key, { ...n.fields }]));
@@ -755,7 +770,7 @@ describe('starter-deck upgrade vs another device’s seed (HLC tie)', () => {
     const state = replay(seen);
     const events: KnownEvent[] = [];
     for (const info of starterDecksDueForUpgrade(state)) {
-      const plan = must(planStarterDeckUpgrade(state, info, content, legacy), 'plan');
+      const plan = must(planStarterDeckUpgrade(state, info, content, legacy, LEGACY_TAGS), 'plan');
       events.push(...buildStarterDeckUpgradeEvents(factory, plan, upgradeAt));
     }
     return events;
@@ -908,7 +923,7 @@ describe('seed markers order a seed by release, not by the device clock', () => 
     const state = Array.isArray(seen) ? replay(seen) : seen;
     const events: KnownEvent[] = [];
     for (const info of starterDecksDueForUpgrade(state)) {
-      const plan = must(planStarterDeckUpgrade(state, info, content, legacy), 'plan');
+      const plan = must(planStarterDeckUpgrade(state, info, content, legacy, LEGACY_TAGS), 'plan');
       events.push(...buildStarterDeckUpgradeEvents(factory, plan, at));
     }
     return events;
@@ -1059,7 +1074,7 @@ describe('seed markers order a seed by release, not by the device clock', () => 
     expect(noteFields(merged, slug)).toEqual(expected);
     const written = recheck.flatMap((e) => (e.type === 'StarterNoteUpgraded' ? [e.payload] : []));
     expect(written.length).toBeGreaterThan(0);
-    expect(written.every((p) => Object.keys(p.fields).join() === 'meaning')).toBe(true);
+    expect(written.every((p) => Object.keys(p.fields).every((f) => f === 'meaning'))).toBe(true);
     const upgraded = recheck.find((e) => e.type === 'StarterDeckUpgraded');
     const seen = upgraded?.type === 'StarterDeckUpgraded' ? (upgraded.payload.seen ?? []) : [];
     expect(seen).toHaveLength(3);
@@ -1213,7 +1228,7 @@ describe('fields 1.3.0 added (photos) reach an older deck', () => {
 
   async function plan(state: CollectionState) {
     const { info, content, legacy } = await deck(slug);
-    return must(planStarterDeckUpgrade(state, info, content, legacy), 'plan');
+    return must(planStarterDeckUpgrade(state, info, content, legacy, LEGACY_TAGS), 'plan');
   }
 
   /** The notes the catalog gives a photo, with the `media:<sha256>` each one holds. */

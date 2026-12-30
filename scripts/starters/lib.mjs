@@ -560,6 +560,17 @@ export function renderLegacyGlossesModule(tables) {
   );
 }
 
+/** Source of the module with the tags older releases gave the notes that have new ones. */
+export function renderLegacyTagsModule(tables) {
+  return (
+    GENERATED_HEADER +
+    "import type { StarterLegacyTags } from '../types.ts';\n\n" +
+    '/** The tags of each starter note up to 1.4.0, where 1.5.0 changed them. */\n' +
+    `const tags: StarterLegacyTags = ${JSON.stringify(tables, null, 2)};\n\n` +
+    'export default tags;\n'
+  );
+}
+
 /** Source of the module with each Korean word's sound (`checkedSounds` in ./romanization.mjs). */
 export function renderKoreanSoundsModule(sounds) {
   return (

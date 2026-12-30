@@ -13,6 +13,7 @@ import {
 import { Suspense } from 'react';
 import { PlainTerm } from '../components/Explain.tsx';
 import { RichText } from '../components/RichText.tsx';
+import { tagText } from '../components/tagText.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { useNow } from '../state/useNow.ts';
@@ -162,7 +163,7 @@ export function NoteDetailPane({ note, onEdit }: Readonly<NoteDetailPaneProps>) 
               key={tag}
               className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--muted)]"
             >
-              #{tag}
+              #{tagText(tag)}
             </li>
           ))}
         </ul>

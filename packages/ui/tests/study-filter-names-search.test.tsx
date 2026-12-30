@@ -39,6 +39,17 @@ describe('studySetDefaultName', () => {
     );
   });
 
+  it('shows a tag inside another as the app does, in the notes’ own spelling', () => {
+    const labels = new Map([['topic::food', 'Topic::Food']]);
+    expect(
+      studySetDefaultName({
+        deckNames: [],
+        categories: { mode: 'any', tags: ['topic::food', 'grammar::particles'] },
+        labelOf: (key) => labels.get(key) ?? key,
+      }),
+    ).toBe('Topic › Food, grammar › particles');
+  });
+
   it('adds a preset after the deck and tags, and falls back when nothing was chosen', () => {
     expect(
       studySetDefaultName({
@@ -84,6 +95,14 @@ describe('filterTagOptions', () => {
     expect(filterTagOptions(options, 'oo', new Set()).map((c) => c.tag)).toEqual(['Food']);
   });
 
+  it('matches a nested tag typed the way it is shown', () => {
+    for (const query of ['grammar › part', 'Grammar::P']) {
+      expect(filterTagOptions(options, query, new Set()).map((c) => c.tag)).toEqual([
+        'grammar::particles',
+      ]);
+    }
+  });
+
   it('shows everything for an empty search and keeps selected tags in view', () => {
     expect(filterTagOptions(options, '  ', new Set())).toHaveLength(4);
     expect(filterTagOptions(options, 'eco', new Set(['leech'])).map((c) => c.tag)).toEqual([
@@ -105,6 +124,26 @@ function PickerHarness() {
     />
   );
 }
+
+describe('CategoryPicker chips', () => {
+  it('show a nested tag as "Topic › Food & drink" and filter by its key', async () => {
+    const onChange = vi.fn();
+    mounted = await mountWithApp(
+      <CategoryPicker
+        categories={[{ tag: 'topic::food & drink', label: 'Topic::Food & drink', noteCount: 4 }]}
+        value={undefined}
+        onChange={onChange}
+        testIdPrefix="pick"
+        defaultOpen
+      />,
+      { initialEvents: [] },
+    );
+    const option = must(byTestId(mounted, 'pick-option-topic::food & drink'));
+    expect(option.closest('label')?.textContent).toBe('#Topic › Food & drink4');
+    await click(option);
+    expect(onChange).toHaveBeenCalledWith({ mode: 'any', tags: ['topic::food & drink'] });
+  });
+});
 
 describe('CategoryPicker search', () => {
   it('filters the chips as you type and says when nothing matches', async () => {

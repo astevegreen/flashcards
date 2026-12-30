@@ -4,6 +4,7 @@ import { loadStarterDeck } from '@flash/core/starters';
 import {
   buildStarterDeckUpgradeEvents,
   loadStarterLegacyGlosses,
+  loadStarterLegacyTags,
   planStarterDeckUpgrade,
   starterDecksDueForUpgrade,
 } from '@flash/core/starter-upgrade';
@@ -12,7 +13,7 @@ import {
  * The starter-deck upgrade at launch (see `packages/core/src/starters/upgrade.ts`): a starter
  * deck seeded from an older release gets the current release's text wherever the user left the
  * old generated text, once per release. Lazy-loaded only when the collection holds a starter
- * deck (§8); the deck content and the 1.0.0 gloss table load only when a deck is due. The factory
+ * deck (§8); the deck content and the older releases' tables load only when a deck is due. The factory
  * and `emitEvents` are read through refs after the awaits, so a reset meanwhile is respected.
  * Every photo of a due deck is stored in `storage` before any planning, so whatever the final
  * plan emits `MediaAdded` for (a sync may land during the awaits) already has its bytes. A photo
@@ -26,8 +27,9 @@ export async function runStarterDeckUpgrade(
 ): Promise<void> {
   const due = starterDecksDueForUpgrade(getState());
   if (due.length === 0) return;
-  const [legacy, contents] = await Promise.all([
+  const [legacyGlosses, legacyTags, contents] = await Promise.all([
     loadStarterLegacyGlosses(),
+    loadStarterLegacyTags(),
     Promise.all(due.map((info) => loadStarterDeck(info.slug))),
   ]);
   const media = contents.flatMap((content) => content.media ?? []);
@@ -40,7 +42,8 @@ export async function runStarterDeckUpgrade(
   // Planned against the state after the last await, so nothing applied meanwhile is overwritten.
   due.forEach((info, i) => {
     const content = contents[i];
-    const plan = content && planStarterDeckUpgrade(getState(), info, content, legacy);
+    const plan =
+      content && planStarterDeckUpgrade(getState(), info, content, legacyGlosses, legacyTags);
     if (plan === undefined) return;
     emitEvents.current(buildStarterDeckUpgradeEvents(factory.current, plan, Date.now()));
   });

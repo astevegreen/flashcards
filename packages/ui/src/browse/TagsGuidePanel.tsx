@@ -25,7 +25,7 @@ export function TagsGuidePanel({ onDismiss, nested = false }: Readonly<TagsGuide
         </li>
         <li>
           Use <code>::</code> to nest them: <code>Grammar::Particles</code> sits inside{' '}
-          <code>Grammar</code>.
+          <code>Grammar</code> and shows as Grammar › Particles.
         </li>
         <li>
           When you bring in cards, columns named Category 1, Category 2 and so on, or Tags, become

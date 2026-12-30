@@ -1273,15 +1273,14 @@ function applyNoteUpserted(ctx: ApplyEventContext, p: EventPayloadMap['NoteUpser
       note.fields[fieldKey] = fieldValue;
     }
   }
-  // A starter upgrade shows over the register only while no unseen edit wrote the field.
-  applyStarterNoteUpgrades(state, note);
-
   if (
     p.tags !== undefined &&
     applyEditBeatsSeed(ctx, `note:${p.note_id}:tags`, noteTagsSeedRegisterKey(p.note_id), seed)
   ) {
     note.tags = [...p.tags];
   }
+  // A starter upgrade shows over a register only while no unseen edit wrote it.
+  applyStarterNoteUpgrades(state, note);
   // Set-union `NoteTagsAdded` adds newer than the tags register stay (see ./tag-adds.ts).
   if (noteHasTagAdds(state, p.note_id)) canonicalizeNoteTags(state, note);
 

@@ -5,6 +5,7 @@ import {
   type CategoryMatchMode,
 } from '@flash/core';
 import { useState, type ReactNode } from 'react';
+import { tagMatches, tagText } from '../components/tagText.ts';
 
 export interface CategoryPickerProps {
   categories: readonly CategoryCount[];
@@ -31,14 +32,19 @@ const MODES: ReadonlyArray<{ mode: CategoryMatchMode; label: string; hint: strin
   { mode: 'none', label: 'None', hint: 'Notes with none of the selected tags' },
 ];
 
-/** `a::b::` for `a::b::c`, `''` for a top-level tag. */
-function parentPath(tag: string): string {
-  const cut = tag.lastIndexOf('::');
-  return cut < 0 ? '' : tag.slice(0, cut + 2);
+/** A tag's chip text: "Topic › " dimmed before "Food", so siblings read as a group. */
+function ChipText({ tag }: Readonly<{ tag: string }>) {
+  const leaf = tag.lastIndexOf('::') + 1;
+  return (
+    <span>
+      #{leaf > 0 && <span className="opacity-60">{tagText(tag.slice(0, leaf + 1))}</span>}
+      {leaf > 0 ? tag.slice(leaf + 1) : tag}
+    </span>
+  );
 }
 
 /**
- * The tag chips to show for a search: tags containing `query` (case ignored, `::` paths included),
+ * The tag chips to show for a search: tags containing `query` (case ignored, paths included),
  * plus every selected tag, so a choice never disappears from view while you search.
  */
 export function filterTagOptions(
@@ -46,9 +52,8 @@ export function filterTagOptions(
   query: string,
   selected: ReadonlySet<string>,
 ): CategoryCount[] {
-  const needle = query.trim().toLowerCase();
-  if (needle === '') return [...options];
-  return options.filter((c) => selected.has(c.tag) || c.tag.toLowerCase().includes(needle));
+  if (query.trim() === '') return [...options];
+  return options.filter((c) => selected.has(c.tag) || tagMatches(c.tag, query));
 }
 
 /**
@@ -204,11 +209,7 @@ export function CategoryPicker({
                         data-testid={`${testIdPrefix}-option-${c.tag}`}
                         onChange={() => toggleTag(c.tag)}
                       />
-                      <span>
-                        {/* `::` hierarchy: dim the parent path so siblings read as a group. */}#
-                        <span className="opacity-60">{parentPath(c.tag)}</span>
-                        {c.tag.slice(parentPath(c.tag).length)}
-                      </span>
+                      <ChipText tag={c.label ?? c.tag} />
                       <span className="tabular-nums text-[var(--muted)]">{c.noteCount}</span>
                     </label>
                   </li>

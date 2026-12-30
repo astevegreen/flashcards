@@ -1,0 +1,582 @@
+{
+  "nikl:것01:dependent-noun": {
+    "word": "것",
+    "topic": "Basic words"
+  },
+  "nikl:하다01:verb": {
+    "word": "하다",
+    "topic": "Everyday actions"
+  },
+  "nikl:되다01:verb": {
+    "word": "되다",
+    "topic": "Everyday actions"
+  },
+  "nikl:나03:pronoun": {
+    "word": "나",
+    "topic": "People & life"
+  },
+  "nikl:그01:determiner": {
+    "word": "그",
+    "topic": "Basic words"
+  },
+  "nikl:없다01:adjective": {
+    "word": "없다",
+    "topic": "Basic words"
+  },
+  "nikl:사람:noun": {
+    "word": "사람",
+    "topic": "People & life"
+  },
+  "nikl:우리03:pronoun": {
+    "word": "우리",
+    "topic": "People & life"
+  },
+  "nikl:이05:determiner": {
+    "word": "이",
+    "topic": "Basic words"
+  },
+  "nikl:그01:pronoun": {
+    "word": "그",
+    "topic": "People & life"
+  },
+  "nikl:아니다:adjective": {
+    "word": "아니다",
+    "topic": "Basic words"
+  },
+  "nikl:보다01:verb": {
+    "word": "보다",
+    "topic": "Everyday actions"
+  },
+  "nikl:가다01:verb": {
+    "word": "가다",
+    "topic": "Places & travel"
+  },
+  "nikl:년02:dependent-noun": {
+    "word": "년",
+    "topic": "Time & dates"
+  },
+  "nikl:일01:noun": {
+    "word": "일",
+    "topic": "School & work"
+  },
+  "nikl:알다:verb": {
+    "word": "알다",
+    "topic": "Everyday actions"
+  },
+  "nikl:안02:adverb": {
+    "word": "안",
+    "topic": "Basic words"
+  },
+  "nikl:좋다01:adjective": {
+    "word": "좋다",
+    "topic": "Basic words"
+  },
+  "nikl:속01:noun": {
+    "word": "속",
+    "topic": "Basic words"
+  },
+  "nikl:원01:dependent-noun": {
+    "word": "원",
+    "topic": "Clothes & shopping"
+  },
+  "nikl:명03:dependent-noun": {
+    "word": "명",
+    "topic": "People & life"
+  },
+  "nikl:듣다01:verb": {
+    "word": "듣다",
+    "topic": "Everyday actions"
+  },
+  "nikl:하나:numeral": {
+    "word": "하나",
+    "topic": "Numbers"
+  },
+  "nikl:마음01:noun": {
+    "word": "마음",
+    "topic": "Body & feelings"
+  },
+  "nikl:물01:noun": {
+    "word": "물",
+    "topic": "Food & drink"
+  },
+  "nikl:길01:noun": {
+    "word": "길",
+    "topic": "Places & travel"
+  },
+  "nikl:지금03:noun": {
+    "word": "지금",
+    "topic": "Time & dates"
+  },
+  "nikl:처음:noun": {
+    "word": "처음",
+    "topic": "Time & dates"
+  },
+  "nikl:못04:adverb": {
+    "word": "못",
+    "topic": "Basic words"
+  },
+  "nikl:죽다01:verb": {
+    "word": "죽다",
+    "topic": "People & life"
+  },
+  "nikl:컴퓨터:noun": {
+    "word": "컴퓨터",
+    "topic": "School & work"
+  },
+  "nikl:웃다:verb": {
+    "word": "웃다",
+    "topic": "Body & feelings"
+  },
+  "nikl:입다01:verb": {
+    "word": "입다",
+    "topic": "Clothes & shopping"
+  },
+  "nikl:네03:interjection": {
+    "word": "네",
+    "topic": "Greetings & talking"
+  },
+  "nikl:마시다:verb": {
+    "word": "마시다",
+    "topic": "Food & drink"
+  },
+  "nikl:전화07:noun": {
+    "word": "전화",
+    "topic": "Greetings & talking"
+  },
+  "nikl:저04:determiner": {
+    "word": "저",
+    "topic": "Basic words"
+  },
+  "nikl:새06:determiner": {
+    "word": "새",
+    "topic": "Basic words"
+  },
+  "nikl:둘01:numeral": {
+    "word": "둘",
+    "topic": "Numbers"
+  },
+  "nikl:울다01:verb": {
+    "word": "울다",
+    "topic": "Body & feelings"
+  },
+  "nikl:결혼:noun": {
+    "word": "결혼",
+    "topic": "People & life"
+  },
+  "nikl:경찰04:noun": {
+    "word": "경찰",
+    "topic": "People & life"
+  },
+  "nikl:건물03:noun": {
+    "word": "건물",
+    "topic": "Places & travel"
+  },
+  "nikl:일하다:verb": {
+    "word": "일하다",
+    "topic": "School & work"
+  },
+  "nikl:태어나다:verb": {
+    "word": "태어나다",
+    "topic": "People & life"
+  },
+  "nikl:대화06:noun": {
+    "word": "대화",
+    "topic": "Greetings & talking"
+  },
+  "nikl:버스02:noun": {
+    "word": "버스",
+    "topic": "Places & travel"
+  },
+  "nikl:여름01:noun": {
+    "word": "여름",
+    "topic": "Time & dates"
+  },
+  "nikl:자동차:noun": {
+    "word": "자동차",
+    "topic": "Places & travel"
+  },
+  "nikl:괜찮다:adjective": {
+    "word": "괜찮다",
+    "topic": "Greetings & talking"
+  },
+  "nikl:아니01:adverb": {
+    "word": "아니",
+    "topic": "Basic words"
+  },
+  "nikl:있다01:verb": {
+    "word": "있다",
+    "topic": "Basic words"
+  },
+  "nikl:아무01:pronoun": {
+    "word": "아무",
+    "topic": "People & life"
+  },
+  "nikl:팔01:noun": {
+    "word": "팔",
+    "topic": "Body & feelings"
+  },
+  "nikl:오월01:noun": {
+    "word": "오월",
+    "topic": "Time & dates"
+  },
+  "nikl:사월02:noun": {
+    "word": "사월",
+    "topic": "Time & dates"
+  },
+  "nikl:작년:noun": {
+    "word": "작년",
+    "topic": "Time & dates"
+  },
+  "nikl:고기01:noun": {
+    "word": "고기",
+    "topic": "Food & drink"
+  },
+  "nikl:구월02:noun": {
+    "word": "구월",
+    "topic": "Time & dates"
+  },
+  "nikl:돕다:verb": {
+    "word": "돕다",
+    "topic": "Everyday actions"
+  },
+  "nikl:삼월:noun": {
+    "word": "삼월",
+    "topic": "Time & dates"
+  },
+  "nikl:결혼하다:verb": {
+    "word": "결혼하다",
+    "topic": "People & life"
+  },
+  "nikl:마리01:dependent-noun": {
+    "word": "마리",
+    "topic": "Animals"
+  },
+  "nikl:낮:noun": {
+    "word": "낮",
+    "topic": "Time & dates"
+  },
+  "nikl:밝다:adjective": {
+    "word": "밝다",
+    "topic": "Basic words"
+  },
+  "nikl:칠월:noun": {
+    "word": "칠월",
+    "topic": "Time & dates"
+  },
+  "nikl:십이월:noun": {
+    "word": "십이월",
+    "topic": "Time & dates"
+  },
+  "nikl:시월01:noun": {
+    "word": "시월",
+    "topic": "Time & dates"
+  },
+  "nikl:팔월:noun": {
+    "word": "팔월",
+    "topic": "Time & dates"
+  },
+  "nikl:가방01:noun": {
+    "word": "가방",
+    "topic": "Clothes & shopping"
+  },
+  "nikl:해01:dependent-noun": {
+    "word": "해",
+    "topic": "Time & dates"
+  },
+  "nikl:개03:noun": {
+    "word": "개",
+    "topic": "Animals"
+  },
+  "nikl:시계01:noun": {
+    "word": "시계",
+    "topic": "Clothes & shopping"
+  },
+  "nikl:일월01:noun": {
+    "word": "일월",
+    "topic": "Time & dates"
+  },
+  "nikl:첫째:numeral": {
+    "word": "첫째",
+    "topic": "Numbers"
+  },
+  "nikl:이월01:noun": {
+    "word": "이월",
+    "topic": "Time & dates"
+  },
+  "nikl:일요일:noun": {
+    "word": "일요일",
+    "topic": "Time & dates"
+  },
+  "nikl:않다:verb": {
+    "word": "않다",
+    "topic": "Basic words"
+  },
+  "nikl:안녕하다:adjective": {
+    "word": "안녕하다",
+    "topic": "Greetings & talking"
+  },
+  "nikl:고양이:noun": {
+    "word": "고양이",
+    "topic": "Animals"
+  },
+  "nikl:가수11:noun": {
+    "word": "가수",
+    "topic": "People & life"
+  },
+  "nikl:우유02:noun": {
+    "word": "우유",
+    "topic": "Food & drink"
+  },
+  "nikl:십일월:noun": {
+    "word": "십일월",
+    "topic": "Time & dates"
+  },
+  "nikl:졸업하다:verb": {
+    "word": "졸업하다",
+    "topic": "School & work"
+  },
+  "nikl:단어:noun": {
+    "word": "단어",
+    "topic": "School & work"
+  },
+  "nikl:날다01:verb": {
+    "word": "날다",
+    "topic": "Everyday actions"
+  },
+  "nikl:카메라:noun": {
+    "word": "카메라",
+    "topic": "Clothes & shopping"
+  },
+  "nikl:토요일:noun": {
+    "word": "토요일",
+    "topic": "Time & dates"
+  },
+  "nikl:공항02:noun": {
+    "word": "공항",
+    "topic": "Places & travel"
+  },
+  "nikl:아니요:interjection": {
+    "word": "아니요",
+    "topic": "Greetings & talking"
+  },
+  "nikl:한국어:noun": {
+    "word": "한국어",
+    "topic": "School & work"
+  },
+  "nikl:안경03:noun": {
+    "word": "안경",
+    "topic": "Clothes & shopping"
+  },
+  "nikl:셋:numeral": {
+    "word": "셋",
+    "topic": "Numbers"
+  },
+  "nikl:졸업:noun": {
+    "word": "졸업",
+    "topic": "School & work"
+  },
+  "nikl:대학교:noun": {
+    "word": "대학교",
+    "topic": "School & work"
+  },
+  "nikl:안녕히:adverb": {
+    "word": "안녕히",
+    "topic": "Greetings & talking"
+  },
+  "nikl:전화하다02:verb": {
+    "word": "전화하다",
+    "topic": "Greetings & talking"
+  },
+  "nikl:월요일:noun": {
+    "word": "월요일",
+    "topic": "Time & dates"
+  },
+  "nikl:감사하다05:verb": {
+    "word": "감사하다",
+    "topic": "Greetings & talking"
+  },
+  "nikl:발음01:noun": {
+    "word": "발음",
+    "topic": "School & work"
+  },
+  "nikl:삼06:numeral": {
+    "word": "삼",
+    "topic": "Numbers"
+  },
+  "nikl:감사08:noun": {
+    "word": "감사",
+    "topic": "Greetings & talking"
+  },
+  "nikl:월02:dependent-noun": {
+    "word": "월",
+    "topic": "Time & dates"
+  },
+  "nikl:잡수시다:verb": {
+    "word": "잡수시다",
+    "topic": "Food & drink"
+  },
+  "nikl:넷01:numeral": {
+    "word": "넷",
+    "topic": "Numbers"
+  },
+  "nikl:안녕:interjection": {
+    "word": "안녕",
+    "topic": "Greetings & talking"
+  },
+  "nikl:다섯:numeral": {
+    "word": "다섯",
+    "topic": "Numbers"
+  },
+  "nikl:요일:noun": {
+    "word": "요일",
+    "topic": "Time & dates"
+  },
+  "nikl:일05:numeral": {
+    "word": "일",
+    "topic": "Numbers"
+  },
+  "nikl:바나나:noun": {
+    "word": "바나나",
+    "topic": "Food & drink"
+  },
+  "nikl:수요일:noun": {
+    "word": "수요일",
+    "topic": "Time & dates"
+  },
+  "nikl:만06:numeral": {
+    "word": "만",
+    "topic": "Numbers"
+  },
+  "nikl:샤워:noun": {
+    "word": "샤워",
+    "topic": "Body & feelings"
+  },
+  "nikl:쇼핑:noun": {
+    "word": "쇼핑",
+    "topic": "Clothes & shopping"
+  },
+  "nikl:열03:numeral": {
+    "word": "열",
+    "topic": "Numbers"
+  },
+  "nikl:마흔:numeral": {
+    "word": "마흔",
+    "topic": "Numbers"
+  },
+  "nikl:볼펜02:noun": {
+    "word": "볼펜",
+    "topic": "School & work"
+  },
+  "nikl:이09:numeral": {
+    "word": "이",
+    "topic": "Numbers"
+  },
+  "nikl:스물:numeral": {
+    "word": "스물",
+    "topic": "Numbers"
+  },
+  "nikl:구01:numeral": {
+    "word": "구",
+    "topic": "Numbers"
+  },
+  "nikl:목요일:noun": {
+    "word": "목요일",
+    "topic": "Time & dates"
+  },
+  "nikl:사11:numeral": {
+    "word": "사",
+    "topic": "Numbers"
+  },
+  "nikl:서른:numeral": {
+    "word": "서른",
+    "topic": "Numbers"
+  },
+  "nikl:아홉:numeral": {
+    "word": "아홉",
+    "topic": "Numbers"
+  },
+  "nikl:여든:numeral": {
+    "word": "여든",
+    "topic": "Numbers"
+  },
+  "nikl:일흔:numeral": {
+    "word": "일흔",
+    "topic": "Numbers"
+  },
+  "nikl:화요일:noun": {
+    "word": "화요일",
+    "topic": "Time & dates"
+  },
+  "nikl:칠01:numeral": {
+    "word": "칠",
+    "topic": "Numbers"
+  },
+  "nikl:백05:numeral": {
+    "word": "백",
+    "topic": "Numbers"
+  },
+  "nikl:사십:numeral": {
+    "word": "사십",
+    "topic": "Numbers"
+  },
+  "nikl:팔03:numeral": {
+    "word": "팔",
+    "topic": "Numbers"
+  },
+  "nikl:여섯:numeral": {
+    "word": "여섯",
+    "topic": "Numbers"
+  },
+  "nikl:일곱:numeral": {
+    "word": "일곱",
+    "topic": "Numbers"
+  },
+  "nikl:삼십:numeral": {
+    "word": "삼십",
+    "topic": "Numbers"
+  },
+  "nikl:오십:numeral": {
+    "word": "오십",
+    "topic": "Numbers"
+  },
+  "nikl:칠십:numeral": {
+    "word": "칠십",
+    "topic": "Numbers"
+  },
+  "nikl:예순:numeral": {
+    "word": "예순",
+    "topic": "Numbers"
+  },
+  "nikl:오04:numeral": {
+    "word": "오",
+    "topic": "Numbers"
+  },
+  "nikl:십:numeral": {
+    "word": "십",
+    "topic": "Numbers"
+  },
+  "nikl:천03:numeral": {
+    "word": "천",
+    "topic": "Numbers"
+  },
+  "nikl:쉰:numeral": {
+    "word": "쉰",
+    "topic": "Numbers"
+  },
+  "nikl:팔십:numeral": {
+    "word": "팔십",
+    "topic": "Numbers"
+  },
+  "nikl:여덟:numeral": {
+    "word": "여덟",
+    "topic": "Numbers"
+  },
+  "nikl:아흔:numeral": {
+    "word": "아흔",
+    "topic": "Numbers"
+  },
+  "nikl:이십:numeral": {
+    "word": "이십",
+    "topic": "Numbers"
+  }
+}

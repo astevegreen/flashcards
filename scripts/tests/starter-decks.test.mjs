@@ -23,6 +23,7 @@ import {
   stripHomographNumber,
 } from '../starters/lib.mjs';
 import { NIKL_VOCAB } from '../starters/sources.mjs';
+import { applyKoreanTags } from '../starters/tags.mjs';
 
 const NIKL = [
   '순위\t단어\t품사\t풀이\t등급',
@@ -357,6 +358,34 @@ describe('starter-deck builder', () => {
     expect(withOverrides({ 'starter-xx': {} })).toThrow('unknown decks: starter-xx');
   });
 
+  it('gives each Korean note its topic, level and part of speech, and keeps the old tags', () => {
+    const [{ notes }] = build();
+    const topics = Object.fromEntries(
+      notes.map((n) => [n.key, { word: n.fields.word, topic: 'Basic words' }]),
+    );
+    const copy = () => structuredClone(notes);
+    const tagged = copy();
+    const before = applyKoreanTags(tagged, topics);
+    expect(tagged[0].tags).toEqual(['Topic::Basic words', 'Level::Beginner', 'POS::Verb']);
+    expect(tagged[3].tags).toEqual([
+      'Topic::Basic words',
+      'Level::Beginner',
+      'POS::Noun',
+      'POS::Other',
+    ]);
+    expect(before['nikl:이05:pronoun']).toEqual(['nikl-a', 'pronoun', 'determiner']);
+
+    const go = 'nikl:가다01:verb';
+    const without = Object.fromEntries(Object.entries(topics).filter(([key]) => key !== go));
+    expect(() => applyKoreanTags(copy(), without)).toThrow('no topic for "가다"');
+    const withGo = (entry) => () => applyKoreanTags(copy(), { ...topics, [go]: entry });
+    expect(withGo({ word: '오다', topic: 'Animals' })).toThrow('written for "오다"');
+    expect(withGo({ word: '가다', topic: 'Pets' })).toThrow('"Pets" is not one of the topics');
+    expect(() =>
+      applyKoreanTags(copy(), { ...topics, 'nikl:x:noun': { word: 'x', topic: 'Animals' } }),
+    ).toThrow('nikl:x:noun: not in the deck');
+  });
+
   it('is deterministic: input order never changes the output, and rendering is byte-identical', async () => {
     const a = await renderStarterModules(build());
     const b = await renderStarterModules(build(LEXEMES.toReversed()));
@@ -365,6 +394,7 @@ describe('starter-deck builder', () => {
       'ko-core.ts',
       'zh-common.ts',
       'legacy-glosses.ts',
+      'legacy-tags.ts',
       'ko-sounds.ts',
     ]);
     for (const [name, source] of a) expect(b.get(name)).toBe(source);

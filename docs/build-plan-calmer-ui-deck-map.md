@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). The owner split step 6 in four on 2026-12-29 so that the map works for any deck, not only ours: 6a (PR #388), 6b (PR #389) and 6c (PR #390) are merged. Next: 6d, once the owner has confirmed the 12 topics.
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). The owner split step 6 in four on 2026-12-29 so that the map works for any deck, not only ours: 6a (PR #388), 6b (PR #389), 6c (PR #390) and 6d are done. Next: step 7, shared Hanja, designed with the owner first.
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 
@@ -186,10 +186,10 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 #### 6d: Topics for the Korean starter deck
 
-- The Korean starter words are tagged by level and part of speech only (`nikl-a`, `verb`; `scripts/starters/lib.mjs`). Give them `topic::`, `level::` and `pos::` tags, together with "Review and consolidate tags" in `docs/follow-ups.md`.
-- We write our own topic list. KRDict's categories are share-alike (CC BY-SA 2.0 KR), which `content/starters/README.md` rules out. A draft puts all 145 words in 12 topics (branch `feat/starter-topics`, `content/starters/ko-topics.json`).
-- Existing users' starter notes need an upgrade that never overwrites tags they changed (`packages/core/src/starters/upgrade.ts`).
-- Ask the owner first: the 12 topics, and how a `::` tag reads in Library and the study filter. Recommend "Topic › Food".
+- Every Korean starter word has one of 12 topics, its level and its part of speech: `Topic::Food & drink`, `Level::Beginner`, `POS::Noun`. The nine parts of speech of the word list are five: Noun, Verb, Adjective, Number, Other. The topics are in `content/starters/ko-topics.json`, the rest in `scripts/starters/tags.mjs`.
+- We write our own topic list. KRDict's categories are share-alike (CC BY-SA 2.0 KR), which `content/starters/README.md` rules out.
+- A deck added from an older release gets the new tags at launch. A word whose old tags the user changed is left alone, a tag they added stays, and a tag edit made on another device wins whichever arrives first. Study Sets saved with an old tag find the new one too, without being rewritten.
+- A nested tag reads as "Topic › Food & drink" wherever it is only shown (`packages/ui/src/components/tagText.ts`). Text boxes keep `Topic::Food & drink`, because that is what is saved.
 
 ### Later: Suggest topics
 
@@ -209,7 +209,7 @@ Only the first affects the early work; the others can wait for their step.
 2. **Before step 5: what should a tap on a topic do?** Answered 2026-12-29: open the small sheet, with **Study this topic** on it.
 3. **Before step 6: do the deferred tag clean-up now?** Answered 2026-12-29: yes, as part of step 6d.
 4. **A map for any deck, or only for the Korean deck?** Answered 2026-12-29: general first, then the Korean topics. "Suggest topics" is a planned item for later.
-5. **Before step 6d: are the 12 draft topics right, and do tags read as "Topic › Food"?** Recommend yes to both.
+5. **Before step 6d: are the 12 draft topics right, and do tags read as "Topic › Food"?** Answered 2026-12-30: go ahead with the 12 topics. More can be added in a later release; a user's own decks take their topics from their own tags.
 
 ## Checks for every step
 
