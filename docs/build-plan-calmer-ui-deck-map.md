@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). The owner split step 6 in four on 2026-12-29 so that the map works for any deck, not only ours: 6a (PR #388), 6b (PR #389), 6c (PR #390) and 6d (PR #391) are done. Step 7, shared Hanja, is built and waits for the owner's word on its screens.
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). The owner split step 6 in four on 2026-12-29 so that the map works for any deck, not only ours: 6a (PR #388), 6b (PR #389), 6c (PR #390) and 6d (PR #391) are done. Step 7, shared Hanja (PR #392), is done too: the owner approved its screens on 2026-12-30. Every step is built.
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 
@@ -201,7 +201,7 @@ To settle in its design: where suggestions come from. A word list works offline 
 
 On a topic or word, show other words that share a character: 학교 and 학생 through 學. The data is in the notes' Hanja fields (`duplicateHanjaField` in `packages/core/src/tags/duplicates.ts` finds the field). Show it as a second view, not as extra lines over the topic map, which would get tangled. Start with characters shared by three or more words.
 
-As built (the owner said to start on 2026-12-30; the design below waits for their word):
+As built (the owner approved the screens on 2026-12-30):
 
 - **Group by** gets a last choice, **Shared Hanja**, on a Korean deck in which three or more words share a character. No map opens on it by itself.
 - Each bubble is a character with its reading (學 학). The reading comes from the deck's own words; a character whose words don't show one stands alone. The 12 largest are bubbles, the rest are under More.
