@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  createHanjaDeck,
   createMixedTagDeck,
   createTopicDeck,
   createUntaggedDeck,
@@ -129,6 +130,23 @@ test.describe('Deck map', () => {
     await expect(page.getByTestId('study-card')).toContainText(
       /단어(27[6-9]|28\d|290)|word (27[6-9]|28\d|290)/,
     );
+  });
+
+  test('groups Korean words by the Hanja they share, and studies one', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await startInLibrary(page, 'deckmaphanja');
+    await createHanjaDeck(page, 'Hanja words');
+    await openDeckMap(page, 'Hanja words');
+    await page.getByTestId('map-group-by').selectOption({ label: 'Shared Hanja' });
+    await expect(page.getByTestId('map-topic-topic: hanja::學')).toContainText('學 학');
+    expect(await mapLabelProblems(page)).toEqual([]);
+
+    await page.getByTestId('map-topic-topic: hanja::學').click();
+    const sheet = page.getByRole('dialog', { name: '學 학' });
+    await expect(sheet.getByTestId('topic-words').getByRole('listitem')).toHaveCount(8);
+    await expect(sheet.getByTestId('topic-study')).toBeInViewport();
+    await sheet.getByRole('button', { name: 'Study these words' }).click();
+    await expect(page.getByTestId('study-filter-chip')).toContainText('學 학');
   });
 
   test('30 topics fit a 320 px phone in every preset theme, and open their subtopics', async ({

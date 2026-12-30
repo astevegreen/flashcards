@@ -1,5 +1,6 @@
 import type { CardFilter } from '@flash/core';
 import {
+  isDeckSection,
   noTopicFilter,
   overlookedTopics,
   splitMapTopics,
@@ -20,7 +21,7 @@ export interface MapItem {
   topicKey?: string;
   label: string;
   /** What the Study button calls it. */
-  noun: 'topic' | 'section' | 'deck' | 'cards';
+  noun: 'topic' | 'section' | 'words' | 'deck' | 'cards';
   counts: TopicCounts;
   /** Omitted = the whole deck. */
   filter?: CardFilter;
@@ -29,6 +30,8 @@ export interface MapItem {
   /** Why it is marked, in words. */
   notes: string[];
   subtopics: number;
+  /** For a shared character, the words that share it, which its sheet lists. */
+  wordIds?: readonly string[];
 }
 
 export interface MapLevel {
@@ -68,6 +71,11 @@ export function resolvePath(topics: readonly TopicNode[], keys: readonly string[
   return path;
 }
 
+function nounOf(node: TopicNode): MapItem['noun'] {
+  if (isDeckSection(node)) return 'section';
+  return node.noteIds ? 'words' : 'topic';
+}
+
 const UNMARKED = { suggested: false, overlooked: false, notes: [], subtopics: 0 };
 
 /** A grouping as the Group by list names it: "Topic", "Core › Step", "All tags". */
@@ -91,13 +99,14 @@ export function mapLevel(
   if (suggestion) always.add(suggestion.key);
 
   const toItem = (node: TopicNode): MapItem => {
+    const noun = nounOf(node);
     const suggested = suggestion?.key === node.key;
     const isOverlooked = overlooked.has(node.key);
     return {
       id: `topic:${node.key}`,
       topicKey: node.key,
       label: node.label,
-      noun: node.noteIds ? 'section' : 'topic',
+      noun,
       counts: node.counts,
       filter: topicFilter(deck.id, node),
       suggested,
@@ -107,6 +116,7 @@ export function mapLevel(
         ...(isOverlooked ? [overlookedReason(node.lastAnsweredAt, nowMs)] : []),
       ],
       subtopics: node.children.length,
+      ...(noun === 'words' && node.noteIds ? { wordIds: node.noteIds } : {}),
     };
   };
 

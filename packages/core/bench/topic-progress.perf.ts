@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BUILTIN_NOTE_TYPE_IDS } from '../src/model/presets.ts';
 import { deckGroupings } from '../src/stats/topic-groupings.ts';
 import { noTopicFilter } from '../src/stats/topic-map.ts';
 import { computeDeckTopicProgress } from '../src/stats/topics.ts';
@@ -24,6 +25,23 @@ describe('deck topic progress, 20k cards', () => {
     const progress = run();
     expect(progress.counts.total).toBe(CARDS);
     expect(progress.topics).toHaveLength(10);
+  });
+
+  it('computeDeckTopicProgress of a Korean deck with Hanja', () => {
+    const { state } = buildLargeCollection(CARDS, 0);
+    const deck = state.decks.get('deck-perf');
+    if (!deck) throw new Error('no deck');
+    deck.language = 'ko';
+    deck.note_type_id = BUILTIN_NOTE_TYPE_IDS.VOCAB_KO;
+    let n = 0;
+    for (const note of state.notes.values()) {
+      const han = String.fromCodePoint(0x4e00 + (n % 900), 0x5000 + (n % 700));
+      note.fields = { word: '학교', hanja: han };
+      n += 1;
+    }
+    const run = () => computeDeckTopicProgress(state, 'deck-perf');
+    console.info(`[P2] shared Hanja: median ${medianMs(run).toFixed(1)} ms`);
+    expect(run().hanja).toHaveLength(1212);
   });
 
   it('the "Other cards" filter over 300 lessons', () => {

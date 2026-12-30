@@ -62,6 +62,22 @@ export async function createMixedTagDeck(page: Page, name: string): Promise<void
   await importNewDeck(page, name, rows);
 }
 
+/**
+ * Creates a deck of 40 words in which 14 Hanja are shared by three or more words. Ends on the Decks
+ * screen.
+ */
+export async function createHanjaDeck(page: Page, name: string): Promise<void> {
+  const words = [
+    '학교 學校,학생 學生,대학 大學,학년 學年,방학 放學,입학 入學,과학 科學,대학생 大學生',
+    '생일 生日,선생 先生,생활 生活,인생 人生,일기 日記,일상 日常,휴일 休日,매일 每日',
+    '인간 人間,시간 時間,시대 時代,시계 時計,기간 期間,중간 中間,중국 中國,한국 韓國',
+    '외국 外國,국가 國家,외출 外出,외식 外食,출구 出口,출발 出發,입구 入口,수입 收入',
+    '회사 會社,사회 社會,회의 會議,사장 社長,시장 市場,장소 場所,공장 工場,작년 昨年',
+  ].flatMap((line) => line.split(','));
+  const rows = words.map((pair, n) => `${pair.replace(' ', ' (')}),word ${n + 1},`);
+  await importNewDeck(page, name, rows);
+}
+
 /** Creates a deck of `count` words without tags. Ends on the Decks screen. */
 export async function createUntaggedDeck(page: Page, name: string, count: number): Promise<void> {
   await importNewDeck(

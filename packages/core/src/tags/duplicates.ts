@@ -130,6 +130,20 @@ function noteHanjaKey(note: Note, keyField: string, hanjaField: string | undefin
   return normalizeDuplicateHanja(noteField(note, keyField) ?? '');
 }
 
+/** The Han characters of a note: of its Hanja field, else of its key field. `''` for none. */
+export function noteHanja(note: Note, noteType: NoteType | undefined): string {
+  const keyField = duplicateKeyField(noteType);
+  if (keyField === undefined) return '';
+  return noteHanjaKey(note, keyField, duplicateHanjaField(noteType));
+}
+
+/** A note's key field as the finder compares it (`normalizeDuplicateKey`). */
+export function noteKeyText(note: Note, noteType: NoteType | undefined, language?: string): string {
+  const keyField = duplicateKeyField(noteType);
+  if (keyField === undefined) return '';
+  return normalizeDuplicateKey(noteField(note, keyField) ?? '', language);
+}
+
 interface CandidateSlice {
   hanja?: string;
   notes: Note[];

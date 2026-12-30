@@ -1,11 +1,13 @@
 import { compareCodeUnits } from '../compare.ts';
 import type { CollectionState } from '../events/replay.ts';
 import { listSuspendedCardIds } from '../events/suspension.ts';
+import { normalizeLanguage } from '../languages/normalize.ts';
 import type { CardScheduleState, Note } from '../model/types.ts';
 import { getPracticeRecords } from '../study/custom-study.ts';
 import { LEECH_CATEGORY } from '../study/filter.ts';
 import { normalizeTagText, TAG_HIERARCHY_SEPARATOR } from '../tags/index.ts';
 import { deckSections, type SectionWord } from './deck-sections.ts';
+import { hanjaGroups } from './hanja-groups.ts';
 import { classifyCardMaturity, resolveStatsScope } from './stats.ts';
 
 /**
@@ -53,7 +55,10 @@ export interface TopicNode {
   lastAnsweredAt: number | undefined;
   /** Topics directly inside this one, sorted by key. */
   children: TopicNode[];
-  /** Only on a section of the deck (`deck-sections.ts`), which has no tag: the notes in it. */
+  /**
+   * Only where there is no tag, on a section of the deck (`deck-sections.ts`) or a shared character
+   * (`hanja-groups.ts`): the notes in it.
+   */
   noteIds?: readonly string[];
 }
 
@@ -66,6 +71,8 @@ export interface DeckTopicProgress {
   noTopic: TopicCounts;
   /** The deck in its own order, in sections. Empty when one section would hold it all. */
   sections: TopicNode[];
+  /** The Hanja that several words of a Korean deck share. Empty for any other language. */
+  hanja: TopicNode[];
 }
 
 /** The state a card counts under. */
@@ -215,6 +222,16 @@ function countIn(
   place.lastAnsweredAt = latestOf(place.lastAnsweredAt, answeredAt);
 }
 
+function sharedHanja(
+  state: CollectionState,
+  deckId: string,
+  words: Iterable<SectionWord>,
+): TopicNode[] {
+  const deck = state.decks.get(deckId);
+  if (!deck || normalizeLanguage(deck.language) !== 'ko') return [];
+  return hanjaGroups(words, state.noteTypes.get(deck.note_type_id));
+}
+
 /** One deck's topics as a tree, with the cards of each counted by state. */
 export function computeDeckTopicProgress(
   state: CollectionState,
@@ -253,5 +270,6 @@ export function computeDeckTopicProgress(
     topics: buildTopicTree(entries),
     noTopic,
     sections: deckSections(words.values()),
+    hanja: sharedHanja(state, deckId, words.values()),
   };
 }

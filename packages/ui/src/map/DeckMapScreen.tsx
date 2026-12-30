@@ -343,6 +343,7 @@ export default function DeckMapScreen({
           counts={sheetItem.counts}
           notes={sheetItem.notes}
           subtopics={sheetItem.subtopics}
+          wordIds={sheetItem.wordIds}
           clock={clock}
           onOpenSubtopics={() => {
             if (topicKey !== undefined) openLevel([...keys, topicKey]);
