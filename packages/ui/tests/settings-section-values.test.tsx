@@ -90,7 +90,7 @@ describe('value lines', () => {
 });
 
 describe('Sync & devices', () => {
-  const drive: SyncUiState = {
+  const neverSynced: SyncUiState = {
     provider: 'google_drive',
     status: 'synced',
     isOnline: true,
@@ -98,9 +98,8 @@ describe('Sync & devices', () => {
     pendingCount: 0,
     lastPulledCount: 0,
     lastPushedCount: 0,
-    lastSyncedAt: NOW - 5 * MINUTE,
   };
-  const { lastSyncedAt: _, ...neverSynced } = drive;
+  const drive: SyncUiState = { ...neverSynced, lastSyncedAt: NOW - 5 * MINUTE };
 
   it.each<[string, SyncUiState]>([
     ['Google Drive · Synced 5 min ago', drive],
