@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createTopicDeck, mapLabelProblems, openDeckMap } from './helpers/deck-map.ts';
+import {
+  createMixedTagDeck,
+  createTopicDeck,
+  createUntaggedDeck,
+  mapLabelProblems,
+  openDeckMap,
+} from './helpers/deck-map.ts';
 import { sidewaysOverflow } from './helpers/layout.ts';
 import { KO_DECK, deckRow, startInLibrary } from './helpers/library.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
@@ -72,6 +78,46 @@ test.describe('Deck map', () => {
     await expect(page.getByTestId('topic-map')).toBeVisible();
     await page.getByTestId('map-back').click();
     await expect(page.getByTestId('stats-deck-map')).toBeFocused();
+  });
+
+  test('groups a deck of mixed tags by topic, and remembers another choice', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await startInLibrary(page, 'deckmapgroup');
+    await createMixedTagDeck(page, 'Shared words');
+    await openDeckMap(page, 'Shared words');
+    const groupBy = page.getByLabel('Group by');
+    await expect(groupBy).toHaveValue('topic');
+    await expect(page.getByTestId('map-topic-topic:topic::travel')).toBeVisible();
+    expect(await mapLabelProblems(page)).toEqual([]);
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+
+    await groupBy.selectOption({ label: 'Level' });
+    await expect(page.locator('[data-testid^="map-topic-topic:"]')).toHaveCount(4);
+    await page.getByTestId('map-back').click();
+    await openDeckMap(page, 'Shared words');
+    await expect(groupBy).toHaveValue('level');
+
+    await page.getByTestId('map-topic-topic:level::2').click();
+    await page.getByRole('button', { name: 'Study this topic' }).click();
+    await expect(page.getByTestId('study-filter-chip')).toContainText('level 2');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+  });
+
+  test('maps a deck without tags by its own order, and studies one section', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await startInLibrary(page, 'deckmaporder');
+    await createUntaggedDeck(page, 'Plain words', 290);
+    await openDeckMap(page, 'Plain words');
+    await expect(page.locator('[data-testid^="map-topic-topic:"]')).toHaveCount(12);
+    expect(await mapLabelProblems(page)).toEqual([]);
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+
+    await page.getByRole('button', { name: /^Words 276–290\./ }).click();
+    await page.getByRole('button', { name: 'Study this section' }).click();
+    await expect(page.getByTestId('study-filter-chip')).toContainText('Words 276–290');
+    await expect(page.getByTestId('study-card')).toContainText(
+      /단어(27[6-9]|28\d|290)|word (27[6-9]|28\d|290)/,
+    );
   });
 
   test('30 topics fit a 320 px phone in every preset theme, and open their subtopics', async ({

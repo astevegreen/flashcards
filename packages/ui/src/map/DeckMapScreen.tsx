@@ -1,9 +1,15 @@
-import { computeDeckTopicProgress } from '@flash/core/stats';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  computeDeckTopicProgress,
+  deckGroupings,
+  defaultGrouping,
+  type TopicGrouping,
+} from '@flash/core/stats';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BACK_DISMISS_PROPS, useBackDismiss } from '../layout/useBackDismiss.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { useNow } from '../state/useNow.ts';
-import { mapLevel, resolvePath, type MapItem, type MapLevel } from './mapItems.ts';
+import { readGroupingChoice, storeGroupingChoice } from './groupingChoice.ts';
+import { groupingLabel, mapLevel, resolvePath, type MapItem, type MapLevel } from './mapItems.ts';
 import { MapLegend, TopicMap, TopicRows } from './TopicMap.tsx';
 import { TopicSheet } from './TopicSheet.tsx';
 
@@ -43,6 +49,35 @@ function ViewSwitch({
         </button>
       ))}
     </fieldset>
+  );
+}
+
+/** Which of the deck's tag groups the map starts with. */
+function GroupBy({
+  groupings,
+  value,
+  onChange,
+}: Readonly<{
+  groupings: readonly TopicGrouping[];
+  value: string;
+  onChange: (key: string) => void;
+}>) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="shrink-0 text-[var(--muted)]">Group by</span>
+      <select
+        data-testid="map-group-by"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="min-h-11 max-w-[16rem] min-w-0 truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 font-medium text-[var(--fg)]"
+      >
+        {groupings.map((g) => (
+          <option key={g.key ?? ''} value={g.key ?? ''}>
+            {groupingLabel(g)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -136,6 +171,7 @@ function EmptyMapNote({
 function LevelView({
   level,
   names,
+  groupBy,
   view,
   lostSheets,
   onView,
@@ -146,6 +182,8 @@ function LevelView({
 }: Readonly<{
   level: MapLevel;
   names: readonly string[];
+  /** The Group by choice, on the deck's own level. */
+  groupBy: ReactNode;
   view: MapView;
   /** Goes up when a sheet closes because its topic is gone: the heading then takes focus. */
   lostSheets: number;
@@ -183,6 +221,7 @@ function LevelView({
         <span className="sr-only"> topic map</span>
       </h1>
       <MapPath names={names} onOpenLevel={onOpenLevel} />
+      {groupBy}
       {suggested && <SuggestedNext item={suggested} onOpen={() => onOpen(suggested)} />}
       {view === 'list' && hasTopics ? (
         <TopicRows label="Topics" items={[centre, ...shown, ...more]} onOpen={onOpen} />
@@ -216,6 +255,7 @@ export default function DeckMapScreen({
   const [view, setView] = useState<MapView>('map');
   const [sheetId, setSheetId] = useState<string>();
   const [lostSheets, setLostSheets] = useState(0);
+  const [choice, setChoice] = useState(() => readGroupingChoice(deckId));
 
   const deck = state.decks.get(deckId);
   const deckName = deck?.name ?? 'Deck';
@@ -224,11 +264,29 @@ export default function DeckMapScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, stateVersion, deckId],
   );
+  const groupings = useMemo(() => deckGroupings(progress), [progress]);
+  // A chosen grouping can be gone since (retagged, synced): the map then picks one again.
+  const chosen = groupings.find((g) => (g.key ?? '') === choice);
+  const grouping = useMemo(
+    () =>
+      chosen ??
+      defaultGrouping(progress, groupings) ?? {
+        key: undefined,
+        topics: [],
+        rest: progress.noTopic,
+      },
+    [progress, groupings, chosen],
+  );
+  // Keep the pick while the map is open, so a synced card can't move someone out of a topic.
+  if (!chosen && grouping.topics.length > 0) setChoice(grouping.key ?? '');
   const { path, level } = useMemo(() => {
-    const open = resolvePath(progress, openKeys);
+    const open = resolvePath(grouping.topics, openKeys);
     const deckRef = { id: deckId, name: deckName };
-    return { path: open, level: mapLevel(deckRef, progress, open.at(-1), clock.nowMs) };
-  }, [deckId, deckName, progress, openKeys, clock.nowMs]);
+    return {
+      path: open,
+      level: mapLevel(deckRef, progress.counts, grouping, open.at(-1), clock.nowMs),
+    };
+  }, [deckId, deckName, progress, grouping, openKeys, clock.nowMs]);
   const sheetItem = [level.centre, ...level.shown, ...level.more].find((i) => i.id === sheetId);
   // A sync can take away the open topic. Forget it, so it doesn't reopen if it comes back.
   if (path.length < openKeys.length) setOpenKeys(path.map((node) => node.key));
@@ -256,6 +314,19 @@ export default function DeckMapScreen({
         key={keys.at(-1) ?? ''}
         level={level}
         names={[deckName, ...path.map((node) => node.label)]}
+        groupBy={
+          path.length === 0 &&
+          groupings.length > 1 && (
+            <GroupBy
+              groupings={groupings}
+              value={grouping.key ?? ''}
+              onChange={(key) => {
+                setChoice(key);
+                storeGroupingChoice(deckId, key);
+              }}
+            />
+          )
+        }
         view={view}
         lostSheets={lostSheets}
         onView={setView}

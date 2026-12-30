@@ -1,6 +1,6 @@
 import { compareCodeUnits } from '../compare.ts';
 import type { CardFilter } from '../study/filter.ts';
-import type { DeckTopicProgress, TopicNode } from './topics.ts';
+import type { TopicNode } from './topics.ts';
 
 /**
  * What the deck map does with the counts of `topics.ts`: which topics it shows, which it marks, and
@@ -20,12 +20,15 @@ const MS_PER_DAY = 86_400_000;
  * cases are not neglect:
  * - none of the topics was ever answered, so the whole level is simply new;
  * - every card is mastered: a long gap is then what the schedule asked for.
+ *
+ * Nor is a section of the deck not reached yet: sections are studied in order.
  */
 export function overlookedTopics(topics: readonly TopicNode[], nowMs: number): Set<string> {
   const overlooked = new Set<string>();
   if (!topics.some((t) => t.lastAnsweredAt !== undefined)) return overlooked;
-  for (const { key, counts, lastAnsweredAt } of topics) {
+  for (const { key, counts, lastAnsweredAt, noteIds } of topics) {
     if (counts.mastered === counts.total) continue;
+    if (noteIds && lastAnsweredAt === undefined) continue;
     if (
       lastAnsweredAt === undefined ||
       nowMs - lastAnsweredAt >= OVERLOOKED_AFTER_DAYS * MS_PER_DAY
@@ -45,17 +48,23 @@ export interface TopicSuggestion {
 /**
  * The topic with the most Needs work cards; when none has any, the one with the largest unstudied
  * share. Ties go to the larger topic, then to key order. `undefined` when nothing is left to do.
+ * Sections of the deck go by deck order instead: ties, and which one to start next.
  */
 export function suggestTopic(topics: readonly TopicNode[]): TopicSuggestion | undefined {
   const pick = (score: (t: TopicNode) => number): TopicNode | undefined =>
     topics
       .filter((t) => score(t) > 0)
-      .sort((a, b) => score(b) - score(a) || compareTopicSize(a, b))[0];
+      .sort((a, b) => score(b) - score(a) || (inDeckOrder(topics) ? 0 : compareTopicSize(a, b)))[0];
   const weakest = pick((t) => t.counts.needsWork);
   if (weakest) return { key: weakest.key, reason: 'needsWork' };
-  const newest = pick((t) => t.counts.unstudied / t.counts.total);
+  const newest = inDeckOrder(topics)
+    ? topics.find((t) => t.counts.unstudied > 0)
+    : pick((t) => t.counts.unstudied / t.counts.total);
   return newest && { key: newest.key, reason: 'unstudied' };
 }
+
+/** Whether these are sections of the deck, which come sorted and stay in that order. */
+const inDeckOrder = (topics: readonly TopicNode[]): boolean => topics[0]?.noteIds !== undefined;
 
 /** Most cards first, then by key. */
 function compareTopicSize(a: TopicNode, b: TopicNode): number {
@@ -65,12 +74,13 @@ function compareTopicSize(a: TopicNode, b: TopicNode): number {
 /**
  * Splits one level's topics into the bubbles and the "More topics" list, largest first: the
  * {@link MAP_TOPIC_LIMIT} largest, plus every topic in `always` (overlooked, suggested). A list of
- * one would only hide a topic, so that one is shown.
+ * one would only hide a topic, so that one is shown. Sections of the deck are all shown, in order.
  */
 export function splitMapTopics(
   topics: readonly TopicNode[],
   always: ReadonlySet<string>,
 ): { shown: TopicNode[]; more: TopicNode[] } {
+  if (inDeckOrder(topics)) return { shown: [...topics], more: [] };
   const sorted = [...topics].sort(compareTopicSize);
   const more = sorted.slice(MAP_TOPIC_LIMIT).filter((t) => !always.has(t.key));
   if (more.length <= 1) return { shown: sorted, more: [] };
@@ -78,18 +88,22 @@ export function splitMapTopics(
   return { shown: sorted.filter((t) => !hidden.has(t)), more };
 }
 
-/** The filter whose cards are exactly those counted for the topic `key` of a deck. */
-export function topicFilter(deckId: string, key: string): CardFilter {
+/** The filter whose cards are exactly those counted for a topic (or a section) of a deck. */
+export function topicFilter(
+  deckId: string,
+  { key, noteIds }: Pick<TopicNode, 'key' | 'noteIds'>,
+): CardFilter {
+  if (noteIds) return { deckIds: [deckId], noteIds };
   return { deckIds: [deckId], categories: { mode: 'any', tags: [key] } };
 }
 
 /**
- * The filter for a deck's cards without a topic: no top-level topic matches them. Only for a deck
- * that has topics; without any, "none of no tags" would match every card.
+ * The filter for a deck's cards in none of `topics`, the first level of a grouping. Only for a
+ * level that has topics; without any, "none of no tags" would match every card.
  */
-export function noTopicFilter(deckId: string, progress: DeckTopicProgress): CardFilter {
+export function noTopicFilter(deckId: string, topics: readonly TopicNode[]): CardFilter {
   return {
     deckIds: [deckId],
-    categories: { mode: 'none', tags: progress.topics.map((t) => t.key) },
+    categories: { mode: 'none', tags: topics.map((t) => t.key) },
   };
 }
