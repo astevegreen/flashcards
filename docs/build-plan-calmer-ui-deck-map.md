@@ -161,7 +161,7 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 **The problem:** the map reads any deck's tags correctly, but it can't tell which tags are topics. A deck tagged with topic, level and part of speech shows "Food", "Level 2" and "verb" side by side. A deck without tags shows nothing.
 
-**The rule for all of step 6:** no code may name our own decks. The Korean starter deck gets a good map by the same rules as an imported one.
+**The rule for all of step 6:** the map and import code never names our own decks. The Korean starter deck gets a good map by the same rules as an imported one. (The starter build and upgrade in 6d are about that deck, so they do name it.)
 
 #### 6a: Group by
 
@@ -178,7 +178,8 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 #### 6c: Imports keep the column name
 
-- Today "Topic", "Level" and "Lesson" columns all become plain tags, and the column name is lost (`applyColumnTargets` in `packages/core/src/import/column-mapping.ts`, and `csv.ts`). Keep it: a "Lesson" column gives `lesson::3`.
+- Today, in Bring my cards, "Topic", "Level" and "Lesson" columns all become plain tags, and the column name is lost (`applyColumnTargets` in `packages/core/src/import/column-mapping.ts`, and the mapped path in `csv.ts`). Keep it: a "Lesson" column gives `lesson::3`.
+- Two more paths to settle: linked sheets (`packages/core/src/sources/tabular.ts`) also turn a tags column into plain tags, and a CSV read without a mapping (cloud files, the CLI) ignores those columns with an `unknown_header` warning.
 - New imports only. A linked sheet or a repeated import must not retag or duplicate cards that are already there. A column called "Tags" or "Category" stays plain.
 
 #### 6d: Topics for the Korean starter deck
@@ -212,5 +213,5 @@ Only the first affects the early work; the others can wait for their step.
 
 - Start from `origin/main` in a new worktree, and follow `AGENTS.md` and the pull request steps in `CLAUDE.md`.
 - Give the initial bundle size before and after.
-- Show the owner before and after screenshots at phone width before merging steps 1, 2, 3 and 5, because these are visible design changes.
-- Model: Opus at high effort for steps 1, 4, 5 and 7; Sonnet at medium effort for steps 2 and 3, once step 1 has set the style.
+- Show the owner before and after screenshots at phone width before merging steps 1, 2, 3, 5, 6a and 6b, because these are visible design changes.
+- Model: Opus at high effort for steps 1, 4, 5, 6a to 6d and 7; Sonnet at medium effort for steps 2 and 3, once step 1 has set the style.
