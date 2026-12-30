@@ -1,5 +1,8 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 /**
  * A real touch drag (CDP touch events), held still for 300 ms of event time before lifting so it

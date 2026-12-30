@@ -3,7 +3,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 /**
  * Starts a spec with every Settings section already open (About & legal aside, which specs open
  * themselves), as a device that left them open would. For specs about what is inside a section;
- * `settings-sections.spec.ts` covers the closed default and the jump list.
+ * `settings-sections.spec.ts` covers the closed default.
  */
 export async function keepSettingsOpen(target: BrowserContext | Page): Promise<void> {
   await target.addInitScript(() => {

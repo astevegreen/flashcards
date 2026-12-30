@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { createDeck } from './helpers/library.ts';
 import { storedPayloads } from './helpers/stored-events.ts';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 /**
  * Study method and card order: the Study screen chip changes this session only (Practice never

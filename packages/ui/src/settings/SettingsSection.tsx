@@ -1,31 +1,10 @@
 import type { ReactNode } from 'react';
+import { SectionValue } from './SectionValue.tsx';
 import { SETTINGS_SECTIONS, type SettingsSectionId } from './sectionRequest.ts';
 import type { SettingsSections } from './useSettingsSections.ts';
 
-/** The short list at the top of Settings: each link opens its section and scrolls to it. */
-export function SettingsJumpList({ jumpTo }: Readonly<Pick<SettingsSections, 'jumpTo'>>) {
-  return (
-    <nav aria-label="Jump to section" className="flex flex-wrap gap-2">
-      {SETTINGS_SECTIONS.map(({ id, title }) => (
-        <a
-          key={id}
-          href={`#settings-${id}`}
-          data-testid={`settings-jump-${id}`}
-          onClick={(e) => {
-            e.preventDefault(); // no URL change: add-device links and sign-in own the hash
-            jumpTo(id);
-          }}
-          className="inline-flex min-h-9 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium hover:bg-[var(--surface-2)]"
-        >
-          {title}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
 /**
- * One collapsible Settings section. Its content stays mounted while closed, so panels keep their
+ * One collapsible Settings section; its row shows what it is set to. Its content stays mounted while closed, so panels keep their
  * state and background work; `unmountClosed` loads it only once opened.
  */
 export function SettingsSection({
@@ -43,8 +22,7 @@ export function SettingsSection({
   unmountClosed?: boolean;
   children: ReactNode;
 }>) {
-  const info = SETTINGS_SECTIONS.find((s) => s.id === id);
-  const { title, hint } = info ?? { title: id, hint: '' };
+  const title = SETTINGS_SECTIONS.find((s) => s.id === id)?.title ?? id;
   const open = sections.isOpen(id);
   const bodyId = `settings-${id}-body`;
   return (
@@ -59,7 +37,7 @@ export function SettingsSection({
           className="flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-left text-base font-bold"
         >
           <span className="min-w-0">
-            {title} <span className="block text-xs font-normal text-[var(--muted)]">{hint}</span>
+            {title} <SectionValue id={id} />
           </span>
           <span aria-hidden="true" className="text-xs">
             {open ? '▲' : '▼'}

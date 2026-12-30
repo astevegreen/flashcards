@@ -1,15 +1,9 @@
 import { deriveDeckLanguages, SUPPORTED_LANGUAGES, type Deck, type NoteType } from '@flash/core';
 import { useMemo } from 'react';
 import { useApp } from '../state/AppContext.tsx';
+import { LANGUAGE_LABELS } from '../settings/languageLabels.ts';
 import { deviceLanguageCode } from '../state/deviceLanguage.ts';
 import type { ActiveLanguages } from '../state/useActiveLanguages.ts';
-
-const LANGUAGE_NAMES: Readonly<Record<string, { name: string; native: string }>> = {
-  ko: { name: 'Korean', native: '한국어' },
-  ja: { name: 'Japanese', native: '日本語' },
-  'zh-Hans': { name: 'Mandarin', native: '中文' },
-  en: { name: 'English', native: 'English' },
-};
 
 /** How many decks keep each language ticked (the same rule as `deriveDeckLanguages`). */
 function countDecksByLanguage(
@@ -61,7 +55,7 @@ export function LanguagesCard({
       </div>
       <ul className="flex flex-col gap-2" aria-label="Languages">
         {SUPPORTED_LANGUAGES.map((code) => {
-          const label = LANGUAGE_NAMES[code] ?? { name: code, native: code };
+          const label = LANGUAGE_LABELS[code] ?? { name: code, native: code };
           const decks = deckCounts.get(code) ?? 0;
           const locked = decks > 0;
           const checked = locked || active.languages.includes(code);
