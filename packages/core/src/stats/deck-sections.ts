@@ -64,6 +64,7 @@ function cutSections(
     const last = offset + start + inside.length;
     const children = cutSections(inside, sizeIndex - 1, offset + start);
     const counts = sumCounts(inside);
+    if (counts.total === 0) continue;
     sections.push({
       key: `${DECK_ORDER_KEY}::${size}::${first}`,
       label: first === last ? `Word ${first}` : `Words ${first}–${last}`,
@@ -80,6 +81,9 @@ function cutSections(
 /**
  * The deck's sections, in deck order: the order of the import, which is also the order new words
  * are studied in. None when all its words fit in one.
+ *
+ * `words` is every word of the deck, suspended ones too, so suspending one doesn't move the others
+ * into another section. A section with nothing left to study is left out.
  */
 export function deckSections(words: Iterable<SectionWord>): TopicNode[] {
   const sorted = [...words].sort(

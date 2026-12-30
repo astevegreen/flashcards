@@ -95,6 +95,23 @@ describe('deckSections', () => {
   });
 });
 
+describe('words that cannot be studied', () => {
+  it('keep their place, so the other words stay in their sections', () => {
+    const list = words(60);
+    const before = deckSections(list);
+    list[2] = word(2, {});
+    const after = deckSections(list);
+    expect(labels(after)).toEqual(labels(before));
+    expect(after.map((s) => s.noteIds)).toEqual(before.map((s) => s.noteIds));
+    expect(after.map((s) => s.counts.total)).toEqual([24, 25, 10]);
+  });
+
+  it('leave out a section they fill', () => {
+    const list = words(60).map((w, i) => (i >= 25 && i < 50 ? word(i, {}) : w));
+    expect(labels(deckSections(list))).toEqual(['Words 1–25', 'Words 51–60']);
+  });
+});
+
 describe('sections on the map', () => {
   it('suggests the first section with new words, not the emptiest one', () => {
     const list = words(75);
@@ -156,6 +173,21 @@ describe('Deck order', () => {
   it('is left out of a deck that fits in one section, which then has every tag together', () => {
     expect(keysOf(deckOf(20, () => [])).keys).toEqual([undefined]);
     expect(keysOf(createEmptyState()).keys).toEqual([undefined]);
+  });
+
+  it('numbers a word with an empty card, but does not count or study it', () => {
+    const state = deckOf(26, () => []);
+    const card = [...state.cards.values()][0];
+    if (!card) throw new Error('no card');
+    card.empty = true;
+    const { sections, counts } = computeDeckTopicProgress(state, 'deck-perf');
+    expect(sections).toHaveLength(2);
+    expect(counts.total).toBe(state.cards.size - 1);
+    const ready = sections.flatMap((s) => [
+      ...filterCardIds(state, topicFilter('deck-perf', s), { ...CTX, excludeSuspended: true }),
+    ]);
+    expect(ready).toHaveLength(counts.total);
+    expect(ready).not.toContain(card.id);
   });
 
   it('studies exactly the cards a section counts', () => {

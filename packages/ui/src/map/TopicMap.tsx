@@ -117,7 +117,12 @@ export function TopicMap({
   onOpen: (item: MapItem) => void;
 }>) {
   const { ref, size } = useMapSize();
-  const layout = layoutMap(topics.length, size.width, size.textScale);
+  const layout = layoutMap(
+    topics.length,
+    size.width,
+    size.textScale,
+    topics[0]?.noun === 'section',
+  );
   const mostCards = Math.max(0, ...topics.map((t) => t.counts.total));
   const place = (at: MapPoint): CSSProperties => ({
     left: at.x - layout.cellWidth / 2,

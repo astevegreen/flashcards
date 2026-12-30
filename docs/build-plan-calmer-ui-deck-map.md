@@ -165,7 +165,7 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 #### 6a: Group by
 
-- A **grouping** is a tag with subtopics that covers at least half of the deck's cards: `topic::food` and `topic::travel` make the grouping "Topic". **All tags** is always there and is the map as step 5 built it.
+- A **grouping** is a tag with subtopics that covers at least half of the deck's cards: `topic::food` and `topic::travel` make the grouping "Topic". **All tags** is the map as step 5 built it, and is there for every deck with tags.
 - A **Group by** choice on the deck's own level lists them. It is hidden when there is only one.
 - The map opens on the best one: a grouping whose name means topic (topic, theme, subject and the like, in the app's languages), else one that covers nearly every card, else All tags. A half-covering branch such as `food::` is offered but never chosen by itself, because it would hide the other topics.
 - The choice is remembered for each deck on this device. If that grouping is gone, the map goes back to the best one.
@@ -175,7 +175,7 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 - Group by gets a grouping every deck has: **Deck order**, in sections ("Words 1–25"). A deck without tags opens on it instead of on "Add tags to see topics here".
 - Settled: a section is studied by a list of its words (`CardFilter.noteIds`) that only the running session holds. It is never saved or synced, because an older version would ignore it in a Study Set and study the whole deck.
-- A section holds 25 words. A deck with more than 12 of them gets larger sections (100, 500, …) that open into smaller ones. A deck of 25 words or fewer has no sections.
+- A section holds 25 words. A deck with more than 12 of them gets larger sections (100, 500, …) that open into smaller ones. A deck of 25 words or fewer has no sections. A suspended word keeps its place, so the other words stay in their sections.
 
 #### 6c: Imports keep the column name
 
