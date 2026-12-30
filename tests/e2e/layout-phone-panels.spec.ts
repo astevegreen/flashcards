@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { sidewaysOverflow } from './helpers/layout.ts';
-import { deckRow, openLibrary } from './helpers/library.ts';
+import { deckRow, openDeckOptions, openLibrary } from './helpers/library.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
 
@@ -71,7 +71,7 @@ test('archived decks and the delete-deck dialog fit at 320 px', async ({ page })
   await expect(page.getByTestId('study-card')).toBeVisible();
   await openLibrary(page);
   const row = deckRow(page);
-  await row.getByRole('button', { name: 'Options' }).click();
+  await openDeckOptions(row);
   await row.locator('[data-testid^="archive-deck-btn-"]').click();
 
   await page.getByTestId('toggle-archived-decks-btn').click();

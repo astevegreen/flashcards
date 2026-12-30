@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { measureImportRegion } from './helpers/library.ts';
+import { measureImportRegion, openDeckOptions } from './helpers/library.ts';
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../fixtures/anki/${name}`, import.meta.url));
@@ -291,7 +291,7 @@ test.describe('Anki .apkg export', () => {
     });
 
     const row = page.locator('[data-testid^="deck-row-"]', { hasText: ANKI_DECK });
-    await row.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(row);
     await row.locator('[data-testid^="export-deck-shortcut-"]').click();
     await expect(page.getByTestId('import-export-tab-export')).toHaveAttribute(
       'aria-selected',

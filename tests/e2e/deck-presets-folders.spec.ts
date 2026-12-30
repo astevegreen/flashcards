@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
-  deckRow,
   KO_DECK,
+  deckRow,
+  openDeckOptions,
   openFolderSettings,
   openLibrary,
   openMoreOptions,
@@ -60,7 +61,7 @@ test.describe('Deck option presets and folders', () => {
 
     // Put the Korean deck in the folder and the preset, from the deck's Options on Decks.
     await openLibrary(page);
-    await deckRow(page).getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(deckRow(page));
     await deckRow(page).getByLabel('Deck folder').selectOption({ label: 'Korean study' });
     await deckRow(page)
       .getByLabel('Deck options preset')
@@ -113,7 +114,7 @@ test.describe('Deck option presets and folders', () => {
 
     // Leaving the preset keeps its values as the deck's own settings.
     await openLibrary(page);
-    await deckRow(page).getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(deckRow(page));
     await deckRow(page)
       .getByLabel('Deck options preset')
       .selectOption({ label: 'This deck’s own settings' });

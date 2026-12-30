@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { storedPayloads } from './helpers/stored-events.ts';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
+import { chooseDirection, openDeckOptions } from './helpers/library.ts';
 
 /**
  * The Study screen on phones (owner, 8 Dec 2026): the header is one slim row
@@ -214,13 +215,13 @@ test.describe('Listen prompt at 320 px', () => {
     await expect(page.getByTestId('study-card')).toBeVisible();
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const row = page.locator('[data-testid^="deck-row-"]', { hasText: 'Japanese Essentials (JA)' });
-    await row.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(row);
     const addForm = row.locator('[data-testid^="add-layout-form-"]');
     await addForm.getByLabel('Answer mode').selectOption('listen');
     await addForm.getByLabel('Layout label').fill('ListenJA');
     await addForm.getByLabel('Prompt field').selectOption('word');
     await addForm.locator('[data-testid^="add-layout-submit-"]').click();
-    await row.getByLabel('Study direction').selectOption('other');
+    await chooseDirection(row, 'other');
     await row.getByRole('button', { name: 'Study' }).click();
     await expect(page.getByTestId('listen-prompt')).toBeVisible();
 

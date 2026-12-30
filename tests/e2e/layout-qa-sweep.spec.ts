@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { sidewaysOverflow } from './helpers/layout.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { chooseDirection, openDeckOptions } from './helpers/library.ts';
 
 /**
  * Layout bugs found by the viewport QA sweep (320 to 1920 px, wave 6 follow-up):
@@ -22,7 +23,7 @@ async function openLibraryTab(page: Page): Promise<void> {
 async function openKoreanOptions(page: Page) {
   await page.getByRole('button', { name: 'Decks' }).filter({ visible: true }).first().click();
   const row = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-  await row.getByRole('button', { name: 'Options' }).click();
+  await openDeckOptions(row);
   return row;
 }
 
@@ -121,7 +122,7 @@ test.describe('320 px phone', () => {
     await form.getByLabel('Prompt field').selectOption('word');
     await form.getByLabel('Answer field').selectOption('meaning');
     await form.locator('[data-testid^="add-layout-submit-"]').click();
-    await row.getByLabel('Study direction').selectOption('other');
+    await chooseDirection(row, 'other');
     await row.getByRole('button', { name: 'Study' }).click();
     await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', mode);
   }

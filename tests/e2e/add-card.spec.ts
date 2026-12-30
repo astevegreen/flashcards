@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { createDeck, deckRow, openLibrary, startInLibrary } from './helpers/library.ts';
+import {
+  createDeck,
+  deckRow,
+  openLibrary,
+  pressInDeckMenu,
+  startInLibrary,
+} from './helpers/library.ts';
 
 const DECK = 'My typed words';
 
@@ -13,7 +19,7 @@ test.describe('Add card', () => {
 
     // From the deck row: the note editor, opened empty, titled Add Card, with no Archive.
     const row = deckRow(page, DECK);
-    await row.getByRole('button', { name: 'Add card', exact: true }).click();
+    await pressInDeckMenu(row, 'Add card');
     const dialog = page.locator('dialog[open]');
     await expect(dialog.getByRole('heading', { name: 'Add Card' })).toBeVisible();
     await expect(dialog.getByTestId('archive-note-btn')).toHaveCount(0);

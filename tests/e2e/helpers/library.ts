@@ -82,3 +82,33 @@ export async function measureImportRegion(page: Page): Promise<() => Promise<voi
     ).toBe(true);
   };
 }
+
+/** Opens a deck row's ⋯ menu, which holds every control but Study. */
+export async function openDeckMenu(row: Locator): Promise<Locator> {
+  const menu = row.locator('[data-testid^="deck-menu-"][popover]');
+  if (!(await menu.isVisible())) await row.locator('[data-testid^="deck-menu-btn-"]').click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Presses one button in a deck row's ⋯ menu. */
+export async function pressInDeckMenu(row: Locator, name: string): Promise<void> {
+  const menu = await openDeckMenu(row);
+  await menu.getByRole('button', { name, exact: true }).click();
+}
+
+/** Opens a deck row's Options panel. */
+export async function openDeckOptions(row: Locator): Promise<void> {
+  await pressInDeckMenu(row, 'Options');
+}
+
+/** Sets a deck's Study direction in its ⋯ menu, then closes the menu. */
+export async function chooseDirection(
+  row: Locator,
+  option: string | { label: string },
+): Promise<void> {
+  const menu = await openDeckMenu(row);
+  await menu.getByLabel('Study direction').selectOption(option);
+  await menu.press('Escape');
+  await expect(menu).toBeHidden();
+}

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
-import { openMoreOptions } from './helpers/library.ts';
+import { openDeckOptions, openMoreOptions } from './helpers/library.ts';
 import { PRODUCTION_CSP } from '../../apps/web/csp.ts';
 import { readStoredCards } from './helpers/stored-cards.ts';
 
@@ -198,10 +198,10 @@ async function readWeights(page: Page, deckId: string) {
     .map((e) => (e.payload['params'] as { w?: number[] } | undefined)?.w);
 }
 
-async function openDeckOptions(page: Page) {
+async function openFsrsOptions(page: Page) {
   await page.getByRole('button', { name: 'Decks' }).first().click();
   const row = page.locator('[data-testid^="deck-row-"]', { hasText: DECK_NAME });
-  await row.getByRole('button', { name: 'Options' }).click();
+  await openDeckOptions(row);
   await openMoreOptions(row);
   const panel = row.getByRole('region', { name: 'FSRS optimizer' });
   await expect(panel).toBeVisible();
@@ -221,7 +221,7 @@ test.describe('Phase 11 on-device FSRS optimizer', () => {
     await expect(page.getByTestId('study-card')).toBeVisible();
 
     // A fresh sample deck has no history: the optimizer explains why it cannot run yet.
-    let panel = await openDeckOptions(page);
+    let panel = await openFsrsOptions(page);
     await expect(panel.getByTestId('fsrs-optimizer-count')).toHaveText('0');
     await expect(panel.getByTestId('fsrs-optimizer-why')).toContainText(
       'Needs at least 400 eligible reviews (400 more)',
@@ -232,7 +232,7 @@ test.describe('Phase 11 on-device FSRS optimizer', () => {
 
     const { deckId, eligible } = await seedAndReload(page);
 
-    panel = await openDeckOptions(page);
+    panel = await openFsrsOptions(page);
     await expect(panel.getByTestId('fsrs-optimizer-count')).toHaveText(String(eligible));
     await expect(panel.getByTestId('fsrs-optimizer-why')).toHaveCount(0);
 
@@ -306,7 +306,7 @@ test.describe('Phase 11 FSRS optimizer offline', () => {
     const { deckId, eligible } = await seedAndReload(page);
 
     await context.setOffline(true);
-    const panel = await openDeckOptions(page);
+    const panel = await openFsrsOptions(page);
     await expect(panel.getByTestId('fsrs-optimizer-count')).toHaveText(String(eligible));
     await panel.getByRole('button', { name: 'Optimize weights' }).click();
     const result = panel.getByTestId('fsrs-optimizer-result');
@@ -373,7 +373,7 @@ test.describe('Phase 11 FSRS optimizer under the production CSP header', () => {
     await page.goto('/?device=fsrscsp');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await seedAndReload(page);
-    const panel = await openDeckOptions(page);
+    const panel = await openFsrsOptions(page);
     await panel.getByRole('button', { name: 'Optimize weights' }).click();
     await expect(panel.getByTestId('fsrs-optimizer-result')).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByRole('alert')).toHaveCount(0);
@@ -391,7 +391,7 @@ test.describe('Phase 11 FSRS optimizer under the production CSP header', () => {
     await page.goto('/?device=fsrscspneg');
     await expect(page.getByTestId('study-card')).toBeVisible();
     await seedAndReload(page);
-    const panel = await openDeckOptions(page);
+    const panel = await openFsrsOptions(page);
     await panel.getByRole('button', { name: 'Optimize weights' }).click();
     await expect(panel.getByRole('alert')).toContainText('Optimization failed', {
       timeout: 30_000,

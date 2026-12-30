@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { chooseDirection, openDeckOptions } from './helpers/library.ts';
 
 /**
  * Review §11: a sync that lands mid-question must not rebuild a Choice card's options. Device B
@@ -9,14 +10,14 @@ import { keepSettingsOpen } from './helpers/settings.ts';
 async function enableChoiceLayout(page: Page) {
   await page.getByRole('button', { name: 'Decks' }).first().click();
   const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-  await koRow.getByRole('button', { name: 'Options' }).click();
+  await openDeckOptions(koRow);
   const addForm = koRow.locator('[data-testid^="add-layout-form-"]');
   await addForm.getByLabel('Answer mode').selectOption('choice');
   await addForm.getByLabel('Layout label').fill('Quiz4');
   await addForm.getByLabel('Prompt field').selectOption('word');
   await addForm.getByLabel('Answer field').selectOption('meaning');
   await addForm.locator('[data-testid^="add-layout-submit-"]').click();
-  await koRow.getByLabel('Study direction').selectOption('other');
+  await chooseDirection(koRow, 'other');
   await koRow.getByRole('button', { name: 'Study' }).click();
   await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', 'choice');
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { openDeckOptions } from './helpers/library.ts';
 
 /**
  * Settings > Advanced features: a new collection hides courses, lesson pages, linked sources (in
@@ -36,7 +37,7 @@ async function expectAdvancedSections(page: Page, shown: boolean): Promise<void>
   // Linked sources live in Settings now, never on Decks.
   await expect(page.getByTestId('sources-panel')).toHaveCount(0);
   const row = page.locator('[data-testid^="deck-row-"]').first();
-  await row.getByRole('button', { name: 'Options' }).click();
+  await openDeckOptions(row);
   await expect(row.locator('[data-testid^="add-layout-form-"]')).toHaveCount(count);
   // The optimizer panel shows its eligible-review count.
   await expect(row.locator('[data-testid="fsrs-optimizer-count"]')).toHaveCount(count);

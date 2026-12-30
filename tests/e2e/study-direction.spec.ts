@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { chooseDirection } from './helpers/library.ts';
 
 async function setKoreanDirection(page: Page, label: string, value: string): Promise<void> {
   await page.getByRole('button', { name: 'Decks' }).first().click();
   await expect(page.getByRole('heading', { name: 'Decks' })).toBeVisible();
   const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-  const direction = koRow.getByLabel('Study direction');
-  await direction.selectOption({ label });
-  await expect(direction).toHaveValue(value);
+  await chooseDirection(koRow, { label });
+  await expect(koRow.getByLabel('Study direction')).toHaveValue(value);
 }
 
 async function studyKorean(page: Page): Promise<void> {

@@ -40,6 +40,7 @@ import type { ImportExportTab } from '../library/ImportExportPanel.tsx';
 import DeckLanguageOffer, { type DeckLanguageChange } from '../library/DeckLanguageOffer.tsx';
 import { runPresetCatchUp } from '../library/presetCatchUp.ts';
 import { DeckLayoutControls } from '../library/DeckLayoutControls.tsx';
+import { DeckRowMenu, deckMenuButtonId } from '../library/DeckRowMenu.tsx';
 import { activeNoteCountsByDeck, deckCardCount } from '../library/deckCardCount.ts';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { learningCountText } from '../study/dueCounts.ts';
@@ -84,6 +85,7 @@ function isJapaneseLanguage(language: string): boolean {
 function DeckOptionsPanel({
   deck,
   noteType,
+  onClose,
   onUpdateSettings,
   onOpenDeckExport,
   onArchiveDeck,
@@ -92,6 +94,7 @@ function DeckOptionsPanel({
 }: Readonly<{
   deck: Deck;
   noteType: NoteType | undefined;
+  onClose: () => void;
   onUpdateSettings: (
     deckId: string,
     patch: { name?: string; archived?: boolean; settings?: Partial<DeckSettings> },
@@ -361,6 +364,17 @@ function DeckOptionsPanel({
 
   return (
     <div className="mt-4 flex flex-col gap-4 border-t border-[var(--border)] pt-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold">Deck options</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--muted)] hover:bg-[var(--surface-2)]"
+        >
+          Hide
+        </button>
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1 text-xs">
           <span className="text-[var(--muted)]">Folder</span>
@@ -1178,9 +1192,9 @@ export function LibraryScreen({
         className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* basis-64: the buttons wrap below before the name is squeezed (flex-1 alone let it
+          {/* basis-48: the buttons wrap below before the name is squeezed (flex-1 alone let it
               shrink to "Kor…" beside them on phones); long names wrap instead of truncating. */}
-          <div data-testid={`deck-info-${deck.id}`} className="min-w-0 flex-1 basis-64">
+          <div data-testid={`deck-info-${deck.id}`} className="min-w-0 flex-1 basis-48">
             <div className="flex flex-wrap items-center gap-2">
               <h2
                 data-testid={`deck-name-${deck.id}`}
@@ -1218,26 +1232,13 @@ export function LibraryScreen({
                 </button>
               )}
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
-              <span>{noteCount} notes</span>
-              <span className="text-sky-600 dark:text-sky-400">{queue.counts.new} new</span>
-              <span className="text-amber-600 dark:text-amber-400">
-                {learningCountText(queue.counts)}
-              </span>
-              <span className="text-emerald-600 dark:text-emerald-400">{queue.counts.due} due</span>
-            </div>
+            <p className="mt-1 text-xs text-[var(--muted)] tabular-nums">
+              {noteCount} notes · {queue.counts.new} new ·{' '}
+              <span>{learningCountText(queue.counts)}</span> · {queue.counts.due} due
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <DeckLayoutControls
-              deck={deck}
-              noteType={deckNoteType(state, deck)}
-              layouts={deckLayouts}
-              enabledIds={enabledIds}
-              onDirection={(direction) => setStudyDirection(deck.id, direction)}
-              onToggle={(layoutId) => toggleDeckLayout(deck.id, layoutId)}
-            />
-
+          <div className="ml-auto flex items-center gap-1">
             <button
               type="button"
               aria-expanded={description ? overviewDeckId === deck.id : undefined}
@@ -1249,38 +1250,28 @@ export function LibraryScreen({
                   onStudyDeck(deck.id);
                 }
               }}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
+              className="rounded-lg bg-[var(--accent)] px-4 py-1.5 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90"
             >
               Study
             </button>
 
-            {onViewWords && (
-              <button
-                type="button"
-                data-testid={`view-words-${deck.id}`}
-                onClick={() => onViewWords(deck.id)}
-                className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-2)]"
-              >
-                View cards
-              </button>
-            )}
-
-            <button
-              type="button"
-              data-testid={`add-card-${deck.id}`}
-              onClick={() => setAddingDeckId(deck.id)}
-              className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-2)]"
+            <DeckRowMenu
+              deckId={deck.id}
+              deckName={deck.name}
+              optionsOpen={isExpanded}
+              onViewCards={onViewWords && (() => onViewWords(deck.id))}
+              onAddCard={() => setAddingDeckId(deck.id)}
+              onToggleOptions={() => setExpandedDeckId(isExpanded ? null : deck.id)}
             >
-              Add card
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setExpandedDeckId(isExpanded ? null : deck.id)}
-              className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--muted)] hover:bg-[var(--surface-2)]"
-            >
-              {isExpanded ? 'Hide' : 'Options'}
-            </button>
+              <DeckLayoutControls
+                deck={deck}
+                noteType={deckNoteType(state, deck)}
+                layouts={deckLayouts}
+                enabledIds={enabledIds}
+                onDirection={(direction) => setStudyDirection(deck.id, direction)}
+                onToggle={(layoutId) => toggleDeckLayout(deck.id, layoutId)}
+              />
+            </DeckRowMenu>
           </div>
         </div>
 
@@ -1311,6 +1302,10 @@ export function LibraryScreen({
           <DeckOptionsPanel
             deck={deck}
             noteType={deckNoteType(state, deck)}
+            onClose={() => {
+              setExpandedDeckId(null);
+              document.getElementById(deckMenuButtonId(deck.id))?.focus();
+            }}
             onUpdateSettings={updateDeckSettings}
             onOpenDeckExport={openDeckExport}
             onArchiveDeck={handleArchiveDeck}

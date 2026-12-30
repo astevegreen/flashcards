@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openMoreOptions } from './helpers/library.ts';
+import { openDeckMenu, openDeckOptions, openMoreOptions } from './helpers/library.ts';
 import { readFileSync } from 'node:fs';
 
 test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
@@ -77,10 +77,11 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     // Study Korean Core + Hanja both ways (Recognition + Production layouts)
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
     await expect(koRow).toBeVisible();
-    const direction = koRow.getByLabel('Study direction');
+    const direction = (await openDeckMenu(koRow)).getByLabel('Study direction');
     await expect(direction).toHaveValue('recognition');
     await direction.selectOption({ label: 'Both ways' });
     await expect(direction).toHaveValue('both');
+    await page.keyboard.press('Escape');
 
     // Paste CSV rows into Korean Core + Hanja deck (through Bring my cards)
     await page.getByTestId('import-export-btn').click();
@@ -212,7 +213,7 @@ test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
     // Library: test Deck Options target_retention keyboard typing (0.85) + export .flashpkg
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRow);
     await openMoreOptions(koRow);
     const retentionInput = koRow.getByLabel('Target retention');
     await retentionInput.fill('0.85');

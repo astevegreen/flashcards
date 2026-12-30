@@ -18,6 +18,7 @@ export interface PopoverMenuItem {
 
 export interface PopoverMenuProps {
   wrapClassName?: string;
+  triggerId?: string;
   triggerTestId: string;
   triggerLabel: ReactNode;
   triggerAriaLabel?: string;
@@ -39,6 +40,7 @@ export interface PopoverMenuProps {
  */
 export function PopoverMenu({
   wrapClassName = 'relative',
+  triggerId,
   triggerTestId,
   triggerLabel,
   triggerAriaLabel,
@@ -107,6 +109,7 @@ export function PopoverMenu({
     <div ref={wrapRef} className={wrapClassName}>
       <button
         ref={triggerRef}
+        id={triggerId}
         type="button"
         data-testid={triggerTestId}
         aria-label={triggerAriaLabel}

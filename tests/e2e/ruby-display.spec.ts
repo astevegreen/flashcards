@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openStudyMenu } from './helpers/study-menu.ts';
+import { openDeckOptions } from './helpers/library.ts';
 
 const HAN = /[㐀-鿿]/u;
 
@@ -14,7 +15,7 @@ test.describe('Per-layout ruby display flag', () => {
     const jaRow = page.locator('[data-testid^="deck-row-"]', {
       hasText: 'Japanese Essentials (JA)',
     });
-    await jaRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(jaRow);
 
     // The add-layout form has the selector too, and it starts on both.
     await expect(
@@ -42,8 +43,7 @@ test.describe('Per-layout ruby display flag', () => {
 
     // Back in the Library: bases only.
     await page.getByRole('button', { name: 'Decks' }).first().click();
-    const optionsBtn = jaRow.getByRole('button', { name: 'Options' });
-    if (await optionsBtn.isVisible()) await optionsBtn.click();
+    await openDeckOptions(jaRow);
     await jaRow.getByLabel('Ruby shows for Recognition').selectOption('bases');
     await jaRow.getByRole('button', { name: 'Study' }).click();
     await page

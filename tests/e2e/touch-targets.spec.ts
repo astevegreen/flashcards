@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { sidewaysOverflow } from './helpers/layout.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { openDeckMenu, openDeckOptions } from './helpers/library.ts';
 
 /**
  * Touch targets on every screen, not only Study: on a coarse-pointer phone every visible button,
@@ -76,7 +77,9 @@ for (const width of [320, 360]) {
       const row = page.locator('[data-testid^="deck-row-"]').first();
       await expect(row).toBeVisible();
       await check(page, 'Decks');
-      await row.getByRole('button', { name: 'Options' }).click();
+      await openDeckMenu(row);
+      await check(page, 'Deck menu');
+      await openDeckOptions(row);
       await check(page, 'Deck options');
 
       await goTab(page, 'Library');

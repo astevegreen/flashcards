@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
+import { chooseDirection, openDeckOptions } from './helpers/library.ts';
 
 // Minimal valid 44-byte WAV (PCM 8kHz mono) for upload & playback tests
 const VALID_WAV_BUFFER = Buffer.from([
@@ -484,7 +485,7 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
     // Switch Korean Core + Hanja to Production layout only (speak_on: 'reveal')
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRow.getByLabel('Study direction').selectOption('production');
+    await chooseDirection(koRow, 'production');
 
     // Clear recorded speech calls, then open Study -> front must NOT auto-speak!
     await page.evaluate(() => {
@@ -606,7 +607,7 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
     // Create a custom Flip layout in Library -> Options
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRow);
     await koRow.getByLabel('Answer mode').selectOption('flip');
     await koRow.getByLabel('Layout label').fill('CustomAudioCheck');
     await koRow.locator('[data-testid^="add-layout-submit-"]').click();
@@ -617,7 +618,7 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
       'aria-pressed',
       'true',
     );
-    await koRow.getByLabel('Study direction').selectOption('other');
+    await chooseDirection(koRow, 'other');
     await koRow.getByRole('button', { name: 'Study' }).click();
     await expect(page.getByTestId('study-card')).toBeVisible();
 

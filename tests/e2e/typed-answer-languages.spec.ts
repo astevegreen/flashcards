@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { chooseDirection, openDeckOptions } from './helpers/library.ts';
 
 /**
  * Typed answers beyond Japanese (phase4.spec.ts covers Japanese): Mandarin pinyin with tone
@@ -17,7 +18,7 @@ async function openTypedLayout(
   await page.getByRole('button', { name: 'Decks' }).first().click();
   const deckRow = page.locator('[data-testid^="deck-row-"]', { hasText: deckName });
   await expect(deckRow).toBeVisible();
-  await deckRow.getByRole('button', { name: 'Options' }).click();
+  await openDeckOptions(deckRow);
 
   const addForm = deckRow.locator('[data-testid^="add-layout-form-"]');
   await addForm.getByLabel('Answer mode').selectOption('typed');
@@ -27,7 +28,7 @@ async function openTypedLayout(
   await addForm.locator('[data-testid^="add-layout-submit-"]').click();
 
   // Turn the default Flip layout off so the typed layout is the one studied.
-  await deckRow.getByLabel('Study direction').selectOption('other');
+  await chooseDirection(deckRow, 'other');
   await deckRow.getByRole('button', { name: 'Study' }).click();
   await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', 'typed');
 }
