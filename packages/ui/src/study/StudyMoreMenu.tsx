@@ -79,7 +79,7 @@ export function StudyMoreMenu({
       triggerClassName="rounded-xl px-3 py-1.5 text-base font-bold leading-none text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
       menuTestId="study-more-menu"
       menuAriaLabel="More actions"
-      menuWidthClass="w-64 overflow-y-auto supports-[position-area:block-end]:max-h-[calc(100%-0.5rem)]"
+      menuWidthClass="w-64 max-h-[calc(100dvh-8rem)] overflow-y-auto supports-[position-area:block-end]:max-h-[calc(100%-0.5rem)]"
       blurTriggerOnClose
       items={items}
     >

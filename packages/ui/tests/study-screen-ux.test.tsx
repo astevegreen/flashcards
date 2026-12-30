@@ -38,7 +38,7 @@ import {
   type MemoryStorage,
   type Mounted,
 } from './helpers/app-harness.tsx';
-import { byTestId, click, teardownMounted } from './helpers/mounted-dom.ts';
+import { byTestId, click, pressKey, teardownMounted } from './helpers/mounted-dom.ts';
 
 const T0 = Date.UTC(2026, 11, 4, 9, 0, 0);
 const DECK = 'deck-ux';
@@ -392,6 +392,42 @@ describe('Study header ⋯ menu', () => {
       document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(menu.hidden).toBe(true);
+  }, 30_000);
+});
+
+describe('Study options in the ⋯ menu, without the Popover API', () => {
+  it('Done closes the whole menu, and the next opening starts with the options closed', async () => {
+    setPointer(false);
+    const storage = createMemoryStorage();
+    syncAnswered(storage);
+    const m = await mountStudy(storage);
+    const menu = must(byTestId<HTMLElement>(m, 'study-more-menu'));
+    // The plain height cap stays, for browsers without anchor positioning.
+    expect(menu.className.split(' ')).toContain('max-h-[calc(100dvh-8rem)]');
+    const panel = () => must(byTestId<HTMLElement>(m, 'study-options-panel'));
+    await click(must(byTestId(m, 'study-more-menu-btn')));
+    await click(must(byTestId(m, 'study-options-btn')));
+    expect(panel().hidden).toBe(false);
+    await waitForId(m, 'study-options-done');
+    await click(must(byTestId(m, 'study-options-done')));
+    expect(menu.hidden).toBe(true);
+    await click(must(byTestId(m, 'study-more-menu-btn')));
+    expect(menu.hidden).toBe(false);
+    expect(panel().hidden).toBe(true);
+  }, 30_000);
+});
+
+describe('rating buttons', () => {
+  it('only Good is in the accent colour', async () => {
+    setPointer(false);
+    const storage = createMemoryStorage();
+    syncAnswered(storage);
+    const m = await mountStudy(storage);
+    await pressKey(' ');
+    const accented = [...must(byTestId(m, 'rating-bar')).querySelectorAll('button')]
+      .filter((b) => b.className.includes('bg-[var(--accent)]'))
+      .map((b) => b.dataset['testid']);
+    expect(accented).toEqual(['rate-good']);
   }, 30_000);
 });
 

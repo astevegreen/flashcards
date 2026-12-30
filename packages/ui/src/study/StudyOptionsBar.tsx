@@ -1,5 +1,6 @@
 import type { StudyMethod } from '@flash/core';
-import { Suspense, useEffect, useId, useRef, useState } from 'react';
+import { Suspense, use, useEffect, useId, useState } from 'react';
+import { PopoverMenuContext } from '../layout/popoverMenuContext.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { retryImport } from '../lazy/retryImport.ts';
 import { useApp } from '../state/AppContext.tsx';
@@ -40,8 +41,10 @@ export function StudyOptionsBar({ deckId, studyFilter }: Readonly<StudyOptionsBa
   const { state, getEventFactory, emitEvents } = useApp();
   const options = useSessionStudyOptions(deckId);
   const panelId = useId();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const menu = use(PopoverMenuContext);
+  // Open only for this visit to the menu: the next ⋯ starts with the row closed.
+  const [openVisit, setOpenVisit] = useState<number>();
+  const open = openVisit === menu.visit;
 
   const session = studyFilter?.session;
   const practice = session?.kind === 'practice' ? session : undefined;
@@ -85,14 +88,6 @@ export function StudyOptionsBar({ deckId, studyFilter }: Readonly<StudyOptionsBa
 
   if (session?.kind === 'ahead') return null;
 
-  // Done closes the whole menu. Closing returns focus to ⋯; drop it so Space / Enter reveal the
-  // card again.
-  const close = () => {
-    setOpen(false);
-    panelRef.current?.closest<HTMLElement>('[popover]')?.hidePopover?.();
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  };
-
   const orderLabel = order === undefined ? '' : ORDER_LABELS[order];
   const sessionSummary = orderLabel
     ? `${METHOD_LABELS[method]}, ${orderLabel}`
@@ -108,7 +103,7 @@ export function StudyOptionsBar({ deckId, studyFilter }: Readonly<StudyOptionsBa
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={`Study method and order: ${sessionSummary}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpenVisit(open ? undefined : menu.visit)}
         title={`This session: ${sessionSummary}`}
         className="w-full rounded-lg px-3 py-2 text-left font-medium hover:bg-[var(--surface-2)]"
       >
@@ -117,7 +112,6 @@ export function StudyOptionsBar({ deckId, studyFilter }: Readonly<StudyOptionsBa
       </button>
       <div
         id={panelId}
-        ref={panelRef}
         hidden={!open}
         role="group"
         aria-label="Study options for this session"
@@ -126,7 +120,7 @@ export function StudyOptionsBar({ deckId, studyFilter }: Readonly<StudyOptionsBa
       >
         {open && (
           <Suspense fallback={<div className="py-2 text-[var(--muted)]">Loading…</div>}>
-            <LazyStudyOptionsPanel ctx={ctx} method={method} order={order} onDone={close} />
+            <LazyStudyOptionsPanel ctx={ctx} method={method} order={order} onDone={menu.close} />
           </Suspense>
         )}
       </div>

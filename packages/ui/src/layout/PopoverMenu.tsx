@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { PopoverMenuContext } from './popoverMenuContext.ts';
 
 const SUPPORTS_POPOVER =
   typeof HTMLElement !== 'undefined' &&
@@ -55,16 +56,20 @@ export function PopoverMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [visit, setVisit] = useState(0);
 
   useEffect(() => {
     if (SUPPORTS_POPOVER || !open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setOpen(false);
+      setVisit((v) => v + 1);
       triggerRef.current?.focus();
     };
     const onPointer = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      if (wrapRef.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      setVisit((v) => v + 1);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
@@ -76,8 +81,21 @@ export function PopoverMenu({
 
   const close = () => {
     if (SUPPORTS_POPOVER) menuRef.current?.hidePopover();
-    else setOpen(false);
+    else {
+      setOpen(false);
+      setVisit((v) => v + 1);
+    }
     if (blurTriggerOnClose) triggerRef.current?.blur();
+  };
+
+  // Every way a native popover closes (an item, Escape, a tap outside, the trigger) ends here.
+  // Escape and the trigger leave focus on the trigger, where Space / Enter would open it again.
+  const onToggle = (e: React.ToggleEvent<HTMLDivElement>) => {
+    if (e.newState !== 'closed') return;
+    setVisit((v) => v + 1);
+    if (blurTriggerOnClose && document.activeElement === triggerRef.current) {
+      triggerRef.current?.blur();
+    }
   };
 
   const positionClass = SUPPORTS_POPOVER
@@ -105,11 +123,14 @@ export function PopoverMenu({
         ref={menuRef}
         popover={SUPPORTS_POPOVER ? 'auto' : undefined}
         hidden={SUPPORTS_POPOVER ? undefined : !open}
+        onToggle={onToggle}
         aria-label={menuAriaLabel}
         data-testid={menuTestId}
         className={`${menuWidthClass} max-w-[90vw] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-sm text-[var(--fg)] shadow-lg ${positionClass}`}
       >
-        {children}
+        {children !== undefined && (
+          <PopoverMenuContext value={{ visit, close }}>{children}</PopoverMenuContext>
+        )}
         {items.map((item) => (
           <button
             key={item.testId}

@@ -92,6 +92,11 @@ test.describe('The ⋯ menu by keyboard', () => {
     }
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
+    // Focus does not stay on ⋯, so Space reveals the card instead of opening the menu again.
+    await expect(more).not.toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('card-back')).toBeVisible();
+    await expect(menu).toBeHidden();
   });
 
   test('Undo and Redo in the menu go back a card and return', async ({ page }) => {
@@ -115,6 +120,39 @@ test.describe('The ⋯ menu by keyboard', () => {
 
 test.describe('Short landscape phone (844 × 390)', () => {
   test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+
+  test('the ⋯ menu stays on screen with the study options open, and scrolls to its last item', async ({
+    page,
+  }) => {
+    await page.goto('/?device=landscapemenu');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await page.getByLabel('Select deck to study').selectOption({ label: KOREAN });
+    await pressInStudyMenu(page, 'study-options-btn');
+    await expect(page.getByTestId('study-options-done')).toBeAttached();
+    const menu = page.getByTestId('study-more-menu');
+    const expectOnScreen = async () => {
+      const box = await menu.boundingBox();
+      if (!box) throw new Error('menu not laid out');
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(390);
+      const last = menu.getByRole('button').last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+    };
+    await expectOnScreen();
+    // Browsers with Popover but no anchor positioning (iOS 17 to 25) fall back to the plain cap.
+    await menu.evaluate((el) => {
+      el.style.cssText =
+        'position-area: none; inset: 0; margin: auto; max-height: calc(100dvh - 8rem)';
+    });
+    await expectOnScreen();
+
+    // The next opening starts with the options closed.
+    await page.keyboard.press('Escape');
+    await page.getByTestId('study-more-menu-btn').tap();
+    await expect(menu).toBeVisible();
+    await expect(page.getByTestId('study-options-panel')).toBeHidden();
+  });
 
   test('the card is centred before the reveal, and the ratings sit beside it after', async ({
     page,
