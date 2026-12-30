@@ -598,7 +598,12 @@ test.describe('Bring my cards column mapping', () => {
     await pick(page, fixture('bring/korean-words.xlsx'));
     await expect(route(page)).toHaveAttribute('data-kind', 'csv');
     await expect(page.getByTestId('bring-csv-form')).toContainText('Excel workbook');
-    for (const [i, target] of ['field:word', 'field:meaning', 'field:example', 'tags'].entries()) {
+    for (const [i, target] of [
+      'field:word',
+      'field:meaning',
+      'field:example',
+      'tags:주제',
+    ].entries()) {
       await expect(columnTarget(page, i)).toHaveAttribute('data-target', target);
     }
     await page.getByTestId('bring-csv-import-btn').click();

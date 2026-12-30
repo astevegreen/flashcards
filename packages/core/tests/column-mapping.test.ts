@@ -93,8 +93,8 @@ describe('guessColumnMapping: header names', () => {
       'field:word',
       'field:meaning',
       'field:example',
-      'tags',
-      'tags',
+      'tags:Part-of-Speech',
+      'tags:Topic',
       'card_id',
     ]);
   });
@@ -152,7 +152,7 @@ describe('guessColumnMapping: content and position', () => {
       ['field:word', 'content'],
       ['field:meaning', 'content'],
       ['field:example', 'content'],
-      ['tags', 'content'],
+      ['tags:d', 'content'],
     ]);
   });
 

@@ -14,7 +14,7 @@ import {
   type ColumnTarget,
 } from '../import/column-target.ts';
 import { escapeDelimitedCell } from '../import/csv-cell.ts';
-import { splitTagCell } from '../import/tag-cell.ts';
+import { columnTags } from '../import/column-tags.ts';
 import { computeNoteContentHash } from './content-hash.ts';
 import { sha256String } from './hash.ts';
 import { compareCodeUnits } from '../compare.ts';
@@ -40,7 +40,8 @@ export interface TabularImportWarning {
 
 export type TabularColumnRole =
   | { kind: 'field'; fieldKey: string; mediaKind?: 'image' | 'audio' }
-  | { kind: 'tags' }
+  /** `parent`: the tag its values go under; absent = plain tags. */
+  | { kind: 'tags'; parent?: string }
   | { kind: 'card_id' }
   /** Appended to the Notes field as `Header: value` (a column mapped to "Add to Notes"). */
   | { kind: 'notes'; header: string }
@@ -382,7 +383,7 @@ export function mapTabularHeaders(
       }
       if (saved.kind === 'tags') {
         mappedHeaders[header] = 'tags';
-        return { kind: 'tags' };
+        return saved;
       }
       if (saved.kind === 'notes' && notesKey) {
         mappedHeaders[header] = notesKey;
@@ -663,7 +664,7 @@ export function diffTabularSource(options: TabularDiffOptions): TabularDiffResul
     }
 
     const fields: Record<string, string> = {};
-    const tagSet = new Set<string>();
+    const tagCells: { value: string; parent: string | undefined }[] = [];
     const notes: string[] = [];
     let rawCardId = '';
 
@@ -678,10 +679,7 @@ export function diffTabularSource(options: TabularDiffOptions): TabularDiffResul
       } else if (role.kind === 'notes') {
         notes.push(notesLine(role.header, colIdx, rawCell));
       } else if (role.kind === 'tags') {
-        for (const part of splitTagCell(rawCell)) {
-          const t = part.normalize('NFC').trim();
-          if (t) tagSet.add(t);
-        }
+        tagCells.push({ value: rawCell, parent: role.parent });
       } else if (role.kind === 'field') {
         if (role.mediaKind === 'image') {
           const parsedImg = parseImageCellValue(rawCell, {
@@ -742,7 +740,6 @@ export function diffTabularSource(options: TabularDiffOptions): TabularDiffResul
       continue;
     }
 
-    const tags = [...tagSet].sort(compareCodeUnits);
     const fingerprint = computeTabularRowFingerprint(row, headerMap.roles);
 
     let noteId: string;
@@ -861,6 +858,11 @@ export function diffTabularSource(options: TabularDiffOptions): TabularDiffResul
 
     seenNoteIds.add(noteId);
     rowToNoteId[rowNumber] = noteId;
+    // By id, not `matchedExisting`: a note moved to another deck is updated by this row too.
+    const had = state.notes.get(noteId)?.tags;
+    const tags = [
+      ...new Set(tagCells.flatMap((cell) => columnTags(cell.value, cell.parent, had))),
+    ].sort(compareCodeUnits);
 
     // Emit diffed events
     if (!matchedExisting) {

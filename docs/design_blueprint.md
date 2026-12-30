@@ -562,7 +562,7 @@ If development ever stops:
 
 ### Phase 9 — Categories, Filtered Study & Card Control — *Implemented*
 Goal: at least Flashcards Deluxe parity for organizing and filtering cards.
-- **Categories = note `tags[]`** (already synced via `NoteUpserted`). Keep mapping `Category 1..N` / `Tags` columns on import, and write them back out on CSV/`.flashpkg` export so a Flashcards Deluxe round-trip is lossless. Add optional `::` hierarchy.
+- **Categories = note `tags[]`** (already synced via `NoteUpserted`). Keep mapping `Category 1..N` / `Tags` columns on import, keep the name of any other tag column as the parent tag (`Lesson::3`), and write them back out on CSV/`.flashpkg` export so a Flashcards Deluxe round-trip is lossless. Add optional `::` hierarchy.
 - **Tag manager:** lists every category with note counts; renames, merges and deletes across the whole collection in one batch of events.
 - **Bulk editing:** multi-select in Browse to add or remove categories, move notes between decks, archive.
 - **One shared filter model** (`packages/core`): any set of decks plus categories with *any* / *all* / *none* matching, card state (new, learning, due, suspended, leech), "Needs review", and **performance**: lapses ≥ N, Again rate over the last N reviews/days, failed within the last N days, low current recall probability (FSRS retrievability), low stability / high difficulty, and a "hardest N cards" ranking (same ordering as MCP `get_weak_cards`). Browse filters (replacing today's single `#tag` substring search), Study sessions and page `::cards{}` blocks all use it.

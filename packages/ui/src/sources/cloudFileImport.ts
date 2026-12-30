@@ -99,6 +99,7 @@ async function importSpreadsheet(
       eventFactory,
       ...(ext === '.tsv' ? { delimiter: '\t' as const } : {}),
       existingNotes: ctx.state.notes.values(),
+      namedTagColumns: true,
     });
   // Parse first with a throwaway factory (no sequence numbers used), so a table that fails to
   // parse or holds no notes never leaves an empty deck behind.

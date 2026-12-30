@@ -179,6 +179,7 @@ interface TargetSelectProps {
 
 function TargetSelect({ column, noteType, disabled, onChange }: Readonly<TargetSelectProps>) {
   const hasNotes = notesFieldKey(noteType) !== undefined;
+  const parent = (column.target.kind === 'tags' && column.target.parent) || column.tagParent;
   return (
     <select
       aria-label={`Where the column “${column.header}” goes`}
@@ -199,6 +200,9 @@ function TargetSelect({ column, noteType, disabled, onChange }: Readonly<TargetS
         ))}
       </optgroup>
       <optgroup label="Other">
+        {parent && (
+          <option value={encodeColumnTarget({ kind: 'tags', parent })}>Tag under “{parent}”</option>
+        )}
         <option value="tags">Tag</option>
         {hasNotes && <option value="notes">Add to Notes</option>}
         <option value="card_id">Card ID</option>
@@ -242,8 +246,9 @@ export function ColumnMappingView({
         </p>
         {mapping.targets.some((t) => t.kind === 'tags') && (
           <p data-testid="bring-map-tags-hint" className="text-[11px] text-[var(--muted)]">
-            Columns named Category 1, Category 2 and so on become tags. Use “::” to nest them, like
-            Grammar::Particles. You can filter by tag in Library.
+            Columns named Category 1, Category 2 and so on become tags. A column like Lesson keeps
+            its name: 3 becomes Lesson::3, except on cards that already have the tag 3. Use “::” to
+            nest tags yourself, like Grammar::Particles. You can filter by tag in Library.
           </p>
         )}
       </div>

@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). Next: step 6, which the owner split in four on 2026-12-29 so that the map works for any deck, not only ours.
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). The owner split step 6 in four on 2026-12-29 so that the map works for any deck, not only ours: 6a (PR #388), 6b (PR #389) and 6c (PR #390) are merged. Next: 6d, once the owner has confirmed the 12 topics.
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 
@@ -179,9 +179,10 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 #### 6c: Imports keep the column name
 
-- Today, in Bring my cards, "Topic", "Level" and "Lesson" columns all become plain tags, and the column name is lost (`applyColumnTargets` in `packages/core/src/import/column-mapping.ts`, and the mapped path in `csv.ts`). Keep it: a "Lesson" column gives `lesson::3`.
-- Two more paths to settle: linked sheets (`packages/core/src/sources/tabular.ts`) also turn a tags column into plain tags, and a CSV read without a mapping (cloud files, the CLI) ignores those columns with an `unknown_header` warning.
-- New imports only. A linked sheet or a repeated import must not retag or duplicate cards that are already there. A column called "Tags" or "Category" stays plain.
+- A column of tags keeps its name, in the header's own spelling: 3 in a "Lesson" column becomes `Lesson::3`, which the map groups as "Lesson" (`packages/core/src/import/column-tags.ts`). "Topic 1" and "Topic 2" are both "Topic". A column called "Tags" or "Category" stays plain.
+- The mapping step offers both, "Tag under “Lesson”" and "Tag", for every column with a name.
+- New imports only. A card that already has the plain tag keeps it when its file is imported again. A sheet or file linked before keeps plain tags; a new link stores the name beside the column (`tag_parent`), so an older version still reads the column as tags. If an older version refreshes such a sheet, it stores plain tags, and those then stay.
+- Files imported from a cloud drive have no mapping step and always make a new deck, so they read these columns too. The CLI still ignores them with a warning: building a package again would retag the cards of everyone who has it.
 
 #### 6d: Topics for the Korean starter deck
 
