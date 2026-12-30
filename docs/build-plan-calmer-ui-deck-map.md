@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 and 2 are merged (PRs #382 and #383) and step 3 is built (branch `feat/settings-row-values`). Next: step 4.
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1, 2 and 3 are merged (PRs #382, #383 and #384) and step 4 is built (branch `feat/topic-progress`). Next: step 5, after its question in "Ask the owner".
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 
@@ -104,7 +104,7 @@ A pure function in `packages/core`, no screen. For one deck, it returns a tree o
 - Cards in a deck: `resolveStatsScope` in `stats/stats.ts`.
 - State: `classifyCardMaturity` and `isMatureSchedule` in `stats/stats.ts`, so both use the same 21-day rule. Their numbers still differ on purpose: Statistics also counts suspended and empty cards, and has no Needs work group.
 
-**The four states** (shown to the owner and not objected to, but not explicitly confirmed):
+**The four states** (confirmed by the owner on 2026-12-29):
 
 | State      | Rule                                                 | Mark                |
 | ---------- | ---------------------------------------------------- | ------------------- |
@@ -168,7 +168,7 @@ On a topic or word, show other words that share a character: 학교 and 학생 t
 
 Only the first affects the early work; the others can wait for their step.
 
-1. **Before step 4: are the four states right?** Recommend yes: Mastered at 21 days or more, Needs work at 3 misses.
+1. **Before step 4: are the four states right?** Answered 2026-12-29: yes. Mastered at 21 days or more, Needs work at 3 misses.
 2. **Before step 5: what should a tap on a topic do?** Recommend the small sheet, then Study. Starting at once is one tap faster, but leaves no way to look into a topic first.
 3. **Before step 6: do the deferred tag clean-up now?** Recommend yes, because the built-in Korean deck has no topics without it.
 
