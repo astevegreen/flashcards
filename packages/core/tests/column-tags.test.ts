@@ -69,7 +69,26 @@ function collection() {
     applyEvents(state, events);
     return stats;
   };
-  return { state, tags, importCsv, refresh };
+  const moveAway = () => {
+    const events = [...state.notes.values()].map((note) =>
+      factory.create(
+        'NoteUpserted',
+        {
+          note_id: note.id,
+          deck_id: 'deck-2',
+          source_key: note.source_key,
+          fields: note.fields,
+          tags: note.tags,
+          provenance: note.provenance,
+          created_order: note.created_order,
+        },
+        2500,
+      ),
+    );
+    applyEvents(state, events);
+    expect([...state.notes.values()].every((n) => n.deck_id === 'deck-2')).toBe(true);
+  };
+  return { state, tags, importCsv, refresh, moveAway };
 }
 
 describe('columnTagParent', () => {
@@ -78,6 +97,8 @@ describe('columnTagParent', () => {
     [' level ', 'level'],
     ['Topic 1', 'Topic'],
     ['Topic_2', 'Topic'],
+    ['Lesson-2', 'Lesson'],
+    ['Part-of-Speech', 'Part-of-Speech'],
     ['part_of_speech', 'part of speech'],
     ['주제', '주제'],
     ['Semester', 'Semester'],
@@ -94,6 +115,9 @@ describe('columnTagParent', () => {
     'Category',
     'category1',
     'Category 12',
+    '태그',
+    'Labels',
+    'カテゴリー',
     '분류',
     'タグ',
     '标签',
@@ -180,6 +204,14 @@ describe('importing', () => {
     expect(state.notes.size).toBe(2);
   });
 
+  it('does not retag a card that was moved to another deck', () => {
+    const { tags, importCsv, moveAway } = collection();
+    importCsv(['a,나무,tree,3'], PLAIN);
+    moveAway();
+    importCsv(['a,나무,tree,3'], NAMED);
+    expect(tags()).toEqual({ a: ['3'] });
+  });
+
   it('survives an export and import', () => {
     const { state, tags, importCsv } = collection();
     importCsv(['a,나무,tree,3'], NAMED);
@@ -234,6 +266,14 @@ describe('a linked sheet', () => {
     expect(refresh(['a,나무,tree,3'], map)).toMatchObject({ unchanged: 1, updated: 0 });
     refresh(['a,나무,tree,4'], map);
     expect(tags()).toEqual({ a: ['Lesson::4'] });
+  });
+
+  it('linked again with names, does not retag a card that was moved to another deck', () => {
+    const { tags, refresh, moveAway } = collection();
+    refresh(['a,나무,tree,3'], toSourceColumnMap(HEADERS, PLAIN));
+    moveAway();
+    refresh(['a,나무,tree,3'], toSourceColumnMap(HEADERS, NAMED));
+    expect(tags()).toEqual({ a: ['3'] });
   });
 
   it('linked again with names, does not retag the cards it already has', () => {

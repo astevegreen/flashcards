@@ -40,7 +40,15 @@ const SourceRefSchema = z.looseObject({
   package_id: z.string().optional(),
   package_version: z.string().optional(),
   last_synced_at: optionalTime,
-  column_map: z.array(z.looseObject({ header: z.string(), target: z.string() })).optional(),
+  column_map: z
+    .array(
+      z.looseObject({
+        header: z.string(),
+        target: z.string(),
+        tag_parent: z.string().optional(),
+      }),
+    )
+    .optional(),
 });
 
 const NoteTypeSchema = z.looseObject({

@@ -858,7 +858,8 @@ export function diffTabularSource(options: TabularDiffOptions): TabularDiffResul
 
     seenNoteIds.add(noteId);
     rowToNoteId[rowNumber] = noteId;
-    const had = matchedExisting?.tags;
+    // By id, not `matchedExisting`: a note moved to another deck is updated by this row too.
+    const had = state.notes.get(noteId)?.tags;
     const tags = [
       ...new Set(tagCells.flatMap((cell) => columnTags(cell.value, cell.parent, had))),
     ].sort(compareCodeUnits);

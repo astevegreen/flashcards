@@ -13,7 +13,8 @@ import { splitTagCell } from './tag-cell.ts';
  */
 
 /** Header words of a plain tag column, `|`-separated (see {@link normalizeHeader}). */
-export const PLAIN_TAG_HEADERS = 'tag|tags|category|categories|카테고리|분류|タグ|分類|标签|分类';
+export const PLAIN_TAG_HEADERS =
+  'tag|tags|labels|category|categories|태그|카테고리|분류|タグ|カテゴリ|カテゴリー|分類|标签|分类';
 
 /** Header words of a tag column whose name is worth keeping, `|`-separated. */
 export const NAMED_TAG_HEADERS =
@@ -63,7 +64,10 @@ export function columnTagParent(header: string): string | undefined {
     .replaceAll(/[_,;:：\\]/g, ' ')
     .replaceAll(/\s+/g, ' ')
     .trim();
-  return (NAMED.has(headerBase(norm)) ? headerBase(name) : name) || undefined;
+  if (!NAMED.has(headerBase(norm))) return name || undefined;
+  let base = headerBase(name);
+  while (base.endsWith('-')) base = base.slice(0, -1).trim(); // `Topic-1`
+  return base || undefined;
 }
 
 /**

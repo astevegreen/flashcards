@@ -180,7 +180,7 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 - A column of tags keeps its name, in the header's own spelling: 3 in a "Lesson" column becomes `Lesson::3`, which the map groups as "Lesson" (`packages/core/src/import/column-tags.ts`). "Topic 1" and "Topic 2" are both "Topic". A column called "Tags" or "Category" stays plain.
 - The mapping step offers both, "Tag under “Lesson”" and "Tag", for every column with a name.
-- New imports only. A card that already has the plain tag keeps it when its file is imported again. A sheet or file linked before keeps plain tags; a new link stores the name beside the column (`tag_parent`), so an older version still reads the column as tags.
+- New imports only. A card that already has the plain tag keeps it when its file is imported again. A sheet or file linked before keeps plain tags; a new link stores the name beside the column (`tag_parent`), so an older version still reads the column as tags. If an older version refreshes such a sheet, it stores plain tags, and those then stay.
 - Files imported from a cloud drive have no mapping step and always make a new deck, so they read these columns too. The CLI still ignores them with a warning: building a package again would retag the cards of everyone who has it.
 
 #### 6d: Topics for the Korean starter deck

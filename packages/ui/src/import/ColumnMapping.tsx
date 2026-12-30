@@ -247,8 +247,8 @@ export function ColumnMappingView({
         {mapping.targets.some((t) => t.kind === 'tags') && (
           <p data-testid="bring-map-tags-hint" className="text-[11px] text-[var(--muted)]">
             Columns named Category 1, Category 2 and so on become tags. A column like Lesson keeps
-            its name: 3 becomes Lesson::3. Use “::” to nest tags yourself, like Grammar::Particles.
-            You can filter by tag in Library.
+            its name: 3 becomes Lesson::3, except on cards that already have the tag 3. Use “::” to
+            nest tags yourself, like Grammar::Particles. You can filter by tag in Library.
           </p>
         )}
       </div>

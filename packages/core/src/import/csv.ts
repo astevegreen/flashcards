@@ -360,7 +360,9 @@ export function buildEventsFromCsv(
     });
 
   const existingBySourceKey = new Map<string, Note>();
+  const existingById = new Map<string, Note>();
   for (const note of options.existingNotes ?? []) {
+    existingById.set(note.id, note);
     if (note.deck_id === deckId && note.source_key) {
       existingBySourceKey.set(note.source_key, note);
     }
@@ -430,7 +432,9 @@ export function buildEventsFromCsv(
 
     const existing = existingBySourceKey.get(sourceKey);
     const noteId = existing?.id ?? deriveNoteId(deckId, sourceKey);
-    const rawTags = tagCells.flatMap((c) => columnTags(c.value, c.parent, existing?.tags));
+    // By id, not `existing`: a note moved to another deck is updated by this row too.
+    const had = existingById.get(noteId)?.tags;
+    const rawTags = tagCells.flatMap((c) => columnTags(c.value, c.parent, had));
     events.push(
       eventFactory.create(
         'NoteUpserted',
