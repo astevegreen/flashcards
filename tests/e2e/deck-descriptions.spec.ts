@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { deckRow, openLibrary, startInLibrary } from './helpers/library.ts';
+import { deckRow, openDeckOptions, openLibrary, startInLibrary } from './helpers/library.ts';
 
 test.describe('Deck descriptions', () => {
   test('a described deck shows its overview before study; others start at once', async ({
@@ -15,7 +15,7 @@ test.describe('Deck descriptions', () => {
 
     // Add a plain-text description; markup stays literal text.
     await openLibrary(page);
-    await deckRow(page).getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(deckRow(page));
     const field = deckRow(page).getByLabel('Deck description');
     await field.fill('Core words with Hanja.\n<b>Not bold</b>');
     await field.blur();

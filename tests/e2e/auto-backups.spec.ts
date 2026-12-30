@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { readBackupArchive } from '../../packages/core/src/backup/archive.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { openDeckOptions } from './helpers/library.ts';
 
 /**
  * Rolling backups: the app takes a dated snapshot on its own shortly after launch, the snapshot
@@ -68,7 +69,7 @@ test.describe('Automatic backups', () => {
     await confirm.getByRole('button', { name: 'Cancel' }).click();
 
     await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByRole('button', { name: 'Options' }).first().click();
+    await openDeckOptions(page.locator('[data-testid^="deck-row-"]').first());
     await page.locator('[data-testid^="archive-deck-btn-"]').first().click();
     await expect(page.locator('[data-testid^="deck-row-"]')).toHaveCount(4);
 

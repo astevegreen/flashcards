@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openDeckOptions } from './helpers/library.ts';
 
 const RECOGNITION = 'layout:vocab-ko:recognition';
 const browseHeading = (page: Page) => page.locator('h1', { hasText: 'Library' });
@@ -11,7 +12,7 @@ async function setKoreanRecognitionRule(page: Page, value: string): Promise<void
   const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
   const select = koRow.getByTestId(`layout-required-field-${RECOGNITION}`);
   if (!(await select.isVisible())) {
-    await koRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRow);
   }
   await select.selectOption(value);
   await expect(select).toHaveValue(value);

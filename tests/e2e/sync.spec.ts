@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openMoreOptions } from './helpers/library.ts';
+import { openDeckOptions, openMoreOptions } from './helpers/library.ts';
 import { createEventFactory, replayAllEvents } from '../../packages/core/src/events/replay.ts';
 import type { FlashEvent } from '../../packages/core/src/events/types.ts';
 import { createHlcState } from '../../packages/core/src/hlc.ts';
@@ -259,7 +259,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     // 3. Update Korean deck Target retention to 0.85 in Library on Device A
     await pageA.getByRole('button', { name: 'Decks' }).first().click();
     const koRowA = pageA.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRowA.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRowA);
     await openMoreOptions(koRowA);
     const retInputA = koRowA.getByLabel('Target retention');
     await retInputA.fill('0.85');
@@ -283,7 +283,7 @@ test.describe('Phase 2 Cloud Sync & Web Worker Replay E2E', () => {
     // Verify deck Target retention converged on Device B
     await pageB.getByRole('button', { name: 'Decks' }).first().click();
     const koRowB = pageB.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRowB.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRowB);
     await openMoreOptions(koRowB);
     await expect(koRowB.getByLabel('Target retention')).toHaveValue('0.85');
 

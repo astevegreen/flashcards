@@ -17,6 +17,7 @@ import { buildSampleDeckEvents } from '../../packages/core/src/samples/decks.ts'
 import { encodeDeviceHead, encodeEventsSegment } from '../../packages/core/src/sync/codec.ts';
 import { keepSettingsOpen, newContextKeepingSettingsOpen } from './helpers/settings.ts';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
+import { openDeckOptions } from './helpers/library.ts';
 
 /** Counts persisted events of one type in the device's IndexedDB event log. */
 async function countStoredEvents(page: Page, dbName: string, type: string): Promise<number> {
@@ -203,7 +204,7 @@ test.describe('Phase 9 Study Sets, custom study and leech auto-suspend', () => {
     // Limit Korean to 1 new card per day.
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: KOREAN });
-    await koRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRow);
     const newPerDay = koRow.getByLabel('New cards / day');
     await newPerDay.fill('1');
     await newPerDay.blur();

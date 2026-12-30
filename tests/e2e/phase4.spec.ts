@@ -9,6 +9,7 @@ import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
 import { newContextKeepingSettingsOpen } from './helpers/settings.ts';
+import { chooseDirection, openDeckOptions } from './helpers/library.ts';
 
 // Minimal valid 1x1 red PNG for image upload & 2-device media sync tests
 const ONE_PX_PNG_BUFFER = Buffer.from(
@@ -82,7 +83,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
       hasText: 'Japanese Essentials (JA)',
     });
     await expect(jaRow).toBeVisible();
-    await jaRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(jaRow);
 
     const addForm = jaRow.locator('[data-testid^="add-layout-form-"]');
     await addForm.getByLabel('Answer mode').selectOption('typed');
@@ -92,7 +93,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     await addForm.locator('[data-testid^="add-layout-submit-"]').click();
 
     // Disable default Flip Recognition so TypedJA is the active layout on Japanese deck
-    await jaRow.getByLabel('Study direction').selectOption('other');
+    await chooseDirection(jaRow, 'other');
     await jaRow.getByRole('button', { name: 'Study' }).click();
 
     const card = page.getByTestId('study-card');
@@ -146,7 +147,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     // Create & enable a Choice layout on Korean Core + Hanja (has 4 notes)
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRow);
 
     const addForm = koRow.locator('[data-testid^="add-layout-form-"]');
     await addForm.getByLabel('Answer mode').selectOption('choice');
@@ -155,7 +156,7 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     await addForm.getByLabel('Answer field').selectOption('meaning');
     await addForm.locator('[data-testid^="add-layout-submit-"]').click();
 
-    await koRow.getByLabel('Study direction').selectOption('other');
+    await chooseDirection(koRow, 'other');
     await koRow.getByRole('button', { name: 'Study' }).click();
 
     await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', 'choice');
@@ -470,13 +471,13 @@ test.describe('Phase 4 Richer Content, Answer Modes, Media Sync, Pages & Courses
     const jaRow = page.locator('[data-testid^="deck-row-"]', {
       hasText: 'Japanese Essentials (JA)',
     });
-    await jaRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(jaRow);
     const addForm = jaRow.locator('[data-testid^="add-layout-form-"]');
     await addForm.getByLabel('Answer mode').selectOption('listen');
     await addForm.getByLabel('Layout label').fill('ListenJA');
     await addForm.getByLabel('Prompt field').selectOption('word');
     await addForm.locator('[data-testid^="add-layout-submit-"]').click();
-    await jaRow.getByLabel('Study direction').selectOption('other');
+    await chooseDirection(jaRow, 'other');
     await jaRow.getByRole('button', { name: 'Study' }).click();
 
     await expect(page.getByTestId('study-card')).toHaveAttribute('data-answer-mode', 'listen');

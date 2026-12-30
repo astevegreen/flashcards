@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
 import { openStudyMenu } from './helpers/study-menu.ts';
+import { openDeckOptions } from './helpers/library.ts';
 
 /**
  * UX #2: options for one language appear only while that language is active: it has an
@@ -101,7 +102,7 @@ test.describe('Language-aware options (UX #2)', () => {
     // Library: no per-layout ruby selector and no "Ruby shows" in Add layout.
     await openLibrary(page);
     const koRow = page.locator('[data-testid^="deck-row-"]').first();
-    await koRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRow);
     await expect(koRow.locator('[data-testid^="add-layout-form-"]')).toBeVisible();
     await expect(koRow.getByLabel('Ruby shows')).toHaveCount(0);
     await expect(koRow.locator('[data-testid^="layout-ruby-list-"]')).toHaveCount(0);
@@ -129,7 +130,7 @@ test.describe('Language-aware options (UX #2)', () => {
     // Archive it: furigana and the other Japanese options go away; nothing is deleted.
     await openLibrary(page);
     const jaRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'second' });
-    await jaRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(jaRow);
     await jaRow.locator('[data-testid^="archive-deck-btn-"]').click();
     await expect(page.locator('[data-testid^="deck-row-"]', { hasText: 'second' })).toHaveCount(0);
     await expectJapaneseOptions(page, false);
@@ -147,7 +148,7 @@ test.describe('Language-aware options (UX #2)', () => {
     // Archive again, then tick Japanese in Settings: furigana is back with no Japanese deck.
     await openLibrary(page);
     const row = page.locator('[data-testid^="deck-row-"]', { hasText: 'second' });
-    await row.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(row);
     await row.locator('[data-testid^="archive-deck-btn-"]').click();
     await expectJapaneseOptions(page, false);
 

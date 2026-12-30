@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { openDeckOptions, pressInDeckMenu } from './helpers/library.ts';
 
 test.beforeEach(({ context }) => keepSettingsOpen(context));
 
@@ -23,7 +24,7 @@ test.describe('Decks & Library UX (library-ux)', () => {
 
     // "View cards" on a specific deck switches to Library filtered to that deck
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRow.getByRole('button', { name: 'View cards' }).click();
+    await pressInDeckMenu(koRow, 'View cards');
 
     await expect(page.locator('h1', { hasText: 'Library' })).toBeVisible();
     await expect(
@@ -83,7 +84,7 @@ test.describe('Decks & Library UX (library-ux)', () => {
     const jpRow = page.locator('[data-testid^="deck-row-"]', {
       hasText: 'Japanese Essentials (JA)',
     });
-    await jpRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(jpRow);
     await jpRow.locator('[data-testid^="export-deck-shortcut-"]').click();
 
     await expect(exportTab).toHaveAttribute('aria-selected', 'true');

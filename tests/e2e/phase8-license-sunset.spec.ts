@@ -4,7 +4,7 @@ import {
   canonicalLicenseMessage,
   encodeLicenseKey,
 } from '../../packages/core/src/license/index.ts';
-import { createDeck } from './helpers/library.ts';
+import { createDeck, openDeckOptions } from './helpers/library.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
 import { addTestOverrides } from './helpers/test-overrides.ts';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
@@ -186,7 +186,7 @@ test.describe('Phase 8 Licensing, Sunset Promise & Native Picker Bridge E2E (§1
 
     // Archive a deck in Library -> Options -> Archive Deck, then restore it
     await page.getByRole('button', { name: 'Decks' }).first().click();
-    await page.getByRole('button', { name: 'Options' }).first().click();
+    await openDeckOptions(page.locator('[data-testid^="deck-row-"]').first());
     await page.locator('[data-testid^="archive-deck-btn-"]').first().click();
     await expect(page.getByTestId('library-status')).toContainText('Archived deck');
     await expect(page.getByTestId('archived-decks-panel')).toBeVisible();

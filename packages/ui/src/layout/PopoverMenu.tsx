@@ -18,6 +18,7 @@ export interface PopoverMenuItem {
 
 export interface PopoverMenuProps {
   wrapClassName?: string;
+  triggerId?: string;
   triggerTestId: string;
   triggerLabel: ReactNode;
   triggerAriaLabel?: string;
@@ -39,6 +40,7 @@ export interface PopoverMenuProps {
  */
 export function PopoverMenu({
   wrapClassName = 'relative',
+  triggerId,
   triggerTestId,
   triggerLabel,
   triggerAriaLabel,
@@ -87,6 +89,8 @@ export function PopoverMenu({
       setVisit((v) => v + 1);
     }
     if (blurTriggerOnClose) triggerRef.current?.blur();
+    // A native popover gives focus back by itself.
+    else if (!SUPPORTS_POPOVER) triggerRef.current?.focus();
   };
 
   // Every way a native popover closes (an item, Escape, a tap outside, the trigger) ends here.
@@ -107,6 +111,7 @@ export function PopoverMenu({
     <div ref={wrapRef} className={wrapClassName}>
       <button
         ref={triggerRef}
+        id={triggerId}
         type="button"
         data-testid={triggerTestId}
         aria-label={triggerAriaLabel}

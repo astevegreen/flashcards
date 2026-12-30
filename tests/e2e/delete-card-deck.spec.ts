@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { openDeckOptions } from './helpers/library.ts';
 
 /**
  * Removing a card and a deck. The app has no one-step delete for a card: "Archive Note" in the
@@ -105,7 +106,7 @@ test.describe('Deleting a card and a deck', () => {
     await expect(koreanRow).toHaveCount(1);
 
     // Archive the deck: it leaves the list and Study, nothing is deleted.
-    await koreanRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koreanRow);
     await koreanRow.locator('[data-testid^="archive-deck-btn-"]').click();
     await expect(koreanRow).toHaveCount(0);
     await expect(deckRows).toHaveCount(deckCount - 1);

@@ -9,6 +9,7 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
 import { keepSettingsOpen, newContextKeepingSettingsOpen } from './helpers/settings.ts';
 import { pressInStudyMenu } from './helpers/study-menu.ts';
+import { chooseDirection, openDeckOptions } from './helpers/library.ts';
 
 async function waitForServiceWorkerControl(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -166,14 +167,14 @@ test.describe('Phase 3D chaos & edge-case hardening', () => {
     // 1. Typed mode (Korean): create a Typed layout for Korean Core + Hanja
     await page.getByRole('button', { name: 'Decks' }).first().click();
     const koRow = page.locator('[data-testid^="deck-row-"]', { hasText: 'Korean Core + Hanja' });
-    await koRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(koRow);
     const addForm = koRow.locator('[data-testid^="add-layout-form-"]');
     await addForm.getByLabel('Answer mode').selectOption('typed');
     await addForm.getByLabel('Layout label').fill('Typed IME');
     await addForm.getByLabel('Prompt field').selectOption('meaning');
     await addForm.getByLabel('Answer field').selectOption('word');
     await addForm.locator('[data-testid^="add-layout-submit-"]').click();
-    await koRow.getByLabel('Study direction').selectOption('other');
+    await chooseDirection(koRow, 'other');
     await koRow.getByRole('button', { name: 'Study' }).click();
 
     const typedInput = page.getByTestId('typed-answer-input');

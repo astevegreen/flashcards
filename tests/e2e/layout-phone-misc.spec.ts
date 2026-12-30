@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { deckRow, openLibrary, openMoreOptions } from './helpers/library.ts';
+import { deckRow, openDeckOptions, openLibrary, openMoreOptions } from './helpers/library.ts';
 import { openStudyMenu } from './helpers/study-menu.ts';
 
 /**
@@ -98,7 +98,7 @@ for (const width of SIZES) {
       await expect(page.getByTestId('study-card')).toBeVisible();
       await openLibrary(page);
       const row = deckRow(page);
-      await row.getByRole('button', { name: 'Options' }).click();
+      await openDeckOptions(row);
       await expect(row.getByText('New cards / day')).toBeVisible();
       await expect(row.getByText('New card order')).toBeVisible();
       await expect(row.getByLabel('Target retention')).toBeHidden();

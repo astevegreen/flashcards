@@ -8,7 +8,13 @@ import { createHlcState } from '../../packages/core/src/hlc.ts';
 import { deriveNoteId } from '../../packages/core/src/ids.ts';
 import { exportFlashpkg } from '../../packages/core/src/import/flashpkg.ts';
 import { BUILTIN_NOTE_TYPE_IDS } from '../../packages/core/src/model/presets.ts';
-import { openLibrary, openLinkedSources } from './helpers/library.ts';
+import {
+  chooseDirection,
+  openDeckOptions,
+  openLibrary,
+  openLinkedSources,
+  pressInDeckMenu,
+} from './helpers/library.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
 import { addTestOverrides } from './helpers/test-overrides.ts';
 
@@ -91,11 +97,11 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
     await expect(jaRow).toBeVisible();
 
     // Toggle built-in `Draw` layout ON and `Recognition` OFF
-    await jaRow.getByRole('button', { name: 'Draw', exact: true }).click();
-    await jaRow.getByLabel('Study direction').selectOption('other');
+    await pressInDeckMenu(jaRow, 'Draw');
+    await chooseDirection(jaRow, 'other');
 
     // Expand Options and pre-cache Japanese KanjiVG strokes from local /packs/ fixtures
-    await jaRow.getByRole('button', { name: 'Options' }).click();
+    await openDeckOptions(jaRow);
     const strokeBox = jaRow.locator('[data-testid^="deck-stroke-cache-"]');
     await expect(strokeBox).toBeVisible();
     await expect(strokeBox).toContainText('JA · KanjiVG');
@@ -108,9 +114,9 @@ test.describe('Phase 6 Drawing, Offline Dictionaries & Built-in Starter Catalog 
     const zhRow = page.locator('[data-testid^="deck-row-"]', {
       hasText: 'Mandarin Basics (ZH)',
     });
-    await zhRow.getByRole('button', { name: 'Draw', exact: true }).click();
-    await zhRow.getByLabel('Study direction').selectOption('other');
-    await zhRow.getByRole('button', { name: 'Options' }).click();
+    await pressInDeckMenu(zhRow, 'Draw');
+    await chooseDirection(zhRow, 'other');
+    await openDeckOptions(zhRow);
     const zhStrokeBox = zhRow.locator('[data-testid^="deck-stroke-cache-"]');
     await expect(zhStrokeBox).toContainText('ZH · Make Me a Hanzi');
     await zhStrokeBox.getByTestId('precache-deck-strokes-btn').click();
