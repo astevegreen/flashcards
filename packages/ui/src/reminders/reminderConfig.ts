@@ -40,7 +40,12 @@ export async function saveReminderConfig(
   for (const listener of listeners) listener(clean);
 }
 
-/** Notifies the reminder runtime when Settings changes the configuration. */
+/** "Reset Local Device Data" erased the stored choice: tells everyone who read it. */
+export function forgetReminderConfig(): void {
+  for (const listener of listeners) listener(DEFAULT_REMINDER_CONFIG);
+}
+
+/** Tells the reminder runtime and Settings' Study row when the configuration changes. */
 export function onReminderConfigChange(
   listener: (config: StudyReminderConfig) => void,
 ): () => void {

@@ -10,6 +10,7 @@ import type { InstalledPackInfo, TtsProviderKind } from '@flash/platform';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { LanguagesCard } from '../components/LanguagesCard.tsx';
+import { forgetReminderConfig } from '../reminders/reminderConfig.ts';
 import { StudyRemindersSetting } from '../reminders/StudyRemindersSetting.tsx';
 import { useApp, type SyncUiStatus } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
@@ -1146,6 +1147,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             }
             void resetLocalData().then(() => {
               forgetAdvancedFeatures();
+              forgetReminderConfig();
               setStatus('Local device storage cleared.');
             });
           }}

@@ -45,6 +45,8 @@ export async function openLinkedSources(page: Page): Promise<Locator> {
 /** Opens Settings › Folders and option presets, expanded. */
 export async function openFolderSettings(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Settings' }).first().click();
+  const study = page.getByTestId('settings-toggle-study');
+  if ((await study.getAttribute('aria-expanded')) !== 'true') await study.click();
   const toggle = page.getByTestId('toggle-deck-organization-btn');
   await expect(toggle).toBeVisible();
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();

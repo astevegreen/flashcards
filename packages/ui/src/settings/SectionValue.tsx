@@ -1,6 +1,7 @@
 import { SUPPORTED_LANGUAGES } from '@flash/core';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useAdvancedFeatures } from '../library/advancedFeatures.ts';
+import { languageName } from '../library/languageName.ts';
 import {
   loadReminderConfig,
   onReminderConfigChange,
@@ -73,9 +74,12 @@ function AppearanceValue() {
 function LanguagesValue() {
   const { audio, platform } = useApp();
   const { languages } = useActiveLanguages();
-  const names = SUPPORTED_LANGUAGES.filter((code) => languages.includes(code)).map(
-    (code) => LANGUAGE_LABELS[code]?.name ?? code,
-  );
+  const supported: readonly string[] = SUPPORTED_LANGUAGES;
+  // The tick boxes' order, then any other language a deck has.
+  const names = [
+    ...supported.filter((code) => languages.includes(code)),
+    ...languages.filter((code) => !supported.includes(code)),
+  ].map((code) => LANGUAGE_LABELS[code]?.name ?? languageName(code));
   const voice = voiceLabel(
     audio.ttsConfigLoaded ? audio.ttsConfig : undefined,
     platform.deviceSpeech?.isAvailable(),

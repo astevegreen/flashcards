@@ -87,10 +87,13 @@ const providerName = (provider: SyncUiState['provider']): string => {
   return provider === 'dev_channel' ? 'Dev channel' : syncProviderInfo(provider).label;
 };
 
-/** What the user has to do before sync works again, if anything. */
+/**
+ * What stops sync until the user acts, if anything. `readOnly` alone doesn't say: an outdated app
+ * and an account that holds another collection both set it, and it outlasts a later sign-out.
+ */
 function syncProblem(sync: SyncUiState): string | undefined {
   if (sync.collectionChoice) return 'Choose a collection';
-  if (sync.readOnly || sync.status === 'upgrade_required') return 'Update the app to sync';
+  if (sync.status === 'upgrade_required') return 'Update the app to sync';
   if (sync.status === 'reconnect_required') return 'Reconnect needed';
   if (sync.status === 'error' || sync.errorMessage) return 'Sync problem';
   return undefined;

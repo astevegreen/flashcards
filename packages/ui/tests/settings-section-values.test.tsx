@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // The value line on each Settings row: the text for every state, and that it follows a change.
+import { BUILTIN_NOTE_TYPE_IDS, createEventFactory, createHlcState } from '@flash/core';
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { saveReminderConfig } from '../src/reminders/reminderConfig.ts';
 import { SettingsScreen } from '../src/screens/SettingsScreen.tsx';
 import {
@@ -13,6 +14,7 @@ import {
   timeAgo,
   voiceLabel,
 } from '../src/settings/sectionValues.ts';
+import { createSyncStateStore, SyncStateContext } from '../src/state/syncStateStore.ts';
 import type { SyncUiState } from '../src/state/useSyncController.ts';
 import {
   createMemoryStorage,
@@ -21,7 +23,7 @@ import {
   type Mounted,
 } from './helpers/app-harness.tsx';
 import { byTestId, click } from './helpers/mounted-dom.ts';
-import { settingsTestSetup, settle } from './helpers/settings-sections.ts';
+import { openSections, settingsTestSetup, settle } from './helpers/settings-sections.ts';
 
 const NOW = Date.UTC(2026, 11, 29, 12);
 const MINUTE = 60_000;
@@ -89,18 +91,18 @@ describe('value lines', () => {
   });
 });
 
-describe('Sync & devices', () => {
-  const neverSynced: SyncUiState = {
-    provider: 'google_drive',
-    status: 'synced',
-    isOnline: true,
-    readOnly: false,
-    pendingCount: 0,
-    lastPulledCount: 0,
-    lastPushedCount: 0,
-  };
-  const drive: SyncUiState = { ...neverSynced, lastSyncedAt: NOW - 5 * MINUTE };
+const neverSynced: SyncUiState = {
+  provider: 'google_drive',
+  status: 'synced',
+  isOnline: true,
+  readOnly: false,
+  pendingCount: 0,
+  lastPulledCount: 0,
+  lastPushedCount: 0,
+};
+const drive: SyncUiState = { ...neverSynced, lastSyncedAt: NOW - 5 * MINUTE };
 
+describe('Sync & devices', () => {
   it.each<[string, SyncUiState]>([
     ['Google Drive · Synced 5 min ago', drive],
     ['Google Drive · Synced 5 min ago', { ...drive, status: 'syncing' }],
@@ -117,7 +119,16 @@ describe('Sync & devices', () => {
     ['Google Drive · Reconnect needed', { ...drive, status: 'reconnect_required' }],
     ['Google Drive · Sync problem', { ...drive, status: 'error' }],
     ['Google Drive · Sync problem', { ...drive, errorMessage: 'Drive is full.' }],
-    ['Google Drive · Update the app to sync', { ...drive, readOnly: true }],
+    [
+      'Google Drive · Update the app to sync',
+      { ...drive, status: 'upgrade_required', readOnly: true },
+    ],
+    // Read-only for another reason: the account holds a different collection.
+    [
+      'Google Drive · Sync problem',
+      { ...drive, status: 'error', readOnly: true, errorMessage: 'A different collection.' },
+    ],
+    ['Google Drive · Reconnect needed', { ...drive, status: 'reconnect_required', readOnly: true }],
     [
       'Google Drive · Choose a collection',
       { ...drive, collectionChoice: { expectedCollectionId: 'a', remoteCollectionId: 'b' } },
@@ -130,6 +141,7 @@ describe('Sync & devices', () => {
 
 describe('Settings rows', () => {
   const t = settingsTestSetup();
+  afterEach(() => vi.unstubAllGlobals());
   const value = (m: Mounted, id: string) => byTestId(m, `settings-value-${id}`)?.textContent;
 
   it('follow a change made inside their section', async () => {
@@ -153,5 +165,60 @@ describe('Settings rows', () => {
     expect(value(m, 'advanced')).toBe('Advanced features on');
     await click(byTestId(m, 'language-toggle-ja'));
     await settle(() => expect(value(m, 'languages')).toContain('Japanese'));
+  });
+
+  it('keep a sync problem on show once its section is closed', async () => {
+    const store = createSyncStateStore({ ...drive, status: 'reconnect_required' });
+    t.mounted = await mountWithApp(
+      <SyncStateContext.Provider value={store}>
+        <SettingsScreen />
+      </SyncStateContext.Provider>,
+    );
+    const m = t.mounted;
+    expect(openSections(m)).toEqual(['sync']);
+    await click(byTestId(m, 'settings-toggle-sync'));
+    expect(openSections(m)).toEqual([]);
+    expect(value(m, 'sync')).toBe('Google Drive · Reconnect needed');
+    expect(byTestId(m, 'settings-value-sync')?.querySelector('.font-semibold')).not.toBeNull();
+    await act(async () => store.set({ ...neverSynced, lastSyncedAt: Date.now() }));
+    expect(value(m, 'sync')).toBe('Google Drive · Synced just now');
+    expect(byTestId(m, 'settings-value-sync')?.querySelector('.font-semibold')).toBeNull();
+  });
+
+  it('show the app version, and the reminder off again after a device reset', async () => {
+    vi.stubGlobal('confirm', () => true);
+    const storage = createMemoryStorage();
+    Object.assign(storage, { clearAll: async () => storage.kv.clear() });
+    await saveReminderConfig(storage, { enabled: true, hour: 8, minute: 30 });
+    t.mounted = await mountWithApp(<SettingsScreen />, {
+      platform: createTestPlatform(storage, { appUpdates: { version: '1.2.3' } }),
+    });
+    const m = t.mounted;
+    expect(value(m, 'about')).toBe('Version 1.2.3');
+    await settle(() => expect(value(m, 'study')).toContain('Reminder 08:30'));
+    await click(byTestId(m, 'about-legal-toggle'));
+    const reset = [...m.container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Reset Local Device Data',
+    );
+    await click(reset ?? null);
+    await settle(() => expect(value(m, 'study')).toContain('Reminder off'));
+  });
+
+  it('name a language that has decks but no tick box', async () => {
+    const factory = createEventFactory('dev-a', 0, createHlcState('dev-a', 1_000));
+    const deck = factory.create(
+      'DeckCreated',
+      {
+        deck_id: '00000000-0000-4000-8000-000000000001',
+        name: 'French',
+        note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+        language: 'fr',
+        created_at: 1_000,
+      },
+      1_000,
+    );
+    t.mounted = await mountWithApp(<SettingsScreen />, { initialEvents: [deck] });
+    const m = t.mounted;
+    await settle(() => expect(value(m, 'languages')).toContain('French'));
   });
 });
