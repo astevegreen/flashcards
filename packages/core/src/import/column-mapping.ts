@@ -2,12 +2,20 @@ import { BUILTIN_NOTE_TYPE_IDS } from '../model/presets.ts';
 import { ownField } from '../model/note-fields.ts';
 import type { NoteType } from '../model/types.ts';
 import { normalizeTagList } from '../tags/index.ts';
-import { splitTagCell } from './tag-cell.ts';
+import {
+  columnTagParent,
+  columnTags,
+  headerBase,
+  NAMED_TAG_HEADERS,
+  normalizeHeader,
+  PLAIN_TAG_HEADERS,
+} from './column-tags.ts';
 import {
   columnDisplayName,
   joinNotes,
   notesFieldKey,
   notesLine,
+  tagsTarget,
   type ColumnTarget,
 } from './column-target.ts';
 
@@ -29,6 +37,8 @@ export interface ColumnGuess {
   samples: string[];
   target: ColumnTarget;
   reason: ColumnGuessReason;
+  /** The tag its values would go under as tags (`columnTagParent`); absent when they stay plain. */
+  tagParent?: string;
 }
 
 export interface ColumnMappingGuess {
@@ -58,7 +68,7 @@ const HEADER_SYNONYMS: Readonly<Record<Role, string>> = {
   reading:
     'reading|pronunciation|romanization|romanisation|romaji|pinyin|kana|furigana|hanja|ipa|발음|한자|読み|拼音',
   notes: 'notes|note|memo|comment|comments|remarks|extra|메모|비고|참고|メモ|备注',
-  tags: 'tag|tags|category|categories|topic|topics|level|lesson|unit|chapter|group|section|deck|subdeck|theme|pos|part of speech|type|카테고리|분류|주제|단원|레벨|등급|품사|과|タグ|分類|品詞|标签|分类|词性',
+  tags: `${PLAIN_TAG_HEADERS}|${NAMED_TAG_HEADERS}`,
   card_id: 'card id|card_id|cardid|id|source_key|note id|guid',
   image: 'image|picture|photo|img|그림|사진|画像|图片',
   audio: 'audio|sound|pronunciation audio|mp3|소리|음성|音声|音频',
@@ -67,28 +77,6 @@ const HEADER_SYNONYMS: Readonly<Record<Role, string>> = {
 const SYNONYM_ROLE = new Map<string, Role>();
 for (const [role, words] of Object.entries(HEADER_SYNONYMS) as [Role, string][]) {
   for (const word of words.split('|')) SYNONYM_ROLE.set(word, role);
-}
-
-/** NFC, lowercase, single spaces, `_`/`-` as spaces, outer brackets/colons dropped. */
-function normalizeHeader(header: string): string {
-  return header
-    .normalize('NFC')
-    .toLowerCase()
-    .replaceAll(/[_-]+/g, ' ')
-    .replaceAll(/[():：]/g, ' ')
-    .replaceAll(/\s+/g, ' ')
-    .trim();
-}
-
-/** `category 2` / `category2` / `예문1` -> `category` / `예문` (the trailing number dropped). */
-function headerBase(norm: string): string {
-  let end = norm.length;
-  while (end > 0 && isAsciiDigit(norm[end - 1] ?? '')) end -= 1;
-  return norm.slice(0, end).trim();
-}
-
-function isAsciiDigit(ch: string): boolean {
-  return ch >= '0' && ch <= '9';
 }
 
 /** `Text 3` (Flashcards Deluxe positional column) -> 2. */
@@ -347,6 +335,8 @@ function exactFieldMatch(norm: string, noteType: NoteType): string | undefined {
 interface GuessState {
   noteType: NoteType;
   drafts: Draft[];
+  /** Each column's name as a parent tag, when it has one worth keeping. */
+  tagParents: readonly (string | undefined)[];
   /** Fields that already have a column. */
   taken: Set<string>;
   notesKey: string | undefined;
@@ -377,7 +367,7 @@ function guessFromHeader(state: GuessState, i: number, cell: string): void {
   if (deluxe !== undefined && claimField(state, i, noteType.fields[deluxe]?.key, 'header')) return;
   const role = roleForHeader(norm);
   if (role === 'tags') {
-    state.drafts[i] = { target: { kind: 'tags' }, reason: 'header' };
+    state.drafts[i] = { target: tagsTarget(state.tagParents[i]), reason: 'header' };
   } else if (role === 'card_id') {
     if (state.cardIdTaken) return;
     state.cardIdTaken = true;
@@ -409,7 +399,7 @@ function guessFromContent(
   if (cjk && !sentence && isFree(front)) {
     claimField(state, i, front, 'content');
   } else if (looksLikeCategory(profile)) {
-    state.drafts[i] = { target: { kind: 'tags' }, reason: 'content' };
+    state.drafts[i] = { target: tagsTarget(state.tagParents[i]), reason: 'content' };
   } else if (cjk && sentence && isFree(example)) {
     claimField(state, i, example, 'content');
   } else if (!cjk && isFree(meaning) && front && taken.has(front)) {
@@ -439,6 +429,7 @@ export function guessColumnMapping(
   const state: GuessState = {
     noteType,
     drafts: headers.map(() => ({})),
+    tagParents: headers.map((_, i) => columnTagParent(headerCells[i] ?? '')),
     taken: new Set<string>(),
     notesKey: notesFieldKey(noteType),
     cardIdTaken: false,
@@ -476,12 +467,14 @@ export function guessColumnMapping(
 
   const columns = headers.map((header, index): ColumnGuess => {
     const draft = drafts[index] ?? {};
+    const tagParent = state.tagParents[index];
     return {
       index,
       header,
       samples: (profiles[index]?.values ?? []).slice(0, SAMPLE_COUNT),
       target: draft.target ?? leftoverTarget(noteType),
       reason: draft.reason ?? 'unknown',
+      ...(tagParent ? { tagParent } : {}),
     };
   });
   return { hasHeaderRow, columns };
@@ -558,7 +551,7 @@ export interface MappedRow {
 /**
  * One row through a mapping, as the CSV importer stores it: fields (two columns into one field are
  * joined by a line break), `Header: value` lines appended to Notes, category cells split on `,`/`;`
- * into tags (`splitTagCell`). A cell is trimmed, like an unquoted CSV cell, unless `quoted` says
+ * into tags, under the column's name when it has one (`columnTags`). A cell is trimmed, like an unquoted CSV cell, unless `quoted` says
  * it was written in quotes (`parseDelimitedText`'s flags): then it keeps its spaces, and a field
  * of spaces only stays, as `buildEventsFromCsv` imports it (C17). A Card ID is always trimmed.
  */
@@ -582,7 +575,7 @@ export function applyColumnTargets(
       const prev = ownField(fields, target.fieldKey);
       fields[target.fieldKey] = prev ? `${prev}\n${value}` : value;
     } else if (target.kind === 'tags') {
-      rawTags.push(...splitTagCell(value));
+      rawTags.push(...columnTags(value, target.parent));
     } else if (target.kind === 'card_id') {
       if (!cardId) cardId = value;
     } else if (target.kind === 'notes') {

@@ -5,12 +5,13 @@ import { ownField } from '../model/note-fields.ts';
 import type { Note, NoteType } from '../model/types.ts';
 import { convertAnkiRuby } from './anki-ruby.ts';
 import { normalizeTagList } from '../tags/index.ts';
-import { splitTagCell } from './tag-cell.ts';
+import { columnTagParent, columnTags, isNamedTagHeader } from './column-tags.ts';
 import {
   columnDisplayName,
   joinNotes,
   notesFieldKey,
   notesLine,
+  tagsTarget,
   type ColumnTarget,
 } from './column-target.ts';
 
@@ -253,6 +254,11 @@ export function buildEventsFromCsv(
      * headers by name; columns past the end of the list are not imported.
      */
     columns?: readonly ColumnTarget[];
+    /**
+     * Without `columns`: also read `Lesson`, `Level`, `Topic` and the like as tags under the
+     * column's name. For a new deck only: elsewhere it would add tags to cards already there.
+     */
+    namedTagColumns?: boolean;
     /** `false` when row 1 is already data (no header row). Defaults to `true`. */
     hasHeaderRow?: boolean;
   },
@@ -340,6 +346,11 @@ export function buildEventsFromCsv(
         }
       }
 
+      if (options.namedTagColumns && isNamedTagHeader(header)) {
+        mappedHeaders[header] = 'tags';
+        return tagsTarget(columnTagParent(header));
+      }
+
       warnings.push({
         code: 'unknown_header',
         header,
@@ -348,10 +359,10 @@ export function buildEventsFromCsv(
       return { kind: 'ignore' };
     });
 
-  const existingIdBySourceKey = new Map<string, string>();
+  const existingBySourceKey = new Map<string, Note>();
   for (const note of options.existingNotes ?? []) {
     if (note.deck_id === deckId && note.source_key) {
-      existingIdBySourceKey.set(note.source_key, note.id);
+      existingBySourceKey.set(note.source_key, note);
     }
   }
 
@@ -364,7 +375,7 @@ export function buildEventsFromCsv(
     // is the one that reaches here, even as quoted spaces (`"   ","   "`).
     if (!row?.some((cell) => cell.trim() !== '')) continue;
     const fields: Record<string, string> = {};
-    const rawTags: string[] = [];
+    const tagCells: { value: string; parent: string | undefined }[] = [];
     const notes: string[] = [];
     let rawSourceKey = '';
 
@@ -384,7 +395,7 @@ export function buildEventsFromCsv(
         // Two columns into one field (only the mapping step allows it, for Notes) are joined.
         fields[role.fieldKey] = prev && explicitRoles ? `${prev}\n${text}` : text;
       } else if (role.kind === 'tags') {
-        rawTags.push(...splitTagCell(value));
+        tagCells.push({ value, parent: role.parent });
       } else if (role.kind === 'card_id') {
         if (!rawSourceKey) rawSourceKey = value;
       } else if (role.kind === 'notes') {
@@ -417,7 +428,9 @@ export function buildEventsFromCsv(
     }
     seenSourceKeys.add(sourceKey);
 
-    const noteId = existingIdBySourceKey.get(sourceKey) ?? deriveNoteId(deckId, sourceKey);
+    const existing = existingBySourceKey.get(sourceKey);
+    const noteId = existing?.id ?? deriveNoteId(deckId, sourceKey);
+    const rawTags = tagCells.flatMap((c) => columnTags(c.value, c.parent, existing?.tags));
     events.push(
       eventFactory.create(
         'NoteUpserted',

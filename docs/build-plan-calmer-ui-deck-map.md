@@ -178,9 +178,10 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 #### 6c: Imports keep the column name
 
-- Today, in Bring my cards, "Topic", "Level" and "Lesson" columns all become plain tags, and the column name is lost (`applyColumnTargets` in `packages/core/src/import/column-mapping.ts`, and the mapped path in `csv.ts`). Keep it: a "Lesson" column gives `lesson::3`.
-- Two more paths to settle: linked sheets (`packages/core/src/sources/tabular.ts`) also turn a tags column into plain tags, and a CSV read without a mapping (cloud files, the CLI) ignores those columns with an `unknown_header` warning.
-- New imports only. A linked sheet or a repeated import must not retag or duplicate cards that are already there. A column called "Tags" or "Category" stays plain.
+- A column of tags keeps its name, in the header's own spelling: 3 in a "Lesson" column becomes `Lesson::3`, which the map groups as "Lesson" (`packages/core/src/import/column-tags.ts`). "Topic 1" and "Topic 2" are both "Topic". A column called "Tags" or "Category" stays plain.
+- The mapping step offers both, "Tag under “Lesson”" and "Tag", for every column with a name.
+- New imports only. A card that already has the plain tag keeps it when its file is imported again. A sheet or file linked before keeps plain tags; a new link stores the name beside the column (`tag_parent`), so an older version still reads the column as tags.
+- Files imported from a cloud drive have no mapping step and always make a new deck, so they read these columns too. The CLI still ignores them with a warning: building a package again would retag the cards of everyone who has it.
 
 #### 6d: Topics for the Korean starter deck
 
