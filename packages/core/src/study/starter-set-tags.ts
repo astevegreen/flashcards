@@ -69,5 +69,5 @@ export function withStarterTagRenames(
 ): CardFilter {
   return all
     .filter(({ ev }) => compareEventOrder(savedBy, ev) < 0)
-    .reduce(renameFilterTags, filter);
+    .reduce((read, renames) => renameFilterTags(read, renames), filter);
 }

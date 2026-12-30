@@ -366,23 +366,27 @@ function addNewStarterFields(
   }
 }
 
+/** What one deck's upgrade is planned from, the same for each of its notes. */
+interface DeckUpgradeSource {
+  deckId: string;
+  info: StarterDeckInfo;
+  legacyGlosses: StarterLegacyGlosses;
+  legacyTags: StarterLegacyTags[string] | undefined;
+  mode: 'release' | 'recheck';
+}
+
 /** One note's fields and tags still at an older release's, or undefined when there are none. */
 function planStarterNoteUpgrade(
   state: CollectionState,
-  deckId: string,
-  slug: string,
   starter: StarterNote,
-  legacyGlosses: StarterLegacyGlosses,
-  legacyTags: StarterLegacyTags[string] | undefined,
-  release: string,
-  mode: 'release' | 'recheck',
+  { deckId, info, legacyGlosses, legacyTags, mode }: DeckUpgradeSource,
 ): StarterNoteUpgradedPayload | undefined {
   // The id never changes, so a note the user moved to another deck is still found. The event
   // names no deck, so the note stays where it is, even after a move that hasn't synced yet.
   const note = state.notes.get(deriveNoteId(deckId, starter.key));
   if (note === undefined) return undefined;
   const fields: Record<string, StarterFieldUpgrade> = {};
-  for (const [field, values] of retiredStarterValues(slug, starter, legacyGlosses)) {
+  for (const [field, values] of retiredStarterValues(info.slug, starter, legacyGlosses)) {
     const value = note.fields[field];
     const next = starter.fields[field];
     const base = state.fieldHlcs.get(noteFieldRegisterKey(note.id, field));
@@ -405,7 +409,7 @@ function planStarterNoteUpgrade(
     note_id: note.id,
     fields,
     ...(tags === undefined ? {} : { tags }),
-    package_version: release,
+    package_version: info.version,
   };
 }
 
@@ -425,18 +429,11 @@ export function planStarterDeckUpgrade(
   if (mode === undefined) return undefined;
   if (content.slug !== info.slug) throw new Error(`Starter deck content is not "${info.slug}"`);
 
+  const deckTags = legacyTags[info.slug];
+  const source: DeckUpgradeSource = { deckId, info, legacyGlosses, legacyTags: deckTags, mode };
   const notes: StarterNoteUpgradedPayload[] = [];
   for (const starter of content.notes) {
-    const upgrade = planStarterNoteUpgrade(
-      state,
-      deckId,
-      info.slug,
-      starter,
-      legacyGlosses,
-      legacyTags[info.slug],
-      info.version,
-      mode,
-    );
+    const upgrade = planStarterNoteUpgrade(state, starter, source);
     if (upgrade !== undefined) notes.push(upgrade);
   }
 
@@ -452,7 +449,7 @@ export function planStarterDeckUpgrade(
       if (hash !== null) used.add(hash);
     }
   }
-  const renames = legacyTags[info.slug]?.renames;
+  const renames = deckTags?.renames;
   const plan: StarterDeckUpgradePlan = {
     deckId,
     notes,

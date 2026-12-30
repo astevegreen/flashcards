@@ -3,7 +3,7 @@
  * text boxes that take a tag keep its real spelling, since that is what gets saved.
  */
 export function tagText(tag: string): string {
-  return tag.split('::').join(' › ');
+  return tag.replaceAll('::', ' › ');
 }
 
 /** True when `tag` contains the search text, typed either with `::` or the way it is shown. */

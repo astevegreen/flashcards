@@ -116,9 +116,8 @@ export function BulkEditBar({ noteIds, showingArchived, onClear }: Readonly<Bulk
       .map((t) => t.trim())
       .filter((t) => t.length > 0);
     if (tags.length === 0) return;
-    if (
-      run({ kind: 'add_tags', tags }, `Added ${tags.map((t) => `"${tagText(t)}"`).join(', ')} to`)
-    ) {
+    const names = tags.map((t) => `"${tagText(t)}"`).join(', ');
+    if (run({ kind: 'add_tags', tags }, `Added ${names} to`)) {
       setAddText('');
     }
   };
