@@ -5,6 +5,7 @@ import type { CardScheduleState, Note } from '../model/types.ts';
 import { getPracticeRecords } from '../study/custom-study.ts';
 import { LEECH_CATEGORY } from '../study/filter.ts';
 import { normalizeTagText, TAG_HIERARCHY_SEPARATOR } from '../tags/index.ts';
+import { deckSections, type SectionWord } from './deck-sections.ts';
 import { classifyCardMaturity, resolveStatsScope } from './stats.ts';
 
 /**
@@ -52,6 +53,8 @@ export interface TopicNode {
   lastAnsweredAt: number | undefined;
   /** Topics directly inside this one, sorted by key. */
   children: TopicNode[];
+  /** Only on a section of the deck (`deck-sections.ts`), which has no tag: the notes in it. */
+  noteIds?: readonly string[];
 }
 
 export interface DeckTopicProgress {
@@ -61,6 +64,8 @@ export interface DeckTopicProgress {
   topics: TopicNode[];
   /** Cards whose note has no topic. */
   noTopic: TopicCounts;
+  /** The deck in its own order, in sections. Empty when one section would hold it all. */
+  sections: TopicNode[];
 }
 
 /** The state a card counts under. */
@@ -190,6 +195,26 @@ function latestOf(a: number | undefined, b: number | undefined): number | undefi
   return Math.max(a, b);
 }
 
+/** A deck's words, those without a studyable card included, so that each keeps its place. */
+function deckWords(state: CollectionState, deckId: string): Map<string, SectionWord> {
+  const words = new Map<string, SectionWord>();
+  for (const note of state.notes.values()) {
+    if (note.deck_id !== deckId || note.archived) continue;
+    words.set(note.id, { note, counts: emptyCounts(), lastAnsweredAt: undefined });
+  }
+  return words;
+}
+
+/** Counts one card in a topic or word that holds it. */
+function countIn(
+  place: Pick<TopicNode, 'counts' | 'lastAnsweredAt'>,
+  cardState: TopicCardState,
+  answeredAt: number | undefined,
+): void {
+  addCard(place.counts, cardState);
+  place.lastAnsweredAt = latestOf(place.lastAnsweredAt, answeredAt);
+}
+
 /** One deck's topics as a tree, with the cards of each counted by state. */
 export function computeDeckTopicProgress(
   state: CollectionState,
@@ -205,6 +230,7 @@ export function computeDeckTopicProgress(
   const noTopic = emptyCounts();
   const entries = new Map<string, TopicEntry>();
   const topicsByNote = new Map<string, NoteTopics>();
+  const words = deckWords(state, deckId);
   const practisedAt = lastPractisedAt(state);
   for (const card of cards) {
     let topics = topicsByNote.get(card.note_id);
@@ -217,11 +243,15 @@ export function computeDeckTopicProgress(
     addCard(counts, cardState);
     if (topics.all.length === 0) addCard(noTopic, cardState);
     const answeredAt = latestOf(card.last_reviewed_at, practisedAt.get(card.id));
+    const word = words.get(card.note_id);
+    if (word) countIn(word, cardState, answeredAt);
     for (const { node } of topics.own) addCard(node.own, cardState);
-    for (const { node } of topics.all) {
-      addCard(node.counts, cardState);
-      node.lastAnsweredAt = latestOf(node.lastAnsweredAt, answeredAt);
-    }
+    for (const { node } of topics.all) countIn(node, cardState, answeredAt);
   }
-  return { counts, topics: buildTopicTree(entries), noTopic };
+  return {
+    counts,
+    topics: buildTopicTree(entries),
+    noTopic,
+    sections: deckSections(words.values()),
+  };
 }

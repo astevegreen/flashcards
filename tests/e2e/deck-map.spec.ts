@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   createMixedTagDeck,
   createTopicDeck,
+  createUntaggedDeck,
   mapLabelProblems,
   openDeckMap,
 } from './helpers/deck-map.ts';
@@ -100,6 +101,23 @@ test.describe('Deck map', () => {
     await page.getByRole('button', { name: 'Study this topic' }).click();
     await expect(page.getByTestId('study-filter-chip')).toContainText('level 2');
     await expect(page.getByTestId('study-card')).toBeVisible();
+  });
+
+  test('maps a deck without tags by its own order, and studies one section', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await startInLibrary(page, 'deckmaporder');
+    await createUntaggedDeck(page, 'Plain words', 290);
+    await openDeckMap(page, 'Plain words');
+    await expect(page.locator('[data-testid^="map-topic-topic:"]')).toHaveCount(12);
+    expect(await mapLabelProblems(page)).toEqual([]);
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+
+    await page.getByRole('button', { name: /^Words 276–290\./ }).click();
+    await page.getByRole('button', { name: 'Study this section' }).click();
+    await expect(page.getByTestId('study-filter-chip')).toContainText('Words 276–290');
+    await expect(page.getByTestId('study-card')).toContainText(
+      /단어(27[6-9]|28\d|290)|word (27[6-9]|28\d|290)/,
+    );
   });
 
   test('30 topics fit a 320 px phone in every preset theme, and open their subtopics', async ({

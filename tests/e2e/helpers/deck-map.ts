@@ -62,6 +62,15 @@ export async function createMixedTagDeck(page: Page, name: string): Promise<void
   await importNewDeck(page, name, rows);
 }
 
+/** Creates a deck of `count` words without tags. Ends on the Decks screen. */
+export async function createUntaggedDeck(page: Page, name: string, count: number): Promise<void> {
+  await importNewDeck(
+    page,
+    name,
+    Array.from({ length: count }, (_, n) => `단어${n + 1},word ${n + 1},`),
+  );
+}
+
 /** Creates a deck and pastes `Word,Meaning,Tags` rows into it. */
 async function importNewDeck(page: Page, name: string, rows: readonly string[]): Promise<void> {
   await createDeck(page, name);

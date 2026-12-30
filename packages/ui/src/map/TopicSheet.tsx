@@ -13,7 +13,7 @@ import {
 
 export interface TopicSheetProps {
   target: StudyTarget;
-  /** "topic", "deck" or "cards": what the Study button names. */
+  /** "topic", "section", "deck" or "cards": what the Study button names. */
   noun: string;
   counts: TopicCounts;
   /** Why the topic is marked: suggested next, overlooked. */
@@ -166,7 +166,7 @@ export function TopicSheet({
             className={`${BUTTON_CLASS} border border-[var(--border)] hover:bg-[var(--surface-2)]`}
             onClick={onOpenSubtopics}
           >
-            See {plural(subtopics, 'subtopic')}
+            See {plural(subtopics, noun === 'section' ? 'smaller section' : 'subtopic')}
           </button>
         )}
       </div>
