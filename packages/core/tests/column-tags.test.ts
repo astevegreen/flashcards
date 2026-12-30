@@ -98,6 +98,7 @@ describe('columnTagParent', () => {
     ['Topic 1', 'Topic'],
     ['Topic_2', 'Topic'],
     ['Lesson-2', 'Lesson'],
+    ['Lesson (2)', 'Lesson'],
     ['Part-of-Speech', 'Part-of-Speech'],
     ['part_of_speech', 'part of speech'],
     ['주제', '주제'],

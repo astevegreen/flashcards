@@ -65,8 +65,9 @@ export function columnTagParent(header: string): string | undefined {
     .replaceAll(/\s+/g, ' ')
     .trim();
   if (!NAMED.has(headerBase(norm))) return name || undefined;
-  let base = headerBase(name);
-  while (base.endsWith('-')) base = base.slice(0, -1).trim(); // `Topic-1`
+  // `Topic (1)` and `Topic-1` are `Topic` too.
+  let base = headerBase(name.replaceAll(/[()]/g, ' ').trim());
+  while (base.endsWith('-')) base = base.slice(0, -1).trim();
   return base || undefined;
 }
 
