@@ -44,6 +44,7 @@ import { DeckRowMenu, deckMenuButtonId } from '../library/DeckRowMenu.tsx';
 import { activeNoteCountsByDeck, deckCardCount } from '../library/deckCardCount.ts';
 import { useDeckOrganization } from '../library/useDeckOrganization.ts';
 import { learningCountText } from '../study/dueCounts.ts';
+import { useDeckMap } from '../map/useDeckMap.tsx';
 import { setStudyFilter } from '../study/filterStore.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { backupFileName } from '../export/backupFileName.ts';
@@ -946,6 +947,9 @@ export function LibraryScreen({
     importExportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
+  // A deck's topic map, in place of the list.
+  const { openMap, mapScreen } = useDeckMap({ onStudyDeck, onViewCards: onViewWords });
+
   // Lazy Lesson Page Viewer / Editor modal-like view state
   const [viewingPageId, setViewingPageId] = useState<string | null>(null);
   const [editingPage, setEditingPage] = useState<Page | 'new' | null>(null);
@@ -1152,6 +1156,8 @@ export function LibraryScreen({
     );
   }
 
+  if (mapScreen) return <>{mapScreen}</>;
+
   if (viewingPage) {
     return (
       <section className="flex flex-col gap-4">
@@ -1260,6 +1266,7 @@ export function LibraryScreen({
               deckName={deck.name}
               optionsOpen={isExpanded}
               onViewCards={onViewWords && (() => onViewWords(deck.id))}
+              onOpenMap={() => openMap(deck.id, deckMenuButtonId(deck.id))}
               onAddCard={() => setAddingDeckId(deck.id)}
               onToggleOptions={() => setExpandedDeckId(isExpanded ? null : deck.id)}
             >

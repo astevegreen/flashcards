@@ -67,6 +67,15 @@ function ScreenRouter() {
     };
   }, [platform]);
 
+  const studyDeck = (deckId: string | undefined) => {
+    setActiveDeckId(deckId);
+    handleSelectTab('study');
+  };
+  const viewWords = (deckId: string) => {
+    setBrowseDeckRequest((prev) => ({ deckId, nonce: (prev?.nonce ?? 0) + 1 }));
+    handleSelectTab('browse');
+  };
+
   return (
     <AppShell activeTab={activeTab} onSelectTab={handleSelectTab}>
       {/* A screen that throws shows Retry under the tab bar instead of blanking the app (C2). */}
@@ -83,14 +92,8 @@ function ScreenRouter() {
           >
             {activeTab === 'library' && (
               <LibraryScreen
-                onStudyDeck={(deckId) => {
-                  setActiveDeckId(deckId);
-                  handleSelectTab('study');
-                }}
-                onViewWords={(deckId) => {
-                  setBrowseDeckRequest((prev) => ({ deckId, nonce: (prev?.nonce ?? 0) + 1 }));
-                  handleSelectTab('browse');
-                }}
+                onStudyDeck={studyDeck}
+                onViewWords={viewWords}
                 {...(libraryImportExportRequest !== undefined
                   ? { initialImportExport: libraryImportExportRequest }
                   : {})}
@@ -107,7 +110,9 @@ function ScreenRouter() {
                   : {})}
               />
             )}
-            {activeTab === 'stats' && <StatsScreen />}
+            {activeTab === 'stats' && (
+              <StatsScreen onStudyDeck={studyDeck} onViewWords={viewWords} />
+            )}
             {activeTab === 'settings' && (
               <SettingsScreen
                 onOpenImportExport={() => {

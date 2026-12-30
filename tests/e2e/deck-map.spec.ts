@@ -1,0 +1,99 @@
+import { expect, test, type Page } from '@playwright/test';
+import { createTopicDeck, mapLabelProblems, openDeckMap } from './helpers/deck-map.ts';
+import { sidewaysOverflow } from './helpers/layout.ts';
+import { KO_DECK, deckRow, startInLibrary } from './helpers/library.ts';
+import { keepSettingsOpen } from './helpers/settings.ts';
+
+const PRESETS = [
+  'celadon',
+  'sakura',
+  'persimmon',
+  'wisteria',
+  'indigo',
+  'dancheong',
+  'plum',
+  'ember',
+] as const;
+
+/** Reveals and answers Easy until Study has no card left. */
+async function answerAll(page: Page): Promise<void> {
+  const card = page.getByTestId('study-card');
+  const done = page.getByTestId('study-filter-clear-empty');
+  for (let i = 0; i < 12; i += 1) {
+    await expect(card.or(done).first()).toBeVisible();
+    if (await done.isVisible()) return;
+    await page.keyboard.press('Space');
+    await page.getByTestId('rate-easy').click();
+  }
+  throw new Error('Study still has cards');
+}
+
+test.describe('Deck map', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('deck menu to a topic to Study, then practice once nothing is ready', async ({ page }) => {
+    await startInLibrary(page, 'deckmap');
+    await openDeckMap(page);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(KO_DECK);
+    await expect(page.getByTestId('map-suggested')).toContainText('Suggested next');
+
+    await page.getByTestId('map-topic-topic:daily').click();
+    const sheet = page.getByRole('dialog', { name: 'daily' });
+    await expect(sheet).toContainText('2 cards ready now.');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(page.getByTestId('map-topic-topic:daily')).toBeFocused();
+
+    await page.getByTestId('map-topic-topic:daily').click();
+    await sheet.getByRole('button', { name: 'Study this topic' }).click();
+    await expect(page.getByTestId('study-filter-chip')).toContainText('daily');
+    await answerAll(page);
+
+    await openDeckMap(page);
+    await page.getByTestId('map-topic-topic:daily').click();
+    await expect(sheet).toContainText('Nothing is ready right now.');
+    await expect(sheet.getByTestId('topic-study')).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Practise these anyway' }).click();
+    await expect(page.getByTestId('study-filter-chip')).toContainText('daily · Practice');
+    await expect(page.getByTestId('study-card')).toBeVisible();
+  });
+
+  test('opens from Statistics; Back returns to the control that opened it', async ({ page }) => {
+    await startInLibrary(page, 'deckmapback');
+    await openDeckMap(page);
+    await page.getByTestId('map-back').click();
+    await expect(deckRow(page).locator('[data-testid^="deck-menu-btn-"]')).toBeFocused();
+
+    await page.getByRole('button', { name: 'Stats' }).first().click();
+    await expect(page.getByTestId('stats-deck-map')).toHaveCount(0);
+    await page.getByLabel('Filter stats by deck').selectOption({ label: KO_DECK });
+    await page.getByTestId('stats-deck-map').click();
+    await expect(page.getByTestId('topic-map')).toBeVisible();
+    await page.getByTestId('map-back').click();
+    await expect(page.getByTestId('stats-deck-map')).toBeFocused();
+  });
+
+  test('30 topics fit a 320 px phone in every preset theme, and open their subtopics', async ({
+    page,
+  }) => {
+    await keepSettingsOpen(page);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await startInLibrary(page, 'deckmap30');
+    await createTopicDeck(page, 'Everyday words');
+    for (const theme of PRESETS) {
+      await page.getByRole('button', { name: 'Settings' }).first().click();
+      await page.getByTestId(`theme-${theme}`).click();
+      await openDeckMap(page, 'Everyday words');
+      expect(await mapLabelProblems(page), theme).toEqual([]);
+      expect(await sidewaysOverflow(page), theme).toBeLessThanOrEqual(0);
+    }
+    await expect(page.getByRole('heading', { name: 'More topics' })).toBeVisible();
+
+    await page.getByTestId('map-topic-topic:food & drink').click();
+    await page.getByRole('button', { name: 'See 2 subtopics' }).click();
+    await expect(page.getByTestId('map-topic-topic:food & drink::fruit')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await page.getByTestId('map-path-0').click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Everyday words');
+  });
+});

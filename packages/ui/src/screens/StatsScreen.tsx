@@ -18,6 +18,7 @@ import {
 } from '@flash/core/stats';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlainTerm } from '../components/Explain.tsx';
+import { useDeckMap } from '../map/useDeckMap.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { CategoryPicker } from '../study/CategoryPicker.tsx';
 import { useNow } from '../state/useNow.ts';
@@ -426,8 +427,18 @@ function HardestCards({
   );
 }
 
-export function StatsScreen() {
+const MAP_LINK_ID = 'stats-deck-map';
+
+export interface StatsScreenProps {
+  /** Opens Study on a deck, from its topic map. */
+  onStudyDeck: (deckId: string) => void;
+  /** Opens a deck's cards, from its topic map. */
+  onViewWords?: (deckId: string) => void;
+}
+
+export function StatsScreen({ onStudyDeck, onViewWords }: Readonly<StatsScreenProps>) {
   const { state, stateVersion } = useApp();
+  const { openMap, mapScreen } = useDeckMap({ onStudyDeck, onViewCards: onViewWords });
   const [deckFilter, setDeckFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CategoryCriterion | undefined>(undefined);
 
@@ -473,6 +484,8 @@ export function StatsScreen() {
   const headline =
     stats.retention.mature.rate !== null ? stats.retention.mature : stats.retention.all;
 
+  if (mapScreen) return <>{mapScreen}</>;
+
   return (
     <section className="flex flex-col gap-4" data-testid="stats-screen">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -482,19 +495,32 @@ export function StatsScreen() {
             Computed on this device from your review history. Works offline.
           </p>
         </div>
-        <select
-          aria-label="Filter stats by deck"
-          value={selectedDeckId}
-          onChange={(e) => setDeckFilter(e.target.value)}
-          className="max-w-[16rem] truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
-        >
-          <option value="">All Decks</option>
-          {decks.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter stats by deck"
+            value={selectedDeckId}
+            onChange={(e) => setDeckFilter(e.target.value)}
+            className="max-w-[16rem] truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium text-[var(--fg)] focus:border-[var(--accent)] focus:outline-none"
+          >
+            <option value="">All Decks</option>
+            {decks.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          {selectedDeckId && (
+            <button
+              type="button"
+              id={MAP_LINK_ID}
+              data-testid="stats-deck-map"
+              onClick={() => openMap(selectedDeckId, MAP_LINK_ID)}
+              className="rounded-xl border border-[var(--border)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
+            >
+              Topic map
+            </button>
+          )}
+        </div>
       </div>
       <CategoryPicker
         categories={categories}

@@ -11,6 +11,8 @@ import {
   computeDeckTopicProgress,
   MATURE_INTERVAL_DAYS,
   NEEDS_WORK_LAPSES,
+  noTopicFilter,
+  topicFilter,
   type TopicCounts,
   type TopicNode,
 } from '../src/stats/index.ts';
@@ -223,6 +225,41 @@ describe('computeDeckTopicProgress', () => {
     ]);
   });
 
+  it('knows when a topic was last answered, by a review or by practice', () => {
+    const state = collection([['food::fruit'], ['food'], ['travel'], ['new']], (f) => [
+      f.create(
+        'PracticeRecorded',
+        {
+          practice_id: 'p1',
+          session_id: 's1',
+          card_id: cardId(2),
+          rating: 3,
+          practiced_at: T0 + 7000,
+          tz_offset: 0,
+          duration_ms: 0,
+          answer_mode: 'flip',
+        },
+        T0 + 7000,
+      ),
+    ]);
+    for (const [n, at] of [
+      [0, T0 + 9000],
+      [1, T0 + 5000],
+      [2, T0 + 3000],
+    ] as const) {
+      const card = state.cards.get(cardId(n));
+      if (!card) throw new Error('missing card');
+      state.cards.set(card.id, { ...card, last_reviewed_at: at });
+    }
+    const nodes = flatten(computeDeckTopicProgress(state, DECK).topics);
+    expect(nodes.map((n) => [n.key, n.lastAnsweredAt])).toEqual([
+      ['food', T0 + 9000],
+      ['food::fruit', T0 + 9000],
+      ['new', undefined],
+      ['travel', T0 + 7000],
+    ]);
+  });
+
   it('leaves out an archived deck', () => {
     const state = collection([['food']]);
     const deck = state.decks.get(DECK);
@@ -262,15 +299,21 @@ describe('computeDeckTopicProgress', () => {
         }
         const inATopic = new Set<string>();
         for (const node of nodes) {
-          const selected = filterCardIds(
-            state,
-            { deckIds: [DECK], categories: { mode: 'any', tags: [node.key] } },
-            { nowMs: T0, tzOffsetMinutes: 0 },
-          );
+          const selected = filterCardIds(state, topicFilter(DECK, node.key), {
+            nowMs: T0,
+            tzOffsetMinutes: 0,
+          });
           expect(node.counts.total, node.key).toBe(selected.size);
           for (const id of selected) inATopic.add(id);
         }
         expect(progress.noTopic.total).toBe(notes.length - inATopic.size);
+        if (nodes.length === 0) return;
+        const untagged = filterCardIds(state, noTopicFilter(DECK, progress), {
+          nowMs: T0,
+          tzOffsetMinutes: 0,
+        });
+        expect([...untagged].filter((id) => inATopic.has(id))).toEqual([]);
+        expect(untagged.size).toBe(progress.noTopic.total);
       }),
       { numRuns: 200 },
     );

@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1, 2 and 3 are merged (PRs #382, #383 and #384) and step 4 is built (branch `feat/topic-progress`). Next: step 5, after its question in "Ask the owner".
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 4 are merged (PRs #382 to #385) and step 5 is built (branch `feat/deck-map`). Next: step 6, after its question in "Ask the owner".
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 
@@ -135,7 +135,7 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 - A bubble's size shows how many cards it has. Its ring is split by the four states. The label gives the name and "12 of 40 mastered".
 - With more than about 12 topics, show the largest plus every neglected one, and put the rest under "More topics".
 - One topic is marked **Suggested next**: the one with the most Needs work cards; if none has any, the one with the largest unstudied share. Name the reason ("8 words need work").
-- Topics never studied, or not studied for 14 days, are marked "Overlooked". 14 days is a first guess.
+- Topics never studied, or not studied for 14 days, are marked "Overlooked". 14 days is a first guess. As built, two cases are left out: a deck nobody has studied yet, where every topic would carry the mark, and a topic that is fully mastered.
 
 **Clicking to study (the owner's bonus):** tapping a topic opens a small sheet with its four counts and one main button, **Study this topic**. That is two taps from map to card. The base for it exists:
 
@@ -143,7 +143,7 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 - The filter is `{ deckIds: [deck], categories: { mode: 'any', tags: [topic] } }`. It already includes subtopics.
 - Set `scope.deckId` to the Study deck selection in force after moving to Study, or the filter is dropped.
 - **An important gap:** a filter keeps the normal schedule, daily limits and sibling burying (`packages/core/src/study/queue.ts`). A topic can hold many cards and still have none ready today. The button must never open an empty screen: when nothing is ready, offer **Practise these anyway**, using the existing practice session (`buildPracticeQueue`), which leaves the schedule alone. That queue can be empty too, when the other direction of every word was reviewed today; then say "You've practised these today" on the sheet, with no study button.
-- "No topic" can't be expressed by today's filter: it needs a small, tested addition, or its bubble opens the card list instead.
+- "No topic" needs no new filter mode: `noTopicFilter` (`packages/core/src/stats/topic-map.ts`) excludes every top-level topic, and a property test checks that it picks the same cards as the "No topic" group.
 
 **Accessibility and look:** draw with SVG and plain buttons, no chart or graph library. States differ by shape as well as colour. Provide the same data as a list, which is also what screen readers get. Work by keyboard, respect reduced motion, and use the theme's own colours in light and dark.
 
@@ -169,7 +169,7 @@ On a topic or word, show other words that share a character: 학교 and 학생 t
 Only the first affects the early work; the others can wait for their step.
 
 1. **Before step 4: are the four states right?** Answered 2026-12-29: yes. Mastered at 21 days or more, Needs work at 3 misses.
-2. **Before step 5: what should a tap on a topic do?** Recommend the small sheet, then Study. Starting at once is one tap faster, but leaves no way to look into a topic first.
+2. **Before step 5: what should a tap on a topic do?** Answered 2026-12-29: open the small sheet, with **Study this topic** on it.
 3. **Before step 6: do the deferred tag clean-up now?** Recommend yes, because the built-in Korean deck has no topics without it.
 
 ## Checks for every step

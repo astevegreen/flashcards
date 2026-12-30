@@ -2,6 +2,7 @@ import { compareCodeUnits } from '../compare.ts';
 import type { CollectionState } from '../events/replay.ts';
 import { listSuspendedCardIds } from '../events/suspension.ts';
 import type { CardScheduleState, Note } from '../model/types.ts';
+import { getPracticeRecords } from '../study/custom-study.ts';
 import { LEECH_CATEGORY } from '../study/filter.ts';
 import { normalizeTagText, TAG_HIERARCHY_SEPARATOR } from '../tags/index.ts';
 import { classifyCardMaturity, resolveStatsScope } from './stats.ts';
@@ -39,6 +40,11 @@ export interface TopicNode {
   label: string;
   /** Cards in this topic or any topic inside it, each counted once. */
   counts: TopicCounts;
+  /**
+   * When one of those cards was last answered (Unix ms), `undefined` when none ever was. Practice
+   * answers count too: practising a topic is not neglecting it.
+   */
+  lastAnsweredAt: number | undefined;
   /** Topics directly inside this one, sorted by key. */
   children: TopicNode[];
 }
@@ -111,7 +117,13 @@ function noteTopics(note: Note, entries: Map<string, TopicEntry>): TopicEntry[] 
   for (const { key, label, parentKey } of note.tags.flatMap(tagLevels)) {
     let entry = entries.get(key);
     if (!entry) {
-      const node: TopicNode = { key, label, counts: emptyCounts(), children: [] };
+      const node: TopicNode = {
+        key,
+        label,
+        counts: emptyCounts(),
+        lastAnsweredAt: undefined,
+        children: [],
+      };
       entry = { node, parentKey, spellings: new Map() };
       entries.set(key, entry);
     }
@@ -147,6 +159,20 @@ function buildTopicTree(entries: ReadonlyMap<string, TopicEntry>): TopicNode[] {
   return roots;
 }
 
+/** Each card's latest practice answer (Unix ms). */
+function lastPractisedAt(state: CollectionState): Map<string, number> {
+  const latest = new Map<string, number>();
+  // Records come oldest first, so the last one written for a card is its latest.
+  for (const { cardId, practicedAt } of getPracticeRecords(state)) latest.set(cardId, practicedAt);
+  return latest;
+}
+
+/** The later of two times, either of which may be missing. */
+function latestOf(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined || b === undefined) return a ?? b;
+  return Math.max(a, b);
+}
+
 /** One deck's topics as a tree, with the cards of each counted by state. */
 export function computeDeckTopicProgress(
   state: CollectionState,
@@ -162,6 +188,7 @@ export function computeDeckTopicProgress(
   const noTopic = emptyCounts();
   const entries = new Map<string, TopicEntry>();
   const topicsByNote = new Map<string, TopicEntry[]>();
+  const practisedAt = lastPractisedAt(state);
   for (const card of cards) {
     let topics = topicsByNote.get(card.note_id);
     if (!topics) {
@@ -172,7 +199,11 @@ export function computeDeckTopicProgress(
     const cardState = classifyTopicCard(card.schedule);
     addCard(counts, cardState);
     if (topics.length === 0) addCard(noTopic, cardState);
-    for (const topic of topics) addCard(topic.node.counts, cardState);
+    const answeredAt = latestOf(card.last_reviewed_at, practisedAt.get(card.id));
+    for (const { node } of topics) {
+      addCard(node.counts, cardState);
+      node.lastAnsweredAt = latestOf(node.lastAnsweredAt, answeredAt);
+    }
   }
   return { counts, topics: buildTopicTree(entries), noTopic };
 }
