@@ -36,10 +36,15 @@ export type TopicCounts = Record<TopicCardState | 'total', number>;
 export interface TopicNode {
   /** Tag key of the whole path (`food::fruit`), as the category filter takes it. */
   key: string;
-  /** This level's own name (`Fruit`), in the spelling most notes use. */
+  /**
+   * This level's own name (`Fruit`), in the spelling most notes use. A name without letters says
+   * nothing alone, so it follows its parent's: `level::2` is "level 2".
+   */
   label: string;
   /** Cards in this topic or any topic inside it, each counted once. */
   counts: TopicCounts;
+  /** Those of them in no topic inside this one. */
+  own: TopicCounts;
   /**
    * When one of those cards was last answered (Unix ms), `undefined` when none ever was. Practice
    * answers count too: practising a topic is not neglecting it.
@@ -111,8 +116,16 @@ function tagLevels(tag: string): TagLevel[] {
   return levels;
 }
 
-/** The topics one note is in, parents included, each once. New topics are added to `entries`. */
-function noteTopics(note: Note, entries: Map<string, TopicEntry>): TopicEntry[] {
+/** The topics a note is in, parents included, and those of them it is in no subtopic of. */
+interface NoteTopics {
+  all: readonly TopicEntry[];
+  own: readonly TopicEntry[];
+}
+
+const NO_TOPICS: NoteTopics = { all: [], own: [] };
+
+/** One note's topics, each once. New ones are added to `entries`. */
+function noteTopics(note: Note, entries: Map<string, TopicEntry>): NoteTopics {
   const found = new Set<TopicEntry>();
   for (const { key, label, parentKey } of note.tags.flatMap(tagLevels)) {
     let entry = entries.get(key);
@@ -121,6 +134,7 @@ function noteTopics(note: Note, entries: Map<string, TopicEntry>): TopicEntry[] 
         key,
         label,
         counts: emptyCounts(),
+        own: emptyCounts(),
         lastAnsweredAt: undefined,
         children: [],
       };
@@ -131,7 +145,9 @@ function noteTopics(note: Note, entries: Map<string, TopicEntry>): TopicEntry[] 
     found.add(entry);
     entry.spellings.set(label, (entry.spellings.get(label) ?? 0) + 1);
   }
-  return [...found];
+  const all = [...found];
+  const withSubtopic = new Set(all.map((entry) => entry.parentKey));
+  return { all, own: all.filter(({ node }) => !withSubtopic.has(node.key)) };
 }
 
 /** The most used spelling (ties: code-unit order). */
@@ -152,8 +168,9 @@ function buildTopicTree(entries: ReadonlyMap<string, TopicEntry>): TopicNode[] {
   const roots: TopicNode[] = [];
   const sorted = [...entries.values()].sort((a, b) => compareCodeUnits(a.node.key, b.node.key));
   for (const { node, parentKey, spellings } of sorted) {
-    node.label = mostUsedSpelling(spellings);
     const parent = parentKey === undefined ? undefined : entries.get(parentKey);
+    const name = mostUsedSpelling(spellings);
+    node.label = parent && !/\p{L}/u.test(name) ? `${parent.node.label} ${name}` : name;
     (parent?.node.children ?? roots).push(node);
   }
   return roots;
@@ -187,20 +204,21 @@ export function computeDeckTopicProgress(
   const counts = emptyCounts();
   const noTopic = emptyCounts();
   const entries = new Map<string, TopicEntry>();
-  const topicsByNote = new Map<string, TopicEntry[]>();
+  const topicsByNote = new Map<string, NoteTopics>();
   const practisedAt = lastPractisedAt(state);
   for (const card of cards) {
     let topics = topicsByNote.get(card.note_id);
     if (!topics) {
       const note = state.notes.get(card.note_id);
-      topics = note ? noteTopics(note, entries) : [];
+      topics = note ? noteTopics(note, entries) : NO_TOPICS;
       topicsByNote.set(card.note_id, topics);
     }
     const cardState = classifyTopicCard(card.schedule);
     addCard(counts, cardState);
-    if (topics.length === 0) addCard(noTopic, cardState);
+    if (topics.all.length === 0) addCard(noTopic, cardState);
     const answeredAt = latestOf(card.last_reviewed_at, practisedAt.get(card.id));
-    for (const { node } of topics) {
+    for (const { node } of topics.own) addCard(node.own, cardState);
+    for (const { node } of topics.all) {
       addCard(node.counts, cardState);
       node.lastAnsweredAt = latestOf(node.lastAnsweredAt, answeredAt);
     }

@@ -12,6 +12,7 @@ import {
 import { act, useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DeckMapScreen from '../src/map/DeckMapScreen.tsx';
+import { MAP_GROUPING_KEY } from '../src/map/groupingChoice.ts';
 import { useDeckMap } from '../src/map/useDeckMap.tsx';
 import { StatsScreen } from '../src/screens/StatsScreen.tsx';
 import {
@@ -31,6 +32,7 @@ let mounted: Mounted | undefined;
 let running: ActiveStudyFilter | undefined;
 afterEach(async () => {
   setStudyFilter(undefined);
+  localStorage.removeItem(MAP_GROUPING_KEY);
   mounted = await teardownMounted(mounted);
 });
 
@@ -341,6 +343,80 @@ describe('Deck map', () => {
     await act(async () => m.app().updateDeckSettings(DECK, { archived: false }));
     await flush();
     expect(byTestId(m, 'deck-map')).toBeNull();
+  });
+
+  describe('Group by', () => {
+    const MIXED = [
+      ['topic::food', 'level::1'],
+      ['topic::food', 'level::2'],
+      ['topic::travel', 'level::1'],
+      ['level::2'],
+    ];
+    const groupBy = (m: Mounted) => byTestId(m, 'map-group-by') as HTMLSelectElement | null;
+    const choose = (m: Mounted, key: string) =>
+      act(async () => {
+        const select = must(groupBy(m));
+        select.value = key;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+    it('opens on the topics, and studies the cards outside them', async () => {
+      const { m } = await mountMap(taggedDeck(MIXED));
+      expect([...must(groupBy(m)).options].map((o) => o.text)).toEqual([
+        'Level',
+        'Topic',
+        'All tags',
+      ]);
+      expect(groupBy(m)?.value).toBe('topic');
+      expect(bubbles(m)).toEqual(['food', 'travel']);
+      expect(heading(m)).toBe('My words topic map');
+
+      await click(byTestId(m, 'topic-row-no-topic'));
+      expect(text(m, 'topic-sheet')).toContain('Other cards');
+      expect(text(m, 'topic-readiness')).toBe('1 card ready now.');
+      await click(byTestId(m, 'topic-study'));
+      expect(running?.filter.categories).toEqual({
+        mode: 'none',
+        tags: ['topic::food', 'topic::travel'],
+      });
+    });
+
+    it('changes the map and remembers the choice for this deck', async () => {
+      const first = await mountMap(taggedDeck(MIXED));
+      await choose(first.m, 'level');
+      expect(bubbles(first.m)).toEqual(['level 1', 'level 2']);
+      await choose(first.m, '');
+      expect(bubbles(first.m)).toEqual(['level', 'topic']);
+      await teardownMounted(first.m);
+
+      const { m } = await mountMap(taggedDeck(MIXED));
+      expect(groupBy(m)?.value).toBe('');
+      expect(JSON.parse(localStorage.getItem(MAP_GROUPING_KEY) ?? '')).toEqual({ [DECK]: '' });
+    });
+
+    it('is offered on the deck only, not inside a topic', async () => {
+      const { m } = await mountMap(taggedDeck(MIXED));
+      await choose(m, '');
+      await click(byTestId(m, 'map-topic-topic:topic'));
+      await click(byTestId(m, 'topic-subtopics'));
+      expect(groupBy(m)).toBeNull();
+      await click(byTestId(m, 'map-back'));
+      expect(groupBy(m)?.value).toBe('');
+    });
+
+    it.each(['gone', '{"map-deck":"gone"}', '[]', '{"map-deck":7}'])(
+      'picks a grouping itself when the stored choice is %s',
+      async (stored) => {
+        localStorage.setItem(MAP_GROUPING_KEY, stored);
+        const { m } = await mountMap(taggedDeck(MIXED));
+        expect(groupBy(m)?.value).toBe('topic');
+      },
+    );
+
+    it('stays away from a deck with one way to group it', async () => {
+      const { m } = await mountMap(taggedDeck([['food'], ['travel']]));
+      expect(groupBy(m)).toBeNull();
+    });
   });
 
   it('shows the same topics as a list', async () => {

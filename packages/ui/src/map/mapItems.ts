@@ -5,8 +5,8 @@ import {
   splitMapTopics,
   suggestTopic,
   topicFilter,
-  type DeckTopicProgress,
   type TopicCounts,
+  type TopicGrouping,
   type TopicNode,
   type TopicSuggestion,
 } from '@flash/core/stats';
@@ -56,9 +56,9 @@ function overlookedReason(lastAnsweredAt: number | undefined, nowMs: number): st
 }
 
 /** The open topics from the deck down. Stops at the first that a change has taken away. */
-export function resolvePath(progress: DeckTopicProgress, keys: readonly string[]): TopicNode[] {
+export function resolvePath(topics: readonly TopicNode[], keys: readonly string[]): TopicNode[] {
   const path: TopicNode[] = [];
-  let level = progress.topics;
+  let level = topics;
   for (const key of keys) {
     const node = level.find((t) => t.key === key);
     if (!node || node.children.length === 0) break;
@@ -70,14 +70,21 @@ export function resolvePath(progress: DeckTopicProgress, keys: readonly string[]
 
 const UNMARKED = { suggested: false, overlooked: false, notes: [], subtopics: 0 };
 
+/** A grouping as the Group by list names it: "Topic", "Core › Step", "All tags". */
+export function groupingLabel({ names }: TopicGrouping): string {
+  if (names.length === 0) return 'All tags';
+  return names.map((name) => name.charAt(0).toUpperCase() + name.slice(1)).join(' › ');
+}
+
 /** Everything one level of the map shows. `centre` undefined = the deck itself. */
 export function mapLevel(
   deck: { id: string; name: string },
-  progress: DeckTopicProgress,
+  deckCounts: TopicCounts,
+  grouping: Pick<TopicGrouping, 'key' | 'topics' | 'rest'>,
   centre: TopicNode | undefined,
   nowMs: number,
 ): MapLevel {
-  const topics = centre?.children ?? progress.topics;
+  const topics = centre?.children ?? grouping.topics;
   const suggestion = suggestTopic(topics);
   const overlooked = overlookedTopics(topics, nowMs);
   const always = new Set(overlooked);
@@ -106,14 +113,14 @@ export function mapLevel(
   const split = splitMapTopics(topics, always);
   const shown = split.shown.map(toItem);
   const more = split.more.map(toItem);
-  if (!centre && topics.length > 0 && progress.noTopic.total > 0) {
+  if (!centre && topics.length > 0 && grouping.rest.total > 0) {
     more.push({
       ...UNMARKED,
       id: 'no-topic',
-      label: 'No topic',
+      label: grouping.key === undefined ? 'No topic' : 'Other cards',
       noun: 'cards',
-      counts: progress.noTopic,
-      filter: noTopicFilter(deck.id, progress),
+      counts: grouping.rest,
+      filter: noTopicFilter(deck.id, topics),
     });
   }
   return {
@@ -127,7 +134,7 @@ export function mapLevel(
           notes: [],
           subtopics: 0,
         }
-      : { ...UNMARKED, id: 'centre', label: deck.name, noun: 'deck', counts: progress.counts },
+      : { ...UNMARKED, id: 'centre', label: deck.name, noun: 'deck', counts: deckCounts },
     shown,
     more,
     suggested: shown.find((item) => item.suggested),

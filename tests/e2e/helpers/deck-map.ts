@@ -40,23 +40,39 @@ export const TOPIC_NAMES = [
  * subtopics Fruit and Meat. Ends on the Decks screen.
  */
 export async function createTopicDeck(page: Page, name: string): Promise<void> {
-  await createDeck(page, name);
-  await expect(page.getByText(`Created deck "${name}".`)).toBeVisible();
   const rows = TOPIC_NAMES.flatMap((topic, t) =>
     Array.from({ length: 2 + ((t * 5) % 9) }, (_, n) => `단어${t}-${n},word ${t}-${n},${topic}`),
   );
   const food = ['Fruit', 'Meat'].flatMap((sub) =>
     [1, 2, 3].map((n) => `${sub}${n},${sub} ${n},Food & drink::${sub}`),
   );
+  await importNewDeck(page, name, [...rows, ...food]);
+}
+
+/**
+ * Creates a deck whose words are tagged by topic, level and part of speech at once, as many shared
+ * decks are. Every sixth word has no topic. Ends on the Decks screen.
+ */
+export async function createMixedTagDeck(page: Page, name: string): Promise<void> {
+  const rows = Array.from({ length: 60 }, (_, n) => {
+    const topic = n % 6 === 5 ? '' : `topic::${TOPIC_NAMES[n % 11]};`;
+    const pos = ['noun', 'verb', 'adjective'][n % 3];
+    return `단어${n},word ${n},${topic}level::${1 + (n % 4)};pos::${pos}`;
+  });
+  await importNewDeck(page, name, rows);
+}
+
+/** Creates a deck and pastes `Word,Meaning,Tags` rows into it. */
+async function importNewDeck(page: Page, name: string, rows: readonly string[]): Promise<void> {
+  await createDeck(page, name);
+  await expect(page.getByText(`Created deck "${name}".`)).toBeVisible();
   await page.getByTestId('import-export-tab-import').click();
-  await page
-    .getByTestId('bring-link-input')
-    .fill(['Word,Meaning,Tags', ...rows, ...food].join('\n'));
+  await page.getByTestId('bring-link-input').fill(['Word,Meaning,Tags', ...rows].join('\n'));
   await page.getByTestId('bring-link-submit').click();
   await page.getByTestId('bring-csv-target').selectOption({ label: name });
   await page.getByTestId('bring-csv-import-btn').click();
   await expect(page.getByTestId('bring-csv-status')).toContainText(
-    `Imported ${rows.length + food.length} note(s)`,
+    `Imported ${rows.length} note(s)`,
   );
 }
 
