@@ -119,7 +119,7 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 
 - A card with two topics counts in both topics, but once in the deck total.
 - A parent topic counts each card once, even when the card is in two of its children.
-- Cards without a tag go in "No topic".
+- Cards without a tag go in "No topic". The automatic `leech` tag is not a topic, so a card with only that tag goes there too.
 - Suspended cards, archived notes, empty cards and switched-off layouts are left out.
 - Count cards, not notes, because both directions of a word have their own schedule.
 - Sort with `compareCodeUnits`. Time it on 20,000 cards with `pnpm bench`.

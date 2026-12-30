@@ -83,21 +83,23 @@ interface TagLevel {
 }
 
 /**
- * A tag's topics, outermost first: `a::b` gives `a` and `a::b`. Levels with a blank name (`a::`,
- * which an import can bring in) are skipped, and the `leech` tag has none.
+ * A tag's topics, outermost first: `a::b` gives `a` and `a::b`. A level is skipped, and its
+ * subtopics move up, when it could not be studied through the category filter or is no topic:
+ * - a blank name (`a::`, which an import can bring in);
+ * - a parent written with a space before the `::` (`a ::b`): the filter trims `a ` to `a`, which
+ *   does not match that tag;
+ * - `leech`.
+ *
+ * Keys are lowercased as a whole tag, like the filter's: a Greek final sigma depends on what follows.
  */
 function tagLevels(tag: string): TagLevel[] {
   const text = normalizeTagText(tag);
-  if (text.toLowerCase() === LEECH_CATEGORY) return [];
-  const segments = text.split(TAG_HIERARCHY_SEPARATOR);
+  const keySegments = text.toLowerCase().split(TAG_HIERARCHY_SEPARATOR);
   const levels: TagLevel[] = [];
-  for (const [i, segment] of segments.entries()) {
+  for (const [i, segment] of text.split(TAG_HIERARCHY_SEPARATOR).entries()) {
     const label = segment.trim();
-    if (!label) continue;
-    const key = segments
-      .slice(0, i + 1)
-      .join(TAG_HIERARCHY_SEPARATOR)
-      .toLowerCase();
+    const key = keySegments.slice(0, i + 1).join(TAG_HIERARCHY_SEPARATOR);
+    if (!label || key !== key.trim() || key === LEECH_CATEGORY) continue;
     levels.push({ key, label, parentKey: levels.at(-1)?.key });
   }
   return levels;

@@ -154,7 +154,7 @@ describe('computeDeckTopicProgress', () => {
     const state = collection([[], ['leech'], [' Leech ', 'food'], ['leech::x']]);
     const progress = computeDeckTopicProgress(state, DECK);
     expect(progress.noTopic).toEqual(counts({ unstudied: 2 }));
-    expect(outline(progress.topics)).toEqual(['food: 1', 'leech: 1', '  leech::x: 1']);
+    expect(outline(progress.topics)).toEqual(['food: 1', 'leech::x: 1']);
   });
 
   it('counts both directions of a word separately, and drops one that is switched off', () => {
@@ -211,9 +211,32 @@ describe('computeDeckTopicProgress', () => {
     expect(progress.noTopic.total).toBe(2);
   });
 
+  it('moves a subtopic up when the filter could not select its parent', () => {
+    const state = collection([['Food :: Fruit'], ['food::fruit'], ['a::b ::c']]);
+    const { topics } = computeDeckTopicProgress(state, DECK);
+    expect(outline(topics)).toEqual([
+      'a: 1',
+      '  a::b ::c: 1',
+      'food: 1',
+      '  food::fruit: 1',
+      'food :: fruit: 1',
+    ]);
+  });
+
+  it('leaves out an archived deck', () => {
+    const state = collection([['food']]);
+    const deck = state.decks.get(DECK);
+    if (!deck) throw new Error('missing deck');
+    state.decks.set(DECK, { ...deck, archived: true });
+    expect(computeDeckTopicProgress(state, DECK).counts.total).toBe(0);
+  });
+
   it('property: states add up, and a topic counts the cards its category filter selects', async () => {
     const tag = fc
-      .array(fc.constantFrom('a', 'B', 'b', '나'), { minLength: 1, maxLength: 3 })
+      .array(fc.constantFrom('a', 'B', 'b', '나', 'a ', ' b', '', 'ΑΣ', 'leech'), {
+        minLength: 1,
+        maxLength: 3,
+      })
       .map((parts) => parts.join('::'));
     const note = fc.record({
       tags: fc.array(tag, { maxLength: 4 }),
@@ -233,21 +256,23 @@ describe('computeDeckTopicProgress', () => {
         }
         const progress = computeDeckTopicProgress(state, DECK);
         expect(progress.counts.total).toBe(notes.length);
-        expect(progress.noTopic.total).toBe(notes.filter((n) => n.tags.length === 0).length);
         const nodes = flatten(progress.topics);
         for (const c of [progress.counts, progress.noTopic, ...nodes.map((n) => n.counts)]) {
           expect(c.unstudied + c.studied + c.mastered + c.needsWork).toBe(c.total);
         }
+        const inATopic = new Set<string>();
         for (const node of nodes) {
           const selected = filterCardIds(
             state,
             { deckIds: [DECK], categories: { mode: 'any', tags: [node.key] } },
             { nowMs: T0, tzOffsetMinutes: 0 },
           );
-          expect(node.counts.total).toBe(selected.size);
+          expect(node.counts.total, node.key).toBe(selected.size);
+          for (const id of selected) inATopic.add(id);
         }
+        expect(progress.noTopic.total).toBe(notes.length - inATopic.size);
       }),
-      { numRuns: 60 },
+      { numRuns: 200 },
     );
   });
 });
