@@ -1,20 +1,12 @@
 /** The Settings sections, in page order. */
 export const SETTINGS_SECTIONS = [
-  {
-    id: 'study',
-    title: 'Study',
-    hint: 'Reminders, ratings, gestures, drawing, folders and presets',
-  },
-  { id: 'appearance', title: 'Appearance', hint: 'Card text size and theme' },
-  { id: 'languages', title: 'Languages & audio', hint: 'Languages, audio, offline dictionaries' },
-  { id: 'sync', title: 'Sync & devices', hint: 'Cloud sync across devices and linked files' },
-  { id: 'data', title: 'Your data', hint: 'Backups, import and export' },
-  { id: 'advanced', title: 'Advanced', hint: 'Advanced features and collection check' },
-  {
-    id: 'about',
-    title: 'About & legal',
-    hint: 'Licence, device & data, sunset promise, data licences',
-  },
+  { id: 'study', title: 'Study' },
+  { id: 'appearance', title: 'Appearance' },
+  { id: 'languages', title: 'Languages & audio' },
+  { id: 'sync', title: 'Sync & devices' },
+  { id: 'data', title: 'Your data' },
+  { id: 'advanced', title: 'Advanced' },
+  { id: 'about', title: 'About & legal' },
 ] as const;
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id'];

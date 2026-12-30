@@ -10,11 +10,12 @@ import type { InstalledPackInfo, TtsProviderKind } from '@flash/platform';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { LanguagesCard } from '../components/LanguagesCard.tsx';
+import { forgetReminderConfig } from '../reminders/reminderConfig.ts';
 import { StudyRemindersSetting } from '../reminders/StudyRemindersSetting.tsx';
 import { useApp, type SyncUiStatus } from '../state/AppContext.tsx';
 import { useSyncState } from '../state/syncStateStore.ts';
 import { SampleDecksRow } from '../settings/SampleDecksRow.tsx';
-import { SettingsJumpList, SettingsSection } from '../settings/SettingsSection.tsx';
+import { SettingsSection } from '../settings/SettingsSection.tsx';
 import { useSettingsSections } from '../settings/useSettingsSections.ts';
 import { useSyncNeedsAttention } from '../settings/useSyncNeedsAttention.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
@@ -1146,6 +1147,7 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
             }
             void resetLocalData().then(() => {
               forgetAdvancedFeatures();
+              forgetReminderConfig();
               setStatus('Local device storage cleared.');
             });
           }}
@@ -1173,8 +1175,6 @@ export function SettingsScreen({ onOpenImportExport }: SettingsScreenProps = {})
           Settings are saved on this device and sync across your devices when Cloud Sync is on.
         </p>
       </div>
-
-      <SettingsJumpList jumpTo={sections.jumpTo} />
 
       {status && (
         <div

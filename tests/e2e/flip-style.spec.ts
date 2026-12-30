@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { keepSettingsOpen } from './helpers/settings.ts';
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 /**
  * Settings › "When you flip a card" › Turn the card: each tap replaces the face. The Korean

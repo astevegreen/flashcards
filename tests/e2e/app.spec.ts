@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { openDeckMenu, openDeckOptions, openMoreOptions } from './helpers/library.ts';
 import { readFileSync } from 'node:fs';
+import { keepSettingsOpen } from './helpers/settings.ts';
+
+test.beforeEach(({ context }) => keepSettingsOpen(context));
 
 test.describe('Phase 1 Lean Offline Flashcards PWA', () => {
   test('cold start to first card in ?device=a, flip, rate, undo, furigana toggle, and inline edit', async ({

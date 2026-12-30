@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Settings' collapsible sections: defaults, the jump list, what the device remembers, requests
+// Settings' collapsible sections: defaults, what the device remembers, requests
 // from other screens, sync attention, and the reason beside a locked language box.
 import { BUILTIN_NOTE_TYPE_IDS, createEventFactory, createHlcState } from '@flash/core';
 import { act } from 'react';
@@ -20,7 +20,7 @@ const remembered = (): unknown => JSON.parse(localStorage.getItem(SETTINGS_SECTI
 async function mountSettings(): Promise<Mounted> {
   t.mounted = await mountWithApp(<SettingsScreen />, {});
   const m = t.mounted;
-  await settle(() => expect(byTestId(m, 'settings-jump-study')).not.toBeNull());
+  await settle(() => expect(byTestId(m, 'settings-toggle-study')).not.toBeNull());
   return m;
 }
 
@@ -41,46 +41,48 @@ describe('Settings sections', () => {
     ]);
   });
 
-  it('starts with only Study open, and keeps closed controls mounted', async () => {
+  it('starts with every section closed, and keeps closed controls mounted', async () => {
     const m = await mountSettings();
-    expect(openSections(m)).toEqual(['study']);
+    expect(openSections(m)).toEqual([]);
     expect(byTestId(m, 'cloud-sync-card')).not.toBeNull();
     expect(byTestId(m, 'settings-toggle-sync')?.getAttribute('aria-expanded')).toBe('false');
     // About & legal still loads its content only when opened.
     expect(byTestId(m, 'device-id-value')).toBeNull();
   });
 
-  it('opens a section from the jump list, focuses its header and does not close it again', async () => {
+  it('focuses the header of a section another screen asks for, and never closes it', async () => {
     const m = await mountSettings();
-    await click(byTestId(m, 'settings-jump-data'));
-    expect(openSections(m)).toEqual(['study', 'data']);
-    expect(document.activeElement).toBe(byTestId(m, 'settings-toggle-data'));
-    await click(byTestId(m, 'settings-jump-data'));
-    expect(openSections(m)).toEqual(['study', 'data']);
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => requestSettingsSection('data'));
+      expect(openSections(m)).toEqual(['data']);
+      expect(document.activeElement).toBe(byTestId(m, 'settings-toggle-data'));
+    }
   });
 
   it('remembers what was opened and closed on this device', async () => {
     let m = await mountSettings();
     await click(byTestId(m, 'settings-toggle-study'));
+    await click(byTestId(m, 'settings-toggle-data'));
+    await click(byTestId(m, 'settings-toggle-data'));
     await click(byTestId(m, 'settings-toggle-appearance'));
-    expect(remembered()).toEqual({ study: false, appearance: true });
+    expect(remembered()).toEqual({ study: true, data: false, appearance: true });
     t.mounted = await teardownMounted(t.mounted);
     m = await mountSettings();
-    expect(openSections(m)).toEqual(['appearance']);
+    expect(openSections(m)).toEqual(['study', 'appearance']);
   });
 
   it('ignores unreadable stored choices', async () => {
     localStorage.setItem(SETTINGS_SECTIONS_KEY, 'not json');
     const m = await mountSettings();
-    expect(openSections(m)).toEqual(['study']);
+    expect(openSections(m)).toEqual([]);
   });
 
   it('opens the section another screen asked for, before or after Settings mounts', async () => {
     requestSettingsSection('languages');
     const m = await mountSettings();
-    expect(openSections(m)).toEqual(['study', 'languages']);
+    expect(openSections(m)).toEqual(['languages']);
     await act(async () => requestSettingsSection('data'));
-    expect(openSections(m)).toEqual(['study', 'languages', 'data']);
+    expect(openSections(m)).toEqual(['languages', 'data']);
     expect(sessionStorage).toHaveLength(0);
   });
 

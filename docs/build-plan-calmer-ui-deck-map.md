@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Step 1 is merged (PR #382) and step 2 is built (branch `feat/simpler-deck-rows`). Next: step 3.
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 and 2 are merged (PRs #382 and #383) and step 3 is built (branch `feat/settings-row-values`). Next: step 4.
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 

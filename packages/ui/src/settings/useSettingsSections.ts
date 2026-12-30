@@ -39,7 +39,7 @@ export interface SettingsSections {
 }
 
 /**
- * Open/closed state of the Settings sections: Study starts open, the rest closed, and the user's
+ * Open/closed state of the Settings sections: all start closed, and the user's
  * choice is remembered on this device. `syncNeedsAttention` opens Sync & devices without changing
  * what is remembered, so a sign-in or collection question is never hidden.
  */
@@ -100,7 +100,7 @@ export function useSettingsSections(syncNeedsAttention: boolean): SettingsSectio
     section?.scrollIntoView?.({ block: 'start' });
   }, [target]);
 
-  const isOpen = (id: SettingsSectionId) => forced === id || (choices[id] ?? id === 'study');
+  const isOpen = (id: SettingsSectionId) => forced === id || (choices[id] ?? false);
 
   return { isOpen, toggle: (id) => set(id, !isOpen(id)), jumpTo };
 }

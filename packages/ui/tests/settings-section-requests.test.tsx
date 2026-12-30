@@ -41,7 +41,7 @@ describe('buttons that open one Settings section', () => {
     expect(badge?.getAttribute('title')).toBe('Configure sync in Settings');
     await click(badge);
     await settle(() => expect(byTestId(m, 'settings-toggle-sync')).not.toBeNull());
-    expect(openSections(m)).toEqual(['study', 'sync']);
+    expect(openSections(m)).toEqual(['sync']);
   });
 
   it('"Sign in again" on the lost-keys notice opens Sync & devices', async () => {
@@ -52,6 +52,6 @@ describe('buttons that open one Settings section', () => {
     await settle(() => expect(byTestId(m, 'secure-keys-lost-notice')).not.toBeNull());
     await click(buttonNamed(m, 'Sign in again') as Element);
     await settle(() => expect(byTestId(m, 'settings-toggle-sync')).not.toBeNull());
-    expect(openSections(m)).toEqual(['study', 'sync']);
+    expect(openSections(m)).toEqual(['sync']);
   });
 });
