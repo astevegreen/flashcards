@@ -1,6 +1,6 @@
 # Build plan: calmer interface, then the deck map
 
-**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). Next: step 6, which the owner split in four on 2026-12-29 so that the map works for any deck, not only ours.
+**Status:** design agreed with the owner on 2026-12-27; started on 2026-12-29 at the owner's word. Steps 1 to 5 are merged (PRs #382 to #386). The owner split step 6 in four on 2026-12-29 so that the map works for any deck, not only ours: 6a (PR #388), 6b (PR #389) and 6c (PR #390) are merged. Next: 6d, once the owner has confirmed the 12 topics.
 
 **Resume with:** "Start the calmer UI and deck map plan" and this file. Code references were read at `5834b310`; check them again before editing.
 
