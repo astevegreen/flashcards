@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { sidewaysOverflow } from './helpers/layout.ts';
 import { deckRow, openLibrary } from './helpers/library.ts';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 /**
  * The dialogs and panels at 320 px that no other phone layout spec opens: Settings' lazy panels
@@ -86,6 +87,6 @@ test('archived decks and the delete-deck dialog fit at 320 px', async ({ page })
 test('the study options panel fits at 320 px', async ({ page }) => {
   await page.goto('/?device=panels320opts');
   await expect(page.getByTestId('study-card')).toBeVisible();
-  await page.getByTestId('study-options-btn').click();
+  await pressInStudyMenu(page, 'study-options-btn');
   await expectFits(page, page.getByTestId('study-options-panel'), 'Study options');
 });

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 const KOREAN = 'Korean Core + Hanja';
 
@@ -9,7 +10,7 @@ async function openStudy(page: Page): Promise<void> {
 }
 
 async function openPanel(page: Page): Promise<void> {
-  await page.getByTestId('study-filter-btn').click();
+  await pressInStudyMenu(page, 'study-filter-btn');
   await expect(page.getByTestId('study-filter-panel')).toBeVisible();
 }
 

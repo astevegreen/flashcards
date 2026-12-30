@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { deckRow, openLibrary, openMoreOptions } from './helpers/library.ts';
+import { openStudyMenu } from './helpers/study-menu.ts';
 
 /**
  * Phone layout fixes (320 and 390 px): the dictionary install card, Courses card, Import panel,
@@ -67,21 +68,19 @@ for (const width of SIZES) {
       ).toBeGreaterThanOrEqual(120);
     });
 
-    test('Library search starts at the title edge and the study chip shows its whole label', async ({
+    test('Library search starts at the title edge and the study options row shows its whole label', async ({
       page,
     }) => {
       await page.goto(`/?device=miscsearch${width}`);
       await expect(page.getByTestId('study-card')).toBeVisible();
-      // The header row never wraps, so at 320 px the chip may truncate (its title holds the full
-      // text); where the row has room (390 px) the whole label shows.
+      await openStudyMenu(page);
       const chip = page.getByTestId('study-options-btn');
       await expect(chip).toBeVisible();
       await expectInsideViewport(page, '[data-testid="study-options-btn"]', width);
-      if (width >= 390) {
-        const clipped = await chip.evaluate((el) => el.scrollWidth - el.clientWidth);
-        expect(clipped, 'study options label must not be truncated').toBeLessThanOrEqual(1);
-      }
+      const clipped = await chip.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(clipped, 'study options label must not be truncated').toBeLessThanOrEqual(1);
       await expectNoSidewaysScroll(page);
+      await page.keyboard.press('Escape');
       await page
         .getByRole('button', { name: 'Library', exact: true })
         .filter({ visible: true })

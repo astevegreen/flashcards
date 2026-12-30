@@ -35,7 +35,7 @@ import { inStudyScope } from '../state/undoGuard.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { eventTimeMs, useNow } from '../state/useNow.ts';
 import { getAnswerMode } from '../study/answerModes/registry.ts';
-import { dueCountsText, learningCountText } from '../study/dueCounts.ts';
+import { dueCountsText } from '../study/dueCounts.ts';
 import { msUntilNextLocalHour, studyDayKey } from '../study/queueClock.ts';
 import { isTurnedSide, populatedRevealStepsFor, readFlipStyle } from '../study/revealSteps.ts';
 import { showRubyToggle } from '../study/rubyToggle.ts';
@@ -61,10 +61,9 @@ import {
   SWIPE_RATING,
   type StudyKeyAction,
 } from '../study/studyGestures.ts';
-import { StudyOptionsBar } from '../study/StudyOptionsBar.tsx';
 import { StudyMoreMenu } from '../study/StudyMoreMenu.tsx';
 import { useSessionStudyOrder } from '../study/studyOptionsStore.ts';
-import { primaryPointerIsCoarse, readShowAnswerButton } from '../study/showAnswerButton.ts';
+import { readShowAnswerButton } from '../study/showAnswerButton.ts';
 import { hasRatingSwipe, readHideRatingButtons } from '../study/hideRatingButtons.ts';
 import { readRevealMoreHintDone, storeRevealMoreHintDone } from '../study/revealMoreHint.ts';
 import { shouldShowSwipeGuide, storeSwipeGuideDismissed } from '../study/swipeGuide.ts';
@@ -291,8 +290,6 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   const [swipe, setSwipe] = useState<SwipeState>(NO_SWIPE);
   const [bounceBack, setBounceBack] = useState(false);
   const [showSwipeGuide, setShowSwipeGuide] = useState(() => shouldShowSwipeGuide());
-  // Touch devices get words on the due-count chips: the hover tooltip never shows there.
-  const [countWords] = useState(primaryPointerIsCoarse);
   const [revealMoreHintDone, setRevealMoreHintDone] = useState(readRevealMoreHintDone);
   // The sync prompt is on screen: "All caught up" waits until it is answered.
   const [syncPromptShown, setSyncPromptShown] = useState(false);
@@ -434,7 +431,6 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
   }, [state, stateVersion, queueBuiltAtMs, stampQueue]);
 
   const { counts } = queueResult;
-  const learningLater = counts.learningLater ?? 0;
   const currentCard = queueResult.queue[0];
   const {
     note: currentNote,
@@ -1061,163 +1057,85 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
         filterPanelOpen ? 'flex-none' : 'min-h-0 flex-1'
       }`}
     >
-      {/* Top study header: Deck selector + Due counts + Quick actions */}
-      <header className="flex flex-col gap-2">
-        {/* Row 1: deck, Filter, study options, Edit — all scale to fill the row evenly. */}
-        <div className="flex min-w-0 items-center gap-2">
-          {/* A fixed "Study deck ▾" label over a themed native select (base-select where supported). */}
-          <label className="relative inline-flex min-w-0 flex-auto items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] focus-within:border-[var(--accent)] pointer-coarse:min-h-11">
-            <span aria-hidden="true" className="pointer-events-none truncate">
-              Study deck ▾
-            </span>
-            <select
-              aria-label="Select deck to study"
-              value={activeDeckId ?? ''}
-              onChange={(e) => {
-                audio.stop();
-                setActiveDeckId(e.target.value || undefined);
-                setStudyFilter(undefined);
-                e.currentTarget.blur();
-              }}
-              className="study-deck-select absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            >
-              <option value="">All Decks</option>
-              {decks.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </label>
+      {/* One slim row: the deck (tap to change it), an active filter, cards left, and ⋯ for the
+        rest. Swipe right, Z or → goes back a card. */}
+      <header className="flex min-w-0 items-center gap-2">
+        {/* The deck's name over a themed native select (base-select where supported). */}
+        <label className="relative mr-auto inline-flex min-w-0 items-center gap-1 rounded-xl px-2 py-1.5 text-sm font-semibold text-[var(--fg)] hover:bg-[var(--surface-2)] focus-within:ring-2 focus-within:ring-[var(--accent)] pointer-coarse:min-h-11">
+          <span aria-hidden="true" data-testid="study-deck-name" className="truncate">
+            {decks.find((d) => d.id === activeDeckId)?.name ?? 'All decks'}
+          </span>
+          <span aria-hidden="true" className="shrink-0 text-[var(--muted)]">
+            ▾
+          </span>
+          <select
+            aria-label="Select deck to study"
+            value={activeDeckId ?? ''}
+            onChange={(e) => {
+              audio.stop();
+              setActiveDeckId(e.target.value || undefined);
+              setStudyFilter(undefined);
+              e.currentTarget.blur();
+            }}
+            className="study-deck-select absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          >
+            <option value="">All Decks</option>
+            {decks.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
 
-          {studyFilter ? (
-            <span
-              data-testid="study-filter-chip"
-              className="inline-flex min-w-0 flex-auto items-center justify-between gap-1 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] py-1 pl-2.5 pr-1 text-xs font-semibold text-[var(--accent)] pointer-coarse:min-h-11"
-            >
-              <span className="truncate">{studyFilter.label}</span>
-              <button
-                type="button"
-                data-testid="study-filter-clear"
-                aria-label="Clear study filter"
-                onClick={() => setStudyFilter(undefined)}
-                className="shrink-0 rounded-full px-1 hover:bg-[var(--surface-2)]"
-              >
-                ×
-              </button>
-            </span>
-          ) : (
+        {studyFilter && (
+          <span
+            data-testid="study-filter-chip"
+            className="inline-flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 rounded-xl border border-[var(--accent)] bg-[var(--accent-soft)] py-1 pl-2.5 pr-1 text-xs font-semibold text-[var(--accent)] pointer-coarse:min-h-11"
+          >
+            <span className="truncate">{studyFilter.label}</span>
             <button
               type="button"
-              data-testid="study-filter-btn"
-              aria-expanded={showFilterPanel === true}
-              onClick={() => setShowFilterPanel((v) => v !== true)}
-              title="Filter, study sets, custom study"
-              className="min-w-0 flex-auto truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11"
+              data-testid="study-filter-clear"
+              aria-label="Clear study filter"
+              onClick={() => setStudyFilter(undefined)}
+              className="shrink-0 rounded-full px-1 hover:bg-[var(--surface-2)]"
             >
-              Filter
+              ×
             </button>
-          )}
+          </span>
+        )}
 
-          <StudyOptionsBar deckId={activeDeckId} studyFilter={studyFilter} />
+        <span
+          aria-hidden="true"
+          data-testid="study-left"
+          title={dueCountsText(counts)}
+          className="shrink-0 text-xs tabular-nums text-[var(--muted)]"
+        >
+          {counts.new + counts.learning + counts.due} left
+        </span>
 
-          {/* Below 400 px, Edit moves into the ⋯ menu so the row stays on one line. */}
-          {currentNote && (
-            <>
-              <button
-                type="button"
-                data-testid="study-edit"
-                onClick={() => setEditingNote(currentNote)}
-                title="Edit note (E)"
-                className="min-w-0 flex-auto truncate rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-center text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)] pointer-coarse:min-h-11 max-[399px]:hidden"
-              >
-                Edit
-              </button>
-              <StudyMoreMenu onEdit={() => setEditingNote(currentNote)} />
-            </>
-          )}
-        </div>
-
-        {/* Row 2: due counts, then Ruby / Redo. Swipe right, Z or → goes back a card (no button). */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            aria-hidden="true"
-            data-testid="study-counts"
-            className="flex min-w-0 items-center gap-1.5 text-xs font-semibold tabular-nums"
-          >
-            <span
-              data-testid="study-deck-name"
-              className="truncate font-normal text-[var(--muted)]"
-            >
-              {decks.find((d) => d.id === activeDeckId)?.name ?? 'All decks'}
-            </span>
-            {/* Touch devices: "3 new", "5 learning", "12 due" (no hover tooltip there). The
-              number keeps its own testid, so tests read it the same on every device. */}
-            <span
-              title="New cards"
-              className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-600 dark:text-sky-400"
-            >
-              <span data-testid="count-new">{counts.new}</span>
-              {countWords && ' new'}
-            </span>
-            <span
-              title={
-                learningLater ? `Learning cards: ${learningCountText(counts)}` : 'Learning cards'
-              }
-              className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-600 dark:text-amber-400"
-            >
-              <span data-testid="count-learning">{counts.learning}</span>
-              {countWords && ' learning'}
-              {learningLater > 0 && (
-                <span data-testid="count-learning-later">
-                  {countWords ? ` · ${learningLater} later` : ` now · ${learningLater} later today`}
-                </span>
-              )}
-            </span>
-            <span
-              title="Due review cards"
-              className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-600 dark:text-emerald-400"
-            >
-              <span data-testid="count-due">{counts.due}</span>
-              {countWords && ' due'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {showFuriganaToggle && (
-              <button
-                type="button"
-                onClick={handleToggleFurigana}
-                disabled={rubyFlagged}
-                title={
-                  rubyFlagged
-                    ? 'This layout shows readings or bases only (set in Deck options)'
-                    : 'Toggle furigana / reading hints (F)'
-                }
-                aria-pressed={!hideFrontRuby}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  !hideFrontRuby
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--fg)]'
-                } disabled:opacity-40`}
-              >
-                {hideFrontRuby ? 'Ruby Off' : 'Ruby On'}
-              </button>
-            )}
-
-            {canRedo && (
-              <button
-                type="button"
-                data-testid="study-redo"
-                onClick={handleRedo}
-                title="Redo the undone review (Ctrl+Shift+Z)"
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--surface-2)]"
-              >
-                Redo
-              </button>
-            )}
-          </div>
-        </div>
+        <StudyMoreMenu
+          counts={counts}
+          cardLabel={
+            currentCard && currentLayout && currentDeck
+              ? `${currentDeck.name} · ${layoutLabelFor(currentLayout, currentCard)}`
+              : undefined
+          }
+          deckId={activeDeckId}
+          studyFilter={studyFilter}
+          filterOpen={showFilterPanel === true}
+          onFilter={studyFilter ? undefined : () => setShowFilterPanel((v) => v !== true)}
+          onEdit={currentNote && (() => setEditingNote(currentNote))}
+          ruby={
+            showFuriganaToggle
+              ? { shown: !hideFrontRuby, fixed: rubyFlagged, onToggle: handleToggleFurigana }
+              : undefined
+          }
+          onPlaySlowly={showSpeaker ? () => handleSpeak(0.75) : undefined}
+          onUndo={undoAvailable ? handleUndo : undefined}
+          onRedo={canRedo ? handleRedo : undefined}
+        />
       </header>
 
       <p data-testid="study-due-counts" className="sr-only">
@@ -1336,8 +1254,6 @@ export function StudyScreen({ onOpenLibrary, onOpenSettings }: Readonly<StudyScr
               answerMode={currentLayout.answer_mode}
               cardKey={showingKey}
               rubyDisplay={currentLayout.ruby_display}
-              deckName={currentDeck.name}
-              layoutLabel={layoutLabelFor(currentLayout, currentCard)}
               isRevealed={isRevealed}
               isExtrasOpen={isExtrasOpen}
               turnFace={turnCard && answerSeen ? revealStep : undefined}

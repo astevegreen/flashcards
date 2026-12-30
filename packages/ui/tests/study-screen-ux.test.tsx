@@ -349,20 +349,17 @@ describe('one ask per app session', () => {
   }, 30_000);
 });
 
-describe('Study header below 400 px', () => {
-  it('keeps Edit for wide screens and puts it in the ⋯ menu for narrow ones', async () => {
+describe('Study header ⋯ menu', () => {
+  it('holds Edit at every width', async () => {
     setPointer(false);
     const storage = createMemoryStorage();
     syncAnswered(storage);
     const m = await mountStudy(storage);
-    const edit = must(byTestId(m, 'study-edit'));
     const more = must(byTestId(m, 'study-more-menu-btn'));
-    expect(edit.className).toContain('max-[399px]:hidden');
-    expect(more.parentElement?.className).toContain('min-[400px]:hidden');
     expect(more.getAttribute('aria-label')).toBe('More actions');
 
     await click(more);
-    await click(must(byTestId(m, 'study-more-edit')));
+    await click(must(byTestId(m, 'study-edit')));
     await vi.waitFor(async () => {
       await flush(1);
       expect(m.container.querySelector('dialog')).not.toBeNull();
@@ -398,27 +395,15 @@ describe('Study header below 400 px', () => {
   }, 30_000);
 });
 
-describe('count chips', () => {
-  it('touch devices read words: "1 new", "0 learning", "0 due"', async () => {
-    setPointer(true);
-    const storage = createMemoryStorage();
-    syncAnswered(storage);
-    const m = await mountStudy(storage);
-    const counts = must(byTestId(m, 'study-counts')).textContent;
-    expect(counts).toContain('1 new');
-    expect(counts).toContain('0 learning');
-    expect(counts).toContain('0 due');
-    expect(byTestId(m, 'count-new')?.textContent).toBe('1');
-  }, 30_000);
-
-  it('fine pointers keep the bare coloured numbers and their tooltips', async () => {
+describe('counts', () => {
+  it('the header shows cards left; the menu spells out new, learning and due', async () => {
     setPointer(false);
     const storage = createMemoryStorage();
     syncAnswered(storage);
     const m = await mountStudy(storage);
-    const counts = must(byTestId(m, 'study-counts'));
-    expect(counts.textContent).not.toMatch(/new|learning|due/);
-    expect(byTestId(m, 'count-new')?.parentElement?.title).toBe('New cards');
+    expect(byTestId(m, 'study-left')?.textContent).toBe('1 left');
+    expect(byTestId(m, 'study-counts')?.textContent).toBe('1 new · 0 learning · 0 due');
+    expect(byTestId(m, 'count-new')?.textContent).toBe('1');
   }, 30_000);
 });
 

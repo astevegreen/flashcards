@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 /**
  * Phase 13 adaptive layout: the core study flow on every device project in playwright.config.ts
@@ -176,14 +177,7 @@ test.describe('Phase 13 adaptive study layout', () => {
     await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
     await expect(page.getByTestId('front-field-word')).toBeVisible();
 
-    // Below 400 px Edit sits in the header's ⋯ menu.
-    const edit = page.getByRole('button', { name: 'Edit', exact: true });
-    if (await edit.isVisible()) {
-      await edit.click();
-    } else {
-      await page.getByTestId('study-more-menu-btn').click();
-      await page.getByTestId('study-more-edit').click();
-    }
+    await pressInStudyMenu(page, 'study-edit');
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
     // The word field is a single-line input: one long paragraph that wraps.

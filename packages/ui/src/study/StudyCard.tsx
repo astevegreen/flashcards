@@ -27,8 +27,6 @@ export interface StudyCardProps {
   cardKey?: string | undefined;
   /** The layout's ruby flag, applied to every field rendered inside the card. */
   rubyDisplay?: RubyDisplay | undefined;
-  deckName: string;
-  layoutLabel: string;
   isRevealed: boolean;
   /** True when the final reveal step ("third side" extras) is open on a multi-step card. */
   isExtrasOpen?: boolean;
@@ -132,8 +130,6 @@ export function StudyCard({
   answerMode,
   cardKey,
   rubyDisplay,
-  deckName,
-  layoutLabel,
   isRevealed,
   isExtrasOpen = false,
   turnFace,
@@ -299,12 +295,9 @@ export function StudyCard({
           }}
         />
       )}
-      {/* Deck & layout pill + card controls (SpeakerButton, AI provenance badge, §7.2, §10.3) */}
-      <div className="flex shrink-0 items-start justify-between gap-2 px-4 pt-3 text-xs text-[var(--muted)] sm:px-5 sm:pt-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate font-medium">{deckName}</span>
-          <span className="rounded-md bg-[var(--surface-2)] px-1.5 py-0.5">{layoutLabel}</span>
-        </div>
+      {/* Card controls (SpeakerButton, AI provenance badge, §7.2, §10.3). The minimum height keeps
+        the prompt still when a swipe badge replaces them. The card type is in the ⋯ menu. */}
+      <div className="flex min-h-10 shrink-0 items-start justify-end gap-2 px-4 pt-3 text-xs text-[var(--muted)] sm:px-5 sm:pt-4">
         {swipeIntent ? (
           <div
             data-testid="swipe-intent-badge"
@@ -318,7 +311,14 @@ export function StudyCard({
             onPointerDown={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
           >
-            {showSpeaker && <SpeakerButton onPlay={onSpeak} testIdPrefix="study-audio" size="sm" />}
+            {showSpeaker && (
+              <SpeakerButton
+                onPlay={onSpeak}
+                testIdPrefix="study-audio"
+                size="sm"
+                showSlowButton={false}
+              />
+            )}
             {needsAiReview && (
               <>
                 <span

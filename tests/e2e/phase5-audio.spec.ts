@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 // Minimal valid 44-byte WAV (PCM 8kHz mono) for upload & playback tests
 const VALID_WAV_BUFFER = Buffer.from([
@@ -463,7 +464,7 @@ test.describe('Phase 5 Audio & TTS Pipeline E2E (§7)', () => {
 
     // Clicking on-card SpeakerButton (1.0x and 0.75x) plays audio without flipping the card
     await page.getByTestId('study-audio-play').click();
-    await page.getByTestId('study-audio-slow').click();
+    await pressInStudyMenu(page, 'study-audio-slow');
     await expect(page.getByTestId('card-back')).toHaveCount(0);
 
     await expect

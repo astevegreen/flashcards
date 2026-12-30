@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 /**
  * A real touch drag (CDP touch events), held still for 300 ms of event time before lifting so it
@@ -35,7 +36,7 @@ test.describe('Study filter panel on a phone', () => {
     const cdp = await page.context().newCDPSession(page);
 
     for (let round = 0; round < 3; round++) {
-      await page.getByTestId('study-filter-btn').tap();
+      await pressInStudyMenu(page, 'study-filter-btn');
       await expect(page.getByTestId('study-filter-panel')).toBeVisible();
       // The card is hidden under the panel, kept so a half-typed answer survives (its swipe area
       // used to block scrolling there).
@@ -60,7 +61,7 @@ test.describe('Study filter panel on a phone', () => {
 test.describe('Study header and Filter panel at 320 px', () => {
   test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
 
-  test('fixed deck label, tags and state chips at once, and no sideways overflow', async ({
+  test('the deck name, tags and state chips at once, and no sideways overflow', async ({
     page,
   }) => {
     const overflow = () =>
@@ -69,13 +70,12 @@ test.describe('Study header and Filter panel at 320 px', () => {
       );
     await page.goto('/?device=filter320');
     await expect(page.getByTestId('study-card')).toBeVisible();
-    await expect(page.getByText('Study deck ▾')).toBeVisible();
+    await expect(page.getByTestId('study-deck-name')).toHaveText('All decks');
     await page.getByLabel('Select deck to study').selectOption({ label: 'Korean Core + Hanja' });
     await expect(page.getByTestId('study-deck-name')).toHaveText('Korean Core + Hanja');
-    await expect(page.getByText('Study deck ▾')).toBeVisible();
     expect(await overflow()).toBeLessThanOrEqual(0);
 
-    await page.getByTestId('study-filter-btn').tap();
+    await pressInStudyMenu(page, 'study-filter-btn');
     const panel = page.getByTestId('study-filter-panel');
     await expect(panel.getByRole('heading', { name: 'Filter', exact: true })).toBeVisible();
     await expect(panel).not.toContainText('Study this filter');

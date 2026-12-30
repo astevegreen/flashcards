@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openStudyMenu } from './helpers/study-menu.ts';
 
 /** Review §10: the study flow is announced, its counts are labelled, its header fits a finger. */
 
@@ -65,11 +66,11 @@ test.describe('Study accessibility (§10)', () => {
     const word = await page.getByTestId('front-field-word').textContent();
 
     // Keyboard focus (as a D-pad gives) on a header control: arrows leave the card alone.
-    const filter = page.getByTestId('study-filter-btn');
-    await filter.focus();
+    const more = page.getByTestId('study-more-menu-btn');
+    await more.focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
-    await expect(filter).toBeFocused();
+    await expect(more).toBeFocused();
     for (const key of ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight']) {
       await page.keyboard.press(key);
     }
@@ -100,15 +101,16 @@ test.describe('Study accessibility (§10)', () => {
 test.describe('Study header on a touch screen (§10)', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test('header controls are at least 44 px tall', async ({ page }) => {
+  test('header and ⋯ menu controls are at least 44 px tall', async ({ page }) => {
     await openKoreanDeck(page, 'a11y-touch');
     const controls = [
       page.getByLabel('Select deck to study'),
+      page.getByTestId('study-more-menu-btn'),
       page.getByTestId('study-filter-btn'),
       page.getByTestId('study-options-btn'),
-      // Below 400 px Edit sits in the ⋯ menu.
-      page.getByTestId('study-more-menu-btn'),
+      page.getByTestId('study-edit'),
     ];
+    await openStudyMenu(page);
     for (const control of controls) {
       const box = await control.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);

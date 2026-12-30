@@ -34,50 +34,43 @@ interface RatingButtonSpec {
   label: string;
   /** Number-key shortcut shown on the button (§5.1). */
   shortcut: string;
-  tone: string;
-  normal: string;
-  suggested: string;
 }
 
-// Full class strings (not composed) so Tailwind's scanner keeps every utility.
 const RATING_BUTTONS: readonly RatingButtonSpec[] = [
   {
     rating: 1,
     testId: 'rate-again',
     label: 'Again',
     shortcut: '1',
-    tone: 'text-rose-800 hover:bg-rose-500/20 dark:text-rose-300',
-    normal: 'border-rose-500/30 bg-rose-500/10',
-    suggested: 'border-rose-500 bg-rose-500/20 ring-2 ring-rose-500/50',
   },
   {
     rating: 2,
     testId: 'rate-hard',
     label: 'Hard',
     shortcut: '4',
-    tone: 'text-amber-800 hover:bg-amber-500/20 dark:text-amber-400',
-    normal: 'border-amber-500/30 bg-amber-500/10',
-    suggested: 'border-amber-500/30 bg-amber-500/10',
   },
   {
     rating: 3,
     testId: 'rate-good',
     label: 'Good',
     shortcut: '2',
-    tone: 'text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-400',
-    normal: 'border-emerald-500/30 bg-emerald-500/10',
-    suggested: 'border-emerald-500 bg-emerald-500/20 ring-2 ring-emerald-500/50',
   },
   {
     rating: 4,
     testId: 'rate-easy',
     label: 'Easy',
     shortcut: '3',
-    tone: 'text-sky-800 hover:bg-sky-500/20 dark:text-sky-400',
-    normal: 'border-sky-500/30 bg-sky-500/10',
-    suggested: 'border-sky-500 bg-sky-500/20 ring-2 ring-sky-500/50',
   },
 ];
+
+/** Good, the usual answer, is the one accented button; the label and place tell the others apart. */
+function toneClass(rating: ReviewRating): string {
+  return rating === 3
+    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)] hover:opacity-90'
+    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:bg-[var(--surface-2)]';
+}
+
+const SUGGESTED_CLASS = 'ring-2 ring-[var(--fg)] ring-offset-2 ring-offset-[var(--bg)]';
 
 function isSuggested(
   rating: ReviewRating,
@@ -338,8 +331,8 @@ export function RatingBar({
                       isFullyRevealed && b.rating === defaultRating ? '' : undefined
                     }
                     onClick={() => onRate(b.rating)}
-                    className={`flex min-h-[3.75rem] min-w-0 flex-col items-center justify-center rounded-2xl border py-2.5 transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] short:min-h-0 short:py-2 ${b.tone} ${
-                      suggested ? b.suggested : b.normal
+                    className={`flex min-h-[3.75rem] min-w-0 flex-col items-center justify-center rounded-2xl border py-2.5 transition-[transform,background-color,opacity] duration-150 active:scale-[0.97] short:min-h-0 short:py-2 ${toneClass(b.rating)} ${
+                      suggested ? SUGGESTED_CLASS : ''
                     }`}
                   >
                     <span className="text-sm font-bold">

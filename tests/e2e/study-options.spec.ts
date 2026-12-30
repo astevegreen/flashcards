@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createDeck } from './helpers/library.ts';
 import { storedPayloads } from './helpers/stored-events.ts';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 /**
  * Study method and card order: the Study screen chip changes this session only (Practice never
@@ -10,7 +11,7 @@ import { storedPayloads } from './helpers/stored-events.ts';
 const KOREAN = 'Korean Core + Hanja';
 
 async function openOptions(page: Page): Promise<void> {
-  await page.getByTestId('study-options-btn').click();
+  await pressInStudyMenu(page, 'study-options-btn');
   await expect(page.getByTestId('study-options-panel')).toBeVisible();
 }
 

@@ -8,6 +8,8 @@ const SUPPORTS_POPOVER =
 export interface PopoverMenuItem {
   testId: string;
   label: string;
+  title?: string;
+  disabled?: boolean;
   ariaExpanded?: boolean;
   onSelect: () => void;
   className: string;
@@ -25,6 +27,8 @@ export interface PopoverMenuProps {
   menuWidthClass: string;
   blurTriggerOnClose?: boolean;
   items: readonly PopoverMenuItem[];
+  /** Shown above the items; stays mounted while the menu is closed. */
+  children?: ReactNode;
 }
 
 /**
@@ -44,6 +48,7 @@ export function PopoverMenu({
   menuWidthClass,
   blurTriggerOnClose = false,
   items,
+  children,
 }: Readonly<PopoverMenuProps>) {
   const menuId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -104,11 +109,14 @@ export function PopoverMenu({
         data-testid={menuTestId}
         className={`${menuWidthClass} max-w-[90vw] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-sm text-[var(--fg)] shadow-lg ${positionClass}`}
       >
+        {children}
         {items.map((item) => (
           <button
             key={item.testId}
             type="button"
             data-testid={item.testId}
+            title={item.title}
+            disabled={item.disabled}
             aria-expanded={item.ariaExpanded}
             onClick={() => {
               close();

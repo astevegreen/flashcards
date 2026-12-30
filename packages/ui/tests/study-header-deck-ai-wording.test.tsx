@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Study header: a fixed "Study deck ▾" label over the native deck select, with the active deck's
-// name as muted text below it. AI-drafted notes say "Check AI card" (Study) and "AI cards to
+// Study header: the active deck's name over the native deck select. AI-drafted notes say "Check AI card" (Study) and "AI cards to
 // check (N)" (Library), not "Needs review", which read like spaced-repetition review.
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -28,18 +27,13 @@ const deckSelect = (m: Mounted) =>
   must(m.container.querySelector<HTMLSelectElement>('select[aria-label="Select deck to study"]'));
 
 describe('Study header deck button', () => {
-  it('keeps the label "Study deck ▾" and shows the active deck as muted text', async () => {
+  it('shows the active deck name over the native select', async () => {
     const m = await mountStudy();
-    const select = deckSelect(m);
-    const label = must(select.parentElement).textContent;
-    expect(label).toContain('Study deck ▾');
     expect(byTestId(m, 'study-deck-name')?.textContent).toBe('All decks');
 
     const deck = must([...m.app().state.decks.values()].find((d) => d.name === CLOZE_DECK));
     await act(async () => m.app().setActiveDeckId(deck.id));
     await flush();
-    // The button text stays fixed; the deck name moves to the muted line.
-    expect(must(deckSelect(m).parentElement).textContent).toContain('Study deck ▾');
     expect(byTestId(m, 'study-deck-name')?.textContent).toBe(CLOZE_DECK);
     // The native select still drives the choice (the OS picker).
     expect(deckSelect(m).value).toBe(deck.id);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 /** Clicks the visually hidden category checkbox through its pill label. */
 async function toggleCategory(page: Page, prefix: string, tag: string): Promise<void> {
@@ -151,7 +152,7 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await expect(page.getByTestId('count-new')).toHaveText('3');
 
     // Presets count the failed card; it is not due yet (short-term learning step).
-    await page.getByTestId('study-filter-btn').click();
+    await pressInStudyMenu(page, 'study-filter-btn');
     await expect(page.getByTestId('study-filter-panel')).toBeVisible();
     await expect(page.getByTestId('study-filter-scope')).toHaveText('Korean Core + Hanja');
     await expect(page.getByTestId('study-filter-count-failed-this-week')).toHaveText(
@@ -179,7 +180,7 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await expect(page.getByTestId('count-new')).toHaveText('3');
 
     // Trouble cards: hardest missed cards across the chosen deck.
-    await page.getByTestId('study-filter-btn').click();
+    await pressInStudyMenu(page, 'study-filter-btn');
     await expect(page.getByTestId('study-filter-count-trouble-cards')).toHaveText(
       '1 due · 1 cards',
     );
@@ -208,7 +209,7 @@ test.describe('Phase 9 categories, filtered study and suspend', () => {
     await expect(page.getByTestId('browse-list')).toContainText('도서관');
     await openStudy(page);
     await page.getByLabel('Select deck to study').selectOption({ label: 'All Decks' });
-    await page.getByTestId('study-filter-btn').click();
+    await pressInStudyMenu(page, 'study-filter-btn');
     await expect(page.getByTestId('study-filter-category-option-places')).toBeChecked();
     await expect(page.getByTestId('study-filter-start-custom')).toHaveText('Study 1 due');
     await page.getByTestId('study-filter-start-custom').click();

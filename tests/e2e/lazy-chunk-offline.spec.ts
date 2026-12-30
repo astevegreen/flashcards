@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 // The service worker would answer chunk requests itself; block it so `page.route` sees them.
 test.use({ serviceWorkers: 'block' });
@@ -81,7 +82,7 @@ test.describe('Lazy chunks that cannot load', () => {
     await page.goto('/?device=lazychunk-dialog');
     const card = page.getByTestId('study-card');
     await expect(card).toBeVisible();
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await pressInStudyMenu(page, 'study-edit');
     const alert = page.getByRole('alert').filter({ hasText: "isn't available offline yet" });
     await expect(alert).toBeVisible();
 
@@ -95,7 +96,7 @@ test.describe('Lazy chunks that cannot load', () => {
     await expect(page.getByTestId('count-new')).toHaveText(String(startNew - 1));
 
     // Reconnected: opening it again and pressing Retry loads the dialog.
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await pressInStudyMenu(page, 'study-edit');
     await expect(alert).toBeVisible();
     blocked = false;
     await alert.getByRole('button', { name: 'Retry' }).click();

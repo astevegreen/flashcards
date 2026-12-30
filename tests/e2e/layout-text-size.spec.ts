@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keepSettingsOpen } from './helpers/settings.ts';
+import { pressInStudyMenu } from './helpers/study-menu.ts';
 
 /** Phase 13: in-app card text size, auto-fit card text and prefers-reduced-motion. */
 
@@ -57,7 +58,7 @@ test.describe('Phase 13 card text size and auto-fit', () => {
     const wordPx = await frontFontPx(page);
 
     const editWord = async (text: string) => {
-      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      await pressInStudyMenu(page, 'study-edit');
       const dialog = page.locator('dialog[open]');
       await dialog.locator('input[type="text"]').first().fill(text);
       await dialog.getByRole('button', { name: 'Save' }).click();
