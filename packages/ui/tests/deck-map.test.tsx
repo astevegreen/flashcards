@@ -13,6 +13,7 @@ import {
 import { act, useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DeckMapScreen from '../src/map/DeckMapScreen.tsx';
+import { HANJA_KEY } from '@flash/core/stats';
 import { MAP_GROUPING_KEY } from '../src/map/groupingChoice.ts';
 import { useDeckMap } from '../src/map/useDeckMap.tsx';
 import { StatsScreen } from '../src/screens/StatsScreen.tsx';
@@ -533,6 +534,61 @@ describe('Deck map', () => {
       });
       expect(bubbles(m)).toEqual(['Words 1–25', 'Words 26–30']);
     });
+  });
+
+  it('groups a Korean deck by shared Hanja, lists the words and studies them', async () => {
+    const f = createEventFactory('dev-a', 0, createHlcState('dev-a', T0));
+    const words = [
+      ['학교', '學校', 'school'],
+      ['바다', '', 'sea'],
+      ['학생', '學生', 'student'],
+      ['대학', '大學', '{b:university}'],
+    ];
+    const { m, calls } = await mountMap([
+      f.create(
+        'DeckCreated',
+        {
+          deck_id: DECK,
+          name: 'Korean',
+          note_type_id: BUILTIN_NOTE_TYPE_IDS.VOCAB_KO,
+          language: 'ko',
+          created_at: T0,
+        },
+        T0,
+      ),
+      ...words.map(([word = '', hanja = '', meaning = ''], i) =>
+        f.create(
+          'NoteUpserted',
+          {
+            note_id: deriveNoteId(DECK, `n${i}`),
+            deck_id: DECK,
+            source_key: `n${i}`,
+            fields: { word, hanja, meaning },
+            tags: ['words'],
+            created_order: i,
+          },
+          T0 + i + 1,
+        ),
+      ),
+    ]);
+    const groupBy = must(byTestId(m, 'map-group-by')) as HTMLSelectElement;
+    expect([...groupBy.options].map((o) => o.text)).toEqual(['All tags', 'Shared Hanja']);
+    await act(async () => {
+      groupBy.value = HANJA_KEY;
+      groupBy.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(byTestId(m, `map-topic-topic:${HANJA_KEY}::學`));
+    const list = must(byTestId(m, 'topic-words'));
+    expect([...list.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      '학교school',
+      '학생student',
+      '대학university',
+    ]);
+    expect(text(m, 'topic-study')).toBe('Study these words');
+    await click(byTestId(m, 'topic-study'));
+    expect(calls.study).toHaveBeenCalledWith(DECK);
+    expect(running?.label).toBe('學 학');
+    expect(running?.filter.noteIds).toEqual([0, 2, 3].map((i) => deriveNoteId(DECK, `n${i}`)));
   });
 
   it('shows the same topics as a list', async () => {

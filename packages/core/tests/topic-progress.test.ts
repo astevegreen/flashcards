@@ -194,7 +194,7 @@ describe('computeDeckTopicProgress', () => {
 
   it('covers only the deck asked for, and is empty for an unknown one', () => {
     const state = collection([['food']]);
-    const nothing = { counts: counts(), topics: [], noTopic: counts(), sections: [] };
+    const nothing = { counts: counts(), topics: [], noTopic: counts(), sections: [], hanja: [] };
     expect(computeDeckTopicProgress(state, 'deck-other')).toEqual(nothing);
     expect(computeDeckTopicProgress(state, DECK).counts.total).toBe(1);
   });

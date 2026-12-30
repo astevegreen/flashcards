@@ -3,4 +3,5 @@ export * from './filtered.ts';
 export * from './topics.ts';
 export * from './topic-map.ts';
 export * from './deck-sections.ts';
+export * from './hanja-groups.ts';
 export * from './topic-groupings.ts';

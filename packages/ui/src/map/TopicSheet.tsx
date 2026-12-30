@@ -1,4 +1,4 @@
-import type { TopicCounts } from '@flash/core/stats';
+import { wordAndMeaning, type TopicCounts } from '@flash/core/stats';
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { useApp } from '../state/AppContext.tsx';
 import type { LocalClock } from '../state/useNow.ts';
@@ -13,13 +13,15 @@ import {
 
 export interface TopicSheetProps {
   target: StudyTarget;
-  /** "topic", "section", "deck" or "cards": what the Study button names. */
+  /** "topic", "section", "words", "deck" or "cards": what the Study button names. */
   noun: string;
   counts: TopicCounts;
   /** Why the topic is marked: suggested next, overlooked. */
   notes: readonly string[];
   /** How many subtopics it has; 0 leaves out their button. */
   subtopics: number;
+  /** The words to list, for a shared character. */
+  wordIds: readonly string[] | undefined;
   clock: LocalClock;
   onOpenSubtopics: () => void;
   /** Opens Study, once the sheet has set up what it shows. */
@@ -54,6 +56,34 @@ function readinessText(readiness: TopicReadiness, total: number): string {
   return "You've practised these today.";
 }
 
+/** The words that share a character, each with its meaning, in deck order. */
+function SharedWords({ noteIds }: Readonly<{ noteIds: readonly string[] }>) {
+  const { state } = useApp();
+  const words = noteIds.flatMap((id) => {
+    const note = state.notes.get(id);
+    const deck = note && state.decks.get(note.deck_id);
+    if (!deck) return [];
+    return [{ id, ...wordAndMeaning(note, state.noteTypes.get(deck.note_type_id)) }];
+  });
+  return (
+    <ul
+      aria-label="Words"
+      tabIndex={0}
+      data-testid="topic-words"
+      className="mt-3 max-h-44 overflow-y-auto rounded-xl bg-[var(--surface-2)] px-3 py-1 text-sm"
+    >
+      {words.map(({ id, word, meaning }) => (
+        <li key={id} className="flex gap-3 py-1">
+          <span lang="ko" className="max-w-[60%] shrink-0 break-words font-semibold">
+            {word}
+          </span>
+          <span className="min-w-0 break-words text-[var(--muted)]">{meaning}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * What a tap on the map opens: a topic's four counts, and one button that studies it. The button
  * follows what Study would show, so it never opens an empty screen.
@@ -64,6 +94,7 @@ export function TopicSheet({
   counts,
   notes,
   subtopics,
+  wordIds,
   clock,
   onOpenSubtopics,
   onStudy,
@@ -116,6 +147,7 @@ export function TopicSheet({
           {note}
         </p>
       ))}
+      {wordIds && <SharedWords noteIds={wordIds} />}
       <dl className="mt-3 divide-y divide-[var(--border)] border-y border-[var(--border)]">
         {TOPIC_STATES.map(({ key, label }) => (
           <div key={key} className="flex items-center gap-2 py-2 text-sm">
@@ -142,7 +174,7 @@ export function TopicSheet({
               onStudy();
             }}
           >
-            Study {noun === 'cards' ? 'these cards' : `this ${noun}`}
+            Study {noun === 'cards' || noun === 'words' ? `these ${noun}` : `this ${noun}`}
           </button>
         )}
         {readiness.kind === 'practice' && (

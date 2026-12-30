@@ -13,6 +13,10 @@ import type { TopicCounts, TopicNode } from './topics.ts';
  */
 export const DECK_ORDER_KEY = ' deck-order';
 
+/** Whether this is a section of the deck, not a topic or a shared character. */
+export const isDeckSection = ({ key }: Pick<TopicNode, 'key'>): boolean =>
+  key.startsWith(DECK_ORDER_KEY);
+
 /** Words per section, smallest first. A larger one is divided into sections of the size before. */
 export const SECTION_SIZES = [25, 100, 500, 2_500, 10_000] as const;
 
@@ -26,7 +30,8 @@ export interface SectionWord {
   lastAnsweredAt: number | undefined;
 }
 
-function sumCounts(words: readonly SectionWord[]): TopicCounts {
+/** The cards of `words` by state. */
+export function sumWordCounts(words: readonly SectionWord[]): TopicCounts {
   const sum = { unstudied: 0, studied: 0, mastered: 0, needsWork: 0, total: 0 };
   for (const { counts } of words) {
     sum.unstudied += counts.unstudied;
@@ -38,7 +43,8 @@ function sumCounts(words: readonly SectionWord[]): TopicCounts {
   return sum;
 }
 
-function latestAnswer(words: readonly SectionWord[]): number | undefined {
+/** When a card of `words` was last answered, `undefined` when none ever was. */
+export function latestWordAnswer(words: readonly SectionWord[]): number | undefined {
   let latest: number | undefined;
   for (const { lastAnsweredAt } of words) {
     if (lastAnsweredAt !== undefined && lastAnsweredAt > (latest ?? -Infinity)) {
@@ -63,14 +69,14 @@ function cutSections(
     const first = offset + start + 1;
     const last = offset + start + inside.length;
     const children = cutSections(inside, sizeIndex - 1, offset + start);
-    const counts = sumCounts(inside);
+    const counts = sumWordCounts(inside);
     if (counts.total === 0) continue;
     sections.push({
       key: `${DECK_ORDER_KEY}::${size}::${first}`,
       label: first === last ? `Word ${first}` : `Words ${first}–${last}`,
       counts,
-      own: children.length > 0 ? sumCounts([]) : counts,
-      lastAnsweredAt: latestAnswer(inside),
+      own: children.length > 0 ? sumWordCounts([]) : counts,
+      lastAnsweredAt: latestWordAnswer(inside),
       children,
       noteIds: inside.map(({ note }) => note.id),
     });

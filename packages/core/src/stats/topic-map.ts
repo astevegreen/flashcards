@@ -1,5 +1,6 @@
 import { compareCodeUnits } from '../compare.ts';
 import type { CardFilter } from '../study/filter.ts';
+import { isDeckSection } from './deck-sections.ts';
 import type { TopicNode } from './topics.ts';
 
 /**
@@ -21,14 +22,17 @@ const MS_PER_DAY = 86_400_000;
  * - none of the topics was ever answered, so the whole level is simply new;
  * - every card is mastered: a long gap is then what the schedule asked for.
  *
- * Nor is a section of the deck not reached yet: sections are studied in order.
+ * Nor is a section of the deck not reached yet: sections are studied in order. A shared character
+ * is never neglected: it is a second way to see words that have their own place in the deck.
  */
 export function overlookedTopics(topics: readonly TopicNode[], nowMs: number): Set<string> {
   const overlooked = new Set<string>();
   if (!topics.some((t) => t.lastAnsweredAt !== undefined)) return overlooked;
-  for (const { key, counts, lastAnsweredAt, noteIds } of topics) {
+  for (const topic of topics) {
+    const { key, counts, lastAnsweredAt } = topic;
     if (counts.mastered === counts.total) continue;
-    if (noteIds && lastAnsweredAt === undefined) continue;
+    if (topic.noteIds && !isDeckSection(topic)) continue;
+    if (isDeckSection(topic) && lastAnsweredAt === undefined) continue;
     if (
       lastAnsweredAt === undefined ||
       nowMs - lastAnsweredAt >= OVERLOOKED_AFTER_DAYS * MS_PER_DAY
@@ -64,7 +68,8 @@ export function suggestTopic(topics: readonly TopicNode[]): TopicSuggestion | un
 }
 
 /** Whether these are sections of the deck, which come sorted and stay in that order. */
-const inDeckOrder = (topics: readonly TopicNode[]): boolean => topics[0]?.noteIds !== undefined;
+const inDeckOrder = (topics: readonly TopicNode[]): boolean =>
+  topics[0] !== undefined && isDeckSection(topics[0]);
 
 /** Most cards first, then by key. */
 function compareTopicSize(a: TopicNode, b: TopicNode): number {
@@ -88,7 +93,7 @@ export function splitMapTopics(
   return { shown: sorted.filter((t) => !hidden.has(t)), more };
 }
 
-/** The filter whose cards are exactly those counted for a topic (or a section) of a deck. */
+/** The filter whose cards are exactly those counted for a topic, section or shared character. */
 export function topicFilter(
   deckId: string,
   { key, noteIds }: Pick<TopicNode, 'key' | 'noteIds'>,
