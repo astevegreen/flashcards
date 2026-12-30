@@ -373,10 +373,15 @@ describe('deckGroupings', () => {
     expect(topic?.rest).toEqual(counts({ unstudied: 2 }));
   });
 
-  it('knows topic names in other languages, and inside another tag', () => {
-    expect(groupings([['주제::음식'], ['주제::여행'], ['레벨::1'], ['레벨::2']]).opensOn).toBe(
-      '주제',
-    );
+  it.each(['주제', '카테고리', 'カテゴリー', 'テーマ', '主题', '類別', 'Themes'])(
+    'opens on tags under %s',
+    (name) => {
+      const tagged = [[`${name}::a`], [`${name}::b`], ['x::1'], ['x::2']];
+      expect(groupings(tagged).opensOn).toBe(name.toLowerCase());
+    },
+  );
+
+  it('knows a topic name inside another tag', () => {
     const nested = groupings([
       ['core::theme::food', 'core::step::1'],
       ['core::theme::travel', 'core::step::2'],

@@ -413,6 +413,69 @@ describe('Deck map', () => {
       },
     );
 
+    it('names a grouping inside another tag by its whole path', async () => {
+      const { m } = await mountMap(
+        taggedDeck([
+          ['core::step::a', 'core::theme::food'],
+          ['core::step::b', 'core::theme::travel'],
+        ]),
+      );
+      expect([...must(groupBy(m)).options].map((o) => o.text)).toEqual([
+        'Core',
+        'Core › Step',
+        'Core › Theme',
+        'All tags',
+      ]);
+    });
+
+    it('keeps its pick while open, though a synced card would change it', async () => {
+      const lessons = [...Array.from({ length: 9 }, (_, n) => [`lesson::${n % 2}::p${n}`]), ['x']];
+      const { m } = await mountMap(taggedDeck(lessons));
+      expect(groupBy(m)?.value).toBe('lesson');
+      await click(byTestId(m, 'map-topic-topic:lesson::1'));
+      await click(byTestId(m, 'topic-subtopics'));
+      const inside = bubbles(m);
+
+      await act(async () => {
+        const untagged = m
+          .app()
+          .getEventFactory()
+          .create('NoteUpserted', {
+            note_id: deriveNoteId(DECK, 'late'),
+            deck_id: DECK,
+            source_key: 'late',
+            fields: { word: '新', meaning: 'late' },
+            tags: [],
+            created_order: 99,
+          });
+        await m.app().emitEvents([untagged]);
+      });
+      expect(bubbles(m)).toEqual(inside);
+      await click(byTestId(m, 'map-back'));
+      expect(groupBy(m)?.value).toBe('lesson');
+      expect(localStorage.getItem(MAP_GROUPING_KEY)).toBeNull();
+    });
+
+    it('picks again when the grouping goes away while open', async () => {
+      const { m } = await mountMap(taggedDeck([['topic::food'], ['topic::travel'], ['x']]));
+      expect(groupBy(m)?.value).toBe('topic');
+      await act(async () => {
+        const retag = m
+          .app()
+          .getEventFactory()
+          .create('NoteUpserted', {
+            note_id: deriveNoteId(DECK, 'n1'),
+            deck_id: DECK,
+            source_key: 'n1',
+            fields: {},
+            tags: ['topic::food'],
+          });
+        await m.app().emitEvents([retag]);
+      });
+      expect(groupBy(m)).toBeNull();
+      expect(bubbles(m)).toEqual(['topic', 'x']);
+    });
+
     it('stays away from a deck with one way to group it', async () => {
       const { m } = await mountMap(taggedDeck([['food'], ['travel']]));
       expect(groupBy(m)).toBeNull();

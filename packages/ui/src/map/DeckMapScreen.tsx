@@ -266,16 +266,19 @@ export default function DeckMapScreen({
   );
   const groupings = useMemo(() => deckGroupings(progress), [progress]);
   // A chosen grouping can be gone since (retagged, synced): the map then picks one again.
+  const chosen = groupings.find((g) => (g.key ?? '') === choice);
   const grouping = useMemo(
     () =>
-      groupings.find((g) => (g.key ?? '') === choice) ??
+      chosen ??
       defaultGrouping(progress, groupings) ?? {
         key: undefined,
         topics: [],
         rest: progress.noTopic,
       },
-    [progress, groupings, choice],
+    [progress, groupings, chosen],
   );
+  // Keep the pick while the map is open, so a synced card can't move someone out of a topic.
+  if (!chosen && grouping.topics.length > 0) setChoice(grouping.key ?? '');
   const { path, level } = useMemo(() => {
     const open = resolvePath(grouping.topics, openKeys);
     const deckRef = { id: deckId, name: deckName };

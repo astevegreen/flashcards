@@ -46,12 +46,16 @@ const TOPIC_NAMES: ReadonlySet<string> = new Set([
   '카테고리',
   'トピック',
   'テーマ',
+  'カテゴリー',
+  'カテゴリ',
   '話題',
   '分類',
   '主题',
   '主題',
   '话题',
   '分类',
+  '类别',
+  '類別',
 ]);
 
 function restOf(deck: TopicCounts, node: TopicNode): TopicCounts {
