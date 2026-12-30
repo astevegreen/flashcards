@@ -165,6 +165,16 @@ describe('importPickedCloudFile (merged OneDrive/Dropbox import, R5)', () => {
     expect(message).toMatch(/from Dropbox into "Lesson 1"/);
   });
 
+  it('keeps the name of a tag column, since no mapping step asks about it', async () => {
+    const { ctx, emitted } = context();
+    const picked = { name: 'words.csv', bytes: encodeUtf8('word,meaning,Lesson\n달,moon,3\n') };
+    const message = await importPickedCloudFile(picked as never, ctx, 'Dropbox');
+    expect(emitted.find((e) => e.type === 'NoteUpserted')?.payload).toMatchObject({
+      tags: ['Lesson::3'],
+    });
+    expect(message).not.toMatch(/Lesson/);
+  });
+
   it('reads a .tsv with tabs', async () => {
     const { ctx, emitted } = context();
     const picked = { name: 'words.tsv', bytes: encodeUtf8('word\tmeaning\n달\tmoon\n') };

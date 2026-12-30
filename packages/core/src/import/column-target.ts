@@ -6,7 +6,8 @@ import type { NoteType, SourceColumnMapping } from '../model/types.ts';
  */
 export type ColumnTarget =
   | { kind: 'field'; fieldKey: string }
-  | { kind: 'tags' }
+  /** `parent` is the tag its values go under (see `column-tags.ts`); absent = plain tags. */
+  | { kind: 'tags'; parent?: string }
   | { kind: 'card_id' }
   /** Appended to the note type's Notes field as a `Header: value` line, so nothing is lost. */
   | { kind: 'notes' }
@@ -35,9 +36,14 @@ export function joinNotes(existing: string | undefined, lines: readonly string[]
   return [existing ?? '', ...lines].filter((part) => part.trim() !== '').join('\n');
 }
 
-/** `field:<key>`, `tags`, `card_id`, `notes` or `ignore` (the stored form, see `SourceRef`). */
+/**
+ * `field:<key>`, `tags`, `tags:<parent>`, `card_id`, `notes` or `ignore`. A linked source stores
+ * the parent apart from `tags` (`toSourceColumnMap`).
+ */
 export function encodeColumnTarget(target: ColumnTarget): string {
-  return target.kind === 'field' ? `field:${target.fieldKey}` : target.kind;
+  if (target.kind === 'field') return `field:${target.fieldKey}`;
+  if (target.kind === 'tags' && target.parent) return `tags:${target.parent}`;
+  return target.kind;
 }
 
 /**
@@ -46,6 +52,7 @@ export function encodeColumnTarget(target: ColumnTarget): string {
  */
 export function decodeColumnTarget(raw: string, noteType: NoteType): ColumnTarget | undefined {
   if (raw === 'tags' || raw === 'card_id' || raw === 'ignore') return { kind: raw };
+  if (raw.startsWith('tags:')) return tagsTarget(raw.slice('tags:'.length));
   if (raw === 'notes') return notesFieldKey(noteType) ? { kind: 'notes' } : undefined;
   if (raw.startsWith('field:')) {
     const fieldKey = raw.slice('field:'.length);
@@ -54,6 +61,11 @@ export function decodeColumnTarget(raw: string, noteType: NoteType): ColumnTarge
       : undefined;
   }
   return undefined;
+}
+
+/** A tags column under `parent`, or a plain one without it. */
+export function tagsTarget(parent: string | undefined): ColumnTarget {
+  return parent ? { kind: 'tags', parent } : { kind: 'tags' };
 }
 
 function headerKey(header: string): string {
@@ -69,6 +81,14 @@ export function toSourceColumnMap(
   headers.forEach((header, index) => {
     const target = targets[index];
     if (!target || header.trim() === '') return;
+    if (target.kind === 'tags') {
+      out.push({
+        header: header.trim(),
+        target: 'tags',
+        ...(target.parent ? { tag_parent: target.parent } : {}),
+      });
+      return;
+    }
     out.push({ header: header.trim(), target: encodeColumnTarget(target) });
   });
   return out;
@@ -93,6 +113,8 @@ export function resolveSourceColumnMap(
     if (at === -1) return undefined;
     used.add(at);
     const entry = columnMap[at];
-    return entry ? decodeColumnTarget(entry.target, noteType) : undefined;
+    if (!entry) return undefined;
+    const target = decodeColumnTarget(entry.target, noteType);
+    return target?.kind === 'tags' ? tagsTarget(entry.tag_parent) : target;
   });
 }

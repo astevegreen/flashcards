@@ -132,6 +132,12 @@ export interface SourceRef {
 export interface SourceColumnMapping {
   header: string;
   target: string;
+  /**
+   * With `tags`: the tag the column's values go under (`Lesson` + `3` = `Lesson::3`). Absent on
+   * sources linked before it existed, whose tags stay plain. A field of its own, so an older
+   * version still reads the column as tags.
+   */
+  tag_parent?: string;
 }
 
 export interface Deck {
