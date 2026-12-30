@@ -45,14 +45,14 @@ function useMapSize() {
 export function ItemBadge({ item }: Readonly<{ item: MapItem }>) {
   if (item.suggested) {
     return (
-      <span className="inline-block max-w-full truncate rounded-full bg-[var(--accent)] px-1.5 text-[0.625rem] leading-4 font-semibold text-[var(--on-accent)]">
+      <span className="inline-block max-w-full truncate align-middle rounded-full bg-[var(--accent)] px-1.5 text-[0.625rem] leading-4 font-semibold text-[var(--on-accent)]">
         Suggested next
       </span>
     );
   }
   if (!item.overlooked) return null;
   return (
-    <span className="inline-block max-w-full truncate rounded-full border border-[var(--muted)] px-1.5 text-[0.625rem] leading-[0.875rem] font-semibold text-[var(--fg)]">
+    <span className="inline-block max-w-full truncate align-middle rounded-full border border-[var(--muted)] px-1.5 text-[0.625rem] leading-[0.875rem] font-semibold text-[var(--fg)]">
       Overlooked
     </span>
   );
@@ -191,14 +191,14 @@ export function TopicRows({
             onClick={() => onOpen(item)}
             className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-left hover:bg-[var(--surface-2)]"
           >
-            <span className="min-w-0 flex-1 basis-40 text-sm font-semibold break-words">
+            <span className="min-w-0 flex-1 basis-36 text-sm font-semibold break-words">
               {item.label} <ItemBadge item={item} />
             </span>
             <span className="flex gap-3 text-xs text-[var(--muted)] tabular-nums">
               {TOPIC_STATES.map(({ key, label: name }) => (
                 <span key={key} title={name} className="flex items-center gap-1">
                   <StateMark state={key} />
-                  {item.counts[key]}
+                  <span className="min-w-[2ch]">{item.counts[key]}</span>
                 </span>
               ))}
             </span>

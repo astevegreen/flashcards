@@ -3,6 +3,7 @@ import {
   buildStudyQueue,
   type CardFilter,
   type CollectionState,
+  type StudyMethod,
 } from '@flash/core';
 import { setStudyFilter, type ActiveStudyFilter } from '../study/filterStore.ts';
 import { startPractice } from '../study/studyOptionsActions.ts';
@@ -47,9 +48,14 @@ function studyFilterFor(target: StudyTarget): ActiveStudyFilter | undefined {
   return { label: target.label, filter: target.filter, scope: { deckId: target.deckId } };
 }
 
-/** Sets up Study for `target`'s scheduled cards. The caller then opens Study on its deck. */
-export function prepareStudy(target: StudyTarget): void {
-  setStudyFilter(studyFilterFor(target));
+/**
+ * Sets up Study for `target`'s scheduled cards. The caller then opens Study on its deck. Study
+ * starts a practice round by itself on an unfiltered deck when `defaultMethod` is Practice, so the
+ * deck then gets a filter too: the sheet promised its scheduled cards.
+ */
+export function prepareStudy(target: StudyTarget, defaultMethod: StudyMethod = 'schedule'): void {
+  const wholeDeck = defaultMethod === 'practice' ? filterOf(target) : undefined;
+  setStudyFilter(studyFilterFor({ ...target, filter: target.filter ?? wholeDeck }));
 }
 
 /** Sets up a practice round over `target`, weakest cards first; answers leave the schedule alone. */

@@ -40,6 +40,7 @@ test.describe('Deck map', () => {
     await page.getByTestId('map-topic-topic:daily').click();
     const sheet = page.getByRole('dialog', { name: 'daily' });
     await expect(sheet).toContainText('2 cards ready now.');
+    await expect(sheet.getByTestId('topic-study')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(page.getByTestId('map-topic-topic:daily')).toBeFocused();
@@ -80,14 +81,23 @@ test.describe('Deck map', () => {
     await page.setViewportSize({ width: 320, height: 568 });
     await startInLibrary(page, 'deckmap30');
     await createTopicDeck(page, 'Everyday words');
+    await openDeckMap(page, 'Everyday words');
+    await expect(page.getByRole('heading', { name: 'More topics' })).toBeVisible();
+
+    // One answer makes the other 29 topics overlooked, so the map has to draw all 30.
+    await page.getByTestId('map-topic-topic:food & drink').click();
+    await page.getByTestId('topic-study').click();
+    await expect(page.getByTestId('study-card')).toBeVisible();
+    await page.keyboard.press('Space');
+    await page.getByTestId('rate-easy').click();
     for (const theme of PRESETS) {
       await page.getByRole('button', { name: 'Settings' }).first().click();
       await page.getByTestId(`theme-${theme}`).click();
       await openDeckMap(page, 'Everyday words');
+      await expect(page.locator('[data-testid^="map-topic-topic:"]')).toHaveCount(30);
       expect(await mapLabelProblems(page), theme).toEqual([]);
       expect(await sidewaysOverflow(page), theme).toBeLessThanOrEqual(0);
     }
-    await expect(page.getByRole('heading', { name: 'More topics' })).toBeVisible();
 
     await page.getByTestId('map-topic-topic:food & drink').click();
     await page.getByRole('button', { name: 'See 2 subtopics' }).click();

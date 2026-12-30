@@ -137,6 +137,7 @@ function LevelView({
   level,
   names,
   view,
+  lostSheets,
   onView,
   onOpen,
   onOpenLevel,
@@ -146,6 +147,8 @@ function LevelView({
   level: MapLevel;
   names: readonly string[];
   view: MapView;
+  /** Goes up when a sheet closes because its topic is gone: the heading then takes focus. */
+  lostSheets: number;
   onView: (view: MapView) => void;
   onOpen: (item: MapItem) => void;
   onOpenLevel: (depth: number) => void;
@@ -154,7 +157,7 @@ function LevelView({
 }>) {
   const panelRef = useBackDismiss<HTMLElement>(onUp);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => headingRef.current?.focus(), []);
+  useEffect(() => headingRef.current?.focus(), [lostSheets]);
   const { centre, shown, more, suggested } = level;
   const hasTopics = shown.length > 0;
   return (
@@ -212,6 +215,7 @@ export default function DeckMapScreen({
   const [openKeys, setOpenKeys] = useState<readonly string[]>([]);
   const [view, setView] = useState<MapView>('map');
   const [sheetId, setSheetId] = useState<string>();
+  const [lostSheets, setLostSheets] = useState(0);
 
   const deck = state.decks.get(deckId);
   const deckName = deck?.name ?? 'Deck';
@@ -226,6 +230,12 @@ export default function DeckMapScreen({
     return { path: open, level: mapLevel(deckRef, progress, open.at(-1), clock.nowMs) };
   }, [deckId, deckName, progress, openKeys, clock.nowMs]);
   const sheetItem = [level.centre, ...level.shown, ...level.more].find((i) => i.id === sheetId);
+  // A sync can take away the open topic. Forget it, so it doesn't reopen if it comes back.
+  if (path.length < openKeys.length) setOpenKeys(path.map((node) => node.key));
+  if (sheetId !== undefined && !sheetItem) {
+    setSheetId(undefined);
+    setLostSheets(lostSheets + 1);
+  }
   const sheetLabel = sheetItem?.label ?? '';
   const sheetFilter = sheetItem?.filter;
   const target = useMemo(
@@ -247,6 +257,7 @@ export default function DeckMapScreen({
         level={level}
         names={[deckName, ...path.map((node) => node.label)]}
         view={view}
+        lostSheets={lostSheets}
         onView={setView}
         onOpen={(item) => setSheetId(item.id)}
         onOpenLevel={(depth) => openLevel(keys.slice(0, depth))}

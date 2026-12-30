@@ -120,7 +120,8 @@ export function mapLevel(
     centre: centre
       ? {
           ...toItem(centre),
-          id: 'centre',
+          // Its own id per topic, so an open sheet never turns into the deck's.
+          id: `centre:${centre.key}`,
           suggested: false,
           overlooked: false,
           notes: [],

@@ -12,6 +12,7 @@ import {
 import { act, useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DeckMapScreen from '../src/map/DeckMapScreen.tsx';
+import { useDeckMap } from '../src/map/useDeckMap.tsx';
 import { StatsScreen } from '../src/screens/StatsScreen.tsx';
 import {
   setStudyFilter,
@@ -119,6 +120,16 @@ const text = (m: Mounted, id: string) => byTestId(m, id)?.textContent;
 const bubbles = (m: Mounted) =>
   [...m.container.querySelectorAll('[data-testid^="map-topic-topic:"]')].map(
     (b) => b.querySelector('[data-map-label]')?.textContent,
+  );
+
+/** Waits for the lazy-loaded screen. */
+const untilMapShows = (m: Mounted) =>
+  vi.waitFor(
+    async () => {
+      await flush(1);
+      must(byTestId(m, 'deck-map'));
+    },
+    { timeout: 10_000, interval: 20 },
   );
 
 /** Android Back: Escape sent to the panel itself. */
@@ -255,6 +266,83 @@ describe('Deck map', () => {
     expect(byTestId(m, 'topic-practice')).toBeNull();
   });
 
+  it('keeps the scheduled cards for a whole deck when Settings studies by practice', async () => {
+    const { m } = await mountMap(taggedDeck([['food'], []]));
+    await act(async () => m.app().updatePreferences({ study_method: 'practice' }));
+    await click(byTestId(m, 'map-topic-centre'));
+    await click(byTestId(m, 'topic-study'));
+    // Study starts a practice round of its own only where no filter is set.
+    expect(running).toEqual({
+      label: 'My words',
+      filter: { deckIds: [DECK] },
+      scope: { deckId: DECK },
+    });
+  });
+
+  it('closes the sheet and leaves the level of a topic that a sync takes away', async () => {
+    const { m } = await mountMap(taggedDeck([['food::fruit'], ['travel']]));
+    const retag = (tags: string[]) =>
+      act(async () => {
+        const at = Date.now();
+        const payload = {
+          note_id: deriveNoteId(DECK, 'n0'),
+          deck_id: DECK,
+          source_key: 'n0',
+          fields: { word: '語0', meaning: 'word 0' },
+          tags,
+          created_order: 0,
+        };
+        m.app().emitEvents([m.app().getEventFactory().create('NoteUpserted', payload, at)]);
+      });
+
+    await click(byTestId(m, 'map-topic-topic:food'));
+    await click(byTestId(m, 'topic-subtopics'));
+    await click(byTestId(m, 'map-topic-centre:food'));
+    expect(text(m, 'topic-study')).toBe('Study this topic');
+    await retag(['travel']);
+    // Not "Study this deck", which is what the centre now is.
+    expect(byTestId(m, 'topic-sheet')).toBeNull();
+    expect(heading(m)).toBe('My words topic map');
+    expect(document.activeElement?.tagName).toBe('H1');
+
+    await click(byTestId(m, 'map-topic-topic:travel'));
+    await retag(['food::fruit']);
+    expect(byTestId(m, 'topic-sheet')).not.toBeNull();
+    // Food is back, but nobody asked to open it again.
+    expect(heading(m)).toBe('My words topic map');
+    await click(byTestId(m, 'topic-sheet-close'));
+
+    await click(byTestId(m, 'map-topic-topic:food'));
+    await retag(['travel']);
+    expect(byTestId(m, 'topic-sheet')).toBeNull();
+    expect(document.activeElement?.tagName).toBe('H1');
+    await retag(['food::fruit']);
+    expect(byTestId(m, 'topic-sheet')).toBeNull();
+  });
+
+  it('closes when its deck is archived, and stays closed when the deck returns', async () => {
+    function Host() {
+      const { openMap, mapScreen } = useDeckMap({ onStudyDeck: () => {}, onViewCards: undefined });
+      return (
+        <>
+          <button type="button" data-testid="open" onClick={() => openMap(DECK, 'open')}>
+            Open
+          </button>
+          {mapScreen}
+        </>
+      );
+    }
+    mounted = await mountWithApp(<Host />, { initialEvents: taggedDeck([['food']]) });
+    const m = mounted;
+    await click(byTestId(m, 'open'));
+    await untilMapShows(m);
+    await act(async () => m.app().updateDeckSettings(DECK, { archived: true }));
+    expect(byTestId(m, 'deck-map')).toBeNull();
+    await act(async () => m.app().updateDeckSettings(DECK, { archived: false }));
+    await flush();
+    expect(byTestId(m, 'deck-map')).toBeNull();
+  });
+
   it('shows the same topics as a list', async () => {
     const { m } = await mountMap(taggedDeck([['food'], ['travel'], []]));
     await click(byTestId(m, 'map-view-list'));
@@ -299,13 +387,7 @@ describe('Deck map', () => {
       picker.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await click(byTestId(m, 'stats-deck-map'));
-    await vi.waitFor(
-      async () => {
-        await flush(1);
-        must(byTestId(m, 'deck-map'));
-      },
-      { timeout: 10_000, interval: 20 },
-    );
+    await untilMapShows(m);
     await click(byTestId(m, 'map-back'));
     expect(document.activeElement?.id).toBe('stats-deck-map');
   });

@@ -71,6 +71,7 @@ export function TopicSheet({
 }: Readonly<TopicSheetProps>) {
   const { state, stateVersion, getEventFactory, emitEvents } = useApp();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const mainButtonRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const readiness = useMemo(
     () => topicReadiness(state, target, clock),
@@ -82,6 +83,8 @@ export function TopicSheet({
     const dialog = dialogRef.current;
     if (!dialog) return undefined;
     if (!dialog.open) dialog.showModal();
+    // The browser picks ✕, the first button. (React's autoFocus runs before the dialog opens.)
+    mainButtonRef.current?.focus();
     return closeOnOutsideClick(dialog);
   }, []);
 
@@ -131,11 +134,11 @@ export function TopicSheet({
         {readiness.kind === 'ready' && (
           <button
             type="button"
-            autoFocus
+            ref={mainButtonRef}
             data-testid="topic-study"
             className={PRIMARY_CLASS}
             onClick={() => {
-              prepareStudy(target);
+              prepareStudy(target, state.preferences.study_method);
               onStudy();
             }}
           >
@@ -145,7 +148,7 @@ export function TopicSheet({
         {readiness.kind === 'practice' && (
           <button
             type="button"
-            autoFocus
+            ref={mainButtonRef}
             data-testid="topic-practice"
             className={PRIMARY_CLASS}
             onClick={() => {

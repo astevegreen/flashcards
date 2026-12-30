@@ -28,8 +28,11 @@ export function useDeckMap({ onStudyDeck, onViewCards }: DeckMapLinks): {
   }, [open]);
 
   const deck = open && state.decks.get(open.deckId);
+  const available = deck !== undefined && !deck.archived;
+  // Forget the map of a deck that a sync took away, or restoring the deck would reopen it.
+  if (open && !available) setOpen(undefined);
   const mapScreen =
-    open && deck && !deck.archived ? (
+    open && available ? (
       <Suspense
         fallback={<div className="py-12 text-center text-sm text-[var(--muted)]">Loading map…</div>}
       >
