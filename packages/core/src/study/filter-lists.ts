@@ -9,6 +9,12 @@ import {
 } from './filter.ts';
 import { hasCardLevelCriteria, normalizeCardFilter } from './filter-normalize.ts';
 import { compareCodeUnits } from '../compare.ts';
+import {
+  collectNoteTags,
+  TAG_HIERARCHY_SEPARATOR,
+  tagLabel,
+  type SpellingPool,
+} from '../tags/index.ts';
 
 /*
  * The parts of the Phase 9 filter model only Browse, Stats and the filter panels use: built-in
@@ -93,21 +99,9 @@ export function filterNoteIds(
 export interface CategoryCount {
   /** Lowercased tag; hierarchy parents (`grammar` for `grammar::particles`) are listed too. */
   tag: string;
+  /** The tag as notes spell it (`Grammar::Particles`), for showing; `tag` is what filters use. */
+  label?: string;
   noteCount: number;
-}
-
-/** A note's lowercased tags plus every hierarchy parent (`a`, `a::b` for `a::b::c`). */
-function noteCategoriesWithParents(note: Note): Set<string> {
-  const seen = new Set<string>();
-  for (const raw of note.tags) {
-    const tag = normalizeTag(raw);
-    if (!tag) continue;
-    const parts = tag.split('::');
-    for (let i = 1; i <= parts.length; i++) {
-      seen.add(parts.slice(0, i).join('::'));
-    }
-  }
-  return seen;
 }
 
 /** Every category used by active notes (optionally limited to decks), with note counts. */
@@ -117,12 +111,19 @@ export function listCategories(
 ): CategoryCount[] {
   const deckSet = options.deckIds && options.deckIds.length > 0 ? new Set(options.deckIds) : null;
   const counts = new Map<string, number>();
+  const spellings: SpellingPool = new Map();
   for (const note of state.notes.values()) {
     if (note.archived || !isNoteInShownDeck(state, note)) continue;
     if (deckSet && !deckSet.has(note.deck_id)) continue;
-    for (const tag of noteCategoriesWithParents(note)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    for (const tag of collectNoteTags(note, spellings).withParents) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
   }
   return [...counts.entries()]
-    .map(([tag, noteCount]) => ({ tag, noteCount }))
+    .map(([tag, noteCount]) => ({
+      tag,
+      label: tagLabel(tag, tag.split(TAG_HIERARCHY_SEPARATOR).length, spellings),
+      noteCount,
+    }))
     .sort((a, b) => compareCodeUnits(a.tag, b.tag));
 }

@@ -125,6 +125,10 @@ function FullFilterPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, stateVersion, deckIds],
   );
+  const labelOf = useMemo(() => {
+    const labels = new Map(categoryOptions.map((c) => [c.tag, c.label ?? c.tag]));
+    return (tag: string) => labels.get(tag) ?? tag;
+  }, [categoryOptions]);
 
   const baseFilter = useMemo(
     () => normalizeCardFilter({ deckIds, categories }),
@@ -137,8 +141,8 @@ function FullFilterPanel({
     [stateChips, states],
   );
   const chosenName = useMemo(
-    () => studySetDefaultName({ deckNames: [], categories, stateNames: chosenStateNames }),
-    [categories, chosenStateNames],
+    () => studySetDefaultName({ deckNames: [], categories, labelOf, stateNames: chosenStateNames }),
+    [categories, labelOf, chosenStateNames],
   );
 
   const options = useMemo<FilterOption[]>(() => {
@@ -197,6 +201,7 @@ function FullFilterPanel({
         defaultName={studySetDefaultName({
           deckNames: deckIds.length === 0 ? [] : [deckName],
           categories,
+          labelOf,
           ...(opt.id === 'custom' ? { stateNames: chosenStateNames } : { presetName: opt.label }),
         })}
         onCancel={() => setSavingOptionId(null)}

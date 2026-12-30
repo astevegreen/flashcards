@@ -7,6 +7,7 @@ import {
   type CollectionState,
 } from '@flash/core';
 import { useMemo, useState } from 'react';
+import { tagText } from '../components/tagText.ts';
 import { useApp } from '../state/AppContext.tsx';
 import { safeFileStem } from '../export/safeFileStem.ts';
 
@@ -155,7 +156,7 @@ export function CategoryExportPanel({
             <option value="">Choose a tag…</option>
             {categories.map((c) => (
               <option key={c.tag} value={c.tag}>
-                #{c.tag} ({c.noteCount})
+                #{tagText(c.label ?? c.tag)} ({c.noteCount})
               </option>
             ))}
           </select>

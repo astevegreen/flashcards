@@ -2,6 +2,7 @@ import { compareHlc } from '../hlc.ts';
 import type { Note } from '../model/types.ts';
 import { comparePackageVersions } from '../sources/package-version.ts';
 import type { CollectionState } from './replay.ts';
+import { canonicalizeNoteTags } from './tag-adds.ts';
 import type { UnknownEvent } from './types.ts';
 
 /**
@@ -43,8 +44,12 @@ import type { UnknownEvent } from './types.ts';
  * snapshot or worker patch gives the same answer. Snapshots carry the seed register from format 4
  * (`snapshot-format.ts`); an older one with an off-epoch field register is replayed from the log
  * once. So an edit not yet synced wins over another device's later seed (a device with earlier
- * events seeds at its own clock, not the epoch). Only the field registers follow this order; a seed's tags and
- * the note's deck stay plain LWW.
+ * events seeds at its own clock, not the epoch). A note's tags and its deck follow the same order,
+ * with a seed register each (`seedtags`, `seeddeck`).
+ *
+ * An upgrade may also carry the note's tags (`tags`, since 1.5.0), ordered against the tags
+ * register (`note:<id>:tags`) by the same rules, so a user's tag edit always wins over it. The
+ * tags added with `NoteTagsAdded` then go on top, as they do on the register (`tag-adds.ts`).
  *
  * Seeds written before `starter_seed` (and off the epoch) still read as edits for this order:
  * their marker cannot stand in, as it may arrive after an edit has already been ordered against
@@ -92,6 +97,11 @@ export function noteFieldSeedRegisterKey(noteId: string, field: string): string 
   return `note:${noteId}:seedfield:${field}`;
 }
 
+/** The register a `NoteUpserted` writes for a note's tags. */
+export function noteTagsRegisterKey(noteId: string): string {
+  return `note:${noteId}:tags`;
+}
+
 /** The register of the newest `starter_seed` write of a note's tags off the epoch. */
 export function noteTagsSeedRegisterKey(noteId: string): string {
   return `note:${noteId}:seedtags`;
@@ -112,16 +122,6 @@ export function isAtStarterSeedEpoch(hlc: string): boolean {
   return hlc.startsWith(SEED_WALL);
 }
 
-/** Whether `register`, the field register of `noteId`'s `field`, holds a seed write. */
-export function fieldRegisterHoldsSeed(
-  state: CollectionState,
-  noteId: string,
-  field: string,
-  register: string,
-): boolean {
-  return registerHoldsSeed(state, noteFieldSeedRegisterKey(noteId, field), register);
-}
-
 /** Whether `register` is at the seed epoch or equals the seed register `seedKey`. */
 export function registerHoldsSeed(
   state: CollectionState,
@@ -131,12 +131,18 @@ export function registerHoldsSeed(
   return register.startsWith(SEED_WALL) || state.fieldHlcs.get(seedKey) === register;
 }
 
-interface FieldUpgrade {
+interface Upgrade<T> {
   id: string;
   hlc: string;
   release: string;
-  value: string;
+  value: T;
   base: string;
+}
+
+/** One note's upgrades. */
+interface NoteUpgrades {
+  fields: Map<string, Upgrade<string>[]>;
+  tags: Upgrade<string[]>[];
 }
 
 /** The HLC range one device stamped a seed in: `[from, to)` on node `node`. */
@@ -151,32 +157,53 @@ interface UpgradeIndex {
   /** The `unknownEvents` array indexed so far (hydration replaces it). */
   events: readonly UnknownEvent[];
   scanned: number;
-  /** noteId -> field -> upgrades. */
-  byNote: Map<string, Map<string, FieldUpgrade[]>>;
+  byNote: Map<string, NoteUpgrades>;
   seeds: SeedRange[];
 }
 
 const indexes = new WeakMap<CollectionState, UpgradeIndex>();
 
-/** Reads one event's field upgrades defensively (any build, or a hand-edited log, wrote it). */
-function readUpgrade(ev: UnknownEvent): { noteId: string; fields: [string, FieldUpgrade][] } {
-  const p = ev.payload as { note_id?: unknown; fields?: unknown; package_version?: unknown } | null;
-  const fields: [string, FieldUpgrade][] = [];
-  if (typeof p !== 'object' || p === null || typeof p.note_id !== 'string') {
-    return { noteId: '', fields };
-  }
-  if (typeof p.fields !== 'object' || p.fields === null || typeof ev.hlc !== 'string') {
-    return { noteId: p.note_id, fields };
-  }
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isString);
+
+/**
+ * Reads one event's field and tag upgrades defensively (any build, or a hand-edited log, wrote
+ * it), or undefined when it holds none.
+ */
+function readUpgrade(ev: UnknownEvent):
+  | {
+      noteId: string;
+      fields: [string, Upgrade<string>][];
+      tags: Upgrade<string[]> | undefined;
+    }
+  | undefined {
+  const p = ev.payload as {
+    note_id?: unknown;
+    fields?: unknown;
+    tags?: unknown;
+    package_version?: unknown;
+  } | null;
+  if (typeof p !== 'object' || p === null || typeof p.note_id !== 'string') return undefined;
+  if (typeof ev.hlc !== 'string') return undefined;
   const release =
     typeof p.package_version === 'string' ? p.package_version : UNVERSIONED_UPGRADE_RELEASE;
-  for (const [field, raw] of Object.entries(p.fields as Record<string, unknown>)) {
-    const f = raw as { value?: unknown; base_hlc?: unknown } | null;
-    if (typeof f !== 'object' || f === null) continue;
-    if (typeof f.value !== 'string' || typeof f.base_hlc !== 'string') continue;
-    fields.push([field, { id: ev.id, hlc: ev.hlc, release, value: f.value, base: f.base_hlc }]);
+  const read = <T>(raw: unknown, isValue: (value: unknown) => value is T) => {
+    const u = raw as { value?: unknown; base_hlc?: unknown } | null | undefined;
+    if (typeof u !== 'object' || u === null) return undefined;
+    if (!isValue(u.value) || typeof u.base_hlc !== 'string') return undefined;
+    return { id: ev.id, hlc: ev.hlc, release, value: u.value, base: u.base_hlc };
+  };
+  const fields: [string, Upgrade<string>][] = [];
+  if (typeof p.fields === 'object' && p.fields !== null) {
+    for (const [field, raw] of Object.entries(p.fields)) {
+      const upgrade = read(raw, isString);
+      if (upgrade) fields.push([field, upgrade]);
+    }
   }
-  return { noteId: p.note_id, fields };
+  const tags = read(p.tags, isStringList);
+  if (fields.length === 0 && tags === undefined) return undefined;
+  return { noteId: p.note_id, fields, tags };
 }
 
 /** Reads a seed marker defensively, or undefined for a malformed one. */
@@ -190,18 +217,19 @@ function readSeedRange(ev: UnknownEvent): SeedRange | undefined {
 }
 
 function indexUpgrade(index: UpgradeIndex, ev: UnknownEvent): void {
-  const { noteId, fields } = readUpgrade(ev);
-  if (fields.length === 0) return;
-  let byField = index.byNote.get(noteId);
-  if (!byField) {
-    byField = new Map();
-    index.byNote.set(noteId, byField);
+  const read = readUpgrade(ev);
+  if (!read) return;
+  let note = index.byNote.get(read.noteId);
+  if (!note) {
+    note = { fields: new Map(), tags: [] };
+    index.byNote.set(read.noteId, note);
   }
-  for (const [field, upgrade] of fields) {
-    const list = byField.get(field);
+  for (const [field, upgrade] of read.fields) {
+    const list = note.fields.get(field);
     if (list) list.push(upgrade);
-    else byField.set(field, [upgrade]);
+    else note.fields.set(field, [upgrade]);
   }
+  if (read.tags) note.tags.push(read.tags);
 }
 
 /** The upgrade index of `state`, brought up to date with `state.unknownEvents`. */
@@ -240,14 +268,14 @@ function markedSeedRelease(index: UpgradeIndex, register: string): string | unde
 }
 
 /**
- * Whether `upgrade` shows over the field register `register` (see the module doc); `seed` is
+ * Whether `upgrade` shows over the register `register` (see the module doc); `seed` is
  * whether the register holds a `starter_seed` write.
  */
 function upgradeApplies(
   index: UpgradeIndex,
   register: string | undefined,
   seed: boolean,
-  upgrade: FieldUpgrade,
+  upgrade: Pick<Upgrade<unknown>, 'base' | 'release'>,
 ): boolean {
   if (register === undefined) return true;
   const cmp = compareHlc(register, upgrade.base);
@@ -270,45 +298,93 @@ export function isStarterSeedRegister(
   noteId: string,
   field: string,
 ): boolean {
-  const register = state.fieldHlcs.get(noteFieldRegisterKey(noteId, field));
+  return holdsStarterSeed(
+    state,
+    noteFieldRegisterKey(noteId, field),
+    noteFieldSeedRegisterKey(noteId, field),
+  );
+}
+
+/** `isStarterSeedRegister` for the note's tags. */
+export function isStarterSeedTagsRegister(state: CollectionState, noteId: string): boolean {
+  return holdsStarterSeed(state, noteTagsRegisterKey(noteId), noteTagsSeedRegisterKey(noteId));
+}
+
+function holdsStarterSeed(state: CollectionState, key: string, seedKey: string): boolean {
+  const register = state.fieldHlcs.get(key);
   if (register === undefined) return false;
   return (
-    fieldRegisterHoldsSeed(state, noteId, field, register) ||
+    registerHoldsSeed(state, seedKey, register) ||
     markedSeedRelease(upgradeIndex(state), register) !== undefined
   );
 }
 
 /** `a` is ordered after `b` by `(release, hlc, id)`. */
-function isLater(a: FieldUpgrade, b: FieldUpgrade): boolean {
+function isLater(a: Upgrade<unknown>, b: Upgrade<unknown>): boolean {
   const release = comparePackageVersions(a.release, b.release);
   if (release !== 0) return release > 0;
   const cmp = compareHlc(a.hlc, b.hlc);
   return cmp > 0 || (cmp === 0 && a.id > b.id);
 }
 
+/** The upgrade that shows over the register `key` (its seed register is `seedKey`), if any. */
+function winningUpgrade<T>(
+  state: CollectionState,
+  index: UpgradeIndex,
+  key: string,
+  seedKey: string,
+  upgrades: readonly Upgrade<T>[],
+): Upgrade<T> | undefined {
+  const register = state.fieldHlcs.get(key);
+  const seed = register !== undefined && registerHoldsSeed(state, seedKey, register);
+  let winner: Upgrade<T> | undefined;
+  for (const upgrade of upgrades) {
+    if (!upgradeApplies(index, register, seed, upgrade)) continue;
+    if (winner === undefined || isLater(upgrade, winner)) winner = upgrade;
+  }
+  return winner;
+}
+
+/** Sets the note's tags to `value` with the added tags on top; true when they changed. */
+function setUpgradedTags(state: CollectionState, note: Note, value: readonly string[]): boolean {
+  const before = note.tags;
+  note.tags = [...value];
+  canonicalizeNoteTags(state, note);
+  return note.tags.length !== before.length || note.tags.some((tag, i) => tag !== before[i]);
+}
+
 /**
- * Sets every upgraded field of `note` to the upgrade value that currently wins (see the module
- * doc); fields with no applicable upgrade keep the register's value. Returns true when a field
- * changed. Safe after any event: it depends only on the registers and the retained events.
+ * Sets every upgraded field of `note`, and its tags, to the upgrade value that currently wins (see
+ * the module doc); one with no applicable upgrade keeps the register's value. Returns true when
+ * something changed. Safe after any event: it depends only on the registers and the retained
+ * events. After a write of the tags register, call it once `note.tags` holds the written tags.
  */
 export function applyStarterNoteUpgrades(state: CollectionState, note: Note): boolean {
   const index = upgradeIndex(state);
-  const byField = index.byNote.get(note.id);
-  if (!byField) return false;
+  const upgraded = index.byNote.get(note.id);
+  if (!upgraded) return false;
   let changed = false;
-  for (const [field, upgrades] of byField) {
-    const register = state.fieldHlcs.get(noteFieldRegisterKey(note.id, field));
-    const seed = register !== undefined && fieldRegisterHoldsSeed(state, note.id, field, register);
-    let winner: FieldUpgrade | undefined;
-    for (const upgrade of upgrades) {
-      if (!upgradeApplies(index, register, seed, upgrade)) continue;
-      if (winner === undefined || isLater(upgrade, winner)) winner = upgrade;
-    }
+  for (const [field, upgrades] of upgraded.fields) {
+    const winner = winningUpgrade(
+      state,
+      index,
+      noteFieldRegisterKey(note.id, field),
+      noteFieldSeedRegisterKey(note.id, field),
+      upgrades,
+    );
     if (winner !== undefined && note.fields[field] !== winner.value) {
       note.fields[field] = winner.value;
       changed = true;
     }
   }
+  const tags = winningUpgrade(
+    state,
+    index,
+    noteTagsRegisterKey(note.id),
+    noteTagsSeedRegisterKey(note.id),
+    upgraded.tags,
+  );
+  if (tags !== undefined && setUpgradedTags(state, note, tags.value)) changed = true;
   return changed;
 }
 

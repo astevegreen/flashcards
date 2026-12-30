@@ -119,11 +119,11 @@ describe('Phase 9 filter model — categories (Korean sample deck)', () => {
 
   it('lists categories with note counts (golden)', () => {
     expect(listCategories(state, { deckIds: [KO_DECK] })).toEqual([
-      { tag: 'daily', noteCount: 2 },
-      { tag: 'hanja', noteCount: 3 },
-      { tag: 'places', noteCount: 1 },
-      { tag: 'topik-1', noteCount: 3 },
-      { tag: 'topik-2', noteCount: 1 },
+      { tag: 'daily', label: 'daily', noteCount: 2 },
+      { tag: 'hanja', label: 'hanja', noteCount: 3 },
+      { tag: 'places', label: 'places', noteCount: 1 },
+      { tag: 'topik-1', label: 'topik-1', noteCount: 3 },
+      { tag: 'topik-2', label: 'topik-2', noteCount: 1 },
     ]);
   });
 

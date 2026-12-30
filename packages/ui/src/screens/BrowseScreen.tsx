@@ -24,6 +24,7 @@ import { NoteEditDialog } from '../components/NoteEditDialog.tsx';
 import { RichText } from '../components/RichText.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { primaryDrawLang } from '../drawing/useDrawScripts.ts';
+import { tagText } from '../components/tagText.ts';
 import { useActiveLanguages } from '../state/useActiveLanguages.ts';
 import { useNow } from '../state/useNow.ts';
 import { CategoryPicker } from '../study/CategoryPicker.tsx';
@@ -750,7 +751,7 @@ export function BrowseScreen({
                               key={tag}
                               className="hidden rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--muted)] sm:inline @3xl:hidden"
                             >
-                              #{tag}
+                              #{tagText(tag)}
                             </span>
                           ))}
                           <span className="rounded-md bg-[var(--surface-2)] px-2 py-0.5 text-[11px] text-[var(--muted)]">

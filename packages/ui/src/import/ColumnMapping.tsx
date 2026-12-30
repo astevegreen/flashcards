@@ -16,6 +16,7 @@ import {
   type MappingProblems,
 } from '@flash/core/import-mapping';
 import { useMemo, useState } from 'react';
+import { tagText } from '../components/tagText.ts';
 
 /**
  * The Bring my cards column-mapping step: one card per column (its name, a few values, and where
@@ -310,7 +311,7 @@ export function ColumnMappingView({
                 ))}
                 {row.tags.length > 0 && (
                   <p className="break-words">
-                    <span className="font-semibold">Tags:</span> {row.tags.join(', ')}
+                    <span className="font-semibold">Tags:</span> {row.tags.map(tagText).join(', ')}
                   </p>
                 )}
               </li>

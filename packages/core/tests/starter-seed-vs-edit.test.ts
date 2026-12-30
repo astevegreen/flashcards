@@ -19,6 +19,7 @@ import {
   snapshotNeedsLogReplay,
 } from '../src/events/snapshot.ts';
 import { compareHlc } from '../src/hlc.ts';
+import LEGACY_TAGS from '../src/starters/generated/legacy-tags.ts';
 import { deriveNoteId } from '../src/ids.ts';
 import {
   buildStarterDeckEvents,
@@ -412,7 +413,7 @@ describe('upgrades keep their order', () => {
     const state = replay(seen);
     const out: KnownEvent[] = [];
     for (const info of starterDecksDueForUpgrade(state)) {
-      const plan = must(planStarterDeckUpgrade(state, info, content, legacy), 'plan');
+      const plan = must(planStarterDeckUpgrade(state, info, content, legacy, LEGACY_TAGS), 'plan');
       out.push(...buildStarterDeckUpgradeEvents(factory, plan, minute(m)));
     }
     return out;

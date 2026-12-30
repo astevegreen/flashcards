@@ -3,6 +3,7 @@ import { Suspense, useContext, type ReactNode } from 'react';
 import { RubyDisplayContext } from '../../components/RichText.tsx';
 import { lazyWithRetry } from '../../lazy/lazyWithRetry.tsx';
 import { cardTextFitClass } from '../fitText.ts';
+import { tagText } from '../../components/tagText.ts';
 import { readKoreanSounds } from '../koreanSounds.ts';
 import { faceSteps } from '../revealSteps.ts';
 import { CardFieldValue } from './CardFieldValue.tsx';
@@ -152,7 +153,7 @@ export function RevealedAnswer({
                   key={tag}
                   className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs text-[var(--muted)]"
                 >
-                  #{tag}
+                  #{tagText(tag)}
                 </span>
               ))}
             </div>
@@ -167,7 +168,7 @@ export function RevealedAnswer({
               key={tag}
               className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs text-[var(--muted)]"
             >
-              #{tag}
+              #{tagText(tag)}
             </span>
           ))}
         </div>

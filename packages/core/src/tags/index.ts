@@ -160,13 +160,13 @@ export function summarizeTags(state: CollectionState): TagCollectionSummary {
 }
 
 /** Category key -> stored spelling -> number of notes using that spelling. */
-type SpellingPool = Map<string, Map<string, number>>;
+export type SpellingPool = Map<string, Map<string, number>>;
 
 /**
  * One note's category keys: `direct` as stored, `withParents` adding every `::` ancestor. Each
  * direct key's spelling is counted once in `pool`.
  */
-function collectNoteTags(
+export function collectNoteTags(
   note: Note,
   pool: SpellingPool,
 ): { withParents: Set<string>; direct: Set<string> } {
@@ -194,7 +194,7 @@ function collectNoteTags(
  * Display label: the most used stored spelling (ties: code-unit order). An implicit parent keeps
  * the stored spelling of its segments from a child when one exists, else its key.
  */
-function tagLabel(key: string, depth: number, pool: SpellingPool): string {
+export function tagLabel(key: string, depth: number, pool: SpellingPool): string {
   let label = key;
   let best = -1;
   for (const [spelling, n] of pool.get(key) ?? []) {

@@ -8,6 +8,7 @@ import {
   type TagOperationError,
 } from '@flash/core';
 import { Suspense, useMemo, useState, type FormEvent } from 'react';
+import { tagMatches, tagText } from '../components/tagText.ts';
 import { lazyWithRetry } from '../lazy/lazyWithRetry.tsx';
 import { useApp } from '../state/AppContext.tsx';
 import { readTagsGuideDismissed, storeTagsGuideDismissed } from './tagsGuide.ts';
@@ -35,7 +36,7 @@ function describeError(error: TagOperationError): string {
     case 'no_source':
       return 'Choose at least one tag.';
     case 'target_overlaps_source':
-      return `"${error.source}" and the new name are in the same "::" branch. Pick a name outside it.`;
+      return `"${tagText(error.source)}" and the new name are in the same branch. Pick a name outside it.`;
   }
 }
 
@@ -70,9 +71,8 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
 
   // Code-unit, locale-free matching (no localeCompare, no locale-aware case folding).
   const visibleTags = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
-    if (q === '') return summary.tags;
-    return summary.tags.filter((t) => t.label.toLowerCase().includes(q));
+    if (filterText.trim() === '') return summary.tags;
+    return summary.tags.filter((t) => tagMatches(t.label, filterText));
   }, [summary, filterText]);
 
   // Picks the filter hides stay picked, and the merge bar names every one of them.
@@ -114,7 +114,7 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
     if (
       run(
         { kind: 'rename', from: key, to: renameText },
-        (n) => `Renamed "${from}" to "${renameText.trim()}" on ${notesText(n)}.`,
+        (n) => `Renamed "${tagText(from)}" to "${tagText(renameText.trim())}" on ${notesText(n)}.`,
       )
     ) {
       setRenaming(null);
@@ -128,7 +128,8 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
     if (
       run(
         { kind: 'merge', from, into: mergeTarget },
-        (n) => `Merged ${from.length} tags into "${mergeTarget.trim()}" on ${notesText(n)}.`,
+        (n) =>
+          `Merged ${from.length} tags into "${tagText(mergeTarget.trim())}" on ${notesText(n)}.`,
       )
     ) {
       setMergeSelection(new Set());
@@ -228,7 +229,7 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
         >
           <span className="text-xs font-semibold">Merge {mergeSelection.size} into</span>
           <span data-testid="tag-manager-merge-picks" className="basis-full text-xs">
-            {[...mergeSelection].map((k) => `#${labelOf(k)}`).join(', ')}
+            {[...mergeSelection].map((k) => `#${tagText(labelOf(k))}`).join(', ')}
             {hiddenPickCount > 0 && ` (${hiddenPickCount} hidden by the filter)`}
           </span>
           <input
@@ -298,7 +299,7 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
                 >
                   <input
                     type="checkbox"
-                    aria-label={`Select ${tag.label} to merge`}
+                    aria-label={`Select ${tagText(tag.label)} to merge`}
                     data-testid={`tag-merge-${tag.key}`}
                     checked={mergeSelection.has(tag.key)}
                     onChange={() => toggleMerge(tag.key)}
@@ -310,7 +311,7 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
                     >
                       <input
                         ref={focusOnMount}
-                        aria-label={`New name for ${tag.label}`}
+                        aria-label={`New name for ${tagText(tag.label)}`}
                         data-testid="tag-rename-input"
                         value={renameText}
                         onChange={(e) => setRenameText(e.target.value)}
@@ -329,7 +330,7 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
                     </form>
                   ) : (
                     <>
-                      <span className="min-w-0 flex-1 truncate text-sm" title={tag.label}>
+                      <span className="min-w-0 flex-1 truncate text-sm" title={tagText(tag.label)}>
                         {tag.depth > 0 && <span className="text-[var(--muted)]">↳ </span>}#{leaf}
                       </span>
                       <span
@@ -367,7 +368,7 @@ export function TagManagerPanel({ onClose }: Readonly<TagManagerPanelProps>) {
                           onClick={() => {
                             run(
                               { kind: 'delete', tags: [tag.key] },
-                              (n) => `Removed "${tag.label}" from ${notesText(n)}.`,
+                              (n) => `Removed "${tagText(tag.label)}" from ${notesText(n)}.`,
                             );
                             setConfirmDelete(null);
                             setMergeSelection(new Set());

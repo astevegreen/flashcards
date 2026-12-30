@@ -133,7 +133,7 @@ describe('TagManagerPanel', () => {
     await typeInto(must(byTestId<HTMLInputElement>(m, 'tag-rename-input')), 'hanja::korean');
     await submit(m, 'tag-rename-submit');
     expect(message(m)?.getAttribute('role')).toBe('alert');
-    expect(message(m)?.textContent).toContain('same "::" branch');
+    expect(message(m)?.textContent).toContain('same branch');
     expect(notesTagged(m, 'hanja')).toBeGreaterThan(0);
   });
 
