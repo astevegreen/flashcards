@@ -174,7 +174,8 @@ Needs work is checked first, then the rest. "Not yet Mastered" is an addition, s
 #### 6b: Decks without tags
 
 - Group by gets a grouping every deck has: **Deck order**, in sections ("Words 1–25"). A deck without tags opens on it instead of on "Add tags to see topics here".
-- Studying a section needs a new filter criterion. Saved Study Sets sync to older versions that would ignore it, so settle that first.
+- Settled: a section is studied by a list of its words (`CardFilter.noteIds`) that only the running session holds. It is never saved or synced, because an older version would ignore it in a Study Set and study the whole deck.
+- A section holds 25 words. A deck with more than 12 of them gets larger sections (100, 500, …) that open into smaller ones. A deck of 25 words or fewer has no sections.
 
 #### 6c: Imports keep the column name
 

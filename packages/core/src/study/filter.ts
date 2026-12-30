@@ -72,6 +72,12 @@ export interface CardFilter {
   /** Card matches when it has ANY of these states. Omitted or empty = any state. */
   states?: readonly CardStateKind[];
   performance?: PerformanceCriterion;
+  /**
+   * Any of these notes. Omitted or empty = every note. Only for a session that runs now (a section
+   * of the deck map): `normalizeCardFilter` drops it, so it is never saved or synced, where an
+   * older version would ignore it and study the whole deck.
+   */
+  noteIds?: readonly string[];
 }
 
 export interface CardFilterContext {
@@ -131,6 +137,7 @@ export function isCardFilterEmpty(filter: CardFilter | undefined): boolean {
     (filter.deckIds?.length ?? 0) === 0 &&
     (filter.categories?.tags.length ?? 0) === 0 &&
     (filter.states?.length ?? 0) === 0 &&
+    (filter.noteIds?.length ?? 0) === 0 &&
     (filter.performance === undefined || Object.keys(filter.performance).length === 0)
   );
 }
@@ -484,6 +491,13 @@ function activeNoteOf(state: CollectionState, card: Card): Note | undefined {
   return note && !note.archived ? note : undefined;
 }
 
+/** A test for ids in `ids`; omitted or empty = every id. */
+function idTest(ids: readonly string[] | undefined): (id: string) => boolean {
+  if (!ids || ids.length === 0) return () => true;
+  const wanted = new Set(ids);
+  return (id) => wanted.has(id);
+}
+
 /**
  * Cards matching `filter`, in canonical order: hardest-first when `performance.hardest` is set,
  * otherwise by card id. Cards of archived decks / notes never match.
@@ -493,10 +507,11 @@ export function filterCards(
   filter: CardFilter,
   ctx: CardFilterContext,
 ): Card[] {
-  const deckSet = filter.deckIds && filter.deckIds.length > 0 ? new Set(filter.deckIds) : null;
+  const inDecks = idTest(filter.deckIds);
+  const inNotes = idTest(filter.noteIds);
   const matched: Card[] = [];
   for (const card of state.cards.values()) {
-    if (deckSet && !deckSet.has(card.deck_id)) continue;
+    if (!inDecks(card.deck_id) || !inNotes(card.note_id)) continue;
     const note = activeNoteOf(state, card);
     if (!note) continue;
     // Suspended and empty cards are never studied, even when the filter explicitly asks for them.

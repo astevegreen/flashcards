@@ -1,5 +1,6 @@
 import { compareCodeUnits } from '../compare.ts';
 import { TAG_HIERARCHY_SEPARATOR } from '../tags/index.ts';
+import { DECK_ORDER_KEY } from './deck-sections.ts';
 import { MAP_TOPIC_LIMIT } from './topic-map.ts';
 import type { DeckTopicProgress, TopicCounts, TopicNode } from './topics.ts';
 
@@ -11,11 +12,14 @@ import type { DeckTopicProgress, TopicCounts, TopicNode } from './topics.ts';
  * This reads only the shape of the tags, so it works for any deck, made here or imported.
  */
 export interface TopicGrouping {
-  /** The parent tag's key (`topic`), or `undefined` for every top-level tag together. */
+  /**
+   * The parent tag's key (`topic`), `undefined` for every top-level tag together, or
+   * {@link DECK_ORDER_KEY} for the deck in its own order.
+   */
   key: string | undefined;
   /** The parent tag's name, outermost level first. Empty for every tag together. */
   names: readonly string[];
-  /** The topics the map starts with, sorted by key. */
+  /** The topics the map starts with, sorted by key; for the deck's own order, its sections. */
   topics: readonly TopicNode[];
   /** Cards of the deck in none of `topics`. */
   rest: TopicCounts;
@@ -75,7 +79,8 @@ const covered = (deck: TopicCounts, grouping: TopicGrouping): number =>
 
 /**
  * The groupings of a deck: each tag with two or more subtopics that together cover at least
- * {@link GROUPING_MIN_COVERAGE} of its cards, in key order, then every tag together (always last).
+ * {@link GROUPING_MIN_COVERAGE} of its cards, in key order, then every tag together, then the deck
+ * in its own order. The last two are left out when they would be empty, unless nothing else is left.
  */
 export function deckGroupings(progress: DeckTopicProgress): TopicGrouping[] {
   const deck = progress.counts;
@@ -91,7 +96,14 @@ export function deckGroupings(progress: DeckTopicProgress): TopicGrouping[] {
     }
   };
   visit(progress.topics, []);
-  groupings.push({ key: undefined, names: [], topics: progress.topics, rest: progress.noTopic });
+  const { topics, noTopic, sections } = progress;
+  if (topics.length > 0 || sections.length === 0) {
+    groupings.push({ key: undefined, names: [], topics, rest: noTopic });
+  }
+  if (sections.length > 0) {
+    const rest = { unstudied: 0, studied: 0, mastered: 0, needsWork: 0, total: 0 };
+    groupings.push({ key: DECK_ORDER_KEY, names: ['Deck order'], topics: sections, rest });
+  }
   return groupings;
 }
 
@@ -102,7 +114,7 @@ function isNamedTopic({ key }: TopicGrouping): boolean {
 
 /**
  * The grouping a map opens on: one named like a topic, else one that covers nearly every card
- * ({@link GROUPING_AUTO_COVERAGE}), else every tag together. Among several, the one that covers
+ * ({@link GROUPING_AUTO_COVERAGE}), else every tag together, else the deck's own order. Among several, the one that covers
  * the most cards, then the one with the most topics (up to what the map shows), then key order.
  */
 export function defaultGrouping(
@@ -118,10 +130,11 @@ export function defaultGrouping(
         shown(b) - shown(a) ||
         compareCodeUnits(a.key ?? '', b.key ?? ''),
     )[0];
-  const parents = groupings.filter((g) => g.key !== undefined);
+  const parents = groupings.filter((g) => g.key !== undefined && g.key !== DECK_ORDER_KEY);
   return (
     best(parents.filter(isNamedTopic)) ??
     best(parents.filter((g) => covered(deck, g) >= deck.total * GROUPING_AUTO_COVERAGE)) ??
-    groupings.find((g) => g.key === undefined)
+    groupings.find((g) => g.key === undefined) ??
+    groupings[0]
   );
 }

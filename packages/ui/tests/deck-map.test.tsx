@@ -2,6 +2,7 @@
 // The deck map: topics around their deck, the sheet a topic opens, and what its button sets up.
 import {
   BUILTIN_NOTE_TYPE_IDS,
+  compareCodeUnits,
   createEventFactory,
   createHlcState,
   deriveNoteId,
@@ -479,6 +480,58 @@ describe('Deck map', () => {
     it('stays away from a deck with one way to group it', async () => {
       const { m } = await mountMap(taggedDeck([['food'], ['travel']]));
       expect(groupBy(m)).toBeNull();
+    });
+  });
+
+  describe('a deck without tags', () => {
+    const untagged = (n: number) => taggedDeck(Array.from({ length: n }, () => []));
+
+    it('is shown in sections, and one is studied in two taps', async () => {
+      const { m, calls } = await mountMap(untagged(60));
+      expect(byTestId(m, 'map-group-by')).toBeNull();
+      expect(byTestId(m, 'map-no-topics')).toBeNull();
+      expect(bubbles(m)).toEqual(['Words 1–25', 'Words 26–50', 'Words 51–60']);
+
+      await click(byTestId(m, 'map-topic-topic:::deck-order::25::51'));
+      expect(text(m, 'topic-readiness')).toBe('10 cards ready now.');
+      expect(text(m, 'topic-study')).toBe('Study this section');
+      await click(byTestId(m, 'topic-study'));
+      expect(calls.study).toHaveBeenCalledWith(DECK);
+      expect(running?.label).toBe('Words 51–60');
+      expect(running?.filter.categories).toBeUndefined();
+      expect([...(running?.filter.noteIds ?? [])].sort(compareCodeUnits)).toEqual(
+        Array.from({ length: 10 }, (_, i) => deriveNoteId(DECK, `n${50 + i}`)).sort(
+          compareCodeUnits,
+        ),
+      );
+    });
+
+    it('opens a large section into smaller ones', async () => {
+      const { m } = await mountMap(untagged(320));
+      expect(bubbles(m)).toEqual([
+        'Words 1–100',
+        'Words 101–200',
+        'Words 201–300',
+        'Words 301–320',
+      ]);
+      await click(byTestId(m, 'map-topic-topic:::deck-order::100::101'));
+      expect(text(m, 'topic-subtopics')).toBe('See 4 smaller sections');
+      await click(byTestId(m, 'topic-subtopics'));
+      expect(bubbles(m)[0]).toBe('Words 101–125');
+    });
+
+    it('can be chosen for a deck with tags', async () => {
+      const { m } = await mountMap(
+        taggedDeck(Array.from({ length: 30 }, (_, n) => [n % 2 ? 'food' : 'travel'])),
+      );
+      const select = must(byTestId(m, 'map-group-by')) as HTMLSelectElement;
+      expect([...select.options].map((o) => o.text)).toEqual(['All tags', 'Deck order']);
+      expect(bubbles(m)).toEqual(['food', 'travel']);
+      await act(async () => {
+        select.value = '::deck-order';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(bubbles(m)).toEqual(['Words 1–25', 'Words 26–30']);
     });
   });
 

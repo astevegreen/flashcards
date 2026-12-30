@@ -194,7 +194,7 @@ describe('computeDeckTopicProgress', () => {
 
   it('covers only the deck asked for, and is empty for an unknown one', () => {
     const state = collection([['food']]);
-    const nothing = { counts: counts(), topics: [], noTopic: counts() };
+    const nothing = { counts: counts(), topics: [], noTopic: counts(), sections: [] };
     expect(computeDeckTopicProgress(state, 'deck-other')).toEqual(nothing);
     expect(computeDeckTopicProgress(state, DECK).counts.total).toBe(1);
   });
@@ -314,7 +314,7 @@ describe('computeDeckTopicProgress', () => {
         }
         const inATopic = new Set<string>();
         for (const node of nodes) {
-          const selected = filterCardIds(state, topicFilter(DECK, node.key), {
+          const selected = filterCardIds(state, topicFilter(DECK, node), {
             nowMs: T0,
             tzOffsetMinutes: 0,
           });
@@ -333,7 +333,7 @@ describe('computeDeckTopicProgress', () => {
         for (const { key, topics, rest } of deckGroupings(progress)) {
           const inTopics = new Set(
             topics.flatMap((t) => [
-              ...filterCardIds(state, topicFilter(DECK, t.key), { nowMs: T0, tzOffsetMinutes: 0 }),
+              ...filterCardIds(state, topicFilter(DECK, t), { nowMs: T0, tzOffsetMinutes: 0 }),
             ]),
           );
           const others = filterCardIds(state, noTopicFilter(DECK, topics), {
