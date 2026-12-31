@@ -61,3 +61,4 @@ for (const [name, cmd] of HEREDOC_RUNS)
     const { ms } = cpuMs(() => verdict(cmd));
     assert.ok(ms < 1000, `took ${Math.round(ms)} ms of CPU`);
   });
+

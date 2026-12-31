@@ -16,3 +16,8 @@ dist-packs/
 # it with a rebuild instead (see the --check note in that script).
 apps/web/public/packs/
 .claude/
+# Shared with the owner's other repos and kept byte for byte identical there, so not reformatted here.
+tools/hooks/hookspath-ask.mjs
+tools/hooks/hookspath-ask.heredoc.test.mjs
+tools/hooks/hookspath-ask.quotes.test.mjs
+tools/hooks/hookspath-ask.speed.test.mjs
