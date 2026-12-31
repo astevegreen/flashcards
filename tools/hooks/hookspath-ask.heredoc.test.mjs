@@ -82,3 +82,4 @@ for (const [cmd, left] of DROPPED)
     assert.equal(withoutDataHeredocs(cmd), left));
 for (const cmd of KEPT)
   test(`keeps the body: ${JSON.stringify(cmd)}`, () => assert.equal(withoutDataHeredocs(cmd), cmd));
+
