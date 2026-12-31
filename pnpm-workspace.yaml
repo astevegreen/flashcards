@@ -15,6 +15,10 @@ packageExtensions:
     dependencies:
       tslib: ^2.8.1
 overrides:
-  # Dependabot alerts 1 and 2: workbox-build (via vite-plugin-pwa) pins glob 11, whose glob and
-  # minimatch 10 have advisories. glob 14.0.2+ keeps the `globSync` API workbox-build calls.
-  'workbox-build>glob': ^14.0.2
+  # miniflare (via wrangler) pins ws 8.23.1, which has four high advisories (memory and CPU DoS,
+  # fixed by 8.23.4). Remove once a wrangler release brings a miniflare that asks for >=8.23.4.
+  'miniflare>ws': ^8.23.4
+  # workbox-build (via vite-plugin-pwa) pins glob 11, and every glob below 15.0.14 has an advisory
+  # (also Dependabot alerts 1 and 2). glob 15 keeps the `globSync` API workbox-build calls. Remove
+  # once a workbox-build release asks for glob >=15.0.14.
+  'workbox-build>glob': ^15.0.14
