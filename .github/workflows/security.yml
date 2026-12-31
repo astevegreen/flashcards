@@ -1,12 +1,12 @@
 name: Security
 
 # Supply-chain and code scanning (review finding T4). None of these jobs is needed by ci.yml's
-# `verify`, the one required check, so they report on every pull request without gating merges
-# yet: a newly published advisory for an untouched dependency would otherwise block every merge.
+# `verify`, so a newly published advisory for an untouched dependency never blocks a merge.
 #   - dependency-review: fails a pull request that adds or upgrades a dependency with a known
-#     vulnerability of any severity (the action's default; licences are not checked).
-#   - audit: `pnpm audit --audit-level=moderate` over the whole lockfile, also weekly so a new
-#     advisory surfaces between pull requests.
+#     vulnerability of any severity (the action's default; licences are not checked). Fast, and
+#     runs on every pull request, so the branch ruleset can require it.
+#   - audit: `pnpm audit --audit-level=moderate` over the whole lockfile, weekly (or by hand) on
+#     main only. Advisories go into one rolling issue instead of a red run; it closes when clean.
 #   - codeql: CodeQL for the TypeScript/JavaScript sources, the workflows themselves and the Rust
 #     desktop shell (apps/desktop/src-tauri, build-mode none). Kotlin/Java and Swift need their
 #     native builds and are left out.
@@ -50,8 +50,14 @@ jobs:
         run: echo "No pull request, so no dependency diff to review."
 
   audit:
+    if: >-
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v7
 
@@ -61,10 +67,48 @@ jobs:
         with:
           node-version: 24
 
-      # Reads pnpm-lock.yaml only; no install needed. Fails on a moderate, high or critical
-      # advisory; low ones are listed but do not fail, so the job stays a signal worth reading.
-      - name: pnpm audit
-        run: pnpm audit --audit-level=moderate
+      # Reads pnpm-lock.yaml only; no install needed. A moderate, high or critical advisory opens or
+      # updates the issue; low ones alone do not. The job fails only when the audit or the issue
+      # call itself fails. `pnpm audit` exits 1 both for advisories and for a registry error, so
+      # the JSON report decides which it was: an unreadable one is never taken for a clean one.
+      - name: pnpm audit, then update the rolling issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 'Security: pnpm audit advisories'
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          pnpm audit --audit-level=moderate --json > audit.json || true
+          if ! found=$(jq -e '.metadata.vulnerabilities | .moderate + .high + .critical' audit.json); then
+            cat audit.json
+            exit 1
+          fi
+
+          # Only an issue this workflow opened: the repository is public, so anyone can copy a title.
+          gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title > issues.json
+          issue=$(jq -r 'map(select(.title == env.TITLE)) | .[0].number // empty' issues.json)
+
+          if [ "$found" -eq 0 ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "No moderate or higher advisories: $RUN_URL"
+            fi
+            exit 0
+          fi
+
+          {
+            echo "\`pnpm audit\` found $found moderate or higher advisories ($RUN_URL)."
+            echo
+            echo '~~~~'
+            { pnpm audit --audit-level=moderate || true; } | head -c 60000
+            echo
+            echo '~~~~'
+          } > body.md
+
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --body-file body.md
+          fi
 
   codeql:
     runs-on: ubuntu-latest
