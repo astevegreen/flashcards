@@ -37,6 +37,8 @@ keystore.properties
 /*.tsv
 /*.xlsx
 /*.flashpkg
+# Local audit data in the workspace root (keep out of repo)
+/hygiene_audit/
 
 # Raw upstream open data for `build-packs.mjs --full` and its output
 .cache/
