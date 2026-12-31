@@ -85,7 +85,7 @@ jobs:
           fi
 
           # Only an issue this workflow opened: the repository is public, so anyone can copy a title.
-          gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title > issues.json
+          gh issue list --state open --author 'github-actions[bot]' --limit 100 --json number,title > issues.json
           issue=$(jq -r 'map(select(.title == env.TITLE)) | .[0].number // empty' issues.json)
 
           if [ "$found" -eq 0 ]; then
