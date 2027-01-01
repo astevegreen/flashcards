@@ -199,7 +199,7 @@ test('opening, readying and auto-merging a pull request run without asking', () 
 });
 
 // Owner, 30 Nov 2026: of the hook scripts, only the guards that decide a tool call ask, with what they import. The ones
-// that only report (env-check, quick-check, handoff-nudge) and the tests go through the rail audit like the rest.
+// that only report (env-check, quick-check) and the tests go through the rail audit like the rest.
 const GUARDS = ['tools/hooks/worktree-guard.mjs', 'tools/hooks/shared.mjs'];
 test('settings and the guard hooks ask before an edit, and every wired script exists', () => {
   for (const rule of [
@@ -267,7 +267,7 @@ test('every Bash and PowerShell call passes the worktree guard first', () => {
 
 test('no Stop hook blocks on a test run; each edited file is still checked as it is written', () => {
   // The blocking Stop gate (up to 600 s) went in the 2026-11-28 system review: pre-push runs `pnpm verify`.
-  assert.doesNotMatch(JSON.stringify(hooks.Stop), /gate\.mjs|pnpm (gate|verify|test)/);
+  assert.doesNotMatch(JSON.stringify(hooks.Stop ?? []), /gate\.mjs|pnpm (gate|verify|test)/);
   const post = hooks.PostToolUse?.find((h) => /quick-check\.mjs/.test(JSON.stringify(h)));
   assert.ok(post, 'PostToolUse does not wire tools/hooks/quick-check.mjs');
 });
@@ -360,13 +360,6 @@ test("deleting a tag asks, like deleting a branch: it may be another agent's", (
   );
 });
 
-test('the auto-compact window is the one handoff-nudge.mjs measures its handoff line against', () => {
-  // handoff-nudge.mjs reads the variable first (then the user's modelSettings, then 200k), so the line it keeps
-  // under the window follows this setting.
+test('the auto-compact window is set: the user-level handoff hook measures its line against it', () => {
   assert.equal(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '300000');
-  const hook = read('tools/hooks/handoff-nudge.mjs');
-  assert.match(
-    hook,
-    /const fromEnv = Number\(env\.CLAUDE_CODE_AUTO_COMPACT_WINDOW\);\n\s*if \(fromEnv > 0\) return fromEnv;/,
-  );
 });

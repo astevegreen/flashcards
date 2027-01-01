@@ -1297,25 +1297,9 @@
       "count": 1
     }
   },
-  "tools/handoff-notes.mjs": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 1
-    }
-  },
   "tools/hooks/githooks.test.mjs": {
     "sonarjs/no-os-command-from-path": {
       "count": 2
-    }
-  },
-  "tools/hooks/handoff-nudge.mjs": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    },
-    "sonarjs/no-inverted-boolean-check": {
-      "count": 1
     }
   },
   "tools/hooks/quick-check.mjs": {

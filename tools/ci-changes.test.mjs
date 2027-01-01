@@ -24,7 +24,7 @@ test('rail notes, dot folders, tested docs, nested READMEs and anything else are
     'AGENTS.md',
     'CLAUDE.md',
     'GEMINI.md',
-    '.claude/skills/handoff/SKILL.md',
+    '.claude/skills/parallel-build/SKILL.md',
     '.agents/rules/project.md',
     '.github/pull_request_template.md',
     'docs/.hidden/a.md',
