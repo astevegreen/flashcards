@@ -5,7 +5,7 @@
 AGENTS.md above is shared with Antigravity; keep shared rules there and only Claude-specific ones here.
 
 - **Parallel builds:** run the `parallel-build` skill before starting two or more build agents at once.
-- **Handoff:** run `/handoff` when the owner says handoff, wrap up, clear or resume; when the handoff hook says the conversation is past the handoff line; when a task is committed and leaves open questions; or when the next request is unrelated. `/handoff resume` picks a note up in a fresh session.
+- **Handoff:** run `/handoff` when the owner says handoff, wrap up, clear or resume; when the handoff hook says the conversation is past the handoff line; when a task is committed and leaves open questions; or when the next request is unrelated. `/handoff resume` picks a note up in a fresh session. The skill, its hook and its command (`node "$HOME/.claude/hooks/handoff-notes.mjs"`) are user-level, not in this repo; notes stay in `.handoff/` at the main checkout.
 - **Search** with the `scout` agent ("where is X") or the `Explore` agent ("how does X work"); keep file dumps out of the main context.
 - `.claude/settings.json` hooks check each edited file (ESLint, Prettier); no hook runs the tests when you finish. Run `pnpm gate` (the fast set) before you call a step done; the pre-push hook runs fast checks on the branch's changes, and CI runs the whole of `pnpm verify`. Fix the change, not the check.
 
