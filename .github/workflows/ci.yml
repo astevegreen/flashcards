@@ -61,14 +61,17 @@ jobs:
 
   # Typecheck, lint, format, starter packs, unit tests with the coverage thresholds in vitest.config.ts,
   # tool tests, build and bundle size: the whole of `pnpm verify`. The pre-push hook runs only the fast
-  # checks on what a branch changed, so this is where the rest runs.
+  # checks on what a branch changed, so this is where the rest runs. Then the size cap on new source files.
   checks:
     needs: [changes]
     if: needs.changes.outputs.heavy != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # The pull request's merge commit and its parents, for the new-file size step.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -82,6 +85,11 @@ jobs:
 
       - name: Verify (pnpm verify)
         run: pnpm verify
+
+      # Also after a failed verify, so one round shows both.
+      - name: New source files stay within the size cap
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node .github/scripts/new-file-size.mjs HEAD^1 HEAD
 
   # Runs beside `checks` rather than after it (item A), so a round takes the longer of the two, not both.
   # Playwright serves the production build (apps/web preview) in Vite mode `e2e`, the only build that
