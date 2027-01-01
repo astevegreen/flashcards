@@ -8,13 +8,15 @@
 // Usage: node .github/scripts/new-file-size.mjs [<base> [<head>]], from the repository root. Without <head> it reads
 // the working tree, untracked files included; without <base> it compares with where the branch left origin/main.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import process from 'node:process';
 
 export const CAP = 600;
 
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|css|rs|swift|java|kt)$/i;
-const NOT_OURS = /(^|\/)(generated|gen|vendor|fixtures|__snapshots__|node_modules|dist|build)\//;
+const NOT_OURS = /(^|\/)(generated|src-tauri\/gen|fixtures|__snapshots__)\//;
 export const isSource = (file) => CODE.test(file) && !NOT_OURS.test(file);
 
 // Lines as an editor numbers them: a newline at the end closes the last line, it doesn't start another.
@@ -83,6 +85,24 @@ function report(level, { file, text }) {
   );
 }
 
+// Runs `read` with untracked files listed in a throwaway copy of the index, so git pairs a file moved without
+// `git mv` with its old path. The real index stays as it is.
+function withUntracked(read) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'new-file-size-'));
+  const before = process.env.GIT_INDEX_FILE;
+  try {
+    const index = path.join(dir, 'index');
+    copyFileSync(git('rev-parse', '--git-path', 'index').trim(), index);
+    process.env.GIT_INDEX_FILE = index;
+    git('add', '--intent-to-add', '.');
+    return read();
+  } finally {
+    if (before === undefined) delete process.env.GIT_INDEX_FILE;
+    else process.env.GIT_INDEX_FILE = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // Where the branch left origin/main, or null in a clone without it (the pre-push hook runs the gate there).
 function branchPoint() {
   try {
@@ -98,11 +118,8 @@ function main([baseArg, head]) {
     process.stdout.write('New-file size: skipped, no origin/main to compare with. CI checks it.\n');
     return;
   }
-  const range = head ? [base, head] : [base];
-  const changes = parseNameStatus(git('diff', '--name-status', '-M', '-z', ...range));
-  if (!head)
-    for (const file of git('ls-files', '--others', '--exclude-standard', '-z').split('\0'))
-      if (file) changes.push({ status: 'A', from: file, file });
+  const diff = ['diff', '--name-status', '-M', '-z', base];
+  const changes = parseNameStatus(head ? git(...diff, head) : withUntracked(() => git(...diff)));
   const { errors, warnings } = judge(changes, {
     before: (file) => git('show', `${base}:${file}`),
     after: (file) => (head ? git('show', `${head}:${file}`) : readFileSync(file, 'utf8')),

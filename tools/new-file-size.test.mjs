@@ -1,7 +1,7 @@
 // The size cap on new source files (.github/scripts/new-file-size.mjs), run against throwaway repositories.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { CAP, countLines, isSource } from '../.github/scripts/new-file-size.mjs';
@@ -81,6 +81,32 @@ test('without a head it reads the working tree, untracked files included', () =>
 
 test('a base git does not know fails instead of passing unchecked', () => {
   assert.notEqual(check(tempRepo(), ['no-such-commit', 'HEAD']).status, 0);
+});
+
+test('a long file moved by hand, not yet added to git, is not new either, and the index stays as it was', () => {
+  const dir = tempRepo({ 'src/old.ts': lines(700) });
+  renameSync(path.join(dir, 'src/old.ts'), path.join(dir, 'src/moved.ts'));
+  const status = sh('git', ['status', '--porcelain'], dir);
+  const r = check(dir, ['HEAD']);
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.out, /error|warning/);
+  assert.equal(sh('git', ['status', '--porcelain'], dir), status);
+});
+
+test('with no base given it compares with where the branch left origin/main', () => {
+  const dir = tempRepo();
+  sh('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], dir);
+  writeFiles(dir, { 'src/big.ts': lines(CAP + 1) });
+  sh('git', ['add', '-A'], dir);
+  sh('git', ['commit', '-q', '-m', 'change'], dir);
+  const r = check(dir, []);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /src\/big\.ts is new and has 601 lines/);
+});
+
+test('pnpm gate runs it', () => {
+  const { scripts } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(scripts.gate.split(' && ').includes('node .github/scripts/new-file-size.mjs'));
 });
 
 test('with no base given and no origin/main it says it skipped', () => {
