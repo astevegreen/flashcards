@@ -1,12 +1,14 @@
 // The size cap on new source files (.github/scripts/new-file-size.mjs), run against throwaway repositories.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { CAP, countLines, isSource } from '../.github/scripts/new-file-size.mjs';
 import { cleanEnv, sh, tempRepo, writeFiles } from './hooks/test-helpers.mjs';
 
-const SCRIPT = path.join(import.meta.dirname, '..', '.github', 'scripts', 'new-file-size.mjs');
+const ROOT = path.join(import.meta.dirname, '..');
+const SCRIPT = path.join(ROOT, '.github', 'scripts', 'new-file-size.mjs');
 const lines = (n, word = 'line') =>
   Array.from({ length: n }, (_, i) => `// ${word} ${i}\n`).join('');
 
@@ -79,6 +81,22 @@ test('without a head it reads the working tree, untracked files included', () =>
 
 test('a base git does not know fails instead of passing unchecked', () => {
   assert.notEqual(check(tempRepo(), ['no-such-commit', 'HEAD']).status, 0);
+});
+
+test('with no base given and no origin/main it says it skipped', () => {
+  const r = check(tempRepo(), []);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /skipped, no origin\/main/);
+});
+
+test("CI's required checks job runs it on every pull request, against the base", () => {
+  const ci = readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const checks = ci.slice(ci.indexOf('\n  checks:'), ci.indexOf('\n  e2e:'));
+  assert.match(checks, /fetch-depth: 2\n/);
+  assert.match(
+    checks,
+    /if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' \}\}\n\s+run: node \.github\/scripts\/new-file-size\.mjs HEAD\^1 HEAD\n/,
+  );
 });
 
 test('on GitHub the messages are annotations on the file', () => {

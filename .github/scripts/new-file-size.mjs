@@ -83,8 +83,21 @@ function report(level, { file, text }) {
   );
 }
 
+// Where the branch left origin/main, or null in a clone without it (the pre-push hook runs the gate there).
+function branchPoint() {
+  try {
+    return git('merge-base', 'origin/main', 'HEAD').trim();
+  } catch {
+    return null;
+  }
+}
+
 function main([baseArg, head]) {
-  const base = baseArg ?? git('merge-base', 'origin/main', 'HEAD').trim();
+  const base = baseArg ?? branchPoint();
+  if (!base) {
+    process.stdout.write('New-file size: skipped, no origin/main to compare with. CI checks it.\n');
+    return;
+  }
   const range = head ? [base, head] : [base];
   const changes = parseNameStatus(git('diff', '--name-status', '-M', '-z', ...range));
   if (!head)
