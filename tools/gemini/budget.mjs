@@ -1,6 +1,6 @@
 // How much of agy's quota a review spends (owner, 28 Nov and 22 Dec 2026): the weekly gauge, when an earlier verdict
 // carries over or only the delta is read, and the ledger that records each review. tools/gemini/agy.mjs exports all
-// of it, as the other three copies' agy.mjs do (Terminal Dusk keeps it in tools/gemini/budget.mjs too). Which pull
+// of it, as the other four copies' agy.mjs do (Terminal Dusk keeps it in tools/gemini/budget.mjs too). Which pull
 // requests agy reads at all is tools/gemini-audit.mjs's notRead.
 import { appendFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
