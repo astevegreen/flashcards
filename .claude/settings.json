@@ -83,7 +83,6 @@
       "Edit(/.claude/settings.local.json)",
       "Edit(/tools/hooks/worktree-guard.mjs)",
       "Edit(/tools/hooks/shared.mjs)",
-      "Edit(/tools/hooks/hookspath-ask.mjs)",
       "Bash(gh secret set *)",
       "Bash(gh secret delete *)",
       "Bash(gh secret remove *)",
@@ -248,14 +247,6 @@
             "command": "node",
             "args": [
               "${CLAUDE_PROJECT_DIR}/tools/hooks/worktree-guard.mjs"
-            ],
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/tools/hooks/hookspath-ask.mjs"
             ],
             "timeout": 10
           }

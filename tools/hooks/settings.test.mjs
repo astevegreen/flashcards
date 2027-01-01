@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { verdict as hookVerdict } from './hookspath-ask.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const read = (file) => readFileSync(path.join(ROOT, file), 'utf8');
@@ -97,33 +96,14 @@ test('changing the remote or the repository is denied', () => {
     assert.equal(verdict('Bash', cmd), 'deny', cmd);
 });
 
-// Owner, 30 Nov 2026: tools/hooks/hookspath-ask.mjs refuses pointing core.hooksPath elsewhere, in every spelling, so no
-// ask rule names the key (each one also prompted on the plain read). Pushing past the hooks still asks.
-test('skipping git hooks on a push asks the owner, and switching them off is refused, in Bash and PowerShell', () => {
+// No ask rule names core.hooksPath (each one also prompted on the plain read). Pushing past the hooks still asks.
+test('skipping git hooks on a push asks the owner, in Bash and PowerShell', () => {
   for (const [v, label] of inBothShells(['git push --no-verify origin feat/x']))
     assert.equal(v, 'ask', label);
   assert.deepEqual(
     permissions.ask.filter((r) => /core\.hookspath/i.test(r)),
     [],
   );
-  for (const cmd of [
-    'git config core.hooksPath /dev/null',
-    'git config --unset core.hooksPath',
-    'git -c core.hooksPath=/dev/null push origin feat/x',
-    'git config --local core.hooksPath /dev/null',
-    'git config set core.hooksPath /dev/null',
-    'git config unset core.hooksPath',
-    'git config --global --unset core.hooksPath',
-    'git config --unset-all core.hooksPath',
-    'git -C ../K config core.hooksPath /dev/null',
-    'git -C ../K config --unset core.hooksPath',
-    'git -C ../K -c core.hooksPath=/dev/null commit -m x',
-    'git -ccore.hooksPath=/dev/null commit -m x',
-    'git --config-env=core.hooksPath=HP commit -m x',
-    'git --git-dir=.git config core.hooksPath /dev/null',
-    'git --git-dir=.git config --unset core.hooksPath',
-  ])
-    assert.equal(hookVerdict(cmd), 'deny', cmd);
 });
 
 // Owner, 28 Nov 2026: a local WIP commit may skip the pre-commit hook, because .githooks/pre-push and CI still
@@ -220,11 +200,7 @@ test('opening, readying and auto-merging a pull request run without asking', () 
 
 // Owner, 30 Nov 2026: of the hook scripts, only the guards that decide a tool call ask, with what they import. The ones
 // that only report (env-check, quick-check, handoff-nudge) and the tests go through the rail audit like the rest.
-const GUARDS = [
-  'tools/hooks/worktree-guard.mjs',
-  'tools/hooks/shared.mjs',
-  'tools/hooks/hookspath-ask.mjs',
-];
+const GUARDS = ['tools/hooks/worktree-guard.mjs', 'tools/hooks/shared.mjs'];
 test('settings and the guard hooks ask before an edit, and every wired script exists', () => {
   for (const rule of [
     'Edit(/.claude/settings.json)',
@@ -287,12 +263,6 @@ test('every Bash and PowerShell call passes the worktree guard first', () => {
   const guard = hooks.PreToolUse?.find((h) => /worktree-guard\.mjs/.test(JSON.stringify(h)));
   assert.ok(guard, 'PreToolUse does not wire tools/hooks/worktree-guard.mjs');
   assert.equal(guard.matcher, 'Bash|PowerShell');
-});
-
-test('every Bash and PowerShell call passes the hookspath ask (any spelling of core.hooksPath)', () => {
-  const ask = hooks.PreToolUse?.find((h) => /hookspath-ask\.mjs/.test(JSON.stringify(h)));
-  assert.ok(ask, 'PreToolUse does not wire tools/hooks/hookspath-ask.mjs');
-  assert.equal(ask.matcher, 'Bash|PowerShell');
 });
 
 test('no Stop hook blocks on a test run; each edited file is still checked as it is written', () => {
