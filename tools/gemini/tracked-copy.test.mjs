@@ -88,6 +88,7 @@ test('paths on this PC never reach a comment', () => {
     [String.raw`[note] ${copy}\src\a.ts:3`, String.raw`[note] src\a.ts:3`],
     ['[note] [rows[0]](file:///D:/other/a.ts) is wrong', '[note] [rows[0] is wrong'],
     ['[note] [a.ts](file:///D:/other/a.ts', '[note] a.ts'],
+    ['[blocker](file:///D:/other/a.ts) wrong', '[blocker] wrong'],
     ['[a](file:///D:/a.ts) and [b](file:///D:/b.ts)', 'a and b'],
     ['see c:/users/SAM/notes.txt', 'see ~/notes.txt'],
     ['see /c/Users/sam/notes.txt', 'see ~/notes.txt'],
