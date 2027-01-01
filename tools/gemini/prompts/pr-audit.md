@@ -1,6 +1,10 @@
 Audit one pull request. The material file holds its diff and the linked task spec, if any.
-Judge it against AGENTS.md (its hard rules and Workflow) and `docs/design_blueprint.md`. Read surrounding code from
-disk only where the diff is unclear.
+Judge it against AGENTS.md (its hard rules and Workflow) and `docs/design_blueprint.md`. Your working
+folder is a copy of the committed files: read surrounding code there only where the diff is unclear, and read nothing
+outside it and the material.
+
+The repository is public, and so is your answer: it is posted as a comment. Write every path relative to the
+repository, as plain text: no links, no absolute paths.
 
 Check:
 

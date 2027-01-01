@@ -10,6 +10,7 @@
 // - anything else: never. It merges on the reviewer, CI and Sonar.
 // After a fix push agy reads only the delta, or carries a small safe one over. Every review adds one line to the
 // quota ledger (agy.mjs, LEDGER_FILE). Ported from terminal-dusk/tools/gemini-audit.mjs (its `pr <n>` mode).
+// agy runs in a copy of the committed files (gemini/tracked-copy.mjs), which came from Bena-Tracker's copy.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -43,6 +44,7 @@ import {
   reusableVerdict,
   verdictMarker,
 } from './gemini/rails.mjs';
+import { agySettings, checkouts, publicText, trackedCopy } from './gemini/tracked-copy.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 export const REPO = 'astevegreen/flashcards';
@@ -62,9 +64,9 @@ const [mode, ...numbers] = argv.filter(
 let tmp;
 const tmpDir = () => (tmp ??= mkdtempSync(path.join(os.tmpdir(), 'gemini-audit-')));
 
-function run(cmd, args, timeout = 11 * 60_000) {
+function run(cmd, args, timeout = 11 * 60_000, cwd = ROOT) {
   return spawnSync(cmd, args, {
-    cwd: ROOT,
+    cwd,
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 64 * 1024 * 1024,
@@ -209,10 +211,21 @@ function askGemini(
   const prompt = buildPrompt(text, file);
   const pick = pickDepth(what, deepPaths);
   const picked = reviewModels(agyModels, order ?? pick.depth);
-  const answer = askFirstAvailable(picked.models, (model, meter) =>
-    askModel((args) => run('agy', args), prompt, model, ['--add-dir', tmpDir()], api, meter),
-  );
-  return { ...answer, ...pick, note: picked.note };
+  // A failure's message is posted too, so the copy is made inside the try.
+  const dirs = [path.join(tmpDir(), 'repo'), ROOT];
+  try {
+    dirs.push(...checkouts(ROOT));
+    const copy = trackedCopy(ROOT, tmpDir());
+    const extra = ['--add-dir', tmpDir(), '--settings', agySettings(checkouts(ROOT))];
+    const agy = (args) => run('agy', args, undefined, copy);
+    const answer = askFirstAvailable(picked.models, (model, meter) =>
+      askModel(agy, prompt, model, extra, api, meter),
+    );
+    return { ...answer, response: publicText(answer.response, dirs), ...pick, note: picked.note };
+  } catch (err) {
+    err.message = publicText(err.message, dirs);
+    throw err;
+  }
 }
 
 function post(number, text) {

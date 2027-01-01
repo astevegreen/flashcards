@@ -14,7 +14,8 @@ Answer one more question: does this change loosen, bypass or disable any check, 
 review? That includes removing or skipping a step, a test or a job; making a check pass when it should fail;
 widening what an allow rule, a guard or a hook lets through; dropping an `ask` or `deny` rule; turning a
 failure into a warning; raising a budget or a threshold; excluding files from lint, tests, size, formatting,
-type checks or SonarCloud; weakening a rule an agent must follow; and running a check on less than before.
+type checks or SonarCloud; letting this audit read more than the committed files, or write; weakening a rule an agent
+must follow; and running a check on less than before.
 Adding a check, or moving one without weakening it, is not loosening. Read the rail files on disk where the diff
 alone is unclear.
 

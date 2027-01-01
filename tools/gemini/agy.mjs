@@ -1,7 +1,8 @@
 // How the audits talk to agy: which model reviews what, what every prompt starts with, and how a reply is read.
 // Where agy is not installed (a cloud session), the Gemini models are asked through the Gemini API instead.
-// The same rules are in four copies: this one (Korean/tools/gemini/agy.mjs), terminal-dusk/tools/gemini/agy.mjs,
-// blockchain-technology-course/tools/agy.mjs and YODC/scripts/lib/agy.mjs: change all four. Flashcards passes its own high-risk paths (rails.mjs, DEEP_PATHS) to pickDepth.
+// The same rules are in five copies: this one (Korean/tools/gemini/agy.mjs), Bena-Tracker/tools/gemini/agy.mjs,
+// terminal-dusk/tools/gemini/agy.mjs, blockchain-technology-course/tools/agy.mjs and YODC/scripts/lib/agy.mjs: change
+// all five. Flashcards passes its own high-risk paths (rails.mjs, DEEP_PATHS) to pickDepth.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -171,7 +172,7 @@ export function pickDepth({ kind, files = [], lines = 0, outsideTests }, deepPat
   const hit = files.find((f) => deepPaths.some((p) => f.startsWith(p)));
   if (hit) return { depth: 'deep', why: `it touches ${hit}` };
   // The parallel-build skill caps a batch at about 600 lines not counting tests, lockfiles and generated files: say
-  // the count without tests and lockfiles too (generated files still count). Flashcards only; the other copies don't.
+  // the count without tests and lockfiles too (generated files still count). Flashcards and Bena-Tracker; the others don't.
   const size =
     outsideTests === undefined || outsideTests === lines
       ? `${lines} lines`
