@@ -5,7 +5,7 @@ import type { Card } from '../model/types.ts';
 import {
   isLeechCard,
   LEECH_CATEGORY,
-  matchesCategoryCriterion,
+  compileCategoryCriterion,
   normalizeCategories,
   type CategoryCriterion,
 } from './filter.ts';
@@ -93,6 +93,9 @@ export function isRaiseOnDay(
   return getStudyDayIndex(raise.raisedAt, raise.tz ?? fallbackTz, dayStart) === todayIndex;
 }
 
+/** One compiled test per raise: the queue asks for every card. */
+const categoryTests = new WeakMap<CategoryCriterion, ReturnType<typeof compileCategoryCriterion>>();
+
 /** True when `card` is inside the raise's deck / category scope (the day is checked separately). */
 export function isCardInRaiseScope(
   state: CollectionState,
@@ -104,5 +107,10 @@ export function isCardInRaiseScope(
   const note = state.notes.get(card.note_id);
   const tags = (note?.tags ?? []).map((t) => t.normalize('NFC').trim().toLowerCase());
   if (isLeechCard(card)) tags.push(LEECH_CATEGORY);
-  return matchesCategoryCriterion(tags, raise.categories);
+  let matches = categoryTests.get(raise.categories);
+  if (!matches) {
+    matches = compileCategoryCriterion(raise.categories);
+    categoryTests.set(raise.categories, matches);
+  }
+  return matches(tags);
 }
