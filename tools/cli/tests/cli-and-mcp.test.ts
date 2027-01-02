@@ -222,6 +222,17 @@ describe('Phase 7 tools/cli & Local MCP Server (§7.1, §10.3)', () => {
     expect(existsSync(outConsolidated)).toBe(true);
   });
 
+  it('inbox: a second file of the same name is studied after the first', () => {
+    const inboxDir = makeTempDir('flash-inbox-twice-');
+    writeFileSync(join(inboxDir, 'lesson.csv'), 'Word,Meaning\n하나,one\n둘,two\n');
+    writeFileSync(join(inboxDir, 'lesson.tsv'), 'Word\tMeaning\n셋\tthree\n넷\tfour\n');
+    const res = processInboxFolder(inboxDir, { language: 'ko', nowMs: 5000 });
+    const words = [...res.state.notes.values()]
+      .sort((a, b) => a.created_order - b.created_order)
+      .map((n) => n.fields['word']);
+    expect(words).toEqual(['하나', '둘', '셋', '넷']);
+  });
+
   it('inbox: new decks start on the collection Settings card order', () => {
     const inboxDir = makeTempDir('flash-inbox-order-');
     const pkg = buildPackageFromSpec({

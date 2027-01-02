@@ -126,6 +126,8 @@ export function processInboxFolder(
           eventFactory: factory,
           delimiter: ext === '.tsv' ? '\t' : ',',
           nowMs,
+          // A file of the same name imports into the same deck again.
+          existingNotes: state.notes.values(),
         });
         if (options.aiProvenance) {
           for (const ev of csvRes.events) {
