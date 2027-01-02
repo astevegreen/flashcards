@@ -5,6 +5,7 @@ import { ownField } from '../model/note-fields.ts';
 import type { Note, NoteType } from '../model/types.ts';
 import { convertAnkiRuby } from './anki-ruby.ts';
 import { normalizeTagList } from '../tags/index.ts';
+import { nextCreatedOrder } from './deck-order.ts';
 import { columnTagParent, columnTags, isNamedTagHeader } from './column-tags.ts';
 import {
   columnDisplayName,
@@ -368,6 +369,8 @@ export function buildEventsFromCsv(
     }
   }
 
+  // New notes follow the deck's last one; a row for a note already there leaves its place alone.
+  const firstOrder = nextCreatedOrder(existingById.values(), deckId);
   const events: KnownEvent[] = [];
   const seenSourceKeys = new Set<string>();
 
@@ -446,7 +449,7 @@ export function buildEventsFromCsv(
           // NFC so Hangul from macOS (NFD) and Windows (NFC) land in one category.
           tags: normalizeTagList(rawTags),
           provenance: { source: 'import', reviewed: true },
-          created_order: rowIdx,
+          ...(existingById.has(noteId) ? {} : { created_order: firstOrder + rowIdx }),
         },
         nowMs,
       ),

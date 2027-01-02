@@ -17,6 +17,7 @@ import { escapeDelimitedCell } from '../import/csv-cell.ts';
 import { columnTags } from '../import/column-tags.ts';
 import { computeNoteContentHash } from './content-hash.ts';
 import { sha256String } from './hash.ts';
+import { nextCreatedOrder } from '../import/deck-order.ts';
 import { compareCodeUnits } from '../compare.ts';
 
 export type TabularWarningCode =
@@ -631,6 +632,8 @@ export function diffTabularSource(options: TabularDiffOptions): TabularDiffResul
     }
   }
 
+  // Rows new to the deck follow its last note, wherever they sit in the file.
+  const firstOrder = nextCreatedOrder(existingDeckNotes, deckId);
   const events: KnownEvent[] = [];
   const seenNoteIds = new Set<string>();
   const seenSourceKeys = new Set<string>();
@@ -877,7 +880,8 @@ export function diffTabularSource(options: TabularDiffOptions): TabularDiffResul
             fields,
             tags,
             provenance,
-            created_order: gridIdx - 1,
+            // A note moved to another deck keeps its place there.
+            ...(state.notes.has(noteId) ? {} : { created_order: firstOrder + gridIdx - 1 }),
           },
           nowMs,
         ),

@@ -239,11 +239,36 @@ export function planLeechTagUndo(
   };
 }
 
-function tagMatches(noteTagsLower: readonly string[], wanted: string): boolean {
-  for (const t of noteTagsLower) {
-    if (t === wanted || t.startsWith(`${wanted}::`)) return true;
+/** Calls `visit` with a tag and each of its `::` parents until one returns true. */
+function someTagLevel(tag: string, visit: (level: string) => boolean): boolean {
+  for (let end = tag.indexOf('::'); end !== -1; end = tag.indexOf('::', end + 1)) {
+    if (visit(tag.slice(0, end))) return true;
   }
-  return false;
+  return visit(tag);
+}
+
+/**
+ * {@link matchesCategoryCriterion} for many cards: the wanted tags are normalized once, and each
+ * tag of a card is looked up in them together with its parents.
+ */
+export function compileCategoryCriterion(
+  criterion: CategoryCriterion | undefined,
+): (tagsLower: readonly string[]) => boolean {
+  if (!criterion || criterion.tags.length === 0) return () => true;
+  const wanted = new Set(criterion.tags.map(normalizeTag));
+  if (criterion.mode === 'all') {
+    return (tagsLower) => {
+      const found = new Set<string>();
+      const collect = (level: string): boolean => {
+        if (wanted.has(level)) found.add(level);
+        return found.size === wanted.size;
+      };
+      return tagsLower.some((t) => someTagLevel(t, collect));
+    };
+  }
+  const isWanted = (level: string): boolean => wanted.has(level);
+  const any = criterion.mode === 'any';
+  return (tagsLower) => tagsLower.some((t) => someTagLevel(t, isWanted)) === any;
 }
 
 /**
@@ -254,16 +279,7 @@ export function matchesCategoryCriterion(
   tagsLower: readonly string[],
   criterion: CategoryCriterion | undefined,
 ): boolean {
-  if (!criterion || criterion.tags.length === 0) return true;
-  const wanted = criterion.tags.map(normalizeTag);
-  switch (criterion.mode) {
-    case 'any':
-      return wanted.some((w) => tagMatches(tagsLower, w));
-    case 'all':
-      return wanted.every((w) => tagMatches(tagsLower, w));
-    case 'none':
-      return !wanted.some((w) => tagMatches(tagsLower, w));
-  }
+  return compileCategoryCriterion(criterion)(tagsLower);
 }
 
 function effectiveDayStart(state: CollectionState, deckId: string, ctx: CardFilterContext): number {
@@ -408,16 +424,18 @@ export function countAgain(
   return { total, recent };
 }
 
+type CategoryTest = ReturnType<typeof compileCategoryCriterion>;
+
 function matchesCategories(
   card: Card,
   note: Note,
-  filter: CardFilter,
+  categories: CategoryTest | undefined,
   ctx: CardFilterContext,
 ): boolean {
-  if (!filter.categories || filter.categories.tags.length === 0) return true;
+  if (!categories) return true;
   const tags = note.tags.map(normalizeTag);
   if (isLeechCard(card, ctx.leechThreshold)) tags.push(LEECH_CATEGORY);
-  return matchesCategoryCriterion(tags, filter.categories);
+  return categories(tags);
 }
 
 function matchesStates(
@@ -474,10 +492,11 @@ function cardMatches(
   card: Card,
   note: Note,
   filter: CardFilter,
+  categories: CategoryTest | undefined,
   ctx: CardFilterContext,
 ): boolean {
   return (
-    matchesCategories(card, note, filter, ctx) &&
+    matchesCategories(card, note, categories, ctx) &&
     matchesStates(state, card, filter, ctx) &&
     matchesPerformance(state, card, filter.performance, ctx)
   );
@@ -509,6 +528,9 @@ export function filterCards(
 ): Card[] {
   const inDecks = idTest(filter.deckIds);
   const inNotes = idTest(filter.noteIds);
+  const categories = filter.categories?.tags.length
+    ? compileCategoryCriterion(filter.categories)
+    : undefined;
   const matched: Card[] = [];
   for (const card of state.cards.values()) {
     if (!inDecks(card.deck_id) || !inNotes(card.note_id)) continue;
@@ -516,7 +538,7 @@ export function filterCards(
     if (!note) continue;
     // Suspended and empty cards are never studied, even when the filter explicitly asks for them.
     if (ctx.excludeSuspended && (card.empty === true || isCardSuspended(state, card.id))) continue;
-    if (!cardMatches(state, card, note, filter, ctx)) continue;
+    if (!cardMatches(state, card, note, filter, categories, ctx)) continue;
     matched.push(card);
   }
   const hardest = filter.performance?.hardest;

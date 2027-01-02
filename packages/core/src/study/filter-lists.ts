@@ -2,7 +2,7 @@ import type { CollectionState } from '../events/replay.ts';
 import type { Note } from '../model/types.ts';
 import {
   filterCards,
-  matchesCategoryCriterion,
+  compileCategoryCriterion,
   type CardFilter,
   type CardFilterContext,
   type PerformanceCriterion,
@@ -87,10 +87,11 @@ export function filterNoteIds(
     for (const card of filterCards(state, filter, ctx)) out.add(card.note_id);
     return out;
   }
+  const matchesTags = compileCategoryCriterion(filter.categories);
   for (const note of state.notes.values()) {
     if (note.archived !== wantArchived || !isNoteInShownDeck(state, note)) continue;
     if (deckSet && !deckSet.has(note.deck_id)) continue;
-    if (!matchesCategoryCriterion(note.tags.map(normalizeTag), filter.categories)) continue;
+    if (!matchesTags(note.tags.map(normalizeTag))) continue;
     out.add(note.id);
   }
   return out;
